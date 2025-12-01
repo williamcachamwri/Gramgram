@@ -425,5 +425,47 @@ extension GramgramStore {
         return (senders, activeCid, nil, nil)
     }
 
+    internal func ingestLiveStoryUpdate(_ storyJson: TDJSON) {
+        guard storyJson.typeName == "story",
+              let posterId = storyJson["poster_chat_id"].int64Value,
+              posterId != 0,
+              let parsed = Self.parseStoryJSON(storyJson, fallbackChatId: posterId)
+        else { return }
+        harvestFilesRecursively(from: storyJson)
+        upsertStoryIntoRing(parsed, posterChatId: posterId)
+    }
+
+    internal func handleStoryDeletedUpdate(posterChatId: Int64, storyId: Int32) {
+        guard let rIdx = storyRings.firstIndex(where: { $0.peerChatId == posterChatId }) else { return }
+        storyRings[rIdx].stories.removeAll { $0.id == storyId }
+        if storyRings[rIdx].stories.isEmpty {
+            storyRings.remove(at: rIdx)
+        }
+    }
+
+    internal func handleStoryPostSucceededUpdate(storyJson: TDJSON, oldStoryId: Int32) {
+        harvestFilesRecursively(from: storyJson)
+        let posterId = storyJson["poster_chat_id"].int64Value ?? currentUser?.id ?? 0
+        if let rIdx = storyRings.firstIndex(where: { $0.peerChatId == posterId || ($0.isMyStories && posterId == currentUser?.id) }) {
+            storyRings[rIdx].stories.removeAll { $0.id == oldStoryId }
+        }
+        if let parsed = Self.parseStoryJSON(storyJson, fallbackChatId: posterId) {
+            upsertStoryIntoRing(parsed, posterChatId: posterId)
+            let key = "\(posterId):\(oldStoryId)"
+            if let cont = pendingStoryPostContinuations.removeValue(forKey: key) {
+                activeStoryUploadFileId = nil
+                cont.resume(returning: parsed)
+                return
+            }
+            // Fallback match if TDLib normalized `poster_chat_id`
+            if let matchKey = pendingStoryPostContinuations.keys.first(where: { $0.hasSuffix(":\(oldStoryId)") }),
+               let cont = pendingStoryPostContinuations.removeValue(forKey: matchKey)
+            {
+                activeStoryUploadFileId = nil
+                cont.resume(returning: parsed)
+            }
+        }
+    }
+
 
 }
