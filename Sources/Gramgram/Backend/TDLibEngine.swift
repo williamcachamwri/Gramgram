@@ -47,5 +47,47 @@ final class TDLibReceivePump: Sendable {
         }
     }
 
+    func unregister(clientId: Int32) {
+        mutex.withLock { state in
+            _ = state.handlers.removeValue(forKey: clientId)
+        }
+    }
+
+    private static func receiveLoop() {
+        while true {
+            let shouldExit = autoreleasepool { () -> Bool in
+                let stopping = shared.mutex.withLock { $0.isStopping }
+                if stopping {
+                    shared.mutex.withLock { $0.isThreadStarted = false }
+                    return true
+                }
+                guard let rawPtr = gg_td_receive(0.5) else {
+                    return false
+                }
+                let jsonText = String(cString: rawPtr)
+                // Decode UTF-8 JSON completely off MainActor inside autoreleasepool so NSDictionary/CFString temporaries drain immediately
+                guard let payload = TDJSON.parse(utf8String: jsonText) else {
+                    return false
+                }
+                let clientId = payload["@client_id"].int32Value ?? 0
+                let targetHandler = shared.mutex.withLock { state -> (@Sendable (TDJSON) -> Void)? in
+                    guard state.isStopping == false else { return nil }
+                    return state.handlers[clientId]
+                }
+                targetHandler?(payload)
+                return false
+            }
+            if shouldExit {
+                return
+            }
+        }
+    }
+}
+
+/// Real Swift 6 actor managing a TDLib 1.8 client session, correlating `@extra` request/responses immediately,
+/// and coalescing high-frequency TDLib updates off `@MainActor` into ~32ms batches (`<= 30 Hz` MainActor wakeups).
+public actor TDLibEngine {
+    private var clientId: Int32 = 0
+    private var nextExtraSequence: Int64 = 1
 
 }
