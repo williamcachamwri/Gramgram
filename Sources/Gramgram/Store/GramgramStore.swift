@@ -1775,5 +1775,85 @@ public final class GramgramStore {
         }
     }
 
+    private func sendTdlibParameters() async {
+        let dbDir = tdlibRootDirectory.appendingPathComponent("database", isDirectory: true).path
+        let filesDir = tdlibRootDirectory.appendingPathComponent("files", isDirectory: true).path
+        try? FileManager.default.createDirectory(atPath: dbDir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(atPath: filesDir, withIntermediateDirectories: true)
+
+        let osVersion = ProcessInfo.processInfo.operatingSystemVersionString
+        let creds = apiCredentials
+
+        do {
+            _ = try await engine.send([
+                "@type": "setTdlibParameters",
+                "use_test_dc": false,
+                "database_directory": .string(dbDir),
+                "files_directory": .string(filesDir),
+                "database_encryption_key": "",
+                "use_file_database": true,
+                "use_chat_info_database": true,
+                "use_message_database": true,
+                "use_secret_chats": true,
+                "api_id": .int(Int64(creds.apiId)),
+                "api_hash": .string(creds.apiHash),
+                "system_language_code": .string(Locale.current.language.languageCode?.identifier ?? "en"),
+                "device_model": "Mac",
+                "system_version": .string(osVersion),
+                "application_version": "1.0.0"
+            ])
+        } catch {
+            authErrorMessage = error.message
+        }
+    }
+
+    internal func syncProxyToTDLib() async {
+        let settings = proxySettings
+        guard settings.isEnabled,
+              settings.server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
+              settings.port > 0
+        else {
+            await engine.sendFireAndForget(["@type": "disableProxy"])
+            return
+        }
+
+        let proxyType: TDJSON
+        switch settings.kind {
+        case .none:
+            await engine.sendFireAndForget(["@type": "disableProxy"])
+            return
+        case .socks5(let username, let password):
+            proxyType = [
+                "@type": "proxyTypeSocks5",
+                "username": .string(username),
+                "password": .string(password)
+            ]
+        case .mtproto(let secret):
+            proxyType = [
+                "@type": "proxyTypeMtproto",
+                "secret": .string(secret)
+            ]
+        case .http(let username, let password, let httpOnly):
+            proxyType = [
+                "@type": "proxyTypeHttp",
+                "username": .string(username),
+                "password": .string(password),
+                "http_only": .bool(httpOnly)
+            ]
+        }
+
+        do {
+            _ = try await engine.send([
+                "@type": "addProxy",
+                "server": .string(settings.server.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "port": .int(Int64(settings.port)),
+                "enable": true,
+                "type": proxyType
+            ])
+        } catch {
+            authErrorMessage = error.message
+        }
+    }
+
 
 }
