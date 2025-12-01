@@ -275,5 +275,48 @@ private final class AvatarAtmosphereCache {
         )
     }
 
+    private nonisolated static func renderClampedGaussianBlur(
+        from sourceCGImage: CGImage,
+        dimension: Int,
+        radius: Double
+    ) -> CGImage? {
+        let targetSide = CGFloat(dimension)
+        let targetExtent = CGRect(x: 0, y: 0, width: targetSide, height: targetSide)
+        let srcW = CGFloat(max(1, sourceCGImage.width))
+        let srcH = CGFloat(max(1, sourceCGImage.height))
+
+        // Aspect-fill transform into 220×220 square before edge-clamping
+        let scale = max(targetSide / srcW, targetSide / srcH)
+        let scaledW = srcW * scale
+        let scaledH = srcH * scale
+        let tx = (targetSide - scaledW) * 0.5
+        let ty = (targetSide - scaledH) * 0.5
+
+        let baseCI = CIImage(cgImage: sourceCGImage)
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale).translatedBy(x: tx / scale, y: ty / scale))
+            .cropped(to: targetExtent)
+
+        let blurredCI = baseCI
+            .clampedToExtent()
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: radius])
+            .cropped(to: targetExtent)
+
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let ciContext = CIContext(options: [
+            .workingColorSpace: colorSpace,
+            .outputColorSpace: colorSpace,
+            .cacheIntermediates: false
+        ])
+        return ciContext.createCGImage(blurredCI, from: targetExtent)
+    }
+
+    // MARK: - 24×24 sRGB Perceptual Dominant & Complementary Hue Extractor
+
+    private struct RGBTuple: Sendable {
+        var r: Double
+        var g: Double
+        var b: Double
+    }
+
 
 }
