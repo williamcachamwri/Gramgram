@@ -810,5 +810,61 @@ public enum TDLibMapper {
         }
     }
 
+    public static func describeCallDiscardReason(_ reasonType: String?) -> String {
+        switch reasonType {
+        case "callDiscardReasonMissed": "Missed"
+        case "callDiscardReasonDeclined": "Declined"
+        case "callDiscardReasonDisconnected": "Disconnected"
+        case "callDiscardReasonHungUp": "Completed"
+        default: "Ended"
+        }
+    }
+
+    public static func parsePoll(_ json: TDJSON) -> PollAttachment? {
+        guard json != .null, let pollId = json["id"].int64Value else { return nil }
+        let question = if json["question"].typeName == "formattedText" {
+            parseFormattedText(json["question"])
+        } else {
+            FormattedTextContent(text: json["question"].stringValue ?? "")
+        }
+        let rawOptions = json["options"].arrayValue ?? []
+        let options: [PollOptionItem] = rawOptions.enumerated().map { index, opt in
+            let optText = if opt["text"].typeName == "formattedText" {
+                parseFormattedText(opt["text"])
+            } else {
+                FormattedTextContent(text: opt["text"].stringValue ?? "")
+            }
+            return PollOptionItem(
+                index: index,
+                text: optText,
+                voterCount: opt["voter_count"].intValue ?? 0,
+                votePercentage: opt["vote_percentage"].intValue ?? 0,
+                isChosen: opt["is_chosen"].boolValue ?? false,
+                isBeingChosen: opt["is_being_chosen"].boolValue ?? false
+            )
+        }
+        let pollType = json["type"]
+        let isQuiz = pollType.typeName == "pollTypeQuiz"
+        let explanation = isQuiz ? parseFormattedText(pollType["explanation"]) : nil
+        let allowMultiple = (json["allows_multiple_answers"].boolValue)
+            ?? (pollType["allow_multiple_answers"].boolValue)
+            ?? false
+        let correctIdx = isQuiz
+            ? (pollType["correct_option_ids"].arrayValue?.first?.intValue ?? pollType["correct_option_id"].intValue)
+            : nil
+        return PollAttachment(
+            pollId: pollId,
+            question: question,
+            options: options,
+            totalVoterCount: json["total_voter_count"].intValue ?? 0,
+            isAnonymous: json["is_anonymous"].boolValue ?? true,
+            allowsMultipleAnswers: allowMultiple,
+            isQuiz: isQuiz,
+            correctOptionIndex: correctIdx,
+            explanation: (explanation?.text.isEmpty == false) ? explanation : nil,
+            isClosed: json["is_closed"].boolValue ?? false
+        )
+    }
+
 
 }
