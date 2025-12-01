@@ -931,3 +931,51 @@ extension GramgramStore {
     }
 
     /// Joins the active public channel or supergroup (`joinChat`) and refreshes posting/membership state.
+    public func joinActiveChat(chatId: Int64? = nil) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        do {
+            _ = try await engine.send([
+                "@type": "joinChat",
+                "chat_id": .int(targetChatId)
+            ])
+            if var dialog = dialogsById[targetChatId] {
+                dialog.isMember = true
+                if dialog.kind != .channel {
+                    dialog.canSendMessages = chatBaseCanSendByChatId[targetChatId] ?? true
+                }
+                dialogsById[targetChatId] = dialog
+                rebuildFilteredDialogs()
+            }
+            showTransientStatus("Joined \(dialogsById[targetChatId]?.title ?? "conversation")")
+            await loadActivePeerFullInfo(for: targetChatId)
+            await loadInitialHistory(for: targetChatId)
+        } catch {
+            lastErrorMessage = error.message
+            showTransientStatus(error.message)
+        }
+    }
+
+    /// Loads chronological linked-discussion comments for a channel post (`getMessageThread` + `getMessageThreadHistory`).
+    public func fetchMessageComments(chatId: Int64, messageId: Int64) async -> [ChatMessage] {
+        let cacheKey = "\(chatId):\(messageId)"
+        var discussionChatId: Int64?
+        var discussionThreadId: Int64?
+        var seededMessages: [ChatMessage] = []
+
+        if let threadInfo = try? await engine.send([
+            "@type": "getMessageThread",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId)
+        ]) {
+            if let discChatId = threadInfo["chat_id"].int64Value,
+               let discThreadId = threadInfo["message_thread_id"].int64Value,
+               discChatId != 0, discThreadId != 0 {
+                discussionChatId = discChatId
+                discussionThreadId = discThreadId
+                messageThreadTargets[cacheKey] = (discChatId, discThreadId)
+            }
+            seededMessages = (threadInfo["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        }
+
+
+}
