@@ -377,5 +377,53 @@ private final class FormattedTextPlanCache {
         return built
     }
 
+    private static func buildPlan(
+        for content: FormattedTextContent,
+        isOutgoingBubble: Bool,
+        baseFontSize: CGFloat,
+        colorScheme: ColorScheme,
+        customEmojiLookup: CustomEmojiImageLookup?
+    ) -> CachedRenderPlan {
+        let rawSegments = FormattedBlockSegmenter.segment(content)
+        let blocks: [CachedBlockItem] = rawSegments.map { seg in
+            switch seg.kind {
+            case .paragraph(let range):
+                let paragraphPlan = InlineParagraphBuilder.build(
+                    sourceText: content.text,
+                    utf16Range: range,
+                    entities: content.entities,
+                    isOutgoingBubble: isOutgoingBubble,
+                    baseFontSize: baseFontSize,
+                    colorScheme: colorScheme,
+                    customEmojiLookup: customEmojiLookup
+                )
+                return CachedBlockItem(id: seg.id, kind: .paragraph(paragraphPlan))
 
+            case .blockquote(let range, let isExpandable):
+                let quotePlan = InlineParagraphBuilder.build(
+                    sourceText: content.text,
+                    utf16Range: range,
+                    entities: content.entities,
+                    isOutgoingBubble: isOutgoingBubble,
+                    baseFontSize: max(12, baseFontSize - 0.5),
+                    colorScheme: colorScheme,
+                    customEmojiLookup: customEmojiLookup
+                )
+                return CachedBlockItem(id: seg.id, kind: .blockquote(quotePlan, isExpandable: isExpandable))
+
+            case .codeBlock(let language, let code):
+                let highlighted = CodeSyntaxHighlighter.highlight(
+                    code: code,
+                    isOutgoingBubble: isOutgoingBubble,
+                    colorScheme: colorScheme
+                )
+                return CachedBlockItem(
+                    id: seg.id,
+                    kind: .codeBlock(language: language, rawCode: code, highlighted: highlighted)
+                )
+            }
+        }
+        return CachedRenderPlan(blocks: blocks)
+    }
 }
+
