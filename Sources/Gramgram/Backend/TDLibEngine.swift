@@ -253,5 +253,29 @@ public actor TDLibEngine {
         }
     }
 
+    private func performScheduledFlush() {
+        flushTask = nil
+        flushBufferedUpdates()
+    }
 
+    private func flushBufferedUpdates() {
+        guard bufferedUpdates.isEmpty == false else { return }
+        let batch = bufferedUpdates
+        clearBuffer()
+        batchContinuation.yield(batch)
+    }
+
+    private func clearBuffer() {
+        bufferedUpdates.removeAll(keepingCapacity: true)
+        latestFileIndexById.removeAll(keepingCapacity: true)
+        latestUserStatusIndexById.removeAll(keepingCapacity: true)
+    }
+
+    private func failAllPending(with error: TDLibError) {
+        let pending = pendingContinuations.values
+        pendingContinuations.removeAll()
+        for continuation in pending {
+            continuation.resume(throwing: error)
+        }
+    }
 }
