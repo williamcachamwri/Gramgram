@@ -339,5 +339,52 @@ extension GramgramStore {
     }
 
     /// Sends a live `@gif` inline query result directly into `chatId` (`sendInlineQueryResultMessage`).
+    public func sendInlineGif(_ result: InlineGifResult, chatId: Int64? = nil) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+
+        if result.queryId != 0, result.id.isEmpty == false {
+            var req: [String: TDJSON] = [
+                "@type": "sendInlineQueryResultMessage",
+                "chat_id": .int(targetChatId),
+                "message_thread_id": 0,
+                "query_id": .int(result.queryId),
+                "result_id": .string(result.id),
+                "hide_via_bot": true
+            ]
+            let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
+            if replySpec != .null {
+                req["reply_to"] = replySpec
+            }
+            do {
+                let sent = try await engine.send(req)
+                if let parsed = parseMessage(sent) {
+                    upsertMessage(parsed)
+                    if targetChatId == selectedChatId {
+                        outgoingSendScrollTrigger &+= 1
+                    }
+                }
+                return
+            } catch {
+                // Fall back to direct animation send if inline query id expired
+            }
+        }
+
+        if let anim = result.animation {
+            await sendAnimation(
+                fileId: anim.fileId,
+                remoteFileId: anim.remoteFileId,
+                width: anim.width,
+                height: anim.height,
+                duration: anim.durationSeconds,
+                chatId: targetChatId
+            )
+        }
+    }
+
+    /// Alias for `sendInlineGif` matching `sendInlineGifResult` callers.
 
 }
