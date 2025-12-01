@@ -895,6 +895,779 @@ public final class GramgramStore {
         var activeChatDirty = false
         var pendingAuthStates: [AuthState] = []
         var missingChatsToFetch: Set<Int64> = []
+        var supergroupsToMaterialize: Set<Int64> = []
+        var basicGroupsToMaterialize: Set<Int64> = []
+        var refreshSavedGifs = false
+        var refreshStickers = false
 
-}
+        for update in batch {
+            if shouldDeferDuringLiveScroll(update) {
+                if deferredScrollUpdates.count < 800 {
+                    deferredScrollUpdates.append(update)
+                }
+                continue
+            }
+            switch update.typeName {
+            case "updateAuthorizationState":
+                let parsed = TDLibMapper.parseAuthState(update)
+                if canResendAuthCode != parsed.canResend { canResendAuthCode = parsed.canResend }
+                if nextAuthCodeTypeSummary != parsed.nextCodeSummary { nextAuthCodeTypeSummary = parsed.nextCodeSummary }
+                if authState != parsed.state {
+                    authState = parsed.state
+                    pendingAuthStates.append(parsed.state)
+                }
+
+            case "updateConnectionState":
+                let prevConn = connectionState
+                let nextConn = TDLibMapper.parseConnectionState(update)
+                if connectionState != nextConn {
+                    connectionState = nextConn
+                    // P0.3 Network Gap Recovery: when reconnecting to `.ready`, refresh active conversation history & chat list!
+                    if nextConn == .ready && prevConn != .ready && authState.isReady {
+                        let openId = selectedChatId
+                        Task { [weak self] in
+                            guard let self else { return }
+                            if let openId {
+                                await self.loadInitialHistory(for: openId)
+                            }
+                            await self.loadChatsExhaustively(for: self.selectedChatList)
+                        }
+                    }
+                }
+
+            case "updateChatHasScheduledMessages":
+                if let chatId = update["chat_id"].int64Value {
+                    let hasSched = update["has_scheduled_messages"].boolValue ?? false
+                    if var dialog = dialogsById[chatId], dialog.hasScheduledMessages != hasSched {
+                        dialog.hasScheduledMessages = hasSched
+                        dialogsById[chatId] = dialog
+                        if selectedChatId == chatId { selectedDialog = dialog }
+                        dialogsDirty = true
+                    }
+                }
+
+            case "updateUser":
+                if let profile = TDLibMapper.parseUser(update["user"]) {
+                    usersById[profile.id] = profile
+                    if currentUser?.id == profile.id && currentUser != profile {
+                        currentUser = profile
+                    }
+                    if let avatarId = profile.avatarFileId {
+                        downloadFile(fileId: avatarId, priority: 8)
+                    }
+                    if let emojiStatusId = profile.emojiStatusCustomEmojiId {
+                        ensureCustomEmojisLoaded([emojiStatusId])
+                    }
+                    if applyUserUpdateToDialogs(profile) {
+                        dialogsDirty = true
+                    }
+                }
+
+            case "updateUserStatus":
+                if let userId = update["user_id"].int64Value {
+                    let status = TDLibMapper.parseUserStatus(update["status"])
+                    usersById[userId]?.presence = status
+                    for (chatId, var dialog) in dialogsById where dialog.peerId == userId && dialog.kind == .direct {
+                        if dialog.presence.isActiveChatAction == false && dialog.presence != status {
+                            dialog.presence = status
+                            dialogsById[chatId] = dialog
+                            dialogsDirty = true
+                        }
+                    }
+                }
+
+            case "updateBasicGroup":
+                let bg = update["basic_group"]
+                if let groupId = bg["id"].int64Value {
+                    basicGroupsById[groupId] = bg
+                    let memberCount = bg["member_count"].intValue ?? 0
+                    var foundDialog = false
+                    for (chatId, var dialog) in dialogsById where dialog.basicGroupId == groupId {
+                        foundDialog = true
+                        let nextPresence = PresenceState.members(total: memberCount, online: 0)
+                        let rights = computeMembershipAndSendRights(
+                            chatId: chatId,
+                            kind: dialog.kind,
+                            supergroupId: nil,
+                            basicGroupId: groupId
+                        )
+                        if dialog.presence != nextPresence
+                            || dialog.isMember != rights.isMember
+                            || dialog.canSendMessages != rights.canSendMessages {
+                            dialog.presence = nextPresence
+                            dialog.isMember = rights.isMember
+                            dialog.canSendMessages = rights.canSendMessages
+                            dialogsById[chatId] = dialog
+                            dialogsDirty = true
+                        }
+                    }
+                    if foundDialog == false && isActiveMemberStatus(bg["status"]) {
+                        let key = "bg-\(groupId)"
+                        if requestedGroupMaterializations.contains(key) == false {
+                            requestedGroupMaterializations.insert(key)
+                            basicGroupsToMaterialize.insert(groupId)
+                        }
+                    }
+                }
+
+            case "updateSupergroup":
+                let sg = update["supergroup"]
+                if let sgId = sg["id"].int64Value {
+                    supergroupsById[sgId] = sg
+                    let count = sg["member_count"].intValue ?? 0
+                    let isChannel = sg["is_channel"].boolValue ?? false
+                    let isForum = sg["is_forum"].boolValue ?? false
+                    let username = sg["usernames"]["editable_username"].stringValue
+                        ?? sg["usernames"]["active_usernames"].arrayValue?.first?.stringValue
+                        ?? ""
+                    var foundDialog = false
+                    for (chatId, var dialog) in dialogsById where dialog.supergroupId == sgId {
+                        foundDialog = true
+                        let nextKind: PeerKind = isChannel ? .channel : .supergroup
+                        dialog.kind = nextKind
+                        dialog.isForum = isForum
+                        if username.isEmpty == false {
+                            dialog.handle = "@\(username)"
+                        }
+                        dialog.isVerified = sg["verification_status"]["is_verified"].boolValue ?? dialog.isVerified
+                        dialog.hasLinkedDiscussion = sg["has_linked_chat"].boolValue ?? dialog.hasLinkedDiscussion
+                        if let sgEmojiId = TDLibMapper.parseEmojiStatusCustomEmojiId(sg["emoji_status"]) {
+                            dialog.emojiStatusCustomEmojiId = sgEmojiId
+                            ensureCustomEmojisLoaded([sgEmojiId])
+                        }
+                        dialog.presence = isChannel ? .subscribers(count) : .members(total: count, online: 0)
+                        let rights = computeMembershipAndSendRights(
+                            chatId: chatId,
+                            kind: nextKind,
+                            supergroupId: sgId,
+                            basicGroupId: nil
+                        )
+                        dialog.isMember = rights.isMember
+                        dialog.canSendMessages = rights.canSendMessages
+                        dialogsById[chatId] = dialog
+                        dialogsDirty = true
+                        if isForum, chatId == selectedChatId,
+                           loadedForumTopicChatIds.contains(chatId) == false,
+                           inFlightForumTopicChatIds.contains(chatId) == false {
+                            Task { await loadForumTopics(for: chatId) }
+                        }
+                    }
+                    if foundDialog == false && isActiveMemberStatus(sg["status"]) {
+                        let key = "sg-\(sgId)"
+                        if requestedGroupMaterializations.contains(key) == false {
+                            requestedGroupMaterializations.insert(key)
+                            supergroupsToMaterialize.insert(sgId)
+                        }
+                    }
+                }
+
+            case "updateChatPermissions":
+                if let chatId = update["chat_id"].int64Value {
+                    let permsNode = update["permissions"]
+                    chatPermissionsByChatId[chatId] = permsNode
+                    let canSendBasic = permsNode["can_send_basic_messages"].boolValue ?? true
+                    chatBaseCanSendByChatId[chatId] = canSendBasic
+                    if var dialog = dialogsById[chatId] {
+                        let rights = computeMembershipAndSendRights(
+                            chatId: chatId,
+                            kind: dialog.kind,
+                            supergroupId: dialog.supergroupId,
+                            basicGroupId: dialog.basicGroupId
+                        )
+                        if dialog.canSendMessages != rights.canSendMessages || dialog.isMember != rights.isMember {
+                            dialog.canSendMessages = rights.canSendMessages
+                            dialog.isMember = rights.isMember
+                            dialogsById[chatId] = dialog
+                            if selectedChatId == chatId { selectedDialog = dialog }
+                            dialogsDirty = true
+                        }
+                    }
+                }
+
+            case "updateChatHasProtectedContent":
+                if let chatId = update["chat_id"].int64Value {
+                    chatHasProtectedContentByChatId[chatId] = update["has_protected_content"].boolValue ?? false
+                }
+
+            case "updateChatVideoChat":
+                if let chatId = update["chat_id"].int64Value, var dialog = dialogsById[chatId] {
+                    let callId = update["video_chat"]["group_call_id"].int32Value ?? 0
+                    let nextCallId: Int32? = callId != 0 ? callId : nil
+                    if dialog.activeGroupCallId != nextCallId {
+                        dialog.activeGroupCallId = nextCallId
+                        dialogsById[chatId] = dialog
+                        if selectedChatId == chatId { selectedDialog = dialog }
+                        dialogsDirty = true
+                    }
+                }
+
+            case "updateSupergroupFullInfo":
+                if let sgId = update["supergroup_id"].int64Value {
+                    let full = update["supergroup_full_info"]
+                    let slowDelay = full["slow_mode_delay"].intValue ?? 0
+                    let slowExpires = full["slow_mode_delay_expires_in"].doubleValue ?? 0
+                    for (chatId, var dialog) in dialogsById where dialog.supergroupId == sgId {
+                        if dialog.slowModeDelaySeconds != slowDelay {
+                            dialog.slowModeDelaySeconds = slowDelay
+                            dialogsById[chatId] = dialog
+                            if selectedChatId == chatId { selectedDialog = dialog }
+                            dialogsDirty = true
+                        }
+                        if slowDelay > 0 && slowExpires > 0.35 && !effectivePermissions(for: chatId).isExemptFromSlowMode {
+                            slowModeExpiresAtByChatId[chatId] = Date().addingTimeInterval(slowExpires)
+                        } else if slowDelay == 0 || slowExpires <= 0.1 {
+                            slowModeExpiresAtByChatId.removeValue(forKey: chatId)
+                        }
+                    }
+                }
+
+            case "updateChatReplyMarkup":
+                if let chatId = update["chat_id"].int64Value {
+                    let markupMsgId = update["reply_markup_message_id"].int64Value ?? 0
+                    replyMarkupMessageIdByChatId[chatId] = markupMsgId
+                    if markupMsgId == 0 {
+                        replyKeyboardsByChatId.removeValue(forKey: chatId)
+                        if selectedChatId == chatId {
+                            activeReplyKeyboard = nil
+                            isReplyKeyboardExpanded = false
+                        }
+                    } else if selectedChatId == chatId {
+                        Task { await hydrateReplyKeyboardIfNeeded(for: chatId) }
+                    }
+                }
+
+            case "updateForumTopicInfo", "updateForumTopic":
+                applyIncrementalForumTopicUpdate(update)
+
+            case "updateChatFolders":
+                let rawList = update["chat_folders"].arrayValue ?? []
+                let nextFolders: [ChatFolderItem] = rawList.compactMap { item in
+                    guard let id = item["id"].int32Value else { return nil }
+                    let title = item["name"]["text"]["text"].stringValue
+                        ?? item["title"].stringValue
+                        ?? "Folder"
+                    let icon = item["icon"]["name"].stringValue ?? "Custom"
+                    let colorId = item["color_id"].int32Value ?? -1
+                    return ChatFolderItem(
+                        id: id,
+                        title: title,
+                        iconName: icon,
+                        colorId: colorId,
+                        unreadCount: computeUnreadCount(for: .folder(id: id))
+                    )
+                }
+                if chatFolders != nextFolders {
+                    chatFolders = nextFolders
+                    dialogsDirty = true
+                    for folder in nextFolders {
+                        Task { await loadChatsExhaustively(for: .folder(id: folder.id)) }
+                    }
+                }
+
+            case "updateNewChat":
+                ingestChatWithoutRebuild(update["chat"])
+                dialogsDirty = true
+
+            case "updateChatTitle":
+                if let chatId = update["chat_id"].int64Value {
+                    if var dialog = dialogsById[chatId] {
+                        dialog.title = update["title"].stringValue ?? dialog.title
+                        dialogsById[chatId] = dialog
+                        dialogsDirty = true
+                    } else {
+                        missingChatsToFetch.insert(chatId)
+                    }
+                }
+
+            case "updateChatPhoto":
+                if let chatId = update["chat_id"].int64Value {
+                    if var dialog = dialogsById[chatId] {
+                        let photo = update["photo"]
+                        let newAvatarId = photo["small"]["id"].int32Value
+                        registerAvatarAssociation(chatId: chatId, oldFileId: dialog.avatarFileId, newFileId: newAvatarId)
+                        dialog.avatarFileId = newAvatarId
+                        dialog.avatarLocalURL = newAvatarId.flatMap { localFileURLs[$0] }
+                        dialog.avatarMinithumbnail = TDLibMapper.parseMinithumbnail(photo["minithumbnail"])
+                        dialogsById[chatId] = dialog
+                        if let fileId = newAvatarId {
+                            downloadFile(fileId: fileId, priority: 12)
+                        }
+                        dialogsDirty = true
+                    } else {
+                        missingChatsToFetch.insert(chatId)
+                    }
+                }
+
+            case "updateChatPosition":
+                if let chatId = update["chat_id"].int64Value,
+                   let pos = TDLibMapper.parseChatPosition(update["position"]) {
+                    if var dialog = dialogsById[chatId] {
+                        applySinglePosition(pos, to: &dialog.positions)
+                        dialogsById[chatId] = dialog
+                        dialogsDirty = true
+                    } else {
+                        var pending = pendingPositionsByChatId[chatId] ?? []
+                        applySinglePosition(pos, to: &pending)
+                        pendingPositionsByChatId[chatId] = pending
+                        missingChatsToFetch.insert(chatId)
+                    }
+                }
+
+            case "updateChatLastMessage":
+                if let chatId = update["chat_id"].int64Value {
+                    let parsedPositions = (update["positions"].arrayValue ?? []).compactMap(TDLibMapper.parseChatPosition)
+                    if var dialog = dialogsById[chatId] {
+                        for pos in parsedPositions {
+                            applySinglePosition(pos, to: &dialog.positions)
+                        }
+                        applyLastMessage(update["last_message"], to: &dialog)
+                        dialogsById[chatId] = dialog
+                        dialogsDirty = true
+                    } else {
+                        if parsedPositions.isEmpty == false {
+                            var pending = pendingPositionsByChatId[chatId] ?? []
+                            for pos in parsedPositions { applySinglePosition(pos, to: &pending) }
+                            pendingPositionsByChatId[chatId] = pending
+                        }
+                        missingChatsToFetch.insert(chatId)
+                    }
+                }
+
+            case "updateChatReadInbox":
+                if let chatId = update["chat_id"].int64Value, var dialog = dialogsById[chatId] {
+                    let unread = update["unread_count"].intValue ?? 0
+                    dialog.unreadCount = unread
+                    dialog.formattedUnreadCount = DialogSummary.formatCompactCount(unread)
+                    dialog.lastReadInboxMessageId = update["last_read_inbox_message_id"].int64Value ?? dialog.lastReadInboxMessageId
+                    dialogsById[chatId] = dialog
+                    dialogsDirty = true
+                }
+
+            case "updateChatReadOutbox":
+                if let chatId = update["chat_id"].int64Value, var dialog = dialogsById[chatId] {
+                    let readUpTo = update["last_read_outbox_message_id"].int64Value ?? 0
+                    dialog.lastReadOutboxMessageId = readUpTo
+                    if dialog.lastMessageIsOutgoing, let lastId = dialog.lastMessageId, lastId <= readUpTo {
+                        dialog.lastMessageDeliveryStatus = .read
+                    }
+                    dialogsById[chatId] = dialog
+                    dialogsDirty = true
+
+                    if var list = messagesByChatId[chatId] {
+                        var changedMsg = false
+                        for idx in list.indices where list[idx].isOutgoing && list[idx].id <= readUpTo && list[idx].deliveryStatus != .read {
+                            list[idx].deliveryStatus = .read
+                            changedMsg = true
+                        }
+                        if changedMsg {
+                            messagesByChatId[chatId] = list
+                            if chatId == selectedChatId { activeChatDirty = true }
+                        }
+                    }
+                }
+
+            case "updateChatUnreadMentionCount":
+                if let chatId = update["chat_id"].int64Value, var dialog = dialogsById[chatId] {
+                    dialog.unreadMentionCount = update["unread_mention_count"].intValue ?? 0
+                    dialogsById[chatId] = dialog
+                    dialogsDirty = true
+                }
+
+            case "updateChatUnreadReactionCount":
+                if let chatId = update["chat_id"].int64Value, var dialog = dialogsById[chatId] {
+                    dialog.unreadReactionCount = update["unread_reaction_count"].intValue ?? 0
+                    dialogsById[chatId] = dialog
+                    dialogsDirty = true
+                }
+
+            case "updateChatIsMarkedAsUnread":
+                if let chatId = update["chat_id"].int64Value, var dialog = dialogsById[chatId] {
+                    dialog.isMarkedAsUnread = update["is_marked_as_unread"].boolValue ?? false
+                    dialogsById[chatId] = dialog
+                    dialogsDirty = true
+                }
+
+            case "updateChatNotificationSettings":
+                if let chatId = update["chat_id"].int64Value, var dialog = dialogsById[chatId] {
+                    let muteFor = update["notification_settings"]["mute_for"].intValue ?? 0
+                    dialog.isMuted = muteFor > 0
+                    dialogsById[chatId] = dialog
+                    dialogsDirty = true
+                }
+
+            case "updateChatDraftMessage":
+                if let chatId = update["chat_id"].int64Value {
+                    let parsedPositions = (update["positions"].arrayValue ?? []).compactMap(TDLibMapper.parseChatPosition)
+                    if var dialog = dialogsById[chatId] {
+                        let draft = update["draft_message"]
+                        dialog.draftText = draft["input_message_text"]["text"]["text"].stringValue ?? ""
+                        dialog.draftReplyToMessageId = draft["reply_to"]["message_id"].int64Value
+                        for pos in parsedPositions {
+                            applySinglePosition(pos, to: &dialog.positions)
+                        }
+                        dialogsById[chatId] = dialog
+                        dialogsDirty = true
+                    } else {
+                        if parsedPositions.isEmpty == false {
+                            var pending = pendingPositionsByChatId[chatId] ?? []
+                            for pos in parsedPositions { applySinglePosition(pos, to: &pending) }
+                            pendingPositionsByChatId[chatId] = pending
+                        }
+                        missingChatsToFetch.insert(chatId)
+                    }
+                }
+
+            case "updateChatAction":
+                if let chatId = update["chat_id"].int64Value, var dialog = dialogsById[chatId] {
+                    let senderId = update["sender_id"]["user_id"].int64Value
+                    let actorName: String? = if dialog.kind.isGroupOrChannel, let senderId {
+                        usersById[senderId]?.firstName
+                    } else {
+                        nil
+                    }
+                    if let actionPresence = TDLibMapper.parseChatAction(update["action"], actorName: actorName) {
+                        dialog.presence = actionPresence
+                        dialogsById[chatId] = dialog
+                        dialogsDirty = true
+                        if chatId == selectedChatId {
+                            let nextSubtitle = actionPresence.subtitle
+                            if activeChatTypingSubtitle != nextSubtitle {
+                                activeChatTypingSubtitle = nextSubtitle
+                            }
+                        }
+
+                        actionResetTasks[chatId]?.cancel()
+                        actionResetTasks[chatId] = Task { [weak self] in
+                            try? await Task.sleep(for: .seconds(5))
+                            guard Task.isCancelled == false, let self else { return }
+                            self.restoreBaselinePresence(for: chatId)
+                        }
+                    } else {
+                        restoreBaselinePresenceWithoutRebuild(for: chatId)
+                        dialogsDirty = true
+                    }
+                }
+
+            case "updateNewMessage":
+                let msgJson = update["message"]
+                let msgChatId = msgJson["chat_id"].int64Value ?? 0
+                let isOutMsg = msgJson["is_outgoing"].boolValue ?? false
+                if !isOutMsg,
+                   (!NSApplication.shared.isActive || selectedChatId != msgChatId),
+                   dialogsById[msgChatId]?.isMuted != true,
+                   let bannerMsg = parseMessage(msgJson)
+                {
+                    let bannerDialog = dialogsById[msgChatId]
+                    let bannerAvatar = fileURL(for: bannerMsg.senderAvatarFileId)
+                        ?? bannerDialog?.avatarLocalURL
+                        ?? fileURL(for: bannerDialog?.avatarFileId)
+                    MacNotificationManager.shared.postIncomingMessageBannerIfNeeded(
+                        message: bannerMsg,
+                        dialog: bannerDialog,
+                        avatarURL: bannerAvatar
+                    )
+                }
+                // Only retain message arrays in RAM for the active chat or the <= 15 LRU recently opened chats!
+                let shouldRetainInRAM = (msgChatId == selectedChatId) || (messagesByChatId[msgChatId] != nil)
+                if shouldRetainInRAM, var parsed = parseMessage(msgJson) {
+                    if parsed.isOutgoing, var existingList = messagesByChatId[msgChatId] {
+                        if let optIdx = existingList.firstIndex(where: {
+                            $0.id < 0 && $0.isOutgoing && ($0.text == parsed.text || $0.text.isEmpty)
+                        }) {
+                            let matchedOpt = existingList[optIdx]
+                            parsed.stableClientId = matchedOpt.stableClientId ?? matchedOpt.id
+                            existingList.remove(at: optIdx)
+                            messagesByChatId[msgChatId] = existingList
+                        }
+                    }
+                    if parsed.isOutgoing,
+                       selectedChatId == parsed.chatId,
+                       (parsed.deliveryStatus == .sending || abs(parsed.timestamp.timeIntervalSinceNow) < 4.0)
+                    {
+                        recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                        recordOutgoingSendEntrance(renderId: parsed.id)
+                    }
+                    upsertMessageWithoutSync(parsed)
+                    if selectedChatId == parsed.chatId {
+                        activeChatDirty = true
+                        if parsed.isOutgoing == false {
+                            if !isUserLiveScrolling && abs(parsed.timestamp.timeIntervalSinceNow) < 6.0 {
+                                let rid = parsed.stableRenderIdentity
+                                recentlyReceivedRenderIds.insert(rid)
+                                recentlyReceivedRenderIds.insert(parsed.id)
+                                Task { @MainActor [weak self] in
+                                    try? await Task.sleep(for: .milliseconds(550))
+                                    self?.recentlyReceivedRenderIds.remove(rid)
+                                    self?.recentlyReceivedRenderIds.remove(parsed.id)
+                                }
+                            }
+                            if activeChatTypingSubtitle != nil {
+                                activeChatTypingSubtitle = nil
+                            }
+                            if dialogsById[parsed.chatId]?.presence.isActiveChatAction == true {
+                                restoreBaselinePresenceWithoutRebuild(for: parsed.chatId)
+                                dialogsDirty = true
+                            }
+                            markActiveChatMessagesViewed([parsed.id])
+                        }
+                    }
+                }
+
+            case "updateMessageSendSucceeded":
+                let msgJson = update["message"]
+                let oldId = update["old_message_id"].int64Value ?? 0
+                if var parsed = parseMessage(msgJson) {
+                    var list = messagesByChatId[parsed.chatId] ?? []
+                    let matchedOptimistic = list.first { item in
+                        item.id == oldId || (item.id < 0 && item.isOutgoing && item.text == parsed.text)
+                    }
+                    if let stable = matchedOptimistic?.stableClientId ?? (oldId < 0 ? oldId : nil) {
+                        parsed.stableClientId = stable
+                    }
+                    list.removeAll { item in
+                        item.id == oldId
+                            || item.id == parsed.id
+                            || (matchedOptimistic != nil && item.id == matchedOptimistic?.id)
+                    }
+                    list.append(parsed)
+                    list.sort(by: Self.isMessageOrderedBefore)
+                    recomputeMessageClusters(&list)
+                    messagesByChatId[parsed.chatId] = list
+                    if parsed.chatId == selectedChatId { activeChatDirty = true }
+                }
+
+            case "updateMessageSendFailed":
+                let msgJson = update["message"]
+                let oldId = update["old_message_id"].int64Value ?? 0
+                if var parsed = parseMessage(msgJson) {
+                    parsed.deliveryStatus = .failed
+                    var list = messagesByChatId[parsed.chatId] ?? []
+                    if let matched = list.first(where: { $0.id == oldId }) {
+                        parsed.stableClientId = matched.stableClientId ?? (oldId < 0 ? oldId : nil)
+                    }
+                    list.removeAll { $0.id == oldId || $0.id == parsed.id }
+                    list.append(parsed)
+                    list.sort(by: Self.isMessageOrderedBefore)
+                    recomputeMessageClusters(&list)
+                    messagesByChatId[parsed.chatId] = list
+                    if parsed.chatId == selectedChatId { activeChatDirty = true }
+                }
+
+            case "updateMessageContent":
+                if let chatId = update["chat_id"].int64Value,
+                   let msgId = update["message_id"].int64Value,
+                   var list = messagesByChatId[chatId],
+                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                    let newContent = update["new_content"]
+                    let (payload, text) = TDLibMapper.parseMessageContent(newContent)
+                    list[idx].content = payload
+                    list[idx].formattedText = text
+                    let newType = newContent.typeName
+                    if newType == "messageExpiredPhoto"
+                        || newType == "messageExpiredVideo"
+                        || newType == "messageExpiredVideoNote"
+                        || newType == "messageExpiredVoiceNote"
+                    {
+                        list[idx].isExpiredSelfDestruct = true
+                        list[idx].selfDestructSeconds = nil
+                        list[idx].selfDestructIn = nil
+                    }
+                    recomputeMessageClusters(&list)
+                    messagesByChatId[chatId] = list
+                    if chatId == selectedChatId { activeChatDirty = true }
+                }
+
+            case "updateMessageContentOpened":
+                if let chatId = update["chat_id"].int64Value,
+                   let msgId = update["message_id"].int64Value,
+                   var list = messagesByChatId[chatId],
+                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                    if let ttl = list[idx].selfDestructSeconds {
+                        if ttl == 0 {
+                            list[idx].selfDestructIn = 1.0
+                        } else if list[idx].selfDestructIn == nil {
+                            list[idx].selfDestructIn = Double(ttl)
+                        }
+                    }
+                    messagesByChatId[chatId] = list
+                    if chatId == selectedChatId { activeChatDirty = true }
+                }
+
+            case "updateChatMessageAutoDeleteTime":
+                if let chatId = update["chat_id"].int64Value {
+                    let secs = update["message_auto_delete_time"].intValue ?? 0
+                    if activeRichPeerExtras?.chatId == chatId {
+                        activeRichPeerExtras?.autoDeleteTimeSeconds = secs
+                    }
+                }
+
+            case "updateMessageEdited":
+                if let chatId = update["chat_id"].int64Value,
+                   let msgId = update["message_id"].int64Value,
+                   var list = messagesByChatId[chatId],
+                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                    let editUnix = update["edit_date"].int64Value ?? 0
+                    if editUnix > 0 {
+                        list[idx].editedAt = Date(timeIntervalSince1970: TimeInterval(editUnix))
+                    }
+                    switch TDLibMapper.parseReplyMarkup(update["reply_markup"]) {
+                    case .inlineKeyboard(let rows):
+                        list[idx].inlineKeyboardRows = rows
+                    case .none where update["reply_markup"] == .null:
+                        list[idx].inlineKeyboardRows = []
+                    default:
+                        break
+                    }
+                    messagesByChatId[chatId] = list
+                    if chatId == selectedChatId { activeChatDirty = true }
+                }
+
+            case "updateMessageIsPinned":
+                if let chatId = update["chat_id"].int64Value,
+                   let msgId = update["message_id"].int64Value,
+                   var list = messagesByChatId[chatId],
+                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                    list[idx].isPinned = update["is_pinned"].boolValue ?? false
+                    messagesByChatId[chatId] = list
+                    if chatId == selectedChatId { activeChatDirty = true }
+                }
+
+            case "updateMessageInteractionInfo":
+                if let chatId = update["chat_id"].int64Value,
+                   let msgId = update["message_id"].int64Value,
+                   var list = messagesByChatId[chatId],
+                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                    let info = TDLibMapper.parseInteractionInfo(update["interaction_info"])
+                    list[idx].reactions = info.reactions
+                    list[idx].viewsCount = info.views
+                    list[idx].replyThreadCount = info.replies
+                    list[idx].replyCommentCount = info.replies ?? 0
+                    list[idx].recentReplierPeerIds = info.recentReplierPeerIds
+                    if info.hasReplyInfo {
+                        list[idx].canGetMessageThread = true
+                    }
+                    let reactionCustomIds = info.reactions.compactMap(\.customEmojiId).filter { $0 != 0 }
+                    if reactionCustomIds.isEmpty == false {
+                        ensureCustomEmojisLoaded(reactionCustomIds)
+                    }
+                    messagesByChatId[chatId] = list
+                    if chatId == selectedChatId { activeChatDirty = true }
+                }
+
+            case "updateDeleteMessages":
+                let isPermanent = update["is_permanent"].boolValue ?? false
+                let fromCache = update["from_cache"].boolValue ?? false
+                if isPermanent, fromCache == false,
+                   let chatId = update["chat_id"].int64Value,
+                   let ids = update["message_ids"].arrayValue?.compactMap(\.int64Value),
+                   let list = messagesByChatId[chatId] {
+                    let idSet = Set(ids)
+                    let presentIds = idSet.filter { targetId in list.contains { $0.id == targetId } }
+                    if !presentIds.isEmpty {
+                        if chatId == selectedChatId && !isUserLiveScrolling {
+                            let newlyDisintegrating = presentIds.subtracting(deletingMessageIds)
+                            if !newlyDisintegrating.isEmpty {
+                                animateRemoteMessageDisintegration(chatId: chatId, ids: newlyDisintegrating)
+                            }
+                            // IMPORTANT: Never immediately remove IDs already in `deletingMessageIds`!
+                            // Let `deleteMessages` / `animateRemoteMessageDisintegration` finish the full 0.95s particle drift!
+                        } else {
+                            let immediateRemovalIds = idSet.subtracting(deletingMessageIds)
+                            if !immediateRemovalIds.isEmpty {
+                                var updatedList = list
+                                updatedList.removeAll { immediateRemovalIds.contains($0.id) }
+                                recomputeMessageClusters(&updatedList)
+                                messagesByChatId[chatId] = updatedList
+                                if chatId == selectedChatId { activeChatDirty = true }
+                            }
+                        }
+                    }
+                }
+
+            case "updateFile":
+                if let state = TDLibMapper.parseFile(update["file"]) {
+                    if ingestFileState(state) {
+                        dialogsDirty = true
+                    }
+                }
+
+            case "updateSavedAnimations":
+                refreshSavedGifs = true
+
+            case "updateInstalledStickerSets":
+                refreshStickers = true
+
+            case "updateCall":
+                handleCallUpdate(update["call"])
+
+            case "updateChatActiveStories":
+                ingestChatActiveStoriesUpdate(update["active_stories"])
+
+            case "updateStory":
+                ingestLiveStoryUpdate(update["story"])
+
+            case "updateStoryDeleted":
+                if let posterChatId = update["story_poster_chat_id"].int64Value,
+                   let storyId = update["story_id"].int32Value
+                {
+                    handleStoryDeletedUpdate(posterChatId: posterChatId, storyId: storyId)
+                }
+
+            case "updateStoryPostSucceeded":
+                handleStoryPostSucceededUpdate(
+                    storyJson: update["story"],
+                    oldStoryId: update["old_story_id"].int32Value ?? 0
+                )
+
+            case "updateStoryPostFailed":
+                handleStoryPostFailedUpdate(
+                    storyJson: update["story"],
+                    errorJson: update["error"],
+                    errorTypeJson: update["error_type"]
+                )
+
+            case "updateOwnedStarCount":
+                if let stars = update["star_amount"]["star_count"].int64Value ?? update["star_count"].int64Value {
+                    ownedStarCount = stars
+                }
+
+            default:
+                break
+            }
+        }
+
+        // Single coalesced rebuild at the end of the ~32ms batch (deferred if user is actively live-scrolling)!
+        if dialogsDirty {
+            if isUserLiveScrolling || isOutgoingSendQuietWindowActive {
+                pendingDialogsRebuildAfterScroll = true
+            } else {
+                rebuildFilteredDialogs()
+            }
+        }
+        if activeChatDirty {
+            syncActiveChatDerivedMessages()
+        }
+        if (dialogsDirty || activeChatDirty) && !isUserLiveScrolling {
+            scheduleDiskCacheSave()
+        }
+
+        // Handle rare out-of-order chats or joined groups/channels asynchronously
+        if missingChatsToFetch.isEmpty == false {
+            fetchMissingChatsInBackground(missingChatsToFetch)
+        }
+        if supergroupsToMaterialize.isEmpty == false || basicGroupsToMaterialize.isEmpty == false {
+            materializeJoinedGroupsInBackground(supergroups: supergroupsToMaterialize, basicGroups: basicGroupsToMaterialize)
+        }
+        if refreshSavedGifs {
+            Task { _ = await getSavedAnimations() }
+        }
+        if refreshStickers {
+            Task { _ = await getInstalledStickerSets() }
+        }
+        for state in pendingAuthStates {
+            await handleAuthStateTransition(state)
+        }
+    }
+
+
 }
