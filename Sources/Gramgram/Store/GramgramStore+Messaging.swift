@@ -3200,5 +3200,49 @@ extension GramgramStore {
     }
 
     /// Pins or unpins a message in TDLib (`pinChatMessage` / `unpinChatMessage`).
+    public func toggleMessagePin(chatId: Int64, messageId: Int64, isPinned: Bool, onlyForSelf: Bool = false) async {
+        do {
+            if isPinned {
+                _ = try await engine.send([
+                    "@type": "unpinChatMessage",
+                    "chat_id": .int(chatId),
+                    "message_id": .int(messageId)
+                ])
+                showTransientStatus("Unpinned message")
+            } else {
+                _ = try await engine.send([
+                    "@type": "pinChatMessage",
+                    "chat_id": .int(chatId),
+                    "message_id": .int(messageId),
+                    "disable_notification": false,
+                    "only_for_self": .bool(onlyForSelf)
+                ])
+                showTransientStatus("Pinned message")
+            }
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Adds an emoji reaction (`addMessageReaction`) to a message.
+    public func addReaction(_ emoji: String, chatId: Int64, messageId: Int64) async {
+        do {
+            _ = try await engine.send([
+                "@type": "addMessageReaction",
+                "chat_id": .int(chatId),
+                "message_id": .int(messageId),
+                "reaction_type": [
+                    "@type": "reactionTypeEmoji",
+                    "emoji": .string(emoji)
+                ],
+                "is_big": false,
+                "update_recent_reactions": true
+            ])
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Removes an emoji reaction (`removeMessageReaction`) from a message.
 
 }
