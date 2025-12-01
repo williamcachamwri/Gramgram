@@ -244,3 +244,88 @@ public struct AuthConnectionPopoverView: View {
         }
     }
 
+    private var footerButtons: some View {
+        HStack(spacing: GramgramSpacing.xs) {
+            Spacer()
+
+            Button("Cancel", action: onCancel)
+                .keyboardShortcut(.cancelAction)
+
+            Button("Save & Reconnect") {
+                submitConfiguration()
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(GramgramPalette.accent)
+            .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    private func submitConfiguration() {
+        let resolvedCredentials: TelegramAPICredentials
+        switch apiMode {
+        case .desktopDefault:
+            resolvedCredentials = .openSourceDesktopDefault
+        case .custom:
+            let trimmedID = customApiIDText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedHash = customApiHashText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let parsedID = Int32(trimmedID), parsedID > 0 else {
+                validationError = "Enter a valid numeric api_id from my.telegram.org."
+                return
+            }
+            guard trimmedHash.count >= 16 else {
+                validationError = "Enter your full api_hash string from my.telegram.org."
+                return
+            }
+            resolvedCredentials = TelegramAPICredentials(apiId: parsedID, apiHash: trimmedHash, isCustom: true)
+        }
+
+        let resolvedProxy: TelegramProxySettings
+        if proxyChoice == .direct {
+            resolvedProxy = .disabled
+        } else {
+            let host = proxyServer.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !host.isEmpty else {
+                validationError = "Enter the proxy server hostname or IP address."
+                return
+            }
+            guard let port = Int(proxyPortText.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  (1...65535).contains(port) else {
+                validationError = "Enter a valid TCP port between 1 and 65535."
+                return
+            }
+
+            let kind: TelegramProxyKind
+            switch proxyChoice {
+            case .socks5:
+                kind = .socks5(
+                    username: proxyUsername.trimmingCharacters(in: .whitespacesAndNewlines),
+                    password: proxyPassword
+                )
+            case .http:
+                kind = .http(
+                    username: proxyUsername.trimmingCharacters(in: .whitespacesAndNewlines),
+                    password: proxyPassword,
+                    httpOnly: false
+                )
+            case .mtproto:
+                let secret = mtprotoSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !secret.isEmpty else {
+                    validationError = "Enter the MTProto proxy secret."
+                    return
+                }
+                kind = .mtproto(secret: secret)
+            case .direct:
+                kind = .none
+            }
+
+            resolvedProxy = TelegramProxySettings(
+                isEnabled: true,
+                server: host,
+                port: port,
+                kind: kind
+            )
+        }
+
+        onApply(resolvedCredentials, resolvedProxy)
+    }
+}
