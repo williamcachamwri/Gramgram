@@ -213,6 +213,58 @@ extension GramgramStore {
             stories: loadedStories
         )
 
+        var updated = storyRings
+        if let idx = updated.firstIndex(where: { $0.peerChatId == chatId }) {
+            updated[idx] = summary
+        } else {
+            updated.append(summary)
+        }
+        updated.sort { lhs, rhs in
+            if lhs.isMyStories != rhs.isMyStories { return lhs.isMyStories }
+            if lhs.hasUnreadStories != rhs.hasUnreadStories { return lhs.hasUnreadStories }
+            return (lhs.stories.last?.date ?? .distantPast) > (rhs.stories.last?.date ?? .distantPast)
+        }
+        storyRings = updated
+    }
 
-}
+    private static func parseStoryJSON(_ json: TDJSON, fallbackChatId: Int64) -> TelegramStoryItem? {
+        let sid = json["id"].int32Value ?? 0
+        guard sid != 0 else { return nil }
+        let posterId = json["poster_chat_id"].int64Value ?? fallbackChatId
+        let ts = TimeInterval(json["date"].int64Value ?? Int64(Date().timeIntervalSince1970))
+        let caption = json["caption"]["text"].stringValue ?? ""
+        let viewCount = json["interaction_info"]["view_count"].intValue ?? 0
+        let chosenReaction = json["chosen_reaction_type"].typeName != nil
+
+        let content = json["content"]
+        var photoFileId: Int32?
+        var videoFileId: Int32?
+        var thumbFileId: Int32?
+
+        switch content.typeName {
+        case "storyContentPhoto":
+            let sizes = content["photo"]["sizes"].arrayValue ?? []
+            photoFileId = sizes.last?["photo"]["id"].int32Value
+            thumbFileId = sizes.first?["photo"]["id"].int32Value
+        case "storyContentVideo":
+            videoFileId = content["video"]["video"]["id"].int32Value
+            thumbFileId = content["video"]["thumbnail"]["file"]["id"].int32Value
+        default:
+            break
+        }
+
+        return TelegramStoryItem(
+            id: sid,
+            posterChatId: posterId,
+            date: Date(timeIntervalSince1970: ts),
+            caption: caption,
+            photoFileId: photoFileId,
+            videoFileId: videoFileId,
+            thumbnailFileId: thumbFileId,
+            viewCount: viewCount,
+            isLikedByMe: chosenReaction
+        )
+    }
+
+
 }
