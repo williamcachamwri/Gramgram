@@ -89,5 +89,90 @@ public struct AuthConnectionPopoverView: View {
         }
     }
 
+    public var body: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.md) {
+            headerBar
 
-}
+            Divider()
+
+            apiCredentialsSection
+
+            Divider()
+
+            proxySection
+
+            if let validationError {
+                AuthInlineErrorBanner(message: validationError)
+            }
+
+            footerButtons
+        }
+        .padding(GramgramSpacing.md)
+        .frame(width: 340)
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: GramgramSpacing.xs) {
+            Circle()
+                .fill(connectionState.isOnlineAndSynced ? GramgramPalette.onlineIndicator : Color.orange)
+                .frame(width: 8, height: 8)
+
+            Text("Connection & API")
+                .font(GramgramTypography.sectionTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Spacer()
+
+            Text(connectionState.title)
+                .font(GramgramTypography.captionMeta)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+        }
+    }
+
+    private var apiCredentialsSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            HStack {
+                Text("Telegram API")
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                Button("my.telegram.org") {
+                    if let url = URL(string: "https://my.telegram.org") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .font(GramgramTypography.captionMeta)
+                .buttonStyle(.link)
+            }
+
+            Picker("API Source", selection: $apiMode) {
+                ForEach(APIMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            if apiMode == .custom {
+                VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                    TextField("api_id (numeric)", text: $customApiIDText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(GramgramTypography.codeBlock)
+                        .onChange(of: customApiIDText) { validationError = nil }
+
+                    TextField("api_hash (32-char hex)", text: $customApiHashText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(GramgramTypography.codeBlock)
+                        .onChange(of: customApiHashText) { validationError = nil }
+                }
+                .padding(.top, GramgramSpacing.xxs)
+            } else {
+                Text("Uses the built-in open-source Telegram Desktop API ID (17349).")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+        }
+    }
+
