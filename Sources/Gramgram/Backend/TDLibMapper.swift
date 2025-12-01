@@ -866,5 +866,48 @@ public enum TDLibMapper {
         )
     }
 
+    public static func parseWebPage(_ json: TDJSON) -> WebPagePreview? {
+        guard json != .null, let url = json["url"].stringValue, url.isEmpty == false else {
+            return nil
+        }
+        let descriptionText: String
+        if json["description"].typeName == "formattedText" {
+            descriptionText = json["description"]["text"].stringValue ?? ""
+        } else {
+            descriptionText = json["description"].stringValue ?? ""
+        }
+        let photo = parsePhoto(json["photo"] != .null ? json["photo"] : json["type"]["photo"])
+        let bestW = photo?.bestDisplayVariant?.width ?? 0
+        let bestH = photo?.bestDisplayVariant?.height ?? 0
+        let defaultLarge = (bestW >= 360 && bestW > bestH)
+        let showLarge: Bool = if let explicitShow = json["show_large_media"].boolValue {
+            explicitShow
+        } else if let hasLarge = json["has_large_media"].boolValue {
+            hasLarge && defaultLarge
+        } else {
+            defaultLarge
+        }
+        return WebPagePreview(
+            url: url,
+            displayUrl: json["display_url"].stringValue ?? url,
+            siteName: json["site_name"].stringValue ?? "",
+            author: json["author"].stringValue ?? "",
+            title: json["title"].stringValue ?? "",
+            summary: descriptionText,
+            photo: photo,
+            hasLargeMedia: showLarge,
+            instantViewVersion: json["instant_view_version"].intValue ?? 0
+        )
+    }
+
+    public static func parseEmojiStatusCustomEmojiId(_ status: TDJSON) -> Int64? {
+        guard status != .null else { return nil }
+        let rawId = status["type"]["custom_emoji_id"].int64Value
+            ?? status["type"]["model_custom_emoji_id"].int64Value
+            ?? status["custom_emoji_id"].int64Value
+        guard let rawId, rawId != 0 else { return nil }
+        return rawId
+    }
+
 
 }
