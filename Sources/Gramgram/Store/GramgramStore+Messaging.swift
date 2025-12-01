@@ -603,5 +603,62 @@ extension GramgramStore {
     }
 
     @discardableResult
+    internal func applyUserUpdateToDialogs(_ user: TelegramUserProfile) -> Bool {
+        var didMutate = false
+        for (chatId, var dialog) in dialogsById where dialog.peerId == user.id {
+            if user.id == currentUser?.id {
+                dialog.kind = .savedMessages
+                dialog.title = "Saved Messages"
+                dialog.presence = .savedMessages
+            } else {
+                dialog.kind = user.isBot ? .bot : .direct
+                if dialog.presence.isActiveChatAction == false {
+                    dialog.presence = user.presence
+                }
+                dialog.handle = user.username.isEmpty ? "" : "@\(user.username)"
+                dialog.isVerified = user.isVerified
+                dialog.isPremium = user.isPremium
+                dialog.isScam = user.isScam
+                dialog.isFake = user.isFake
+                dialog.emojiStatusCustomEmojiId = user.emojiStatusCustomEmojiId
+                dialog.hasMainWebApp = user.hasMainWebApp
+                dialog.botActiveUserCount = user.botActiveUserCount
+            }
+            dialogsById[chatId] = dialog
+            didMutate = true
+        }
+        if let emojiId = user.emojiStatusCustomEmojiId {
+            ensureCustomEmojisLoaded([emojiId])
+        }
+        return didMutate
+    }
+
+    internal func restoreBaselinePresence(for chatId: Int64) {
+        restoreBaselinePresenceWithoutRebuild(for: chatId)
+        rebuildFilteredDialogs()
+    }
+
+    internal func restoreBaselinePresenceWithoutRebuild(for chatId: Int64) {
+        if chatId == selectedChatId && activeChatTypingSubtitle != nil {
+            activeChatTypingSubtitle = nil
+        }
+        guard var dialog = dialogsById[chatId] else { return }
+        if dialog.kind == .savedMessages {
+            dialog.presence = .savedMessages
+        } else if dialog.kind == .bot {
+            dialog.presence = .bot
+        } else if dialog.kind == .direct, let user = usersById[dialog.peerId] {
+            dialog.presence = user.presence
+        } else if let sgId = dialog.supergroupId, let sg = supergroupsById[sgId] {
+            let count = sg["member_count"].intValue ?? 0
+            dialog.presence = dialog.kind == .channel ? .subscribers(count) : .members(total: count, online: 0)
+        } else if let bgId = dialog.basicGroupId, let bg = basicGroupsById[bgId] {
+            dialog.presence = .members(total: bg["member_count"].intValue ?? 0, online: 0)
+        } else {
+            dialog.presence = .offline
+        }
+        dialogsById[chatId] = dialog
+    }
+
 
 }
