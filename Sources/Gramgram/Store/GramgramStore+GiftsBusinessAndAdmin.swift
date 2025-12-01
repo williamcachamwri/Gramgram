@@ -1041,6 +1041,67 @@ extension GramgramStore {
         )
     }
 
+    public func saveOwnedBotEdits(
+        botUserId: Int64,
+        name: String,
+        shortDescription: String,
+        description: String
+    ) async throws {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanName.isEmpty {
+            _ = try await engine.send([
+                "@type": "setBotName",
+                "bot_user_id": .int(botUserId),
+                "language_code": "",
+                "name": .string(cleanName)
+            ])
+        }
+
+        _ = try await engine.send([
+            "@type": "setBotInfoShortDescription",
+            "bot_user_id": .int(botUserId),
+            "language_code": "",
+            "short_description": .string(shortDescription.trimmingCharacters(in: .whitespacesAndNewlines))
+        ])
+
+        _ = try await engine.send([
+            "@type": "setBotInfoDescription",
+            "bot_user_id": .int(botUserId),
+            "language_code": "",
+            "description": .string(description.trimmingCharacters(in: .whitespacesAndNewlines))
+        ])
+
+        if let chatId = selectedChatId {
+            await loadActivePeerFullInfo(for: chatId)
+            await loadRichPeerExtras(for: chatId)
+        }
+    }
+
+    public func updateOwnedBotProfilePhoto(botUserId: Int64, imageURL: URL) async throws {
+        var staged = try Self.stageUploadFile(imageURL)
+        staged = try Self.transcodePhotoIfExceedingTelegramLimit(
+            staged,
+            maxDimension: 1280,
+            maxBytes: 8_000_000,
+            forceJPEG: true
+        )
+        _ = try await engine.send([
+            "@type": "setBotProfilePhoto",
+            "bot_user_id": .int(botUserId),
+            "photo": [
+                "@type": "inputChatPhotoStatic",
+                "photo": [
+                    "@type": "inputFileLocal",
+                    "path": .string(staged.path(percentEncoded: false))
+                ]
+            ]
+        ])
+        if let chatId = selectedChatId {
+            await loadActivePeerFullInfo(for: chatId)
+            await loadRichPeerExtras(for: chatId)
+        }
+    }
+
 
 }
 }
