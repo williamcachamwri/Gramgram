@@ -1071,3 +1071,45 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Semantic category driving `LiquidGlassToastBannerView` icon and accent tinting.
+public enum GramgramToastKind: Equatable, Hashable, Sendable {
+    case success
+    case info
+    case copied
+    case muted(Bool)
+    case botResponse
+    case warning
+    case error
+}
+
+/// Native macOS HIG alert payload for Telegram bot callback alerts (`show_alert: true` / bot response dialogs) and errors.
+public struct TelegramNativeAlert: Identifiable, Equatable, Hashable, Sendable {
+    public let id: UUID
+    public let title: String
+    public let message: String
+
+    public init(id: UUID = UUID(), title: String, message: String) {
+        self.id = id
+        self.title = title
+        self.message = message
+    }
+}
+
+/// Transient workspace notification banner rendered in Apple Tahoe Liquid Glass.
+public struct GramgramToast: Identifiable, Equatable, Hashable, Sendable {
+    public let id: UUID
+    public let title: String
+    public let subtitle: String?
+    public let kind: GramgramToastKind
+
+    public init(
+        id: UUID = UUID(),
+        title: String,
+        subtitle: String? = nil,
+        kind: GramgramToastKind = .info
+    ) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.kind = kind
+    }
+}
