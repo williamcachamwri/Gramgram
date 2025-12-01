@@ -1095,6 +1095,67 @@ extension GramgramStore {
         var senderChatId: Int64?
         var senderName = "Telegram"
         var senderAvatarFileId: Int32?
+        var senderColorSlot: PeerColorSlot = .from(peerId: chatId)
+        var senderEmojiStatusId: Int64?
+        var senderIsPremium = false
+
+        if senderObj.typeName == "messageSenderUser", let uid = senderObj["user_id"].int64Value {
+            senderUserId = uid
+            senderColorSlot = .from(peerId: uid)
+            if let user = usersById[uid] {
+                senderName = user.fullName
+                senderAvatarFileId = user.avatarFileId
+                senderEmojiStatusId = user.emojiStatusCustomEmojiId
+                senderIsPremium = user.isPremium
+            } else if isOut, let me = currentUser {
+                senderName = me.fullName
+                senderAvatarFileId = me.avatarFileId
+                senderEmojiStatusId = me.emojiStatusCustomEmojiId
+                senderIsPremium = me.isPremium
+            }
+        } else if senderObj.typeName == "messageSenderChat", let cid = senderObj["chat_id"].int64Value {
+            senderChatId = cid
+            senderColorSlot = .from(peerId: cid)
+            if let chat = dialogsById[cid] {
+                senderName = chat.title
+                senderAvatarFileId = chat.avatarFileId
+                senderEmojiStatusId = chat.emojiStatusCustomEmojiId
+                senderIsPremium = chat.isPremium
+            }
+        }
+
+        let (payload, formatted) = TDLibMapper.parseMessageContent(json["content"])
+        let interaction = TDLibMapper.parseInteractionInfo(json["interaction_info"])
+        let dateUnix = json["date"].int64Value ?? Int64(Date.now.timeIntervalSince1970)
+        let timestamp = Date(timeIntervalSince1970: TimeInterval(dateUnix))
+        let editUnix = json["edit_date"].int64Value ?? 0
+
+        let replyObj = json["reply_to"]
+        let replyMsgId = replyObj["message_id"].int64Value
+        let replyChatId = replyObj["chat_id"].int64Value ?? chatId
+        let replyQuoteText = replyObj["quote"]["text"]["text"].stringValue
+        var replyPreview: ReplyPreview?
+        if let replyMsgId, replyMsgId != 0,
+           let target = messagesByChatId[replyChatId]?.first(where: { $0.id == replyMsgId }) {
+            replyPreview = ReplyPreview(
+                chatId: replyChatId,
+                messageId: replyMsgId,
+                senderName: target.senderName,
+                excerpt: target.text.isEmpty ? (target.content.sidebarMediaBadge ?? "Message") : target.text,
+                quoteText: replyQuoteText,
+                mediaBadge: target.content.sidebarMediaBadge
+            )
+        } else if let replyQuoteText, !replyQuoteText.isEmpty, let replyMsgId, replyMsgId != 0 {
+            replyPreview = ReplyPreview(
+                chatId: replyChatId,
+                messageId: replyMsgId,
+                senderName: "Quoted Reply",
+                excerpt: replyQuoteText,
+                quoteText: replyQuoteText
+            )
+        }
+
+        let viaBotUserId = json["via_bot_user_id"].int64Value ?? 0
 
 }
 }
