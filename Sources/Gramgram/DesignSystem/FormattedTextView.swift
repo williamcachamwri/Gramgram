@@ -1221,3 +1221,56 @@ private struct AnimatedCustomEmojiLayoutOverlayModifier: ViewModifier {
 
 /// Zero-idle-CPU `TextRenderer` drawing Telegram's blurred particle-speckle veil over unrevealed spoiler runs
 /// and optionally suppressing static placeholder glyphs under live animated Custom Emoji overlays.
+private struct SpoilerVeilTextRenderer: TextRenderer {
+    var revealProgress: Double
+    var maskColor: Color
+    var reduceMotion: Bool
+    var hideCustomEmojiGlyphs: Bool = false
+
+    var animatableData: Double {
+        get { revealProgress }
+        set { revealProgress = newValue }
+    }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            for run in line {
+                if run[SpoilerRunAttribute.self] != nil && revealProgress < 0.995 {
+                    let bounds = run.typographicBounds.rect
+                    let veilOpacity = max(0, 1.0 - revealProgress)
+
+                    if revealProgress > 0.01 && !(hideCustomEmojiGlyphs && run[CustomEmojiRunAttribute.self] != nil) {
+                        var revealedCtx = context
+                        revealedCtx.opacity = revealProgress
+                        if !reduceMotion {
+                            revealedCtx.addFilter(.blur(radius: veilOpacity * 5.0))
+                        }
+                        revealedCtx.draw(run)
+                    }
+
+                    var veilCtx = context
+                    veilCtx.opacity = veilOpacity
+                    let pillRect = bounds.insetBy(dx: -2, dy: -0.5)
+                    let pillPath = Path(roundedRect: pillRect, cornerRadius: 4)
+                    veilCtx.fill(pillPath, with: .color(maskColor.opacity(reduceMotion ? 0.28 : 0.14)))
+
+                    if !reduceMotion {
+                        var blurredGlyphCtx = context
+                        blurredGlyphCtx.opacity = veilOpacity * 0.45
+                        blurredGlyphCtx.addFilter(.blur(radius: 4.2))
+                        blurredGlyphCtx.draw(run)
+
+                        drawSpeckleField(in: pillRect, into: &veilCtx)
+                    }
+                } else if hideCustomEmojiGlyphs && run[CustomEmojiRunAttribute.self] != nil {
+                    // Drawn by AnimatedCustomEmojiLayoutOverlayModifier (`CustomEmojiInlineIconView`)
+                    continue
+                } else {
+                    context.draw(run)
+                }
+            }
+        }
+    }
+
+
+}
