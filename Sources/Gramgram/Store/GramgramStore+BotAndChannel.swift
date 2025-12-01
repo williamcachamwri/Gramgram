@@ -278,5 +278,92 @@ extension GramgramStore {
         }
     }
 
+    public func activeSlowModeExpiresAt(for chatId: Int64) -> Date? {
+        guard let dialog = dialogsById[chatId],
+              dialog.slowModeDelaySeconds > 0,
+              !effectivePermissions(for: chatId).isExemptFromSlowMode,
+              let exp = slowModeExpiresAtByChatId[chatId],
+              exp > Date()
+        else {
+            return nil
+        }
+        return exp
+    }
+
+    internal func armSlowModeCooldownIfNeeded(for chatId: Int64) {
+        guard let dialog = dialogsById[chatId],
+              dialog.slowModeDelaySeconds > 0,
+              !effectivePermissions(for: chatId).isExemptFromSlowMode
+        else {
+            return
+        }
+        let exp = Date().addingTimeInterval(TimeInterval(dialog.slowModeDelaySeconds))
+        slowModeExpiresAtByChatId[chatId] = exp
+    }
+
+    internal func computeMembershipAndSendRights(
+        chatId: Int64,
+        kind: PeerKind,
+        supergroupId: Int64?,
+        basicGroupId: Int64?
+    ) -> (isMember: Bool, canSendMessages: Bool) {
+        let baseCanSend = chatBaseCanSendByChatId[chatId] ?? true
+
+        if let sgId = supergroupId, let sg = supergroupsById[sgId] {
+            let status = sg["status"]
+            let isChannel = (sg["is_channel"].boolValue ?? (kind == .channel))
+            let isMember = status != .null ? isActiveMemberStatus(status) : true
+
+            if isChannel {
+                switch status.typeName {
+                case "chatMemberStatusCreator":
+                    return (isMember, true)
+                case "chatMemberStatusAdministrator":
+                    let canPost = status["rights"]["can_post_messages"].boolValue ?? false
+                    return (isMember, canPost)
+                default:
+                    return (isMember, false)
+                }
+            } else {
+                guard isMember else {
+                    let joinRequired = sg["join_to_send_messages"].boolValue ?? true
+                    return (false, joinRequired ? false : baseCanSend)
+                }
+                switch status.typeName {
+                case "chatMemberStatusCreator", "chatMemberStatusAdministrator":
+                    return (true, true)
+                case "chatMemberStatusRestricted":
+                    let restrictedSend = status["permissions"]["can_send_basic_messages"].boolValue ?? false
+                    return (true, restrictedSend && baseCanSend)
+                case "chatMemberStatusBanned":
+                    return (false, false)
+                default:
+                    return (true, baseCanSend)
+                }
+            }
+        }
+
+        if let bgId = basicGroupId, let bg = basicGroupsById[bgId] {
+            let status = bg["status"]
+            let isActive = bg["is_active"].boolValue ?? true
+            let isMember = (status != .null ? isActiveMemberStatus(status) : true) && isActive
+            guard isMember else { return (false, false) }
+            switch status.typeName {
+            case "chatMemberStatusCreator", "chatMemberStatusAdministrator":
+                return (true, true)
+            case "chatMemberStatusRestricted":
+                let restrictedSend = status["permissions"]["can_send_basic_messages"].boolValue ?? false
+                return (true, restrictedSend && baseCanSend)
+            default:
+                return (true, baseCanSend)
+            }
+        }
+
+        if kind == .channel {
+            return (true, false)
+        }
+        return (true, baseCanSend)
+    }
+
 
 }
