@@ -341,5 +341,83 @@ public final class GramgramStore {
     @ObservationIgnored internal var callAutoDismissTask: Task<Void, Never>?
     @ObservationIgnored internal var dismissedCallIds: Set<Int32> = []
     public internal(set) var selectedDialog: DialogSummary?
+    private var hasStartedEngine = false
+
+    public init(
+        accountSlot: Int = UserDefaults.standard.integer(forKey: "gramgram.activeAccountSlot"),
+        engine: TDLibEngine = TDLibEngine(),
+        diagnosticsClient: TDesktopDiagnosticsClient = TDesktopDiagnosticsClient(),
+        autoStart: Bool = true
+    ) {
+        let clampedSlot = max(0, min(3, accountSlot))
+        self.accountSlot = clampedSlot
+        self.engine = engine
+        TDLibMediaStreamLoader.shared.bind(engine: engine)
+        self.diagnosticsClient = diagnosticsClient
+        self.apiCredentials = TDLibConfigurationStore.loadCredentials()
+        self.proxySettings = TDLibConfigurationStore.loadProxySettings()
+        self.backendReport = diagnosticsClient.inspectBackend(workspaceHint: nil)
+
+        let defaults = UserDefaults.standard
+        self.useAtmosphericCanvas = defaults.object(forKey: "gramgram.pref.atmosphericCanvas") as? Bool ?? true
+        self.sendWithReturnKey = defaults.object(forKey: "gramgram.pref.sendWithReturn") as? Bool ?? true
+        self.showCompactTimestamps = defaults.object(forKey: "gramgram.pref.compactTimestamps") as? Bool ?? true
+        self.recentlyUsedEmojis = defaults.stringArray(forKey: "gramgram.pref.recentEmojis")
+            ?? ["👍", "❤️", "😂", "🔥", "🎉", "👏", "🤔", "😭"]
+
+        let root = Self.tdlibDirectory(forAccountSlot: clampedSlot)
+        self.tdlibRootDirectory = root
+
+        // Detect existing authorized TDLib session on disk (`td.binlog` + `db.sqlite`) so relaunch NEVER flashes QR login!
+        let binlogPath = root.appendingPathComponent("database/td.binlog").path
+        let sqlitePath = root.appendingPathComponent("database/db.sqlite").path
+        let binlogSize = (try? FileManager.default.attributesOfItem(atPath: binlogPath)[.size] as? Int64) ?? 0
+        let hasExistingTDLibSession = FileManager.default.fileExists(atPath: sqlitePath) && binlogSize > 8_192
+        let sessionKey = clampedSlot <= 0 ? "gramgram.hasAuthorizedSession" : "gramgram.hasAuthorizedSession.slot.\(clampedSlot)"
+        let savedSessionFlag = defaults.bool(forKey: sessionKey)
+        self.hasAuthorizedSession = savedSessionFlag || hasExistingTDLibSession
+        if self.hasAuthorizedSession && !savedSessionFlag {
+            defaults.set(true, forKey: sessionKey)
+        }
+
+        // Frame-0 Cold Start (`<10ms`): hydrate chats, avatars, folders, forum topics, and recent messages immediately!
+        hydrateFromDiskCacheOnInit()
+
+        if autoStart {
+            startEngineIfNeeded()
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task.immediate { @MainActor in
+                self.flushDiskCacheSynchronously()
+                await self.shutdown()
+            }
+        }
+
+        signal(SIGTERM, SIG_IGN)
+        let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        termSource.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                self?.flushDiskCacheSynchronously()
+                if let self {
+                    Task.immediate { @MainActor in
+                        await self.shutdown()
+                        exit(0)
+                    }
+                } else {
+                    exit(0)
+                }
+            }
+        }
+        termSource.resume()
+        self.sigtermSource = termSource
+    }
+
+    /// Gracefully flushes the workspace cache and closes the underlying TDLib engine session before process exit.
 
 }
