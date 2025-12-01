@@ -95,3 +95,85 @@ public struct TelegramAPICredentials: Codable, Equatable, Sendable {
 }
 
 /// Proxy protocol configuration supported by TDLib `addProxy`.
+public enum TelegramProxyKind: Hashable, Codable, Sendable {
+    case none
+    case socks5(username: String, password: String)
+    case mtproto(secret: String)
+    case http(username: String, password: String, httpOnly: Bool)
+}
+
+/// User-configurable SOCKS5, MTProto, or HTTP proxy settings persisted locally.
+public struct TelegramProxySettings: Hashable, Codable, Sendable {
+    public var isEnabled: Bool
+    public var server: String
+    public var port: Int
+    public var kind: TelegramProxyKind
+
+    public static let disabled = TelegramProxySettings(
+        isEnabled: false,
+        server: "",
+        port: 1080,
+        kind: .none
+    )
+
+    /// Creates proxy configuration settings.
+    public init(isEnabled: Bool, server: String, port: Int, kind: TelegramProxyKind) {
+        self.isEnabled = isEnabled
+        self.server = server
+        self.port = port
+        self.kind = kind
+    }
+}
+
+/// Standard telephony country calling code entry returned by TDLib `getCountries` or ISO fallback table.
+public struct CountryCallingCode: Identifiable, Hashable, Codable, Sendable {
+    public var countryCode: String
+    public var name: String
+    public var callingCode: String
+
+    public var id: String { "\(countryCode)-\(callingCode)" }
+
+    /// Unicode regional indicator flag for the ISO 3166-1 alpha-2 country code.
+    public var flagEmoji: String {
+        let base: UInt32 = 127397
+        var scalars = String.UnicodeScalarView()
+        for scalar in countryCode.uppercased().unicodeScalars {
+            if let flagScalar = UnicodeScalar(base + scalar.value) {
+                scalars.append(flagScalar)
+            }
+        }
+        return scalars.isEmpty ? "🌐" : String(scalars)
+    }
+
+    /// Creates a country calling code entry.
+    public init(countryCode: String, name: String, callingCode: String) {
+        self.countryCode = countryCode
+        self.name = name
+        self.callingCode = callingCode
+    }
+
+    /// Standard ITU-T E.164 calling codes used before TDLib `getCountries` finishes loading.
+    public static let defaultCatalog: [CountryCallingCode] = [
+        CountryCallingCode(countryCode: "US", name: "United States", callingCode: "1"),
+        CountryCallingCode(countryCode: "CA", name: "Canada", callingCode: "1"),
+        CountryCallingCode(countryCode: "GB", name: "United Kingdom", callingCode: "44"),
+        CountryCallingCode(countryCode: "DE", name: "Germany", callingCode: "49"),
+        CountryCallingCode(countryCode: "FR", name: "France", callingCode: "33"),
+        CountryCallingCode(countryCode: "NL", name: "Netherlands", callingCode: "31"),
+        CountryCallingCode(countryCode: "CH", name: "Switzerland", callingCode: "41"),
+        CountryCallingCode(countryCode: "SE", name: "Sweden", callingCode: "46"),
+        CountryCallingCode(countryCode: "ES", name: "Spain", callingCode: "34"),
+        CountryCallingCode(countryCode: "IT", name: "Italy", callingCode: "39"),
+        CountryCallingCode(countryCode: "UA", name: "Ukraine", callingCode: "380"),
+        CountryCallingCode(countryCode: "PL", name: "Poland", callingCode: "48"),
+        CountryCallingCode(countryCode: "AE", name: "United Arab Emirates", callingCode: "971"),
+        CountryCallingCode(countryCode: "IL", name: "Israel", callingCode: "972"),
+        CountryCallingCode(countryCode: "IN", name: "India", callingCode: "91"),
+        CountryCallingCode(countryCode: "SG", name: "Singapore", callingCode: "65"),
+        CountryCallingCode(countryCode: "JP", name: "Japan", callingCode: "81"),
+        CountryCallingCode(countryCode: "KR", name: "South Korea", callingCode: "82"),
+        CountryCallingCode(countryCode: "AU", name: "Australia", callingCode: "61"),
+        CountryCallingCode(countryCode: "BR", name: "Brazil", callingCode: "55"),
+        CountryCallingCode(countryCode: "MX", name: "Mexico", callingCode: "52")
+    ]
+}
