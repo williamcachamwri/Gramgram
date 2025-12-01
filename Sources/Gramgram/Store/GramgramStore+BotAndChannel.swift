@@ -1157,3 +1157,55 @@ extension GramgramStore {
     }
 
     /// Queries allowed Unicode and Custom Emoji reactions for `(chatId, messageId)` via TDLib `getMessageAvailableReactions`.
+    public func fetchAvailableReactions(chatId: Int64, messageId: Int64) async -> [AvailableReactionItem] {
+        guard let resp = try? await engine.send([
+            "@type": "getMessageAvailableReactions",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "row_size": 8
+        ]) else {
+            return ["❤️", "👍", "👎", "😂", "🔥", "🎉", "😢"].map { AvailableReactionItem(emoji: $0) }
+        }
+
+        var results: [AvailableReactionItem] = []
+        var seenIds = Set<String>()
+        var customIdsToLoad: [Int64] = []
+
+        for sectionKey in ["top_reactions", "recent_reactions", "popular_reactions"] {
+            for entry in resp[sectionKey].arrayValue ?? [] {
+                let needsPremium = entry["needs_premium"].boolValue ?? false
+                let rType = entry["type"]
+                switch rType.typeName {
+                case "reactionTypeEmoji":
+                    guard let emoji = rType["emoji"].stringValue, emoji.isEmpty == false else { continue }
+                    let item = AvailableReactionItem(emoji: emoji, customEmojiId: nil, needsPremium: needsPremium)
+                    if seenIds.insert(item.id).inserted {
+                        results.append(item)
+                    }
+                case "reactionTypeCustomEmoji":
+                    guard let customId = rType["custom_emoji_id"].int64Value, customId != 0 else { continue }
+                    let fallback = customEmojiStickers[customId]?.emoji ?? "✨"
+                    let item = AvailableReactionItem(
+                        emoji: fallback.isEmpty ? "✨" : fallback,
+                        customEmojiId: customId,
+                        needsPremium: needsPremium
+                    )
+                    if seenIds.insert(item.id).inserted {
+                        results.append(item)
+                        customIdsToLoad.append(customId)
+                    }
+                default:
+                    break
+                }
+            }
+        }
+
+        if customIdsToLoad.isEmpty == false {
+            ensureCustomEmojisLoaded(customIdsToLoad)
+        }
+        if results.isEmpty {
+            return ["❤️", "👍", "👎", "😂", "🔥", "🎉", "😢"].map { AvailableReactionItem(emoji: $0) }
+        }
+        return results
+    }
+
