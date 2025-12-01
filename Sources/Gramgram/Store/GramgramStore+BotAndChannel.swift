@@ -715,3 +715,45 @@ extension GramgramStore {
     }
 
     /// Invokes a custom Bot Mini Web App method (`web_app_invoke_custom_method` -> `sendWebAppCustomRequest`, e.g. `CloudStorage`).
+    public func invokeWebAppCustomMethod(botUserId: Int64, method: String, parametersJSON: String) async -> (result: String?, error: String?) {
+        do {
+            let resp = try await engine.send([
+                "@type": "sendWebAppCustomRequest",
+                "bot_user_id": .int(botUserId),
+                "method": .string(method),
+                "parameters": .string(parametersJSON.isEmpty ? "{}" : parametersJSON)
+            ])
+            return (resp["result"].stringValue ?? "{}", nil)
+        } catch {
+            return (nil, error.message)
+        }
+    }
+
+    /// Grants write access to a Mini App bot (`web_app_request_write_access` -> `allowBotToSendMessages`).
+    public func allowBotWriteAccess(botUserId: Int64) async -> Bool {
+        do {
+            _ = try await engine.send([
+                "@type": "allowBotToSendMessages",
+                "bot_user_id": .int(botUserId)
+            ])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Closes the active Bot Mini Web App sheet and notifies TDLib (`closeWebApp`) when `launchId != 0`.
+    public func closeActiveWebApp() {
+        let launchId = activeWebAppSession?.launchId ?? 0
+        activeWebAppSession = nil
+        if launchId != 0 {
+            Task {
+                await engine.sendFireAndForget([
+                    "@type": "closeWebApp",
+                    "web_app_launch_id": .string(String(launchId))
+                ])
+            }
+        }
+    }
+
+    /// Sends result data from a Bot Mini Web App (`web_app_data_send` -> `sendWebAppData`) and closes the Mini App sheet.
