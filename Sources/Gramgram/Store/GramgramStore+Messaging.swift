@@ -660,5 +660,119 @@ extension GramgramStore {
         dialogsById[chatId] = dialog
     }
 
+    internal func computeUnreadCount(for list: ChatListSelection) -> Int {
+        dialogsById.values.reduce(into: 0) { sum, dialog in
+            if dialog.sortOrder(in: list) != 0 && dialog.isMuted == false {
+                sum += dialog.unreadCount
+            }
+        }
+    }
+
+    internal func rebuildFilteredDialogs() {
+        let allValues = Array(dialogsById.values)
+
+        // Update selectedDialog snapshot only if changed
+        let nextSelected = selectedChatId.flatMap { dialogsById[$0] }
+        if selectedDialog != nextSelected {
+            selectedDialog = nextSelected
+        }
+
+        // Compute main & archive unread badges once per rebuild
+        var mainUnread = 0
+        var archiveUnread = 0
+        for dialog in allValues where dialog.isMuted == false && dialog.unreadCount > 0 {
+            if dialog.sortOrder(in: .main) != 0 {
+                mainUnread += dialog.unreadCount
+            }
+            if dialog.sortOrder(in: .archive) != 0 {
+                archiveUnread += dialog.unreadCount
+            }
+        }
+        updateUnreadTotalsAndDockBadge(mainTotal: mainUnread, archiveTotal: archiveUnread)
+
+        let nextAllDialogs = allValues
+            .filter { $0.sortOrder(in: .main) != 0 || ($0.positions.isEmpty && $0.lastMessageId != nil) }
+            .sorted { lhs, rhs in
+                let lOrder = lhs.sortOrder(in: .main)
+                let rOrder = rhs.sortOrder(in: .main)
+                if lOrder != rOrder { return lOrder > rOrder }
+                return lhs.lastActivityAt > rhs.lastActivityAt
+            }
+        if dialogs != nextAllDialogs {
+            dialogs = nextAllDialogs
+        }
+
+        let nextArchived = allValues
+            .filter { $0.sortOrder(in: .archive) != 0 }
+            .sorted { $0.sortOrder(in: .archive) > $1.sortOrder(in: .archive) }
+        if archivedDialogs != nextArchived {
+            archivedDialogs = nextArchived
+        }
+
+        let needle = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeList = selectedChatList
+        let quickFilter = sidebarQuickFilter
+
+        let visibleInList = allValues.filter { dialog in
+            if needle.isEmpty == false {
+                return dialog.title.localizedStandardContains(needle)
+                    || dialog.handle.localizedStandardContains(needle)
+                    || dialog.lastMessagePreview.localizedStandardContains(needle)
+            }
+
+            // Include chats placed in `activeList`; for `.main`, also include joined groups/channels/DMs whose initial position is still in-flight so zero chats vanish!
+            let inList: Bool = switch activeList {
+            case .main:
+                dialog.sortOrder(in: .main) != 0
+                    || (dialog.sortOrder(in: .archive) == 0 && (dialog.lastMessageId != nil || dialog.kind.isGroupOrChannel || dialog.kind == .savedMessages))
+            case .archive:
+                dialog.sortOrder(in: .archive) != 0
+            case .folder:
+                dialog.sortOrder(in: activeList) != 0
+            }
+            guard inList else { return false }
+
+            switch quickFilter {
+            case .all:
+                return true
+            case .unread:
+                return dialog.unreadCount > 0 || dialog.isMarkedAsUnread
+            case .groups:
+                return dialog.kind == .basicGroup || dialog.kind == .supergroup
+            case .channels:
+                return dialog.kind == .channel
+            }
+        }
+
+        let nextFiltered = visibleInList.sorted { lhs, rhs in
+            let lPinned = lhs.isPinned(in: activeList)
+            let rPinned = rhs.isPinned(in: activeList)
+            if lPinned != rPinned { return lPinned && !rPinned }
+            let lOrder = lhs.sortOrder(in: activeList)
+            let rOrder = rhs.sortOrder(in: activeList)
+            if lOrder != rOrder { return lOrder > rOrder }
+            return lhs.lastActivityAt > rhs.lastActivityAt
+        }
+        if filteredDialogs != nextFiltered {
+            filteredDialogs = nextFiltered
+        }
+
+        // Update folder unread counts only when changed
+        if chatFolders.isEmpty == false {
+            var updatedFolders = chatFolders
+            var foldersChanged = false
+            for idx in updatedFolders.indices {
+                let count = computeUnreadCount(for: .folder(id: updatedFolders[idx].id))
+                if updatedFolders[idx].unreadCount != count {
+                    updatedFolders[idx].unreadCount = count
+                    foldersChanged = true
+                }
+            }
+            if foldersChanged {
+                chatFolders = updatedFolders
+            }
+        }
+    }
+
 
 }
