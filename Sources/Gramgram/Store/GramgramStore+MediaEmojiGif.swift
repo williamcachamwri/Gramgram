@@ -175,5 +175,60 @@ extension GramgramStore {
         }
     }
 
+    // MARK: - Native Emoji -> GIF & Live `@gif` Inline Engine + Saved GIFs
+
+    /// Loads the user's real Saved GIFs (`getSavedAnimations`) from TDLib.
+    @discardableResult
+    public func getSavedAnimations() async -> [AnimationAttachment] {
+        guard authState.isReady,
+              let resp = try? await engine.send(["@type": "getSavedAnimations"])
+        else {
+            return savedAnimations
+        }
+        harvestFilesRecursively(from: resp)
+        let parsed = (resp["animations"].arrayValue ?? []).compactMap { TDLibMapper.parseAnimation($0) }
+        savedAnimations = parsed
+        for anim in parsed.prefix(16) {
+            if let thumbId = anim.thumbnailFileId {
+                downloadFile(fileId: thumbId, priority: 12)
+            }
+            downloadFile(fileId: anim.fileId, priority: 8)
+        }
+        return parsed
+    }
+
+    /// Saves an animation to the user's Saved GIFs (`addSavedAnimation`).
+    public func addSavedAnimation(fileId: Int32) async {
+        do {
+            _ = try await engine.send([
+                "@type": "addSavedAnimation",
+                "animation": [
+                    "@type": "inputFileId",
+                    "id": .int(Int64(fileId))
+                ]
+            ])
+            _ = await getSavedAnimations()
+            showTransientStatus("Saved to GIFs")
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Removes an animation from the user's Saved GIFs (`removeSavedAnimation`).
+    public func removeSavedAnimation(fileId: Int32) async {
+        do {
+            _ = try await engine.send([
+                "@type": "removeSavedAnimation",
+                "animation": [
+                    "@type": "inputFileId",
+                    "id": .int(Int64(fileId))
+                ]
+            ])
+            savedAnimations.removeAll { $0.fileId == fileId }
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
 
 }
