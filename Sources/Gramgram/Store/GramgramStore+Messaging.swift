@@ -3048,5 +3048,53 @@ extension GramgramStore {
     }
 
     /// P1.7 — Loads all pending scheduled messages in `chatId` (`getChatScheduledMessages`).
+    public func fetchScheduledMessages(for chatId: Int64) async -> [ChatMessage] {
+        guard let resp = try? await engine.send([
+            "@type": "getChatScheduledMessages",
+            "chat_id": .int(chatId)
+        ]) else {
+            return []
+        }
+        let rawList = resp["messages"].arrayValue ?? []
+        var items: [ChatMessage] = []
+        for raw in rawList {
+            if let parsed = parseMessage(raw) {
+                items.append(parsed)
+            }
+        }
+        items.sort { $0.timestamp < $1.timestamp }
+        if var dialog = dialogsById[chatId] {
+            dialog.hasScheduledMessages = !items.isEmpty
+            dialogsById[chatId] = dialog
+            rebuildFilteredDialogs()
+        }
+        return items
+    }
+
+    /// P1.7 — Immediately delivers a scheduled message (`editMessageSchedulingState` with `.null` state).
+    public func sendScheduledMessageNow(chatId: Int64, messageId: Int64) async {
+        _ = try? await engine.send([
+            "@type": "editMessageSchedulingState",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "scheduling_state": .null
+        ])
+    }
+
+    /// P1.7 — Reschedules an existing scheduled message to a new `Date`.
+    public func rescheduleMessage(chatId: Int64, messageId: Int64, newDate: Date) async {
+        _ = try? await engine.send([
+            "@type": "editMessageSchedulingState",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "scheduling_state": [
+                "@type": "messageSchedulingStateSendAtDate",
+                "send_date": .int(Int64(newDate.timeIntervalSince1970))
+            ]
+        ])
+    }
+
+    /// Transcodes any raster image exceeding Telegram's `10 MB` (`10,485,760 bytes`) photo limit or `maxDimension`
+    /// into a crisp Display-P3/sRGB JPEG using `ImageIO` (`CGImageDestination`) so PNG screenshots never fail upload!
 
 }
