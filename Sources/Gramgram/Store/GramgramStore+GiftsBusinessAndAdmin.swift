@@ -840,6 +840,57 @@ extension GramgramStore {
         return items
     }
 
+    // MARK: Saved Messages Reaction Tags (#7)
+
+    public func loadSavedMessagesReactionTags() async {
+        guard let resp = try? await engine.send([
+            "@type": "getSavedMessagesTags",
+            "saved_messages_topic_id": 0
+        ]) else { return }
+
+        let tags: [SavedMessagesReactionTag] = (resp["tags"].arrayValue ?? []).compactMap { node in
+            let rType = node["tag"]
+            let emoji = rType["emoji"].stringValue ?? "⭐"
+            let ceId = rType["custom_emoji_id"].int64Value
+            let count = node["count"].intValue ?? 0
+            guard count > 0 else { return nil }
+            return SavedMessagesReactionTag(
+                emoji: emoji,
+                customEmojiId: ceId,
+                label: node["label"].stringValue ?? "",
+                count: count
+            )
+        }
+        savedMessagesTags = tags
+    }
+
+    internal func applySavedMessagesTagFilter() async {
+        guard let dialog = selectedDialog, dialog.kind == .savedMessages else { return }
+        guard let tagEmoji = selectedSavedMessagesTagEmoji else {
+            syncActiveChatDerivedMessages()
+            return
+        }
+
+        if let resp = try? await engine.send([
+            "@type": "searchChatMessages",
+            "chat_id": .int(dialog.id),
+            "query": "",
+            "from_message_id": 0,
+            "offset": 0,
+            "limit": 50,
+            "filter": ["@type": "searchMessagesFilterEmpty"],
+            "saved_messages_tag": [
+                "@type": "reactionTypeEmoji",
+                "emoji": .string(tagEmoji)
+            ]
+        ]) {
+            let filtered = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }.sorted(by: Self.isMessageOrderedBefore)
+            var clustered = filtered
+            recomputeMessageClusters(&clustered)
+            activeMessages = clustered
+        }
+    }
+
 
 }
 }
