@@ -1,0 +1,53 @@
+import AppKit
+import SwiftUI
+
+/// Synchronous `@MainActor` lookup bridge allowing `FormattedTextView` in `DesignSystem`
+/// to resolve downloaded TDLib `textEntityTypeCustomEmoji` images inline at locked 120fps.
+public struct CustomEmojiImageLookup: Sendable {
+    public let resolve: @MainActor @Sendable (Int64, CGFloat) -> NSImage?
+    public let version: Int
+
+    public init(
+        resolve: @escaping @MainActor @Sendable (Int64, CGFloat) -> NSImage?,
+        version: Int = 0
+    ) {
+        self.resolve = resolve
+        self.version = version
+    }
+}
+
+/// Live `@MainActor` view factory allowing `FormattedTextView` to mount animated `.tgs` / `.webm`
+/// `CustomEmojiInlineIconView` overlays over inline `textEntityTypeCustomEmoji` runs when stationary.
+public struct AnimatedCustomEmojiViewFactory: Sendable {
+    public let makeView: @MainActor @Sendable (Int64, CGFloat) -> AnyView
+
+    public init(
+        makeView: @escaping @MainActor @Sendable (Int64, CGFloat) -> AnyView
+    ) {
+        self.makeView = makeView
+    }
+}
+
+extension EnvironmentValues {
+    @Entry public var customEmojiImageLookup: CustomEmojiImageLookup? = nil
+    @Entry public var animatedCustomEmojiFactory: AnimatedCustomEmojiViewFactory? = nil
+}
+
+/// Semantic callback action emitted when a user clicks an interactive TDLib text entity.
+public enum FormattedEntityAction: Hashable, Sendable {
+    case url(URL)
+    case mention(String)
+    case mentionUser(userID: Int64, text: String)
+    case hashtag(String)
+    case cashtag(String)
+    case botCommand(String)
+    case email(String)
+    case phoneNumber(String)
+}
+
+/// Renders real TDLib `FormattedTextContent` in native SwiftUI at locked 120fps.
+///
+/// - Fast-paths plain messages (`entities.isEmpty`) directly to intrinsic `Text(content.text)` with zero allocations.
+/// - Caches segmented blocks, pre-built `AttributedString` runs, inline custom emoji `Text` compositions,
+///   and syntax-highlighted `PreCode` blocks in `NSCache` so `LazyVStack` scrolling never recomputes UTF-16 ranges inside `body`.
+/// - Preserves intrinsic text width (never stretches short bubbles like `"Hi"` or `"Ok"`).
