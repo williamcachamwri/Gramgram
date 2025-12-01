@@ -952,5 +952,122 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// Indicates whether the chat is pinned inside `list`.
+    public func isPinned(in list: ChatListSelection) -> Bool {
+        positions.first { $0.list == list }?.isPinned ?? false
+    }
 
+    /// Returns the 64-bit TDLib sort order inside `list` (`0` means not visible in that list).
+    public func sortOrder(in list: ChatListSelection) -> Int64 {
+        positions.first { $0.list == list }?.order ?? 0
+    }
+
+    /// Convenience check for pinned status in the main chat list.
+    public var isPinnedInMain: Bool {
+        isPinned(in: .main)
+    }
+
+    /// Convenience check indicating whether the chat currently lives in Archived Chats.
+    public var isArchived: Bool {
+        sortOrder(in: .archive) > 0
+    }
+
+    public init(
+        id: Int64,
+        peerId: Int64,
+        supergroupId: Int64? = nil,
+        basicGroupId: Int64? = nil,
+        title: String,
+        handle: String = "",
+        kind: PeerKind,
+        isForum: Bool = false,
+        avatarFileId: Int32? = nil,
+        avatarLocalURL: URL? = nil,
+        avatarMinithumbnail: MinithumbnailData? = nil,
+        avatarInitials: String,
+        colorSlot: PeerColorSlot,
+        presence: PresenceState = .offline,
+        unreadCount: Int = 0,
+        formattedUnreadCount: String? = nil,
+        unreadMentionCount: Int = 0,
+        unreadReactionCount: Int = 0,
+        isMarkedAsUnread: Bool = false,
+        lastReadInboxMessageId: Int64 = 0,
+        lastReadOutboxMessageId: Int64 = 0,
+        positions: [ChatListPositionEntry] = [],
+        isMuted: Bool = false,
+        isVerified: Bool = false,
+        isPremium: Bool = false,
+        isScam: Bool = false,
+        isFake: Bool = false,
+        draftText: String = "",
+        draftReplyToMessageId: Int64? = nil,
+        lastMessageId: Int64? = nil,
+        lastMessagePreview: String = "",
+        lastMessageMediaBadge: String? = nil,
+        lastSenderPrefix: String? = nil,
+        lastMessageIsOutgoing: Bool = false,
+        lastMessageDeliveryStatus: DeliveryStatus? = nil,
+        lastActivityAt: Date = .distantPast,
+        formattedLastActivity: String = "",
+        canSendMessages: Bool = true,
+        isMember: Bool = true,
+        slowModeDelaySeconds: Int = 0,
+        hasLinkedDiscussion: Bool = false,
+        linkedDiscussionChatId: Int64? = nil,
+        emojiStatusCustomEmojiId: Int64? = nil,
+        hasMainWebApp: Bool = false,
+        botActiveUserCount: Int = 0,
+        botMenuButton: BotMenuButtonInfo? = nil,
+        lastMessageCustomEmojiIds: [Int64] = []
+    ) {
+        self.id = id
+        self.peerId = peerId
+        self.supergroupId = supergroupId
+        self.basicGroupId = basicGroupId
+        self.title = title
+        self.handle = handle
+        self.kind = kind
+        self.isForum = isForum
+        self.avatarFileId = avatarFileId
+        self.avatarLocalURL = avatarLocalURL
+        self.avatarMinithumbnail = avatarMinithumbnail
+        self.avatarInitials = avatarInitials
+        self.colorSlot = colorSlot
+        self.presence = presence
+        self.unreadCount = unreadCount
+        self.formattedUnreadCount = formattedUnreadCount ?? Self.formatCompactCount(unreadCount)
+        self.unreadMentionCount = unreadMentionCount
+        self.unreadReactionCount = unreadReactionCount
+        self.isMarkedAsUnread = isMarkedAsUnread
+        self.lastReadInboxMessageId = lastReadInboxMessageId
+        self.lastReadOutboxMessageId = lastReadOutboxMessageId
+        self.positions = positions
+        self.isMuted = isMuted
+        self.isVerified = isVerified
+        self.isPremium = isPremium
+        self.isScam = isScam
+        self.isFake = isFake
+        self.draftText = draftText
+        self.draftReplyToMessageId = draftReplyToMessageId
+        self.lastMessageId = lastMessageId
+        self.lastMessagePreview = lastMessagePreview
+        self.lastMessageMediaBadge = lastMessageMediaBadge
+        self.lastSenderPrefix = lastSenderPrefix
+        self.lastMessageIsOutgoing = lastMessageIsOutgoing
+        self.lastMessageDeliveryStatus = lastMessageDeliveryStatus
+        self.lastActivityAt = lastActivityAt
+        self.formattedLastActivity = formattedLastActivity
+        self.rawCanSendMessages = canSendMessages ? nil : false
+        self.rawIsMember = isMember ? nil : false
+        self.rawSlowModeDelaySeconds = slowModeDelaySeconds > 0 ? slowModeDelaySeconds : nil
+        self.rawHasLinkedDiscussion = (hasLinkedDiscussion || (linkedDiscussionChatId ?? 0) != 0) ? true : nil
+        self.linkedDiscussionChatId = (linkedDiscussionChatId ?? 0) != 0 ? linkedDiscussionChatId : nil
+        self.emojiStatusCustomEmojiId = (emojiStatusCustomEmojiId ?? 0) != 0 ? emojiStatusCustomEmojiId : nil
+        self.rawHasMainWebApp = hasMainWebApp ? true : nil
+        self.rawBotActiveUserCount = botActiveUserCount > 0 ? botActiveUserCount : nil
+        self.botMenuButton = botMenuButton
+        self.rawLastMessageCustomEmojiIds = lastMessageCustomEmojiIds.isEmpty ? nil : lastMessageCustomEmojiIds
+    }
 }
+
+/// Semantic category driving `LiquidGlassToastBannerView` icon and accent tinting.
