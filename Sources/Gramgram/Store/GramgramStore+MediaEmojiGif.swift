@@ -567,5 +567,57 @@ extension GramgramStore {
     }
 
     /// Opens the full Telegram Sticker Pack preview sheet for `setId`.
+    public func presentStickerSetPreview(setId: Int64) {
+        guard setId != 0 else { return }
+        previewingStickerSetId = setId
+    }
+
+    /// Dismisses the active Telegram Sticker Pack preview sheet.
+    public func dismissStickerSetPreview() {
+        previewingStickerSetId = nil
+    }
+
+    /// Installs or removes a Telegram sticker pack (`changeStickerSet`) and refreshes `installedStickerSets`.
+    public func changeStickerSet(setId: Int64, isInstalled: Bool) async {
+        guard setId != 0 else { return }
+        do {
+            _ = try await engine.send([
+                "@type": "changeStickerSet",
+                "set_id": .int(setId),
+                "is_installed": .bool(isInstalled),
+                "is_archived": false
+            ])
+            _ = await getInstalledStickerSets()
+            showTransientStatus(isInstalled ? "Added sticker pack" : "Removed sticker pack")
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Fetches all stickers inside a specific sticker set (`getStickerSet`).
+    public func getStickerSet(setId: Int64) async -> StickerSetSummary? {
+        guard let resp = try? await engine.send([
+            "@type": "getStickerSet",
+            "set_id": .int(setId)
+        ]) else {
+            return nil
+        }
+        harvestFilesRecursively(from: resp)
+        let parsed = TDLibMapper.parseStickerSet(resp)
+        if let parsed {
+            if let idx = installedStickerSets.firstIndex(where: { $0.id == setId }) {
+                installedStickerSets[idx] = parsed
+            }
+            for item in parsed.stickers.prefix(25) {
+                if let thumbId = item.thumbnailFileId {
+                    downloadFile(fileId: thumbId, priority: 18)
+                }
+                downloadFile(fileId: item.fileId, priority: 14)
+            }
+        }
+        return parsed
+    }
+
+    /// Searches stickers matching an emoji (`getStickers` + `searchStickers`).
 
 }
