@@ -463,3 +463,49 @@ public struct MessageInteractionActorItem: Identifiable, Equatable, Hashable, Se
 }
 
 /// Configured bot menu button (`botMenuButton`) displayed beside the composer or inside the bot inspector.
+public struct BotMenuButtonInfo: Equatable, Hashable, Codable, Sendable {
+    public let text: String
+    public let url: String?
+
+    public init(text: String, url: String? = nil) {
+        self.text = text
+        self.url = url
+    }
+}
+
+/// Active in-app Telegram Bot Mini Web App session (`openWebApp` / `getMainWebApp`).
+public struct ActiveWebAppSession: Identifiable, Equatable, Hashable, Sendable {
+    public let id: UUID
+    public let chatId: Int64
+    public let botUserId: Int64
+    public let botTitle: String
+    public let launchId: Int64
+    public let url: URL
+
+    public init(
+        id: UUID = UUID(),
+        chatId: Int64,
+        botUserId: Int64,
+        botTitle: String,
+        launchId: Int64 = 0,
+        url: URL
+    ) {
+        self.id = id
+        self.chatId = chatId
+        self.botUserId = botUserId
+        self.botTitle = botTitle
+        self.launchId = launchId
+        self.url = url
+    }
+}
+
+/// Single button inside a bot or channel message's `replyMarkupInlineKeyboard`.
+public struct InlineKeyboardButtonItem: Identifiable, Hashable, Codable, Sendable {
+    public var id: String
+    public var text: String
+    public var action: InlineButtonAction
+    public var iconCustomEmojiId: Int64?
+
+    /// Indicates whether tapping this button opens an external URL (`↗` badge; Mini WebApps open in-app).
+
+}
