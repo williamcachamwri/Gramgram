@@ -992,5 +992,53 @@ extension GramgramStore {
         sidebarSearchAvailableSenders = options
     }
 
+    // MARK: - Fast Token Folding & Snippet Windowing (`TextUtilities::PrepareSearchWords` equivalent)
 
+    nonisolated public static func prepareFoldedSearchTokens(_ query: String) -> [String] {
+        query
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+            .filter { !$0.isEmpty }
+    }
+
+    nonisolated internal static func matchesAllFoldedTokens(in text: String, tokens: [String]) -> Bool {
+        guard !tokens.isEmpty else { return true }
+        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        return tokens.allSatisfy { folded.contains($0) }
+    }
+
+    nonisolated internal static func makeWindowedSnippet(from text: String, query: String, maxChars: Int) -> String {
+        guard !text.isEmpty else { return "Media message" }
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedQuery.isEmpty, text.count > maxChars else {
+            return text
+        }
+
+        let firstWord = String(trimmedQuery.split(whereSeparator: \.isWhitespace).first ?? Substring(trimmedQuery))
+        if let matchRange = text.range(of: firstWord, options: [.caseInsensitive, .diacriticInsensitive]) {
+            let matchOffset = text.distance(from: text.startIndex, to: matchRange.lowerBound)
+            if matchOffset > 28 {
+                let startOffset = max(0, matchOffset - 22)
+                let startIdx = text.index(text.startIndex, offsetBy: startOffset)
+                let tail = String(text[startIdx...])
+                return "…" + String(tail.prefix(maxChars))
+            }
+        }
+        return String(text.prefix(maxChars))
+    }
+
+    private static func searchResultTimestampString(for date: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) {
+            return FastTimeFormatter.shortTime(for: date)
+        }
+        let formatter = DateFormatter()
+        if cal.isDate(date, equalTo: .now, toGranularity: .weekOfYear) {
+            formatter.dateFormat = "EEE"
+        } else {
+            formatter.dateFormat = "dd/MM/yy"
+        }
+        return formatter.string(from: date)
+    }
 }
