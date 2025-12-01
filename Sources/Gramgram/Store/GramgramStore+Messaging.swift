@@ -3244,5 +3244,51 @@ extension GramgramStore {
     }
 
     /// Removes an emoji reaction (`removeMessageReaction`) from a message.
+    public func removeReaction(_ emoji: String, chatId: Int64, messageId: Int64) async {
+        do {
+            _ = try await engine.send([
+                "@type": "removeMessageReaction",
+                "chat_id": .int(chatId),
+                "message_id": .int(messageId),
+                "reaction_type": [
+                    "@type": "reactionTypeEmoji",
+                    "emoji": .string(emoji)
+                ]
+            ])
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
 
+    /// Toggles a Unicode or Custom Emoji reaction on `message` with instant optimistic pill feedback.
+    public func toggleReaction(_ emoji: String, on message: ChatMessage) {
+        if emoji.hasPrefix("custom-"), let customId = Int64(emoji.dropFirst(7)), customId != 0 {
+            toggleCustomEmojiReaction(customId, on: message)
+            return
+        }
+        if let matchedCustom = message.reactions.first(where: { $0.emoji == emoji && ($0.customEmojiId ?? 0) != 0 }),
+           let customId = matchedCustom.customEmojiId {
+            toggleCustomEmojiReaction(customId, on: message)
+            return
+        }
+
+        let alreadyChosen = message.reactions.contains { ($0.customEmojiId ?? 0) == 0 && $0.emoji == emoji && $0.isSelectedByMe }
+        applyOptimisticUnicodeReaction(emoji, removing: alreadyChosen, in: message.chatId, messageId: message.id)
+        Task {
+            if alreadyChosen {
+                await removeReaction(emoji, chatId: message.chatId, messageId: message.id)
+            } else {
+                await addReaction(emoji, chatId: message.chatId, messageId: message.id)
+            }
+        }
+    }
+
+    internal func applyOptimisticUnicodeReaction(_ emoji: String, removing: Bool, in chatId: Int64, messageId: Int64) {
+        guard var list = messagesByChatId[chatId],
+              let idx = list.firstIndex(where: { $0.id == messageId })
+        else {
+            return
+        }
+
+}
 }
