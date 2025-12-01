@@ -869,5 +869,47 @@ extension GramgramStore {
         await loadActivePeerFullInfo(for: chatId)
     }
 
+    // MARK: - Invite Links & Creator Delete Group/Channel (`replacePrimaryChatInviteLink`, `createChatInviteLink`, `revokeChatInviteLink`, `deleteChat`)
+
+    public func resetPrimaryInviteLink(chatId: Int64) async throws -> String {
+        let resp = try await engine.send([
+            "@type": "replacePrimaryChatInviteLink",
+            "chat_id": .int(chatId)
+        ])
+        await loadActivePeerFullInfo(for: chatId)
+        await loadRichPeerExtras(for: chatId)
+        return resp["invite_link"].stringValue ?? ""
+    }
+
+    public func createAdditionalInviteLink(
+        chatId: Int64,
+        name: String,
+        memberLimit: Int,
+        expirationHours: Int,
+        createsJoinRequest: Bool
+    ) async throws -> ChatInviteLinkItem? {
+        let expDate: Int64 = expirationHours > 0
+            ? Int64(Date().addingTimeInterval(TimeInterval(expirationHours * 3600)).timeIntervalSince1970)
+            : 0
+        let resp = try await engine.send([
+            "@type": "createChatInviteLink",
+            "chat_id": .int(chatId),
+            "name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "expiration_date": .int(expDate),
+            "member_limit": .int(Int64(createsJoinRequest ? 0 : max(0, memberLimit))),
+            "creates_join_request": .bool(createsJoinRequest)
+        ])
+        await loadRichPeerExtras(for: chatId)
+        guard let url = resp["invite_link"].stringValue, !url.isEmpty else { return nil }
+        return ChatInviteLinkItem(
+            inviteLink: url,
+            name: resp["name"].stringValue ?? name,
+            memberCount: resp["member_count"].intValue ?? 0,
+            pendingJoinRequestCount: resp["pending_join_request_count"].intValue ?? 0,
+            isPrimary: resp["is_primary"].boolValue ?? false,
+            createsJoinRequest: resp["creates_join_request"].boolValue ?? createsJoinRequest
+        )
+    }
+
 
 }
