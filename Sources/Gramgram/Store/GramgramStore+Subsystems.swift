@@ -745,5 +745,78 @@ extension GramgramStore {
 
     /// Refreshes the authenticated user's full profile (`getMe` + `getUserFullInfo`), updating `currentUser?.bio`
     /// and downloading `currentUser?.avatarFileId` at `priority: 32` so `currentUserAvatarURL` resolves immediately.
+    public func refreshMyFullProfile() async {
+        guard let meJson = try? await engine.send(["@type": "getMe"]),
+              var me = TDLibMapper.parseUser(meJson)
+        else {
+            return
+        }
+        harvestFilesRecursively(from: meJson)
+
+        if let full = try? await engine.send(["@type": "getUserFullInfo", "user_id": .int(me.id)]) {
+            harvestFilesRecursively(from: full)
+            me.bio = full["bio"]["text"].stringValue ?? ""
+        } else if let existingBio = currentUser?.bio, me.bio.isEmpty {
+            me.bio = existingBio
+        }
+
+        currentUser = me
+        usersById[me.id] = me
+        if let emojiId = me.emojiStatusCustomEmojiId, emojiId != 0 {
+            ensureCustomEmojisLoaded([emojiId])
+        }
+        if let avatarId = me.avatarFileId, avatarId > 0 {
+            if localFileURLs[avatarId] == nil {
+                _ = await downloadFileAsync(fileId: avatarId, priority: 32)
+            } else {
+                downloadFile(fileId: avatarId, priority: 32)
+            }
+        }
+        scheduleDiskCacheSave()
+    }
+
+    /// Updates the current user's First Name, Last Name, Bio, and `@username` via TDLib (`setName`, `setBio`, `setUsername`).
+    public func updateMyProfile(
+        firstName: String,
+        lastName: String,
+        bio: String,
+        username: String
+    ) async throws {
+        let cleanFirst = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanLast = lastName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanUsername = username.trimmingCharacters(in: CharacterSet(charactersIn: "@ \t\n"))
+
+        guard cleanFirst.isEmpty == false else {
+            throw TDLibError(code: 400, message: "First name cannot be empty.")
+        }
+
+        if currentUser?.firstName != cleanFirst || currentUser?.lastName != cleanLast {
+            _ = try await engine.send([
+                "@type": "setName",
+                "first_name": .string(cleanFirst),
+                "last_name": .string(cleanLast)
+            ])
+        }
+
+        if currentUser?.bio != cleanBio {
+            _ = try await engine.send([
+                "@type": "setBio",
+                "bio": .string(cleanBio)
+            ])
+        }
+
+        if let existingUsername = currentUser?.username, existingUsername != cleanUsername {
+            _ = try await engine.send([
+                "@type": "setUsername",
+                "username": .string(cleanUsername)
+            ])
+        }
+
+        await refreshMyFullProfile()
+        presentToast("Profile Saved", subtitle: cleanFirst, kind: .success)
+    }
+
+    /// Stages `imageURL` and sets it as the current user's public Telegram profile photo (`setProfilePhoto` + `inputChatPhotoStatic`).
 
 }
