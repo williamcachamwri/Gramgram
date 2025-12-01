@@ -708,3 +708,47 @@ private struct MessagesBotInlineGlassButtonModifier: ViewModifier {
     }
 }
 
+// MARK: - Round 4 Apple Messages Tahoe Surface Modifiers
+
+private struct MessagesFloatingSidebarGlassModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    let showsElevationShadow: Bool
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let highContrast = contrast == .increased
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let _ = showsElevationShadow
+
+        if reduceTransparency {
+            content
+                .background(GramgramPalette.windowBackground, in: shape)
+                .overlay {
+                    shape.strokeBorder(
+                        highContrast ? GramgramPalette.primaryLabel.opacity(0.45) : GramgramPalette.separator,
+                        lineWidth: 1
+                    )
+                }
+        } else {
+            content
+                .glassEffect(.regular, in: shape)
+                .overlay {
+                    if highContrast {
+                        shape.strokeBorder(GramgramPalette.primaryLabel.opacity(0.40), lineWidth: 1)
+                    }
+                }
+        }
+    }
+}
+
+private struct MessagesInspectorGroupCardModifier: ViewModifier {
+    let cornerRadius: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+
+}
