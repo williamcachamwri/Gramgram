@@ -104,5 +104,46 @@ public struct FormattedTextView: View {
         )
     }
 
+    public var body: some View {
+        if content.entities.isEmpty {
+            // Zero-allocation fast path for plain text messages (hugs intrinsic glyph width, zero NSTextSelection overhead unless opted in)
+            Text(content.text)
+                .font(baseFont)
+                .foregroundStyle(isOutgoingBubble ? Color.white : GramgramPalette.primaryLabel)
+                .lineSpacing(lineSpacing)
+                .optionalFormattedTextSelection(enablesTextSelection)
+        } else if hasCustomEmojiEntities {
+            CustomEmojiAwareFormattedBlocksView(
+                content: content,
+                isOutgoingBubble: isOutgoingBubble,
+                baseFontSize: baseFontSize,
+                lineSpacing: lineSpacing,
+                cacheKey: cacheKey,
+                enablesTextSelection: enablesTextSelection,
+                onEntityAction: onEntityAction
+            )
+        } else {
+            StandardFormattedBlocksView(
+                content: content,
+                isOutgoingBubble: isOutgoingBubble,
+                baseFontSize: baseFontSize,
+                lineSpacing: lineSpacing,
+                cacheKey: cacheKey,
+                enablesTextSelection: enablesTextSelection,
+                onEntityAction: onEntityAction
+            )
+        }
+    }
 
+    private var hasCustomEmojiEntities: Bool {
+        content.entities.contains { span in
+            if case .customEmoji = span.kind {
+                return true
+            }
+            return false
+        }
+    }
 }
+
+/// Renders formatted text without subscribing to `@Environment(\.customEmojiImageLookup)`,
+/// ensuring zero body invalidation on standard messages when custom emojis finish downloading.
