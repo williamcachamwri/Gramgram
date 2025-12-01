@@ -523,5 +523,85 @@ extension GramgramStore {
         callHistory = entries
     }
 
+    internal func handleCallUpdate(_ callJson: TDJSON) {
+        guard let callId = callJson["id"].int32Value,
+              let userId = callJson["user_id"].int64Value
+        else {
+            return
+        }
+        let stateObj = callJson["state"]
+        let stateType = stateObj.typeName
+
+        // Ignore trailing TDLib updates for a call the user already dismissed/hung up
+        if dismissedCallIds.contains(callId) {
+            if stateType == "callStateDiscarded" || stateType == "callStateError" {
+                Task { await self.loadCallHistory() }
+            }
+            return
+        }
+
+        let user = usersById[userId]
+        let isOut = callJson["is_outgoing"].boolValue ?? false
+        let isVideo = callJson["is_video"].boolValue ?? false
+        var emojis: [String] = activeCall?.emojis ?? []
+        var startedAt: Date? = activeCall?.startedAt
+
+        let phase: CallLifecyclePhase
+        switch stateType {
+        case "callStatePending":
+            phase = .pending(
+                isCreated: stateObj["is_created"].boolValue ?? false,
+                isReceived: stateObj["is_received"].boolValue ?? false
+            )
+        case "callStateExchangingKeys":
+            phase = .exchangingKeys
+        case "callStateReady":
+            phase = .ready
+            emojis = stateObj["emojis"].arrayValue?.compactMap(\.stringValue) ?? []
+            if startedAt == nil { startedAt = .now }
+        case "callStateHangingUp":
+            phase = .hangingUp
+        case "callStateDiscarded":
+            let reason = TDLibMapper.describeCallDiscardReason(stateObj["reason"]["@type"].stringValue)
+            phase = .discarded(reason: reason)
+        case "callStateError":
+            phase = .error(message: stateObj["error"]["message"].stringValue ?? "Call failed")
+        default:
+            phase = .pending(isCreated: false, isReceived: false)
+        }
+
+        let session = ActiveCallSession(
+            id: callId,
+            userId: userId,
+            peerTitle: user?.fullName ?? "Call",
+            avatarFileId: user?.avatarFileId,
+            colorSlot: .from(peerId: userId),
+            isOutgoing: isOut,
+            isVideo: isVideo,
+            state: phase,
+            emojis: emojis,
+            isMuted: activeCall?.isMuted ?? false,
+            startedAt: startedAt
+        )
+        activeCall = session
+
+        switch phase {
+        case .discarded, .error:
+            callAutoDismissTask?.cancel()
+            callAutoDismissTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard Task.isCancelled == false, let self else { return }
+                if self.activeCall?.id == callId {
+                    self.dismissedCallIds.insert(callId)
+                    self.activeCall = nil
+                }
+                await self.loadCallHistory()
+            }
+        default:
+            break
+        }
+    }
+
+    /// Starts an outgoing 1:1 VoIP or video call (`createCall`).
 
 }
