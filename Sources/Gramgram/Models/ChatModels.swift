@@ -85,3 +85,53 @@ public struct ChatFolderItem: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Full editable configuration of a Telegram Chat Folder (`chatFolder`) for `ChatFolderEditorSheet`.
+public struct ChatFolderConfiguration: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int32?
+    public var title: String
+    public var iconName: String
+    public var pinnedChatIds: [Int64]
+    public var includedChatIds: [Int64]
+    public var excludedChatIds: [Int64]
+    public var excludeMuted: Bool
+    public var excludeRead: Bool
+    public var excludeArchived: Bool
+    public var includeContacts: Bool
+    public var includeNonContacts: Bool
+    public var includeBots: Bool
+    public var includeGroups: Bool
+    public var includeChannels: Bool
+
+    public init(
+        id: Int32? = nil,
+        title: String = "",
+        iconName: String = "Custom",
+        pinnedChatIds: [Int64] = [],
+        includedChatIds: [Int64] = [],
+        excludedChatIds: [Int64] = [],
+        excludeMuted: Bool = false,
+        excludeRead: Bool = false,
+        excludeArchived: Bool = true,
+        includeContacts: Bool = false,
+        includeNonContacts: Bool = false,
+        includeBots: Bool = false,
+        includeGroups: Bool = false,
+        includeChannels: Bool = false
+    ) {
+        self.id = id
+        self.title = title
+        self.iconName = iconName
+        self.pinnedChatIds = pinnedChatIds
+        self.includedChatIds = includedChatIds
+        self.excludedChatIds = excludedChatIds
+        self.excludeMuted = excludeMuted
+        self.excludeRead = excludeRead
+        self.excludeArchived = excludeArchived
+        self.includeContacts = includeContacts
+        self.includeNonContacts = includeNonContacts
+        self.includeBots = includeBots
+        self.includeGroups = includeGroups
+        self.includeChannels = includeChannels
+    }
+}
+
+/// Semantic category of a Telegram peer (`chatTypePrivate`, `chatTypeBasicGroup`, `chatTypeSupergroup`, `chatTypeSecret`).
