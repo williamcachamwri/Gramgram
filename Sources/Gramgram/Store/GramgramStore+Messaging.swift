@@ -2812,5 +2812,121 @@ extension GramgramStore {
 
     /// Fetches `getMessageAddedReactions` + `getMessageViewers` for a message so right-click shows real Telegram
     /// `Seen by N` / `Reacted` actors (`1:1 tdesktop` `HistoryView::Controls` context menu).
+    public func fetchMessageViewersAndReactors(
+        chatId: Int64,
+        messageId: Int64,
+        isOutgoing: Bool
+    ) async -> [MessageInteractionActorItem] {
+        guard chatId != 0, messageId > 0 else { return [] }
+        var items: [MessageInteractionActorItem] = []
+        var seenUserIds: Set<Int64> = []
+
+        if let reactResp = try? await engine.send([
+            "@type": "getMessageAddedReactions",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "reaction_type": .null,
+            "offset": "",
+            "limit": 40
+        ]), reactResp.typeName == "addedReactions" {
+            for raw in reactResp["reactions"].arrayValue ?? [] {
+                let senderNode = raw["sender_id"]
+                var peerId: Int64 = 0
+                var isUser = true
+                if senderNode.typeName == "messageSenderUser" {
+                    peerId = senderNode["user_id"].int64Value ?? 0
+                    isUser = true
+                } else if senderNode.typeName == "messageSenderChat" {
+                    peerId = senderNode["chat_id"].int64Value ?? 0
+                    isUser = false
+                }
+                guard peerId != 0 else { continue }
+                if isUser, usersById[peerId] == nil,
+                   let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(peerId)]),
+                   let parsedUser = TDLibMapper.parseUser(uJson)
+                {
+                    harvestFilesRecursively(from: uJson)
+                    usersById[parsedUser.id] = parsedUser
+                } else if !isUser, dialogsById[peerId] == nil,
+                          let cJson = try? await engine.send(["@type": "getChat", "chat_id": .int(peerId)])
+                {
+                    ingestChatWithoutRebuild(cJson)
+                }
+
+                let typeNode = raw["type"]
+                let emoji: String? = (typeNode.typeName == "reactionTypeEmoji")
+                    ? typeNode["emoji"].stringValue
+                    : (typeNode.typeName == "reactionTypePaid" ? "⭐️" : nil)
+                let customId: Int64? = (typeNode.typeName == "reactionTypeCustomEmoji")
+                    ? typeNode["custom_emoji_id"].int64Value
+                    : nil
+                if let customId, customId != 0 {
+                    loadCustomEmoji(id: customId)
+                }
+
+                let dateUnix = raw["date"].int64Value ?? 0
+                let ts: Date? = dateUnix > 0 ? Date(timeIntervalSince1970: TimeInterval(dateUnix)) : nil
+                let user = isUser ? usersById[peerId] : nil
+                let chat = !isUser ? dialogsById[peerId] : nil
+                let name = user?.fullName ?? chat?.title ?? "User"
+                let avatar = user?.avatarFileId ?? chat?.avatarFileId
+                let color = user?.colorSlot ?? chat?.colorSlot ?? .from(peerId: peerId)
+                if isUser { seenUserIds.insert(peerId) }
+
+                items.append(
+                    MessageInteractionActorItem(
+                        id: "react-\(peerId)-\(emoji ?? String(customId ?? 0))",
+                        peerId: peerId,
+                        isUser: isUser,
+                        displayName: name,
+                        avatarFileId: avatar,
+                        colorSlot: color,
+                        timestamp: ts,
+                        reactionEmoji: emoji,
+                        customEmojiId: customId
+                    )
+                )
+            }
+        }
+
+        if isOutgoing,
+           let viewResp = try? await engine.send([
+               "@type": "getMessageViewers",
+               "chat_id": .int(chatId),
+               "message_id": .int(messageId)
+           ]),
+           viewResp.typeName == "messageViewers"
+        {
+            for raw in viewResp["viewers"].arrayValue ?? [] {
+                guard let uid = raw["user_id"].int64Value, uid != 0, !seenUserIds.contains(uid) else { continue }
+                seenUserIds.insert(uid)
+                if usersById[uid] == nil,
+                   let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+                   let parsedUser = TDLibMapper.parseUser(uJson)
+                {
+                    harvestFilesRecursively(from: uJson)
+                    usersById[parsedUser.id] = parsedUser
+                }
+                let u = usersById[uid]
+                let vUnix = raw["view_date"].int64Value ?? 0
+                items.append(
+                    MessageInteractionActorItem(
+                        id: "view-\(uid)",
+                        peerId: uid,
+                        isUser: true,
+                        displayName: u?.fullName ?? "Member",
+                        avatarFileId: u?.avatarFileId,
+                        colorSlot: u?.colorSlot ?? .from(peerId: uid),
+                        timestamp: vUnix > 0 ? Date(timeIntervalSince1970: TimeInterval(vUnix)) : nil,
+                        reactionEmoji: nil,
+                        customEmojiId: nil
+                    )
+                )
+            }
+        }
+        return items
+    }
+
+    /// P0.3 — Retries failed outgoing messages via TDLib `resendMessages` (with text re-send fallback for optimistic negative IDs).
 
 }
