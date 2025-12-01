@@ -824,5 +824,50 @@ extension GramgramStore {
         return workingChatId
     }
 
+    public func demoteChatAdminToMember(chatId: Int64, userId: Int64) async throws {
+        _ = try await engine.send([
+            "@type": "setChatMemberStatus",
+            "chat_id": .int(chatId),
+            "member_id": ["@type": "messageSenderUser", "user_id": .int(userId)],
+            "status": [
+                "@type": "chatMemberStatusMember",
+                "member_until_date": 0
+            ]
+        ])
+        await loadActivePeerFullInfo(for: chatId)
+    }
+
+    public func removeOrBanChatMember(chatId: Int64, userId: Int64, banPermanently: Bool) async throws {
+        if banPermanently && dialogsById[chatId]?.supergroupId != nil {
+            _ = try await engine.send([
+                "@type": "setChatMemberStatus",
+                "chat_id": .int(chatId),
+                "member_id": ["@type": "messageSenderUser", "user_id": .int(userId)],
+                "status": [
+                    "@type": "chatMemberStatusBanned",
+                    "banned_until_date": 0
+                ]
+            ])
+        } else {
+            _ = try await engine.send([
+                "@type": "setChatMemberStatus",
+                "chat_id": .int(chatId),
+                "member_id": ["@type": "messageSenderUser", "user_id": .int(userId)],
+                "status": ["@type": "chatMemberStatusLeft"]
+            ])
+        }
+        await loadActivePeerFullInfo(for: chatId)
+    }
+
+    public func unbanChatMember(chatId: Int64, userId: Int64) async throws {
+        _ = try await engine.send([
+            "@type": "setChatMemberStatus",
+            "chat_id": .int(chatId),
+            "member_id": ["@type": "messageSenderUser", "user_id": .int(userId)],
+            "status": ["@type": "chatMemberStatusLeft"]
+        ])
+        await loadActivePeerFullInfo(for: chatId)
+    }
+
 
 }
