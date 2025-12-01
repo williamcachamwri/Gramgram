@@ -40,5 +40,70 @@ public final class FileTransferSlot: Identifiable {
 /// Live download or upload progress state for a TDLib file (`updateFile`).
 public struct TDFileTransferState: Identifiable, Hashable, Codable, Sendable {
     public var fileId: Int32
+    public var expectedSize: Int64
+    public var downloadedSize: Int64
+    public var downloadedPrefixSize: Int64
+    public var uploadedSize: Int64
+    public var localPath: String?
+    public var remoteId: String?
+    public var isDownloadingActive: Bool
+    public var isDownloadingCompleted: Bool
+    public var isUploadingActive: Bool
+    public var isUploadingCompleted: Bool
 
+    public var id: Int32 { fileId }
+
+    /// Local filesystem URL once TDLib has completed downloading or staging the file.
+    public var localURL: URL? {
+        guard isDownloadingCompleted,
+              let localPath,
+              localPath.isEmpty == false
+        else {
+            return nil
+        }
+        return URL(fileURLWithPath: localPath)
+    }
+
+    /// Partial or complete local file URL written by TDLib during progressive chunk streaming (`downloadFile(offset:limit:)`).
+    public var partialLocalURL: URL? {
+        guard let localPath, localPath.isEmpty == false else { return nil }
+        return URL(fileURLWithPath: localPath)
+    }
+
+    /// Fractional download or upload progress in `0.0 ... 1.0`.
+    public var progress: Double {
+        if isDownloadingCompleted { return 1.0 }
+        guard expectedSize > 0 else { return 0.0 }
+        let activeBytes = isUploadingActive ? uploadedSize : downloadedSize
+        return min(max(Double(activeBytes) / Double(expectedSize), 0.0), 1.0)
+    }
+
+    /// Creates a file transfer state value.
+    public init(
+        fileId: Int32,
+        expectedSize: Int64 = 0,
+        downloadedSize: Int64 = 0,
+        downloadedPrefixSize: Int64 = 0,
+        uploadedSize: Int64 = 0,
+        localPath: String? = nil,
+        remoteId: String? = nil,
+        isDownloadingActive: Bool = false,
+        isDownloadingCompleted: Bool = false,
+        isUploadingActive: Bool = false,
+        isUploadingCompleted: Bool = false
+    ) {
+        self.fileId = fileId
+        self.expectedSize = expectedSize
+        self.downloadedSize = downloadedSize
+        self.downloadedPrefixSize = downloadedPrefixSize > 0 ? downloadedPrefixSize : downloadedSize
+        self.uploadedSize = uploadedSize
+        self.localPath = localPath
+        self.remoteId = remoteId
+        self.isDownloadingActive = isDownloadingActive
+        self.isDownloadingCompleted = isDownloadingCompleted
+        self.isUploadingActive = isUploadingActive
+        self.isUploadingCompleted = isUploadingCompleted
+    }
 }
+
+/// Ultra-compact blurred JPEG preview embedded inline in TDLib media objects (`minithumbnail`).
