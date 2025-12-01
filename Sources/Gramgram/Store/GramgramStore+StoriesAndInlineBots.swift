@@ -526,5 +526,125 @@ extension GramgramStore {
         storyRings = updated
     }
 
+    public func postNewStory(
+        mediaURL: URL,
+        caption: String,
+        privacyEveryone: Bool = true,
+        privacyChoice: StoryPrivacyChoice? = nil,
+        posterChatId: Int64? = nil,
+        activePeriodSeconds: Int = 86400,
+        pinToProfile: Bool = false
+    ) async throws {
+        guard let me = currentUser else {
+            throw TDLibError(code: 401, message: "Not signed in.")
+        }
+        let defaultMyChatId = (await openPrivateChat(userId: me.id))
+            ?? dialogsById.values.first(where: { $0.kind == .savedMessages })?.id
+            ?? me.id
+        let targetChatId = (posterChatId ?? 0) != 0 ? (posterChatId ?? defaultMyChatId) : defaultMyChatId
+
+        // 1. Authoritative pre-flight check (`canPostStory`) so quota/Premium limits report clearly before upload!
+        if let precheck = try? await engine.send([
+            "@type": "canPostStory",
+            "chat_id": .int(targetChatId)
+        ]), let reason = Self.describeCanPostStoryResult(precheck) {
+            throw TDLibError(code: 403, message: reason)
+        }
+
+        // 2. Stage & normalize media to exact Telegram Story specs (`1080×1920` sRGB JPEG or H.264 720p `.mp4` <= 60s)
+        var staged = try Self.stageUploadFile(mediaURL)
+        let ext = staged.pathExtension.lowercased()
+        let isVideo = ["mp4", "mov", "m4v"].contains(ext)
+        var videoDuration: Double = 15.0
+
+        if isVideo {
+            let preparedVideo = try await Self.prepareStoryVideoMP4(from: staged)
+            staged = preparedVideo.url
+            videoDuration = preparedVideo.duration
+        } else {
+            staged = try Self.prepareVerticalStoryCanvasJPEG(from: staged)
+        }
+
+        let content: TDJSON = if isVideo {
+            [
+                "@type": "inputStoryContentVideo",
+                "video": [
+                    "@type": "inputFileLocal",
+                    "path": .string(staged.path(percentEncoded: false))
+                ],
+                "added_sticker_file_ids": .array([]),
+                "duration": .double(videoDuration),
+                "cover_frame_timestamp": 0.0,
+                "is_animation": false
+            ]
+        } else {
+            [
+                "@type": "inputStoryContentPhoto",
+                "photo": [
+                    "@type": "inputFileLocal",
+                    "path": .string(staged.path(percentEncoded: false))
+                ],
+                "added_sticker_file_ids": .array([])
+            ]
+        }
+
+        let resolvedPrivacy = privacyChoice ?? (privacyEveryone ? .everyone : .contacts)
+        let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        let formattedCaption = Self.parseOutboundFormattedTextJSON(trimmedCaption)
+
+        // 3. Submit `postStory` with exact TDLib 1.8.71 parameters (`music: .null` included)
+        let storyResp = try await engine.send([
+            "@type": "postStory",
+            "chat_id": .int(targetChatId),
+            "content": content,
+            "areas": ["@type": "inputStoryAreas", "areas": .array([])],
+            "caption": formattedCaption,
+            "music": .null,
+            "privacy_settings": resolvedPrivacy.tdJson,
+            "album_ids": .array([]),
+            "active_period": .int(Int64(activePeriodSeconds)),
+            "from_story_full_id": .null,
+            "is_posted_to_chat_page": .bool(pinToProfile),
+            "protect_content": false
+        ])
+
+        harvestFilesRecursively(from: storyResp)
+        guard storyResp.typeName == "story" else {
+            let msg = storyResp["message"].stringValue ?? "Failed to post story."
+            throw TDLibError(code: 400, message: msg)
+        }
+
+        let tempStoryId = storyResp["id"].int32Value ?? 0
+        let isBeingPosted = storyResp["is_being_posted"].boolValue ?? false
+        let actualPosterId = storyResp["poster_chat_id"].int64Value ?? targetChatId
+
+        // Track upload file ID for live progress ring in `PostStorySheetView`
+        if let parsedPending = Self.parseStoryJSON(storyResp, fallbackChatId: actualPosterId) {
+            activeStoryUploadFileId = parsedPending.videoFileId ?? parsedPending.photoFileId
+        }
+
+        // 4. Wait for TDLib to finish uploading & confirm on Telegram's servers (`updateStoryPostSucceeded` / `updateStoryPostFailed`)!
+        if isBeingPosted && tempStoryId != 0 {
+            let contKey = "\(actualPosterId):\(tempStoryId)"
+            _ = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<TelegramStoryItem, Error>) in
+                pendingStoryPostContinuations[contKey] = cont
+                // Safety timeout (90s for large video uploads) so UI can never hang indefinitely
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(90))
+                    if let stale = self?.pendingStoryPostContinuations.removeValue(forKey: contKey) {
+                        self?.activeStoryUploadFileId = nil
+                        stale.resume(throwing: TDLibError(code: 408, message: "Story upload timed out. Please check your connection."))
+                    }
+                }
+            }
+        } else if let immediate = Self.parseStoryJSON(storyResp, fallbackChatId: actualPosterId) {
+            activeStoryUploadFileId = nil
+            upsertStoryIntoRing(immediate, posterChatId: actualPosterId)
+        }
+
+        storyPostCelebrationTick &+= 1
+    }
+
+    /// Transcodes any `.mov` / HEVC / variable-framerate video into a Telegram-Story-compliant H.264 720p `.mp4` (`<= 60s`).
 
 }
