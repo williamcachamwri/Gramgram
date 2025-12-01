@@ -833,3 +833,30 @@ private struct MessagesCircularActionGlassModifier: ViewModifier {
     }
 }
 
+private struct MessagesFloatingCallPillGlassModifier: ViewModifier {
+    let cornerRadius: CGFloat
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let highContrast = contrast == .increased
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
+        if reduceTransparency {
+            content
+                .background(GramgramPalette.windowBackground, in: shape)
+                .overlay {
+                    shape.strokeBorder(GramgramPalette.primaryLabel.opacity(0.40), lineWidth: 1)
+                }
+        } else {
+            content
+                .glassEffect(.regular, in: shape)
+                .overlay {
+                    if highContrast {
+                        shape.strokeBorder(GramgramPalette.primaryLabel.opacity(0.40), lineWidth: 1)
+                    }
+                }
+        }
+    }
+}
