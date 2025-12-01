@@ -238,5 +238,47 @@ public enum StickerFormatKind: String, Hashable, Codable, Sendable {
 
 /// Static, Lottie, or WebM video sticker item (`sticker` / `messageSticker` / `animatedEmoji`).
 public struct StickerItem: Identifiable, Hashable, Codable, Sendable {
+    public var stickerId: Int64
+    public var setId: Int64
+    public var fileId: Int32
+    public var width: Int
+    public var height: Int
+    public var emoji: String
+    public var format: StickerFormatKind
+    public var thumbnailFileId: Int32?
+    public var minithumbnail: MinithumbnailData?
+    public var isAnimatedEmoji: Bool
+
+    public var stickerFileId: Int32 { fileId }
+    public var id: String { "\(setId)-\(fileId)-\(emoji)" }
+
+    /// Creates a sticker item value.
+    public init(
+        stickerId: Int64 = 0,
+        setId: Int64 = 0,
+        fileId: Int32,
+        width: Int,
+        height: Int,
+        emoji: String,
+        format: StickerFormatKind = .webp,
+        thumbnailFileId: Int32? = nil,
+        minithumbnail: MinithumbnailData? = nil,
+        isAnimatedEmoji: Bool = false
+    ) {
+        self.stickerId = stickerId
+        self.setId = setId
+        self.fileId = fileId
+        self.width = width
+        self.height = height
+        self.emoji = emoji
+        self.format = format
+        self.thumbnailFileId = thumbnailFileId
+        self.minithumbnail = minithumbnail
+        self.isAnimatedEmoji = isAnimatedEmoji
+    }
+}
+
+/// Metadata and stickers for an installed or trending Telegram sticker pack (`stickerSet` / `stickerSetInfo`).
+public struct StickerSetSummary: Identifiable, Hashable, Codable, Sendable {
 
 }
