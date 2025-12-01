@@ -1603,5 +1603,54 @@ extension GramgramStore {
         }
     }
 
+    internal func insertOptimisticOutgoingTextMessage(
+        text: String,
+        targetChatId: Int64,
+        replyToMessageId: Int64?,
+        replyPreview: ReplyPreview? = nil
+    ) -> Int64 {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
+        let activeTopicName = activeTopicId.flatMap { tid in
+            forumTopicsByChatId[targetChatId]?.first(where: { $0.id == tid })?.name
+        }
+        let parsedFormattedJson = Self.parseOutboundFormattedTextJSON(trimmed)
+        let formattedContent = TDLibMapper.parseFormattedText(parsedFormattedJson)
+
+        let tempId = nextOptimisticMessageId
+        nextOptimisticMessageId &-= 1
+        let now = Date.now
+        let optimistic = ChatMessage(
+            id: tempId,
+            chatId: targetChatId,
+            senderUserId: currentUser?.id,
+            senderName: currentUser?.fullName ?? "You",
+            senderAvatarFileId: currentUser?.avatarFileId,
+            senderColorSlot: currentUser?.colorSlot ?? .blue,
+            isOutgoing: true,
+            content: .text(formattedContent, webPage: nil),
+            formattedText: formattedContent,
+            timestamp: now,
+            replyToMessageId: replyToMessageId,
+            replyPreview: replyPreview,
+            deliveryStatus: .sending,
+            forumTopicId: activeTopicId,
+            forumTopicName: activeTopicName,
+            stableClientId: tempId,
+            formattedTimeShort: FastTimeFormatter.shortTime(for: now)
+        )
+        if targetChatId == selectedChatId {
+            armOutgoingSendQuietWindow()
+            recordOutgoingSendEntrance(renderId: tempId)
+        }
+        upsertMessage(optimistic)
+        if targetChatId == selectedChatId {
+            outgoingSendScrollTrigger &+= 1
+        }
+        return tempId
+    }
+
 
 }
