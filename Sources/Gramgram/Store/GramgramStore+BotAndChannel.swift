@@ -977,5 +977,50 @@ extension GramgramStore {
             seededMessages = (threadInfo["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
         }
 
+        var collectedById: [Int64: ChatMessage] = [:]
+        for item in seededMessages where item.id != discussionThreadId && item.id != messageId {
+            collectedById[item.id] = item
+        }
 
-}
+        if let resp = try? await engine.send([
+            "@type": "getMessageThreadHistory",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "from_message_id": 0,
+            "offset": 0,
+            "limit": 50
+        ]) {
+            for item in (resp["messages"].arrayValue ?? []).compactMap({ parseMessage($0) })
+            where item.id != discussionThreadId && item.id != messageId {
+                collectedById[item.id] = item
+            }
+        }
+
+        // Fallback to querying the linked discussion supergroup's root thread ID directly if channel-side returned empty
+        if collectedById.isEmpty,
+           let discChatId = discussionChatId,
+           let discThreadId = discussionThreadId,
+           let discResp = try? await engine.send([
+               "@type": "getMessageThreadHistory",
+               "chat_id": .int(discChatId),
+               "message_id": .int(discThreadId),
+               "from_message_id": 0,
+               "offset": 0,
+               "limit": 50
+           ]) {
+            for item in (discResp["messages"].arrayValue ?? []).compactMap({ parseMessage($0) })
+            where item.id != discThreadId && item.id != messageId {
+                collectedById[item.id] = item
+            }
+        }
+
+        var comments = Array(collectedById.values)
+        comments.sort { lhs, rhs in
+            if lhs.timestamp != rhs.timestamp { return lhs.timestamp < rhs.timestamp }
+            return lhs.id < rhs.id
+        }
+        recomputeMessageClusters(&comments)
+        return comments
+    }
+
+    /// Posts a comment into a channel post's linked discussion thread (`getMessageThread` -> `sendMessage` into `discussionChatId`).
