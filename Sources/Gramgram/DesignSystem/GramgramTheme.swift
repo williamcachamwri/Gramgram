@@ -225,5 +225,72 @@ public enum GramgramPalette {
     )
 
     /// `colorScheme`-exact overload for floating glass chrome icons (`+`, `[📝]`, `[🔍]`, `[ⓘ]`, `🙂`, `Title`).
+    public static func floatingChromeIcon(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark
+            ? Color(red: 245.0 / 255.0, green: 245.0 / 255.0, blue: 247.0 / 255.0).opacity(0.94)
+            : Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0).opacity(0.92)
+    }
+
+    /// Secondary high-clarity foreground for inline `waveform` and header disclosure chevrons (`›`).
+    public static func floatingChromeSecondaryIcon(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark
+            ? Color(red: 245.0 / 255.0, green: 245.0 / 255.0, blue: 247.0 / 255.0).opacity(0.80)
+            : Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0).opacity(0.74)
+    }
+
+    /// Crisp readable placeholder text color inside the floating `Message` composer capsule (`0.52` Dark / `0.46` Light).
+    public static let composerPlaceholder = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            let match = appearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
+            let isDark = (match == .darkAqua || match == .vibrantDark)
+            return isDark
+                ? NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.52)
+                : NSColor(srgbRed: 0.0, green: 0.0, blue: 0.0, alpha: 0.46)
+        }
+    )
+
+    /// `colorScheme`-exact overload for the floating `Message` composer placeholder text.
+    public static func composerPlaceholder(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? Color.white.opacity(0.52) : Color.black.opacity(0.46)
+    }
+
+    // MARK: - Exact Apple iMessage Blue & Selection Tokens
+
+    /// Exact iMessage Blue (`#0A84FF` in Dark Mode, `#007AFF` in Light Mode).
+    public static let iMessageBlueDark = Color(red: 10.0 / 255.0, green: 132.0 / 255.0, blue: 255.0 / 255.0)
+    public static let iMessageBlueLight = Color(red: 0.0 / 255.0, green: 122.0 / 255.0, blue: 255.0 / 255.0)
+
+    /// Exact iMessage Incoming Gray (`#262629` in Dark Mode, `#E9E9EB` in Light Mode).
+    public static let iMessageIncomingDark = Color(red: 38.0 / 255.0, green: 38.0 / 255.0, blue: 41.0 / 255.0)
+    public static let iMessageIncomingLight = Color(red: 233.0 / 255.0, green: 233.0 / 255.0, blue: 235.0 / 255.0)
+
+    /// Exact iMessage Chat Canvas (`#161618` in Dark Mode, `#FFFFFF` in Light Mode).
+    public static let iMessageCanvasDark = Color(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 24.0 / 255.0)
+    public static let iMessageCanvasLight = Color.white
+
+    /// Dynamic Apple iMessage Blue adapting automatically between `#0A84FF` (Dark) and `#007AFF` (Light).
+    public static let iMessageBlue = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            let match = appearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
+            let isDark = (match == .darkAqua || match == .vibrantDark)
+            return isDark
+                ? NSColor(srgbRed: 10.0 / 255.0, green: 132.0 / 255.0, blue: 255.0 / 255.0, alpha: 1.0)
+                : NSColor(srgbRed: 0.0 / 255.0, green: 122.0 / 255.0, blue: 255.0 / 255.0, alpha: 1.0)
+        }
+    )
+
+    /// Primary app accent bound to Apple iMessage Blue (`#0A84FF` Dark / `#007AFF` Light).
+    public static let accent: Color = iMessageBlue
+
+    /// Unread dot and badge fill in iMessage Blue (`#0A84FF` Dark / `#007AFF` Light).
+    public static let unreadBadgeFill: Color = iMessageBlue
+
+    /// Standard corner radius (`11pt`) for the selected conversation row in the Apple Messages sidebar.
+    public static let sidebarSelectionCornerRadius: CGFloat = 11
+
+    /// Standard corner radius (`14pt`) for the `56×56pt` `#0A84FF` selection squircle in the collapsed `76pt` avatar rail.
+    public static let compactRailSelectionCornerRadius: CGFloat = 14
+
+    /// Selected sidebar row fill (`#0A84FF` Dark / `#007AFF` Light, deepened slightly when Increase Contrast is active).
 
 }
