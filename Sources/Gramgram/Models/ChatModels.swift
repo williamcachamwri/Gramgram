@@ -358,5 +358,52 @@ public enum MessageContentPayload: Hashable, Codable, Sendable {
     }
 
     /// Indicates whether the message should be rendered frameless without a standard chat bubble background.
-
+    public var rendersFrameless: Bool {
+        switch self {
+        case .sticker, .animatedEmoji, .videoNote, .dice, .serviceEvent:
+            true
+        default:
+            false
+        }
+    }
 }
+
+/// Outgoing TDLib message delivery state (`sendingState` + `lastReadOutboxMessageId`).
+public enum DeliveryStatus: String, Codable, Hashable, Sendable {
+    case sending
+    case failed
+    case sent
+    case read
+}
+
+/// Interactive action triggered by a Telegram bot/channel inline keyboard button (`InlineKeyboardButtonType`).
+public enum InlineButtonAction: Hashable, Codable, Sendable {
+    case callback(dataBase64: String)
+    case url(String)
+    case webApp(url: String)
+    case switchInline(query: String, inCurrentChat: Bool)
+    case copyText(String)
+}
+
+/// Pre-send media item configured inside `PreSendMediaEditorSheet` (crop/rotate staged URL, document mode, spoiler, self-destruct timer).
+public struct PreparedMediaSendItem: Hashable, Sendable {
+    public let url: URL
+    public let sendAsDocument: Bool
+    public let hasSpoiler: Bool
+    /// `nil` = normal, `0` = View Once (`messageSelfDestructTypeImmediately`), `> 0` = timer seconds (`messageSelfDestructTypeTimer`).
+    public let selfDestructSeconds: Int?
+
+    public init(
+        url: URL,
+        sendAsDocument: Bool = false,
+        hasSpoiler: Bool = false,
+        selfDestructSeconds: Int? = nil
+    ) {
+        self.url = url
+        self.sendAsDocument = sendAsDocument
+        self.hasSpoiler = hasSpoiler
+        self.selfDestructSeconds = selfDestructSeconds
+    }
+}
+
+/// Allowed Unicode or Custom Emoji reaction returned by TDLib `getMessageAvailableReactions`.
