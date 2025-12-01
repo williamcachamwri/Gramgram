@@ -264,5 +264,75 @@ extension GramgramStore {
         return Array(items.prefix(35))
     }
 
+    internal func scheduleNewMessageRecipientLookup(for query: String) {
+        newMessageLookupTask?.cancel()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2, authState.isReady else {
+            if !newMessageRemoteCandidates.isEmpty {
+                newMessageRemoteCandidates = []
+            }
+            return
+        }
+        newMessageLookupTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(160))
+            guard !Task.isCancelled, let self else { return }
+            await self.performNewMessageRemoteLookup(trimmed)
+        }
+    }
 
+    private func performNewMessageRemoteLookup(_ query: String) async {
+        let clean = query.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard !clean.isEmpty else { return }
+
+        async let chatsResp = try? engine.send([
+            "@type": "searchChatsOnServer",
+            "query": .string(clean),
+            "limit": 15
+        ])
+        async let publicResp = try? engine.send([
+            "@type": "searchPublicChats",
+            "query": .string(clean)
+        ])
+        async let contactsResp = try? engine.send([
+            "@type": "searchContacts",
+            "query": .string(clean),
+            "limit": 15
+        ])
+
+        let (serverChats, pubChats, foundContacts) = await (chatsResp, publicResp, contactsResp)
+        guard !Task.isCancelled else { return }
+
+        var remoteItems: [NewMessageRecipientCandidate] = []
+        var seenChatIds: Set<Int64> = []
+        var seenUserIds: Set<Int64> = []
+
+        for uid in (foundContacts?["user_ids"].arrayValue?.compactMap(\.int64Value) ?? []) where seenUserIds.insert(uid).inserted {
+            if let userJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+               let profile = TDLibMapper.parseUser(userJson)
+            {
+                usersById[uid] = profile
+                let sub = !profile.username.isEmpty
+                    ? "@\(profile.username)"
+                    : (!profile.phoneNumber.isEmpty ? "+\(profile.phoneNumber)" : profile.presence.subtitle)
+                remoteItems.append(
+                    NewMessageRecipientCandidate(
+                        id: "remote-user:\(uid)",
+                        chatId: nil,
+                        userId: uid,
+                        title: profile.fullName,
+                        subtitle: sub,
+                        avatarPeerId: uid,
+                        avatarFileId: profile.avatarFileId,
+                        colorSlot: profile.colorSlot,
+                        isOnline: profile.presence.isOnlineIndicatorVisible
+                    )
+                )
+            }
+        }
+
+        let allChatIds = (serverChats?["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? [])
+            + (pubChats?["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? [])
+
+
+}
 }
