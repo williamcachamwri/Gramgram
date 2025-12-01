@@ -400,5 +400,59 @@ extension GramgramStore {
     }
 
     /// Selects a specific Forum Topic (`topicId`) inside the active Forum Supergroup, or `nil` for All Messages.
+    public func selectForumTopic(_ topicId: Int64?) {
+        guard selectedForumTopicId != topicId else { return }
+        selectedForumTopicId = topicId
+        activeChatScrollGeneration &+= 1
+        syncActiveChatDerivedMessages()
 
+        if let topicId, let chatId = selectedChatId {
+            Task {
+                await loadForumTopicHistory(chatId: chatId, topicId: topicId)
+            }
+        }
+    }
+
+    /// Loads messages belonging specifically to `topicId` inside `chatId`.
+    internal func loadForumTopicHistory(chatId: Int64, topicId: Int64) async {
+        let key = "\(chatId):\(topicId)"
+        guard let resp = try? await engine.send([
+            "@type": "searchChatMessages",
+            "chat_id": .int(chatId),
+            "topic_id": [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(topicId)
+            ],
+            "query": "",
+            "from_message_id": 0,
+            "offset": 0,
+            "limit": 50,
+            "filter": ["@type": "searchMessagesFilterEmpty"]
+        ]) else {
+            return
+        }
+
+        var topicMessages = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        guard topicMessages.isEmpty == false else { return }
+        topicMessages.sort(by: Self.isMessageOrderedBefore)
+        recomputeMessageClusters(&topicMessages)
+        forumTopicMessagesByKey[key] = topicMessages
+
+        // Also merge into `messagesByChatId[chatId]` so unified "All Messages" view benefits too
+        var all = messagesByChatId[chatId] ?? []
+        for item in topicMessages {
+            if let idx = all.firstIndex(where: { $0.id == item.id }) {
+                all[idx] = item
+            } else {
+                all.append(item)
+            }
+        }
+        all.sort(by: Self.isMessageOrderedBefore)
+        recomputeMessageClusters(&all)
+        messagesByChatId[chatId] = all
+
+        if selectedChatId == chatId && selectedForumTopicId == topicId {
+            syncActiveChatDerivedMessages()
+        }
+    }
 }
