@@ -367,5 +367,53 @@ extension GramgramStore {
     }
 
     /// Blocks or unblocks a user or chat (`setMessageSenderBlockList`).
+    public func setSenderBlocked(id: Int64, isChat: Bool, isBlocked: Bool) async throws {
+        let senderId: TDJSON = isChat
+            ? ["@type": "messageSenderChat", "chat_id": .int(id)]
+            : ["@type": "messageSenderUser", "user_id": .int(id)]
+        let blockList: TDJSON = isBlocked ? ["@type": "blockListMain"] : .null
 
+        _ = try await engine.send([
+            "@type": "setMessageSenderBlockList",
+            "sender_id": senderId,
+            "block_list": blockList
+        ])
+        await loadBlockedSenders()
+        if let activeChatId = selectedChatId {
+            await loadActivePeerFullInfo(for: activeChatId)
+        }
+    }
+
+    private func resolvePrivacySettingType(_ key: String) -> String {
+        switch key {
+        case "status", "userPrivacySettingShowStatus":
+            "userPrivacySettingShowStatus"
+        case "phone", "userPrivacySettingShowPhoneNumber":
+            "userPrivacySettingShowPhoneNumber"
+        case "photo", "profilePhoto", "userPrivacySettingShowProfilePhoto":
+            "userPrivacySettingShowProfilePhoto"
+        case "calls", "userPrivacySettingAllowCalls":
+            "userPrivacySettingAllowCalls"
+        case "forwards", "userPrivacySettingShowLinkInForwardedMessages":
+            "userPrivacySettingShowLinkInForwardedMessages"
+        case "invites", "userPrivacySettingAllowChatInvites":
+            "userPrivacySettingAllowChatInvites"
+        default:
+            key.hasPrefix("userPrivacySetting") ? key : "userPrivacySettingShowStatus"
+        }
+    }
+
+    /// Queries the current privacy rule for `settingKey` (`getUserPrivacySettingRules`).
+    public func fetchPrivacyRule(settingKey: String) async -> PrivacyRuleSummary {
+        let tdSetting = resolvePrivacySettingType(settingKey)
+        guard let resp = try? await engine.send([
+            "@type": "getUserPrivacySettingRules",
+            "setting": ["@type": .string(tdSetting)]
+        ]) else {
+            return PrivacyRuleSummary(settingKey: settingKey, mode: .allowContacts)
+        }
+
+        let rules = resp["rules"].arrayValue ?? []
+
+}
 }
