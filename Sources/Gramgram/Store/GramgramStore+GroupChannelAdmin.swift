@@ -633,5 +633,91 @@ extension GramgramStore {
         return workingChatId
     }
 
+    // MARK: - Permissions & Slow Mode (`setChatPermissions` + `setChatSlowModeDelay`)
+
+    @discardableResult
+    public func saveManagedChatPermissionsAndSlowMode(
+        chatId: Int64,
+        permissions: EditableChatPermissionsState,
+        slowModeSeconds: Int,
+        previousSlowModeSeconds: Int
+    ) async throws -> Int64 {
+        var workingChatId = chatId
+        if slowModeSeconds > 0 && dialogsById[workingChatId]?.supergroupId == nil {
+            let upgraded = try await ensureSupergroupForAdvancedFeature(chatId: workingChatId)
+            workingChatId = upgraded.chatId
+        }
+
+        _ = try await engine.send([
+            "@type": "setChatPermissions",
+            "chat_id": .int(workingChatId),
+            "permissions": Self.encodeChatPermissions(permissions)
+        ])
+
+        if slowModeSeconds != previousSlowModeSeconds && dialogsById[workingChatId]?.supergroupId != nil {
+            _ = try await engine.send([
+                "@type": "setChatSlowModeDelay",
+                "chat_id": .int(workingChatId),
+                "slow_mode_delay": .int(Int64(slowModeSeconds))
+            ])
+        }
+
+        if let refreshed = try? await engine.send(["@type": "getChat", "chat_id": .int(workingChatId)]) {
+            ingestChat(refreshed)
+        }
+        await loadActivePeerFullInfo(for: workingChatId)
+        return workingChatId
+    }
+
+    // MARK: - Members, Administrators & Banned Users (`getSupergroupMembers`, `addChatMembers`, `setChatMemberStatus`)
+
+    public func fetchManagedChatMembers(
+        chatId: Int64,
+        section: ManagePeerChatSection,
+        query: String = ""
+    ) async -> [ManagedChatMemberRow] {
+        guard let dialog = dialogsById[chatId] else { return [] }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let sgId = dialog.supergroupId {
+            let filterPayload: TDJSON = switch section {
+            case .administrators:
+                ["@type": "supergroupMembersFilterAdministrators"]
+            case .removedUsers:
+                ["@type": "supergroupMembersFilterBanned", "query": .string(trimmed)]
+            default:
+                trimmed.isEmpty
+                    ? ["@type": "supergroupMembersFilterRecent"]
+                    : ["@type": "supergroupMembersFilterSearch", "query": .string(trimmed)]
+            }
+
+            guard let resp = try? await engine.send([
+                "@type": "getSupergroupMembers",
+                "supergroup_id": .int(sgId),
+                "filter": filterPayload,
+                "offset": 0,
+                "limit": 120
+            ]) else {
+                return []
+            }
+            return await hydrateChatMemberNodes(resp["members"].arrayValue ?? [])
+        } else if let bgId = dialog.basicGroupId {
+            guard let full = try? await engine.send(["@type": "getBasicGroupFullInfo", "basic_group_id": .int(bgId)]) else {
+                return []
+            }
+            let allRows = await hydrateChatMemberNodes(full["members"].arrayValue ?? [])
+            return allRows.filter { row in
+                if section == .administrators && !row.isAdminOrCreator { return false }
+                if section == .removedUsers { return false }
+                if !trimmed.isEmpty {
+                    return row.fullName.localizedCaseInsensitiveContains(trimmed)
+                        || row.username.localizedCaseInsensitiveContains(trimmed)
+                }
+                return true
+            }
+        }
+        return []
+    }
+
 
 }
