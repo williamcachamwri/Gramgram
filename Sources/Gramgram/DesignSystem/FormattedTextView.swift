@@ -471,3 +471,111 @@ private struct FormattedBlockSegment: Identifiable {
     let kind: Kind
 }
 
+private enum FormattedBlockSegmenter {
+    static func segment(_ content: FormattedTextContent) -> [FormattedBlockSegment] {
+        let totalUTF16 = content.text.utf16.count
+        guard totalUTF16 > 0 else { return [] }
+
+        let rawBlockSpans = content.entities
+            .filter { span in
+                switch span.kind {
+                case .pre, .preCode, .blockquote, .expandableBlockquote:
+                    span.length > 0 && span.offset >= 0 && span.offset < totalUTF16
+                default:
+                    false
+                }
+            }
+            .sorted { lhs, rhs in
+                if lhs.offset != rhs.offset { return lhs.offset < rhs.offset }
+                return lhs.length > rhs.length
+            }
+
+        guard rawBlockSpans.isEmpty == false else {
+            return [FormattedBlockSegment(id: "p-0-\(totalUTF16)", kind: .paragraph(0..<totalUTF16))]
+        }
+
+        var segments: [FormattedBlockSegment] = []
+        var cursor = 0
+
+        for span in rawBlockSpans {
+            let start = max(cursor, min(span.offset, totalUTF16))
+            let end = max(start, min(span.offset + span.length, totalUTF16))
+            guard end > start else { continue }
+
+            if start > cursor {
+                let trimmedRange = trimBoundaryNewline(
+                    in: content.text,
+                    range: cursor..<start,
+                    trimLeading: cursor > 0,
+                    trimTrailing: true
+                )
+                if !trimmedRange.isEmpty {
+                    segments.append(
+                        FormattedBlockSegment(
+                            id: "p-\(trimmedRange.lowerBound)-\(trimmedRange.upperBound)",
+                            kind: .paragraph(trimmedRange)
+                        )
+                    )
+                }
+            }
+
+            switch span.kind {
+            case .pre:
+                let code = UTF16SafeSlicer.substring(in: content.text, range: start..<end)
+                segments.append(
+                    FormattedBlockSegment(
+                        id: "code-\(start)-\(end)",
+                        kind: .codeBlock(language: "", code: code)
+                    )
+                )
+            case .preCode(let language):
+                let code = UTF16SafeSlicer.substring(in: content.text, range: start..<end)
+                segments.append(
+                    FormattedBlockSegment(
+                        id: "code-\(start)-\(end)",
+                        kind: .codeBlock(language: language, code: code)
+                    )
+                )
+            case .blockquote:
+                segments.append(
+                    FormattedBlockSegment(
+                        id: "quote-\(start)-\(end)",
+                        kind: .blockquote(start..<end, isExpandable: false)
+                    )
+                )
+            case .expandableBlockquote:
+                segments.append(
+                    FormattedBlockSegment(
+                        id: "equote-\(start)-\(end)",
+                        kind: .blockquote(start..<end, isExpandable: true)
+                    )
+                )
+            default:
+                break
+            }
+
+            cursor = end
+        }
+
+        if cursor < totalUTF16 {
+            let trimmedTail = trimBoundaryNewline(
+                in: content.text,
+                range: cursor..<totalUTF16,
+                trimLeading: true,
+                trimTrailing: false
+            )
+            if !trimmedTail.isEmpty {
+                segments.append(
+                    FormattedBlockSegment(
+                        id: "p-\(trimmedTail.lowerBound)-\(trimmedTail.upperBound)",
+                        kind: .paragraph(trimmedTail)
+                    )
+                )
+            }
+        }
+
+        return segments
+    }
+
+
+}
