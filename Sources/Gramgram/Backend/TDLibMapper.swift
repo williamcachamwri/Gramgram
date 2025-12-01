@@ -1326,6 +1326,107 @@ public enum TDLibMapper {
         return (blocks, isRTL, isFull, FormattedTextContent(text: firstTextLine))
     }
 
+    public static func parsePageBlocks(_ rawBlocks: [TDJSON], startID: Int = 0) -> [InstantViewBlock] {
+        var blocks: [InstantViewBlock] = []
+        var nextId = startID
+        for block in rawBlocks {
+            let curId = nextId
+            nextId += 1
+            switch block.typeName {
+            case "pageBlockTitle":
+                blocks.append(.title(id: curId, text: parseRichText(block["title"])))
+            case "pageBlockSubtitle":
+                blocks.append(.subtitle(id: curId, text: parseRichText(block["subtitle"])))
+            case "pageBlockKicker":
+                blocks.append(.kicker(id: curId, text: parseRichText(block["kicker"])))
+            case "pageBlockAuthorDate":
+                let author = parseRichText(block["author"]).text
+                let pub = block["publish_date"].int64Value.flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
+                blocks.append(.authorDate(id: curId, author: author, publishDate: pub))
+            case "pageBlockHeader", "pageBlockSectionHeader":
+                let hdr = block["header"] != .null ? block["header"] : block["title"]
+                let level = block["level"].intValue ?? 1
+                blocks.append(.header(id: curId, text: parseRichText(hdr), level: level))
+            case "pageBlockSubheader":
+                blocks.append(.header(id: curId, text: parseRichText(block["subheader"]), level: 2))
+            case "pageBlockParagraph":
+                let text = parseRichText(block["text"])
+                if !text.text.isEmpty {
+                    blocks.append(.paragraph(id: curId, text: text))
+                }
+            case "pageBlockBlockQuote", "pageBlockPullQuote":
+                blocks.append(.blockquote(id: curId, text: parseRichText(block["text"]), credit: parseRichText(block["credit"])))
+            case "pageBlockPreformatted":
+                blocks.append(.preformatted(id: curId, code: parseRichText(block["text"]).text, language: block["language"].stringValue ?? ""))
+            case "pageBlockPhoto":
+                if let photo = parsePhoto(block["photo"]) {
+                    blocks.append(.photo(id: curId, photo: photo, caption: parseRichText(block["caption"]["text"])))
+                }
+            case "pageBlockList", "pageBlockOrderedList":
+                let isOrdered = block.typeName == "pageBlockOrderedList" || (block["is_ordered"].boolValue ?? false)
+                let items = (block["items"].arrayValue ?? []).compactMap { item -> FormattedTextContent? in
+                    if item["text"] != .null {
+                        let t = parseRichText(item["text"])
+                        return t.text.isEmpty ? nil : t
+                    }
+                    let subBlocks = item["page_blocks"].arrayValue ?? item["blocks"].arrayValue ?? []
+                    var parts: [FormattedTextContent] = []
+                    for sb in subBlocks {
+                        if sb["text"] != .null {
+                            parts.append(parseRichText(sb["text"]))
+                        }
+                    }
+                    let joined = joinFormattedSegments(parts, separator: "\n")
+                    return joined.text.isEmpty ? nil : joined
+                }
+                if !items.isEmpty {
+                    blocks.append(.list(id: curId, items: items, isOrdered: isOrdered))
+                }
+            case "pageBlockTable":
+                let rawRows = block["cells"].arrayValue ?? block["rows"].arrayValue ?? []
+                var headers: [String] = []
+                var bodyRows: [[FormattedTextContent]] = []
+                for (rIdx, rNode) in rawRows.enumerated() {
+                    let cellArray = rNode.arrayValue ?? rNode["cells"].arrayValue ?? []
+                    let parsedCells = cellArray.map { c -> FormattedTextContent in
+                        parseRichText(c["text"] != .null ? c["text"] : c)
+                    }
+                    let allHeader = cellArray.allSatisfy { $0["is_header"].boolValue == true }
+                    if rIdx == 0 && allHeader && !parsedCells.isEmpty {
+                        headers = parsedCells.map(\.text)
+                    } else if !parsedCells.isEmpty {
+                        bodyRows.append(parsedCells)
+                    }
+                }
+                if !headers.isEmpty || !bodyRows.isEmpty {
+                    blocks.append(.table(id: curId, headers: headers, rows: bodyRows))
+                }
+            case "pageBlockDetails":
+                let headerText = parseRichText(block["header"])
+                if !headerText.text.isEmpty {
+                    blocks.append(.header(id: curId, text: headerText, level: 3))
+                }
+                let nested = parsePageBlocks(block["page_blocks"].arrayValue ?? block["blocks"].arrayValue ?? [], startID: nextId)
+                nextId += nested.count
+                blocks.append(contentsOf: nested)
+            case "pageBlockDivider":
+                blocks.append(.divider(id: curId))
+            default:
+                if block["text"] != .null {
+                    let t = parseRichText(block["text"])
+                    if !t.text.isEmpty {
+                        blocks.append(.paragraph(id: curId, text: t))
+                    }
+                } else if let nestedArr = block["page_blocks"].arrayValue ?? block["blocks"].arrayValue, !nestedArr.isEmpty {
+                    let nested = parsePageBlocks(nestedArr, startID: nextId)
+                    nextId += nested.count
+                    blocks.append(contentsOf: nested)
+                }
+            }
+        }
+        return blocks
+    }
+
 
 }
 }
