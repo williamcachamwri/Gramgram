@@ -1532,6 +1532,98 @@ private enum CodeSyntaxHighlighter {
 
         let chars = Array(code)
         let count = chars.count
+        var index = 0
 
+        func applyColor(_ color: Color, weight: Font.Weight = .regular, charStart: Int, charEnd: Int) {
+            guard charEnd > charStart else { return }
+            let sIdx = code.index(code.startIndex, offsetBy: charStart)
+            let eIdx = code.index(code.startIndex, offsetBy: charEnd)
+            guard let attrRange = Range(sIdx..<eIdx, in: result) else { return }
+            result[attrRange].foregroundColor = color
+            if weight != .regular {
+                result[attrRange].font = .system(size: 12, weight: weight, design: .monospaced)
+            }
+        }
+
+        while index < count {
+            let ch = chars[index]
+
+            if (ch == "/" && index + 1 < count && chars[index + 1] == "/") || ch == "#" {
+                let start = index
+                while index < count && chars[index] != "\n" {
+                    index += 1
+                }
+                applyColor(commentColor, charStart: start, charEnd: index)
+                continue
+            }
+
+            if ch == "/" && index + 1 < count && chars[index + 1] == "*" {
+                let start = index
+                index += 2
+                while index + 1 < count && !(chars[index] == "*" && chars[index + 1] == "/") {
+                    index += 1
+                }
+                index = min(count, index + 2)
+                applyColor(commentColor, charStart: start, charEnd: index)
+                continue
+            }
+
+            if ch == "\"" || ch == "'" {
+                let quote = ch
+                let start = index
+                index += 1
+                while index < count && chars[index] != quote && chars[index] != "\n" {
+                    if chars[index] == "\\" {
+                        index += 1
+                    }
+                    index += 1
+                }
+                if index < count && chars[index] == quote {
+                    index += 1
+                }
+                applyColor(stringColor, charStart: start, charEnd: index)
+                continue
+            }
+
+            if ch.isLetter || ch == "_" || ch == "@" {
+                let start = index
+                index += 1
+                while index < count && (chars[index].isLetter || chars[index].isNumber || chars[index] == "_") {
+                    index += 1
+                }
+                let word = String(chars[start..<index])
+                if word.hasPrefix("@") && word.count > 1 {
+                    applyColor(keywordColor, weight: .medium, charStart: start, charEnd: index)
+                } else if keywords.contains(word) {
+                    applyColor(keywordColor, weight: .semibold, charStart: start, charEnd: index)
+                }
+                continue
+            }
+
+            if ch.isNumber {
+                let start = index
+                index += 1
+                while index < count && (chars[index].isNumber || chars[index] == "." || chars[index] == "_" || chars[index] == "x" || chars[index].isHexDigit) {
+                    index += 1
+                }
+                applyColor(numberColor, charStart: start, charEnd: index)
+                continue
+            }
+
+            index += 1
+        }
+
+        return result
+    }
 }
+
+private extension View {
+    @ViewBuilder
+    func optionalFormattedTextSelection(_ isEnabled: Bool) -> some View {
+        if isEnabled {
+            self.textSelection(.enabled)
+        } else {
+            self
+        }
+    }
 }
