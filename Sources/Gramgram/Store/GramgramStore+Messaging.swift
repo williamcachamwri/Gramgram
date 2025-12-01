@@ -170,5 +170,54 @@ extension GramgramStore {
         }
     }
 
+    internal func syncActiveChatDerivedMessages() {
+        guard let chatId = selectedChatId else {
+            if activeMessages.isEmpty == false { activeMessages = [] }
+            if pinnedMessagesInActiveDialog.isEmpty == false { pinnedMessagesInActiveDialog = [] }
+            canLoadOlderMessages = false
+            return
+        }
+        let allForChat = messagesByChatId[chatId] ?? []
+        let current: [ChatMessage]
+        if let topicId = selectedForumTopicId, dialogsById[chatId]?.isForum == true {
+            let generalId = forumTopicsByChatId[chatId]?.first(where: \.isGeneral)?.id
+            var filtered = allForChat.filter { msg in
+                if msg.forumTopicId == topicId { return true }
+                if topicId == generalId && (msg.forumTopicId == nil || msg.forumTopicId == 0) { return true }
+                return false
+            }
+            recomputeMessageClusters(&filtered)
+            current = filtered
+        } else {
+            current = allForChat
+        }
+
+        if activeMessages != current {
+            activeMessages = current
+        }
+        // Ensure visible animated emojis & stickers in the active chat pre-fetch at max priority (32)
+        for msg in current.suffix(30) {
+            switch msg.content {
+            case .sticker(let sticker), .animatedEmoji(let sticker, _):
+                if let thumbId = sticker.thumbnailFileId, localFileURLs[thumbId] == nil {
+                    downloadFile(fileId: thumbId, priority: 32)
+                }
+                if localFileURLs[sticker.fileId] == nil {
+                    downloadFile(fileId: sticker.fileId, priority: 32)
+                }
+            default:
+                break
+            }
+        }
+        let pinned = current.filter(\.isPinned)
+        if pinnedMessagesInActiveDialog != pinned {
+            pinnedMessagesInActiveDialog = pinned
+        }
+        let nextCanLoad = canLoadOlderMessagesByChatId[chatId] ?? true
+        if canLoadOlderMessages != nextCanLoad {
+            canLoadOlderMessages = nextCanLoad
+        }
+    }
+
 
 }
