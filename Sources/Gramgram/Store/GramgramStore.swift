@@ -684,5 +684,71 @@ public final class GramgramStore {
         return slot
     }
 
+    private func evictInactiveFileSlots(targetCount: Int) {
+        guard fileSlotsById.count > targetCount else { return }
+        var pinnedIds = Set<Int32>()
+        for d in dialogs.prefix(80) {
+            if let aid = d.avatarFileId { pinnedIds.insert(aid) }
+        }
+        if let activeChatId = selectedChatId, let activeMsgs = messagesByChatId[activeChatId] {
+            for m in activeMsgs {
+                if let aid = m.senderAvatarFileId { pinnedIds.insert(aid) }
+                switch m.content {
+                case .photo(let p, _):
+                    if let bid = p.bestDisplayVariant?.fileId { pinnedIds.insert(bid) }
+                    if let pid = p.previewVariant?.fileId { pinnedIds.insert(pid) }
+                case .video(let v, _):
+                    pinnedIds.insert(v.fileId)
+                    if let tid = v.thumbnailFileId { pinnedIds.insert(tid) }
+                case .animation(let a, _):
+                    pinnedIds.insert(a.fileId)
+                    if let tid = a.thumbnailFileId { pinnedIds.insert(tid) }
+                case .sticker(let s), .animatedEmoji(let s, _):
+                    pinnedIds.insert(s.fileId)
+                    if let tid = s.thumbnailFileId { pinnedIds.insert(tid) }
+                case .videoNote(let vn):
+                    pinnedIds.insert(vn.fileId)
+                    if let tid = vn.thumbnailFileId { pinnedIds.insert(tid) }
+                case .voiceNote(let vn, _):
+                    pinnedIds.insert(vn.fileId)
+                case .audio(let au, _):
+                    pinnedIds.insert(au.fileId)
+                    if let tid = au.albumCoverThumbnailFileId { pinnedIds.insert(tid) }
+                case .document(let doc, _):
+                    pinnedIds.insert(doc.fileId)
+                    if let tid = doc.thumbnailFileId { pinnedIds.insert(tid) }
+                default:
+                    break
+                }
+            }
+        }
+
+        var keptOrder: [Int32] = []
+        keptOrder.reserveCapacity(fileSlotAccessOrder.count)
+        for fid in fileSlotAccessOrder {
+            guard fileSlotsById.count > targetCount else {
+                keptOrder.append(fid)
+                continue
+            }
+            if !pinnedIds.contains(fid),
+               let slot = fileSlotsById[fid],
+               slot.state.isDownloadingActive == false,
+               slot.state.isUploadingActive == false {
+                fileSlotsById.removeValue(forKey: fid)
+            } else {
+                keptOrder.append(fid)
+            }
+        }
+        fileSlotAccessOrder = keptOrder
+
+        if fileStates.count > 4_000 {
+            for (fid, st) in fileStates where !pinnedIds.contains(fid) && st.isDownloadingActive == false && st.isUploadingActive == false {
+                fileStates.removeValue(forKey: fid)
+                if fileStates.count <= 3_000 { break }
+            }
+        }
+    }
+
+    /// Returns the local `URL` for a downloaded TDLib `fileId`, scoped strictly to that file's `FileTransferSlot`.
 
 }
