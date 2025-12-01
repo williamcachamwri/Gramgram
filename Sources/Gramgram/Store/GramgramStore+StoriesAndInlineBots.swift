@@ -701,5 +701,109 @@ extension GramgramStore {
 
     /// Renders any source image onto a crisp `1080 × 1920` (`9:16`) vertical Story RGB JPEG (`< 4 MB`)
     /// with a blurred atmospheric fill behind non-9:16 photos — identical to Telegram Desktop's Story composer.
+    private static func prepareVerticalStoryCanvasJPEG(from sourceURL: URL) throws -> URL {
+        guard let src = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
+              let cgImg = CGImageSourceCreateThumbnailAtIndex(
+                  src,
+                  0,
+                  [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: 1920
+                  ] as CFDictionary
+              )
+        else {
+            return try transcodePhotoIfExceedingTelegramLimit(
+                sourceURL,
+                maxDimension: 1920,
+                maxBytes: 8_000_000,
+                forceJPEG: true
+            )
+        }
+
+        let canvasW = 1080
+        let canvasH = 1920
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: canvasW,
+            height: canvasH,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else {
+            return sourceURL
+        }
+
+        ctx.setFillColor(CGColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1.0))
+        ctx.fill(CGRect(x: 0, y: 0, width: canvasW, height: canvasH))
+
+        let imgW = CGFloat(max(1, cgImg.width))
+        let imgH = CGFloat(max(1, cgImg.height))
+        let canvasRatio = CGFloat(canvasW) / CGFloat(canvasH)
+        let imgRatio = imgW / imgH
+
+        // Subtle blurred ambient fill when aspect ratio differs from 9:16
+        if abs(imgRatio - canvasRatio) > 0.08 {
+            let ciInput = CIImage(cgImage: cgImg)
+            let clamped = ciInput.clampedToExtent()
+            if let blur = CIFilter(name: "CIGaussianBlur") {
+                blur.setValue(clamped, forKey: kCIInputImageKey)
+                blur.setValue(42.0, forKey: kCIInputRadiusKey)
+                if let ciOut = blur.outputImage?.cropped(to: ciInput.extent) {
+                    let ciCtx = CIContext(options: [.useSoftwareRenderer: false])
+                    if let blurredCG = ciCtx.createCGImage(ciOut, from: ciInput.extent) {
+                        let fillScale = max(CGFloat(canvasW) / imgW, CGFloat(canvasH) / imgH)
+                        let fillW = imgW * fillScale
+                        let fillH = imgH * fillScale
+                        let fillRect = CGRect(
+                            x: (CGFloat(canvasW) - fillW) * 0.5,
+                            y: (CGFloat(canvasH) - fillH) * 0.5,
+                            width: fillW,
+                            height: fillH
+                        )
+                        ctx.saveGState()
+                        ctx.setAlpha(0.42)
+                        ctx.draw(blurredCG, in: fillRect)
+                        ctx.restoreGState()
+                    }
+                }
+            }
+        }
+
+        // Crisp aspect-fit foreground image
+        let fitScale = min(CGFloat(canvasW) / imgW, CGFloat(canvasH) / imgH)
+        let drawW = imgW * fitScale
+        let drawH = imgH * fitScale
+        let drawRect = CGRect(
+            x: (CGFloat(canvasW) - drawW) * 0.5,
+            y: (CGFloat(canvasH) - drawH) * 0.5,
+            width: drawW,
+            height: drawH
+        )
+        ctx.interpolationQuality = .high
+        ctx.draw(cgImg, in: drawRect)
+
+        guard let outCG = ctx.makeImage() else { return sourceURL }
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let dir = caches.appendingPathComponent("Gramgram/staged-uploads", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let outURL = dir.appendingPathComponent("story-\(UUID().uuidString).jpg")
+
+        guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, "public.jpeg" as CFString, 1, nil) else {
+            return sourceURL
+        }
+        CGImageDestinationAddImage(
+            dest,
+            outCG,
+            [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary
+        )
+        guard CGImageDestinationFinalize(dest) else { return sourceURL }
+        return outURL
+    }
+
+    /// Loads who viewed/reacted to one of the current user's active stories (`getStoryInteractions` / `getChatStoryInteractions`).
 
 }
