@@ -1945,5 +1945,90 @@ extension GramgramStore {
     }
 
     /// Toggles `messageId` in the multi-selection set.
+    public func toggleMessageSelection(_ messageId: Int64) {
+        if selectedMessageIds.contains(messageId) {
+            selectedMessageIds.remove(messageId)
+        } else {
+            selectedMessageIds.insert(messageId)
+        }
+    }
+
+    /// Exits multi-message selection mode and clears `selectedMessageIds`.
+    public func endSelectingMessages() {
+        isSelectingMessages = false
+        selectedMessageIds.removeAll()
+    }
+
+    /// Stages any incoming `URL` (including security-scoped `NSOpenPanel` / Finder URLs or macOS screenshot paths containing `\u{202F}`)
+    /// into a verified readable file inside `~/Library/Caches/Gramgram/staged-uploads/`, preserving the clean display filename.
+    /// Prevents TDLib `"InputFile is not specified"` errors across all photo, video, audio, voice, and document sends.
+    public nonisolated static func stageUploadFile(_ rawURL: URL) throws -> URL {
+        let didAccess = rawURL.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess {
+                rawURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let fm = FileManager.default
+        let sourcePath = rawURL.standardizedFileURL.path(percentEncoded: false)
+        guard sourcePath.isEmpty == false else {
+            throw TDLibError(code: 400, message: "Selected file path is empty.")
+        }
+
+        let cachesBase = fm.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        let stagedRoot = cachesBase.appendingPathComponent("Gramgram/staged-uploads", isDirectory: true)
+        try? fm.createDirectory(at: stagedRoot, withIntermediateDirectories: true)
+
+        // Fast-path when already staged inside our cache directory with a clean readable non-empty file
+        if sourcePath.hasPrefix(stagedRoot.path(percentEncoded: false)),
+           sourcePath.contains("\u{202F}") == false,
+           fm.isReadableFile(atPath: sourcePath),
+           let size = (try? fm.attributesOfItem(atPath: sourcePath)[.size] as? Int64),
+           size > 0 {
+            return URL(fileURLWithPath: sourcePath)
+        }
+
+        let rawLeaf = rawURL.lastPathComponent
+            .replacingOccurrences(of: "\u{202F}", with: " ")
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "/", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let ext = rawURL.pathExtension.lowercased()
+        let cleanLeaf: String = if rawLeaf.isEmpty {
+            ext.isEmpty ? "attachment.bin" : "attachment.\(ext)"
+        } else {
+            rawLeaf
+        }
+
+        let slotDir = stagedRoot.appendingPathComponent(String(UUID().uuidString.prefix(12)), isDirectory: true)
+        try fm.createDirectory(at: slotDir, withIntermediateDirectories: true)
+        let destURL = slotDir.appendingPathComponent(cleanLeaf, isDirectory: false)
+        let destPath = destURL.path(percentEncoded: false)
+
+        if fm.fileExists(atPath: destPath) {
+            try? fm.removeItem(atPath: destPath)
+        }
+
+        do {
+            try fm.copyItem(at: URL(fileURLWithPath: sourcePath), to: destURL)
+        } catch {
+            let fileData = try Data(contentsOf: rawURL)
+            guard fileData.isEmpty == false else {
+                throw TDLibError(code: 400, message: "Selected file is empty.")
+            }
+            try fileData.write(to: destURL, options: [.atomic])
+        }
+
+        guard fm.isReadableFile(atPath: destPath),
+              let finalSize = (try? fm.attributesOfItem(atPath: destPath)[.size] as? Int64),
+              finalSize > 0
+        else {
+            throw TDLibError(code: 400, message: "Unable to read staged upload file.")
+        }
+        return URL(fileURLWithPath: destPath)
+    }
+
 
 }
