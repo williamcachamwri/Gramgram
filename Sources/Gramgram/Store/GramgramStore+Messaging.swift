@@ -1156,6 +1156,63 @@ extension GramgramStore {
         }
 
         let viaBotUserId = json["via_bot_user_id"].int64Value ?? 0
+        var viaBotUsername: String?
+        if viaBotUserId != 0 {
+            if let botUser = usersById[viaBotUserId], !botUser.username.isEmpty {
+                viaBotUsername = "@\(botUser.username)"
+            } else {
+                Task { [weak self] in
+                    guard let self else { return }
+                    if let userJson = try? await self.engine.send(["@type": "getUser", "user_id": .int(viaBotUserId)]),
+                       let parsedBot = TDLibMapper.parseUser(userJson) {
+                        self.usersById[parsedBot.id] = parsedBot
+                    }
+                }
+            }
+        }
+
+        var forwardSummary: ForwardOriginSummary?
+        let fwd = json["forward_info"]
+        if fwd != .null {
+            let origin = fwd["origin"]
+            let originDate = Date(timeIntervalSince1970: TimeInterval(fwd["date"].int64Value ?? dateUnix))
+            let originTitle: String = switch origin.typeName {
+            case "messageOriginUser":
+                origin["sender_user_id"].int64Value.flatMap { usersById[$0]?.fullName } ?? "User"
+            case "messageOriginHiddenUser":
+                origin["sender_name"].stringValue ?? "Hidden Sender"
+            case "messageOriginChat":
+                origin["sender_chat_id"].int64Value.flatMap { dialogsById[$0]?.title } ?? "Group"
+            case "messageOriginChannel":
+                origin["chat_id"].int64Value.flatMap { dialogsById[$0]?.title } ?? "Channel"
+            default:
+                "Telegram"
+            }
+            forwardSummary = ForwardOriginSummary(
+                senderTitle: originTitle,
+                fromChatId: origin["chat_id"].int64Value ?? origin["sender_chat_id"].int64Value,
+                fromMessageId: origin["message_id"].int64Value,
+                originalDate: originDate
+            )
+        }
+
+        let readOutboxUpTo = dialogsById[chatId]?.lastReadOutboxMessageId ?? 0
+        let delivery: DeliveryStatus
+        if json["sending_state"].typeName == "messageSendingStatePending" {
+            delivery = .sending
+        } else if json["sending_state"].typeName == "messageSendingStateFailed" {
+            delivery = .failed
+        } else if isOut {
+            delivery = (msgId <= readOutboxUpTo) ? .read : .sent
+        } else {
+            delivery = .read
+        }
+
+        let canEdit = (json["can_be_edited"].boolValue) ?? isOut
+        let canForward = (json["can_be_forwarded"].boolValue) ?? true
+        let canDelSelf = (json["can_be_deleted_only_for_self"].boolValue) ?? true
+        let canDelAll = (json["can_be_deleted_for_all_users"].boolValue) ?? isOut
+
 
 }
 }
