@@ -203,5 +203,70 @@ public struct TelegramPhoneLoginStepView: View {
         .padding(.vertical, GramgramSpacing.sm)
     }
 
+    private var countryPickerPopover: some View {
+        let filteredCountries: [CountryCallingCode] = {
+            let trimmed = countrySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return effectiveCatalog }
+            let cleanDigits = trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "+"))
+            return effectiveCatalog.filter { entry in
+                entry.name.localizedStandardContains(trimmed)
+                    || entry.countryCode.localizedStandardContains(trimmed)
+                    || (!cleanDigits.isEmpty && entry.callingCode.hasPrefix(cleanDigits))
+            }
+        }()
+
+        return VStack(spacing: 0) {
+            HStack(spacing: GramgramSpacing.xs) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                TextField("Search country or code", text: $countrySearchText)
+                    .textFieldStyle(.plain)
+                    .font(GramgramTypography.bodyMessage)
+            }
+            .padding(GramgramSpacing.sm)
+
+            Divider()
+
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(filteredCountries) { country in
+                        Button {
+                            selectedCountry = country
+                            callingCodeInput = country.callingCode
+                            isCountryPickerPresented = false
+                            focusedField = .phoneNumber
+                        } label: {
+                            HStack(spacing: GramgramSpacing.xs) {
+                                Text(country.flagEmoji)
+                                    .font(.system(size: 15))
+                                Text(country.name)
+                                    .font(GramgramTypography.bodyMessage)
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("+\(country.callingCode)")
+                                    .font(GramgramTypography.tabularMeta)
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                            }
+                            .padding(.horizontal, GramgramSpacing.sm)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(country.id == selectedCountry.id ? GramgramPalette.accent.opacity(0.14) : .clear)
+                            )
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(GramgramSpacing.xs)
+            }
+            .frame(height: 240)
+        }
+        .frame(width: 288)
+    }
+
 
 }
