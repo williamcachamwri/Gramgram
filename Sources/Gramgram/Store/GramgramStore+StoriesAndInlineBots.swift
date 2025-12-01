@@ -893,5 +893,60 @@ extension GramgramStore {
         return items
     }
 
+    public func deleteMyStory(posterChatId: Int64, storyId: Int32) async {
+        _ = try? await engine.send([
+            "@type": "deleteStory",
+            "story_poster_chat_id": .int(posterChatId),
+            "story_id": .int(Int64(storyId))
+        ])
+        if let rIdx = storyRings.firstIndex(where: { $0.peerChatId == posterChatId }) {
+            storyRings[rIdx].stories.removeAll { $0.id == storyId }
+            if storyRings[rIdx].stories.isEmpty {
+                storyRings.remove(at: rIdx)
+            }
+        }
+    }
+
+    /// Hydrates full `richMessage` blocks via TDLib `getRichMessage` / `getMessage` when `is_full == false`.
+    public func hydrateFullRichMessageIfNeeded(chatId: Int64, messageId: Int64) async {
+        if let richResp = try? await engine.send([
+            "@type": "getRichMessage",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId)
+        ]), richResp.typeName == "richMessage" {
+            let parsed = TDLibMapper.parseRichMessagePayload(["message": richResp])
+            if !parsed.blocks.isEmpty {
+                updateCachedRichMessage(chatId: chatId, messageId: messageId, blocks: parsed.blocks, isRTL: parsed.isRTL, summary: parsed.summary)
+                return
+            }
+        }
+        if let msgResp = try? await engine.send([
+            "@type": "getMessage",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId)
+        ]), let parsedMsg = parseMessage(msgResp) {
+            upsertMessage(parsedMsg)
+        }
+    }
+
+    private func updateCachedRichMessage(
+        chatId: Int64,
+        messageId: Int64,
+        blocks: [InstantViewBlock],
+        isRTL: Bool,
+        summary: FormattedTextContent
+    ) {
+        if var list = messagesByChatId[chatId],
+           let idx = list.firstIndex(where: { $0.id == messageId })
+        {
+            list[idx].content = .richMessage(blocks: blocks, isRTL: isRTL, isFull: true)
+            list[idx].formattedText = summary
+            messagesByChatId[chatId] = list
+            if selectedChatId == chatId {
+                activeMessages = list
+            }
+        }
+    }
+
 
 }
