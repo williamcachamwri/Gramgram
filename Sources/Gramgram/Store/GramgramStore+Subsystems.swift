@@ -603,5 +603,61 @@ extension GramgramStore {
     }
 
     /// Starts an outgoing 1:1 VoIP or video call (`createCall`).
+    public func startCall(userId: Int64, isVideo: Bool = false) async throws {
+        _ = try await engine.send([
+            "@type": "createCall",
+            "user_id": .int(userId),
+            "protocol": [
+                "@type": "callProtocol",
+                "udp_p2p": true,
+                "udp_reflector": true,
+                "min_layer": 65,
+                "max_layer": 92,
+                "library_versions": .array(["4.0.0"])
+            ],
+            "is_video": .bool(isVideo)
+        ])
+    }
+
+    /// Accepts an incoming call (`acceptCall`).
+    public func acceptCall(callId: Int32) async throws {
+        _ = try await engine.send([
+            "@type": "acceptCall",
+            "call_id": .int(Int64(callId)),
+            "protocol": [
+                "@type": "callProtocol",
+                "udp_p2p": true,
+                "udp_reflector": true,
+                "min_layer": 65,
+                "max_layer": 92,
+                "library_versions": .array(["4.0.0"])
+            ]
+        ])
+    }
+
+    /// Ends or dismisses a call (`discardCall`), clearing `activeCall` synchronously on `@MainActor` immediately
+    /// so `.error` / timed-out / `.discarded` call overlays never remain stuck on screen.
+    public func discardCall(callId: Int32, isDisconnected: Bool = false) async {
+        let wasVideo = activeCall?.isVideo ?? false
+        let duration = activeCall?.startedAt.map { Int(Date.now.timeIntervalSince($0)) } ?? 0
+        callAutoDismissTask?.cancel()
+        callAutoDismissTask = nil
+        dismissedCallIds.insert(callId)
+        if activeCall?.id == callId || activeCall != nil {
+            activeCall = nil
+        }
+
+        _ = try? await engine.send([
+            "@type": "discardCall",
+            "call_id": .int(Int64(callId)),
+            "is_disconnected": .bool(isDisconnected),
+            "duration": .int(Int64(max(duration, 0))),
+            "is_video": .bool(wasVideo),
+            "connection_id": 0
+        ])
+        await loadCallHistory()
+    }
+
+    /// Convenience helper that immediately clears `activeCall` on `@MainActor` and discards any active TDLib call session.
 
 }
