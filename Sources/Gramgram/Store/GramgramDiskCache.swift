@@ -48,5 +48,38 @@ public enum GramgramDiskCache {
         return dir.appendingPathComponent(fileName)
     }
 
+    public static var snapshotURL: URL {
+        snapshotURL(forSlot: 0)
+    }
 
+    /// Loads the cached workspace snapshot synchronously on startup (`<10ms`) if available.
+    public static func loadSynchronously(forSlot slot: Int = 0) -> WorkspaceCacheSnapshot? {
+        let url = snapshotURL(forSlot: slot)
+        guard FileManager.default.fileExists(atPath: url.path),
+              let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
+              let decoded = try? JSONDecoder().decode(WorkspaceCacheSnapshot.self, from: data),
+              decoded.schemaVersion == 1
+        else {
+            return nil
+        }
+        return decoded
+    }
+
+    /// Encodes and writes `snapshot` atomically on the concurrent thread pool completely off `@MainActor`.
+    @concurrent
+    public static func saveOffMainActor(_ snapshot: WorkspaceCacheSnapshot, slot: Int = 0) async {
+        writeSynchronously(snapshot, slot: slot)
+    }
+
+    /// Flushes `snapshot` synchronously on `SIGTERM` or `NSApplication.willTerminateNotification`.
+    public static func writeSynchronously(_ snapshot: WorkspaceCacheSnapshot, slot: Int = 0) {
+        let url = snapshotURL(forSlot: slot)
+        guard let encoded = try? JSONEncoder().encode(snapshot) else { return }
+        try? encoded.write(to: url, options: [.atomic])
+    }
+
+    /// Removes the cached snapshot on explicit `logOut()` or invalidated session.
+    public static func clear(slot: Int = 0) {
+        try? FileManager.default.removeItem(at: snapshotURL(forSlot: slot))
+    }
 }
