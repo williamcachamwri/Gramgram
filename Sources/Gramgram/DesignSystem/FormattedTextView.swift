@@ -1161,5 +1161,63 @@ private struct AnimatedCustomEmojiLayoutOverlayModifier: ViewModifier {
     let isSpoilerRevealed: Bool
     let factory: AnimatedCustomEmojiViewFactory?
 
+    func body(content: Content) -> some View {
+        if !isEnabled, factory == nil {
+            content
+        } else {
+            content.overlayPreferenceValue(Text.LayoutKey.self) { anchoredLayouts in
+                if isEnabled, let factory, !anchoredLayouts.isEmpty {
+                    GeometryReader { proxy in
+                        let slots = Self.extractSlots(
+                            from: anchoredLayouts,
+                            proxy: proxy,
+                            isSpoilerRevealed: isSpoilerRevealed
+                        )
+                        ForEach(slots) { slot in
+                            factory.makeView(slot.customEmojiId, slot.pointSize)
+                                .frame(width: slot.pointSize, height: slot.pointSize)
+                                .position(x: slot.midX, y: slot.midY)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+        }
+    }
 
+    private static func extractSlots(
+        from anchoredLayouts: [Text.LayoutKey.AnchoredLayout],
+        proxy: GeometryProxy,
+        isSpoilerRevealed: Bool
+    ) -> [InlineCustomEmojiSlotItem] {
+        var items: [InlineCustomEmojiSlotItem] = []
+        var ordinal = 0
+        for anchored in anchoredLayouts {
+            let origin = proxy[anchored.origin]
+            for line in anchored.layout {
+                for run in line {
+                    guard let ceAttr = run[CustomEmojiRunAttribute.self] else { continue }
+                    if run[SpoilerRunAttribute.self] != nil && !isSpoilerRevealed {
+                        ordinal &+= 1
+                        continue
+                    }
+                    let rect = run.typographicBounds.rect
+                    items.append(
+                        InlineCustomEmojiSlotItem(
+                            id: "\(ordinal)-\(ceAttr.customEmojiId)",
+                            customEmojiId: ceAttr.customEmojiId,
+                            pointSize: ceAttr.pointSize,
+                            midX: origin.x + rect.midX,
+                            midY: origin.y + rect.midY
+                        )
+                    )
+                    ordinal &+= 1
+                }
+            }
+        }
+        return items
+    }
 }
+
+/// Zero-idle-CPU `TextRenderer` drawing Telegram's blurred particle-speckle veil over unrevealed spoiler runs
+/// and optionally suppressing static placeholder glyphs under live animated Custom Emoji overlays.
