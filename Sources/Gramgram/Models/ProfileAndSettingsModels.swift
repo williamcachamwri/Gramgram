@@ -583,5 +583,39 @@ public enum InstantViewBlock: Identifiable, Hashable, Codable, Sendable {
     case button(id: Int, text: String, url: String)
     case divider(id: Int)
 
+    public var id: Int {
+        switch self {
+        case .title(let id, _),
+             .subtitle(let id, _),
+             .kicker(let id, _),
+             .authorDate(let id, _, _),
+             .header(let id, _, _),
+             .paragraph(let id, _),
+             .blockquote(let id, _, _),
+             .preformatted(let id, _, _),
+             .photo(let id, _, _),
+             .list(let id, _, _),
+             .table(let id, _, _),
+             .button(let id, _, _),
+             .divider(let id):
+            id
+        }
+    }
+}
 
+/// Telegram Instant View reader document returned by TDLib `getWebPageInstantView`.
+public struct InstantViewDocument: Hashable, Codable, Sendable {
+    public var url: String
+    public var viewCount: Int
+    public var isRTL: Bool
+    public var isFull: Bool
+    public var blocks: [InstantViewBlock]
+
+    public init(url: String, viewCount: Int = 0, isRTL: Bool = false, isFull: Bool = true, blocks: [InstantViewBlock]) {
+        self.url = url
+        self.viewCount = viewCount
+        self.isRTL = isRTL
+        self.isFull = isFull
+        self.blocks = blocks
+    }
 }
