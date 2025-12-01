@@ -2375,5 +2375,78 @@ extension GramgramStore {
     }
 
     /// Alias supporting drag-and-drop from Finder.
+    public func sendDroppedFiles(_ urls: [URL]) {
+        guard urls.isEmpty == false else { return }
+        let caption = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        composerText = ""
+        outgoingSendScrollTrigger &+= 1
+        Task {
+            await sendFiles(urls, caption: caption)
+        }
+    }
+
+    /// Searches audio/music tracks across the user's Telegram chats (`searchMessages` + active `searchChatMessages` with `searchMessagesFilterAudio`).
+    public func searchAudioTracksInChats(query: String = "", limit: Int = 40) async -> [ChatMessage] {
+        guard authState.isReady else { return [] }
+        let cleanQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cappedLimit = max(1, min(limit, 80))
+
+        var collected: [ChatMessage] = []
+        var seenFileIds = Set<Int32>()
+        var seenMessageKeys = Set<String>()
+
+        func appendParsedAudioMessages(from rawArray: [TDJSON]) {
+            for raw in rawArray {
+                harvestFilesRecursively(from: raw)
+                guard let msg = parseMessage(raw),
+                      case .audio(let audio, _) = msg.content
+                else {
+                    continue
+                }
+                let msgKey = "\(msg.chatId):\(msg.id)"
+                guard seenMessageKeys.insert(msgKey).inserted else { continue }
+                if audio.fileId > 0, seenFileIds.insert(audio.fileId).inserted == false {
+                    continue
+                }
+                if let coverId = audio.albumCoverThumbnailFileId {
+                    downloadFile(fileId: coverId, priority: 10)
+                }
+                collected.append(msg)
+            }
+        }
+
+        if let activeChatId = selectedChatId,
+           let localChatResp = try? await engine.send([
+               "@type": "searchChatMessages",
+               "chat_id": .int(activeChatId),
+               "query": .string(cleanQuery),
+               "from_message_id": 0,
+               "offset": 0,
+               "limit": .int(Int64(cappedLimit)),
+               "filter": ["@type": "searchMessagesFilterAudio"]
+           ]) {
+            appendParsedAudioMessages(from: localChatResp["messages"].arrayValue ?? [])
+        }
+
+        if collected.count < cappedLimit,
+           let globalResp = try? await engine.send([
+               "@type": "searchMessages",
+               "chat_list": ["@type": "chatListMain"],
+               "query": .string(cleanQuery),
+               "offset": "",
+               "limit": .int(Int64(cappedLimit)),
+               "filter": ["@type": "searchMessagesFilterAudio"]
+           ]) {
+            appendParsedAudioMessages(from: globalResp["messages"].arrayValue ?? [])
+        }
+
+        collected.sort { lhs, rhs in
+            if lhs.timestamp != rhs.timestamp { return lhs.timestamp > rhs.timestamp }
+            return lhs.id > rhs.id
+        }
+        return Array(collected.prefix(cappedLimit))
+    }
+
+    /// Sends an existing Telegram `AudioAttachment` from `Your chats` directly into `chatId` without re-uploading (`inputMessageAudio` + `inputAudio`).
 
 }
