@@ -2928,5 +2928,53 @@ extension GramgramStore {
     }
 
     /// P0.3 — Retries failed outgoing messages via TDLib `resendMessages` (with text re-send fallback for optimistic negative IDs).
+    public func resendFailedMessages(chatId: Int64, messageIds: [Int64]) async {
+        let positiveIds = messageIds.filter { $0 > 0 }
+        let negativeIds = messageIds.filter { $0 < 0 }
 
+        if !positiveIds.isEmpty {
+            if let resp = try? await engine.send([
+                "@type": "resendMessages",
+                "chat_id": .int(chatId),
+                "message_ids": .array(positiveIds.map { .int($0) }),
+                "quote": .null,
+                "paid_message_star_count": 0
+            ]) {
+                for rawMsg in resp["messages"].arrayValue ?? [] {
+                    if let parsed = parseMessage(rawMsg) {
+                        upsertMessage(parsed)
+                    }
+                }
+            }
+        }
+
+        if !negativeIds.isEmpty, let list = messagesByChatId[chatId] {
+            let optimisticTexts = list.filter { negativeIds.contains($0.id) }.map(\.text).filter { !$0.isEmpty }
+            await deleteMessages(chatId: chatId, messageIds: negativeIds, revoke: false)
+            for txt in optimisticTexts {
+                await sendText(txt, chatId: chatId)
+            }
+        }
+    }
+
+    /// P0.4 — Fetches up to 100 chronological photos & videos in `chatId` via `searchChatMessages` (`searchMessagesFilterPhotoAndVideo`)
+    /// so `MediaLightboxWindowView` `←` / `→` navigates across the entire conversation's media gallery.
+    public func fetchConversationMediaGalleryMessages(chatId: Int64, aroundMessageId: Int64) async -> [ChatMessage] {
+        guard chatId != 0 else { return [] }
+        guard let resp = try? await engine.send([
+            "@type": "searchChatMessages",
+            "chat_id": .int(chatId),
+            "topic_id": .null,
+            "query": "",
+            "sender_id": .null,
+            "from_message_id": .int(aroundMessageId),
+            "offset": -40,
+            "limit": 80,
+            "filter": ["@type": "searchMessagesFilterPhotoAndVideo"]
+        ]) else {
+            return []
+        }
+        let rawArr = resp["messages"].arrayValue ?? []
+
+}
 }
