@@ -268,5 +268,51 @@ public struct TelegramPhoneLoginStepView: View {
         .frame(width: 288)
     }
 
+    private func handlePhoneInputMutation(_ raw: String) {
+        localValidationError = nil
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Support pasting full international E.164 numbers like `+49 170 1234567`
+        if trimmed.hasPrefix("+") {
+            let allDigits = trimmed.filter(\.isNumber)
+            let sortedByLongestCode = effectiveCatalog.sorted { $0.callingCode.count > $1.callingCode.count }
+            if let matched = sortedByLongestCode.first(where: { allDigits.hasPrefix($0.callingCode) }) {
+                selectedCountry = matched
+                callingCodeInput = matched.callingCode
+                let remainder = String(allDigits.dropFirst(matched.callingCode.count))
+                nationalNumberInput = Self.formatNationalDigits(remainder)
+                return
+            }
+        }
+
+        let formatted = Self.formatNationalDigits(raw)
+        if formatted != raw {
+            nationalNumberInput = formatted
+        }
+    }
+
+    private func attemptSubmit() {
+        let codeDigits = callingCodeInput.filter(\.isNumber)
+        let bodyDigits = nationalNumberInput.filter(\.isNumber)
+        guard !codeDigits.isEmpty, bodyDigits.count >= 5 else {
+            localValidationError = "Enter a complete phone number including your area code."
+            return
+        }
+        onSubmitPhone("+\(codeDigits)\(bodyDigits)")
+    }
+
+    private static func formatNationalDigits(_ raw: String) -> String {
+        let digits = String(raw.filter(\.isNumber).prefix(15))
+        guard digits.count > 3 else { return digits }
+        var output = ""
+        for (idx, char) in digits.enumerated() {
+            if idx == 3 || idx == 6 || idx == 10 {
+                output.append(" ")
+            }
+            output.append(char)
+        }
+        return output
+    }
+
 
 }
