@@ -61,3 +61,52 @@ public struct TDesktopDiagnosticsClient: Sendable {
 }
 
 /// Persists custom Telegram `api_id`/`api_hash` and proxy settings across launches using Keychain + UserDefaults.
+public enum TDLibConfigurationStore {
+    private static let serviceName = "app.gramgram.macos.tdlib"
+    private static let apiHashAccount = "custom_api_hash"
+    private static let apiIdDefaultsKey = "gramgram.tdlib.customApiId"
+    private static let isCustomApiDefaultsKey = "gramgram.tdlib.isCustomApi"
+    private static let proxyDefaultsKey = "gramgram.tdlib.proxySettings"
+
+    public static func loadCredentials() -> TelegramAPICredentials {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: isCustomApiDefaultsKey) else {
+            return .openSourceDesktopDefault
+        }
+        let apiId = Int32(defaults.integer(forKey: apiIdDefaultsKey))
+        let storedHash = readKeychainSecret(account: apiHashAccount)
+            ?? defaults.string(forKey: "gramgram.tdlib.customApiHashFallback")
+            ?? ""
+        guard apiId > 0, storedHash.isEmpty == false else {
+            return .openSourceDesktopDefault
+        }
+        return TelegramAPICredentials(apiId: apiId, apiHash: storedHash, isCustom: true)
+    }
+
+    public static func saveCredentials(_ credentials: TelegramAPICredentials) {
+        let defaults = UserDefaults.standard
+        if credentials.isCustom, credentials.apiId > 0, credentials.apiHash.isEmpty == false {
+            defaults.set(true, forKey: isCustomApiDefaultsKey)
+            defaults.set(Int(credentials.apiId), forKey: apiIdDefaultsKey)
+            if writeKeychainSecret(credentials.apiHash, account: apiHashAccount) == false {
+                defaults.set(credentials.apiHash, forKey: "gramgram.tdlib.customApiHashFallback")
+            }
+        } else {
+            defaults.set(false, forKey: isCustomApiDefaultsKey)
+            defaults.removeObject(forKey: apiIdDefaultsKey)
+            defaults.removeObject(forKey: "gramgram.tdlib.customApiHashFallback")
+            deleteKeychainSecret(account: apiHashAccount)
+        }
+    }
+
+    public static func loadProxySettings() -> TelegramProxySettings {
+        guard let data = UserDefaults.standard.data(forKey: proxyDefaultsKey),
+              let decoded = try? JSONDecoder().decode(TelegramProxySettings.self, from: data)
+        else {
+            return .disabled
+        }
+        return decoded
+    }
+
+
+}
