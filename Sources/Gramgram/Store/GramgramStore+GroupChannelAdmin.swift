@@ -498,6 +498,140 @@ extension GramgramStore {
         linkedDiscussionChatId: Int64?,
         reactionsMode: ChatReactionsAvailabilityMode
     ) async throws -> Int64 {
+        var workingChatId = original.chatId
+        var workingSgId = original.supergroupId
 
-}
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanTitle.isEmpty && cleanTitle != original.title {
+            _ = try await engine.send([
+                "@type": "setChatTitle",
+                "chat_id": .int(workingChatId),
+                "title": .string(cleanTitle)
+            ])
+        }
+
+        let cleanDesc = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleanDesc != original.descriptionText {
+            _ = try await engine.send([
+                "@type": "setChatDescription",
+                "chat_id": .int(workingChatId),
+                "description": .string(cleanDesc)
+            ])
+        }
+
+        let cleanUsername = isPublic
+            ? publicUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ \t\n"))
+            : ""
+        let needsSupergroupUpgrade = workingSgId == nil && (
+            !cleanUsername.isEmpty
+            || isForum != original.isForum
+            || joinByRequest != original.joinByRequest
+            || isAllHistoryAvailable != original.isAllHistoryAvailable
+        )
+        if needsSupergroupUpgrade {
+            let upgraded = try await ensureSupergroupForAdvancedFeature(chatId: workingChatId)
+            workingChatId = upgraded.chatId
+            workingSgId = upgraded.supergroupId
+        }
+
+        if let sgId = workingSgId {
+            if cleanUsername != original.publicUsername {
+                _ = try await engine.send([
+                    "@type": "setSupergroupUsername",
+                    "supergroup_id": .int(sgId),
+                    "username": .string(cleanUsername)
+                ])
+            }
+
+            if original.kind != .channel && isAllHistoryAvailable != original.isAllHistoryAvailable && cleanUsername.isEmpty {
+                _ = try? await engine.send([
+                    "@type": "toggleSupergroupIsAllHistoryAvailable",
+                    "supergroup_id": .int(sgId),
+                    "is_all_history_available": .bool(isAllHistoryAvailable)
+                ])
+            }
+
+            if original.kind != .channel && isForum != original.isForum {
+                _ = try await engine.send([
+                    "@type": "toggleSupergroupIsForum",
+                    "supergroup_id": .int(sgId),
+                    "is_forum": .bool(isForum),
+                    "has_forum_tabs": false
+                ])
+            }
+
+            if cleanUsername.isEmpty && joinByRequest != original.joinByRequest {
+                _ = try? await engine.send([
+                    "@type": "toggleSupergroupJoinByRequest",
+                    "supergroup_id": .int(sgId),
+                    "join_by_request": .bool(joinByRequest)
+                ])
+            }
+
+            if original.kind == .channel && (signMessages != original.signMessages || showMessageSender != original.showMessageSender) {
+                _ = try await engine.send([
+                    "@type": "toggleSupergroupSignMessages",
+                    "supergroup_id": .int(sgId),
+                    "sign_messages": .bool(signMessages),
+                    "show_message_sender": .bool(signMessages && showMessageSender)
+                ])
+            }
+        }
+
+        if hasProtectedContent != original.hasProtectedContent {
+            _ = try? await engine.send([
+                "@type": "toggleChatHasProtectedContent",
+                "chat_id": .int(workingChatId),
+                "has_protected_content": .bool(hasProtectedContent)
+            ])
+        }
+
+        if original.kind == .channel && linkedDiscussionChatId != original.linkedDiscussionChatId {
+            _ = try await engine.send([
+                "@type": "setChatDiscussionGroup",
+                "chat_id": .int(workingChatId),
+                "discussion_chat_id": .int(linkedDiscussionChatId ?? 0)
+            ])
+        }
+
+        if reactionsMode != original.reactionsMode {
+            let availableSpec: TDJSON = switch reactionsMode {
+            case .all:
+                [
+                    "@type": "chatAvailableReactionsAll",
+                    "max_reaction_count": 11
+                ]
+            case .curated:
+                [
+                    "@type": "chatAvailableReactionsSome",
+                    "reactions": .array(
+                        ["👍", "❤️", "🔥", "😂", "😮", "😢", "🎉", "👏"].map { em in
+                            ["@type": "reactionTypeEmoji", "emoji": .string(em)]
+                        }
+                    ),
+                    "max_reaction_count": 11
+                ]
+            case .none:
+                [
+                    "@type": "chatAvailableReactionsSome",
+                    "reactions": .array([]),
+                    "max_reaction_count": 11
+                ]
+            }
+            _ = try? await engine.send([
+                "@type": "setChatAvailableReactions",
+                "chat_id": .int(workingChatId),
+                "available_reactions": availableSpec
+            ])
+        }
+
+        if let refreshed = try? await engine.send(["@type": "getChat", "chat_id": .int(workingChatId)]) {
+            ingestChat(refreshed)
+        }
+        await loadActivePeerFullInfo(for: workingChatId)
+        await loadRichPeerExtras(for: workingChatId)
+        return workingChatId
+    }
+
+
 }
