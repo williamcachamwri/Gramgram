@@ -83,6 +83,97 @@ extension GramgramStore {
     /// stores `StickerItem` in `customEmojiStickers`, registers `customEmojiFileIds`, and pre-downloads thumbnails & stickers.
     public func ensureCustomEmojisLoaded(_ ids: [Int64]) {
         guard authState.isReady || hasAuthorizedSession else { return }
+        var addedAny = false
+        for id in ids where id != 0 {
+            if let existing = customEmojiStickers[id] {
+                if let thumbId = existing.thumbnailFileId, localFileURLs[thumbId] == nil {
+                    customEmojiFileIds.insert(thumbId)
+                    downloadFile(fileId: thumbId, priority: 30)
+                }
+                if (existing.format == .webp || existing.thumbnailFileId == nil),
+                   localFileURLs[existing.fileId] == nil {
+                    customEmojiFileIds.insert(existing.fileId)
+                    downloadFile(fileId: existing.fileId, priority: 24)
+                }
+                continue
+            }
+            if inFlightCustomEmojiIds.contains(id) || pendingCustomEmojiIds.contains(id) {
+                continue
+            }
+            pendingCustomEmojiIds.insert(id)
+            addedAny = true
+        }
 
-}
+        guard addedAny, customEmojiCoalesceTask == nil else { return }
+        customEmojiCoalesceTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(24))
+            guard Task.isCancelled == false, let self else { return }
+            self.customEmojiCoalesceTask = nil
+            await self.flushPendingCustomEmojiRequests()
+        }
+    }
+
+    private func flushPendingCustomEmojiRequests() async {
+        guard authState.isReady, pendingCustomEmojiIds.isEmpty == false else { return }
+        let allPending = Array(pendingCustomEmojiIds)
+        pendingCustomEmojiIds.removeAll(keepingCapacity: true)
+
+        var offset = 0
+        while offset < allPending.count {
+            let end = min(offset + 100, allPending.count)
+            let chunk = Array(allPending[offset..<end])
+            offset = end
+            inFlightCustomEmojiIds.formUnion(chunk)
+
+            let idPayloads: [TDJSON] = chunk.map { .string(String($0)) }
+            if let resp = try? await engine.send([
+                "@type": "getCustomEmojiStickers",
+                "custom_emoji_ids": .array(idPayloads)
+            ]) {
+                harvestFilesRecursively(from: resp)
+                let rawStickers = resp["stickers"].arrayValue ?? []
+                var didResolveAnyURL = false
+
+                for (idx, rawSticker) in rawStickers.enumerated() {
+                    guard let parsed = TDLibMapper.parseSticker(rawSticker, isAnimatedEmoji: true) else { continue }
+                    let explicitCustomId = rawSticker["full_type"]["custom_emoji_id"].int64Value
+                    let resolvedId: Int64 = if let explicitCustomId, explicitCustomId != 0 {
+                        explicitCustomId
+                    } else if idx < chunk.count {
+                        chunk[idx]
+                    } else {
+                        parsed.stickerId
+                    }
+                    guard resolvedId != 0 else { continue }
+
+                    customEmojiStickers[resolvedId] = parsed
+                    if let thumbId = parsed.thumbnailFileId {
+                        customEmojiFileIds.insert(thumbId)
+                        if localFileURLs[thumbId] != nil {
+                            didResolveAnyURL = true
+                        } else {
+                            downloadFile(fileId: thumbId, priority: 30)
+                        }
+                    }
+                    if parsed.format == .webp || parsed.thumbnailFileId == nil {
+                        customEmojiFileIds.insert(parsed.fileId)
+                        if localFileURLs[parsed.fileId] != nil {
+                            didResolveAnyURL = true
+                        } else {
+                            downloadFile(fileId: parsed.fileId, priority: 24)
+                        }
+                    }
+                }
+                if didResolveAnyURL {
+                    scheduleCustomEmojiRenderVersionBump()
+                }
+            }
+
+            for id in chunk {
+                inFlightCustomEmojiIds.remove(id)
+            }
+        }
+    }
+
+
 }
