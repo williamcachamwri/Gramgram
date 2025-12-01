@@ -662,5 +662,69 @@ extension GramgramStore {
     }
 
     /// Sends a sticker by TDLib `stickerFileId` (`inputMessageSticker` + TDLib 1.8.71 nested `inputSticker`).
+    public func sendSticker(
+        stickerFileId: Int32,
+        width: Int = 512,
+        height: Int = 512,
+        emoji: String = "",
+        chatId: Int64? = nil
+    ) async {
+        guard let targetChatId = chatId ?? selectedChatId, stickerFileId > 0 else { return }
+        let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
 
+        let inputStickerFile: TDJSON = if let remoteId = fileStates[stickerFileId]?.remoteId, remoteId.isEmpty == false {
+            ["@type": "inputFileRemote", "id": .string(remoteId)]
+        } else if let localPath = localFileURLs[stickerFileId]?.path(percentEncoded: false),
+                  !localPath.isEmpty,
+                  FileManager.default.isReadableFile(atPath: localPath) {
+            ["@type": "inputFileLocal", "path": .string(localPath)]
+        } else {
+            ["@type": "inputFileId", "id": .int(Int64(stickerFileId))]
+        }
+
+        var req: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(targetChatId),
+            "input_message_content": [
+                "@type": "inputMessageSticker",
+                "sticker": [
+                    "@type": "inputSticker",
+                    "sticker": inputStickerFile,
+                    "width": .int(Int64(max(width, 1))),
+                    "height": .int(Int64(max(height, 1)))
+                ],
+                "emoji": .string(emoji)
+            ]
+        ]
+        if let activeTopicId {
+            req["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(activeTopicId)
+            ]
+        }
+        let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
+
+        do {
+            let sent = try await engine.send(req)
+            if let parsed = parseMessage(sent) {
+                upsertMessage(parsed)
+                if targetChatId == selectedChatId {
+                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+            presentNativeAlert(title: "Cannot Send Sticker", message: error.message)
+        }
+    }
 }
