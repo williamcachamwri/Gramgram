@@ -40,5 +40,42 @@ public struct AvatarBadgeView: View {
         self.specialKind = specialKind
     }
 
+    public var body: some View {
+        PeerAvatarView(
+            peerID: Int64(TelegramPeerColor(avatarPalette: palette).rawValue),
+            title: initials,
+            avatarURL: avatarURL,
+            size: size,
+            isOnline: showsOnlineDot,
+            specialKind: specialKind,
+            overridePalette: palette == .slate ? nil : TelegramPeerColor(avatarPalette: palette),
+            customSymbolName: symbolName,
+            specialKindFallback: palette == .slate && symbolName == "archivebox.fill" ? .archivedChats : specialKind
+        )
+    }
+}
 
+extension PeerAvatarView {
+    fileprivate init(
+        peerID: Int64,
+        title: String,
+        avatarURL: URL?,
+        size: CGFloat,
+        isOnline: Bool,
+        specialKind: PeerAvatarSpecialKind,
+        overridePalette: TelegramPeerColor?,
+        customSymbolName: String?,
+        specialKindFallback: PeerAvatarSpecialKind
+    ) {
+        self.init(
+            peerID: peerID,
+            title: title,
+            avatarURL: avatarURL,
+            size: size,
+            isOnline: isOnline,
+            specialKind: specialKindFallback,
+            overridePalette: overridePalette,
+            customSymbolName: customSymbolName
+        )
+    }
 }
