@@ -414,6 +414,51 @@ extension GramgramStore {
         }
 
         let rules = resp["rules"].arrayValue ?? []
+        var mode: PrivacyRuleMode = .disallowAll
+        var allowedUsers = 0
+        var restrictedUsers = 0
 
-}
+        for rule in rules {
+            switch rule.typeName {
+            case "userPrivacySettingRuleAllowAll":
+                mode = .allowAll
+            case "userPrivacySettingRuleAllowContacts":
+                if mode != .allowAll { mode = .allowContacts }
+            case "userPrivacySettingRuleAllowUsers":
+                allowedUsers += rule["user_ids"].arrayValue?.count ?? 0
+            case "userPrivacySettingRuleRestrictUsers":
+                restrictedUsers += rule["user_ids"].arrayValue?.count ?? 0
+            default:
+                break
+            }
+        }
+        return PrivacyRuleSummary(
+            settingKey: settingKey,
+            mode: mode,
+            allowedUsersCount: allowedUsers,
+            restrictedUsersCount: restrictedUsers
+        )
+    }
+
+    /// Updates a privacy setting rule (`setUserPrivacySettingRules`).
+    public func updatePrivacyRule(settingKey: String, mode: PrivacyRuleMode) async throws {
+        let tdSetting = resolvePrivacySettingType(settingKey)
+        let ruleType: String = switch mode {
+        case .allowAll: "userPrivacySettingRuleAllowAll"
+        case .allowContacts: "userPrivacySettingRuleAllowContacts"
+        case .disallowAll: "userPrivacySettingRuleRestrictAll"
+        }
+
+        _ = try await engine.send([
+            "@type": "setUserPrivacySettingRules",
+            "setting": ["@type": .string(tdSetting)],
+            "rules": [
+                "@type": "userPrivacySettingRules",
+                "rules": .array([["@type": .string(ruleType)]])
+            ]
+        ])
+    }
+
+    /// Toggles whether `sessionId` can receive incoming VoIP calls (`toggleSessionCanAcceptCalls`).
+
 }
