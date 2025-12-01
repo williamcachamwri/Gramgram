@@ -348,3 +348,49 @@ public struct InlineGifResult: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Full video attachment (`messageVideo`).
+public struct VideoAttachment: Hashable, Codable, Sendable {
+    public var fileId: Int32
+    public var fileName: String
+    public var mimeType: String
+    public var width: Int
+    public var height: Int
+    public var durationSeconds: Int
+    public var byteSize: Int64
+    public var supportsStreaming: Bool
+    public var thumbnailFileId: Int32?
+    public var minithumbnail: MinithumbnailData?
+    public var hasSpoiler: Bool
+
+    public var aspectRatio: Double {
+        guard height > 0 else { return 16.0 / 9.0 }
+        return min(max(Double(width) / Double(height), 0.4), 2.6)
+    }
+
+    public init(
+        fileId: Int32,
+        fileName: String,
+        mimeType: String,
+        width: Int,
+        height: Int,
+        durationSeconds: Int,
+        byteSize: Int64,
+        supportsStreaming: Bool = true,
+        thumbnailFileId: Int32? = nil,
+        minithumbnail: MinithumbnailData? = nil,
+        hasSpoiler: Bool = false
+    ) {
+        self.fileId = fileId
+        self.fileName = fileName
+        self.mimeType = mimeType
+        self.width = width
+        self.height = height
+        self.durationSeconds = durationSeconds
+        self.byteSize = byteSize
+        self.supportsStreaming = supportsStreaming
+        self.thumbnailFileId = thumbnailFileId
+        self.minithumbnail = minithumbnail
+        self.hasSpoiler = hasSpoiler
+    }
+}
+
+/// Circular instant video message (`messageVideoNote`).
