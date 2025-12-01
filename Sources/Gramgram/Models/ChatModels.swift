@@ -553,3 +553,47 @@ public struct ReplyKeyboardMarkup: Hashable, Codable, Sendable {
 }
 
 /// Role badge category for group/supergroup senders (`1:1 tdesktop` `HistoryView::Message::BadgeRole`).
+public enum SenderRoleBadgeKind: String, Codable, Hashable, Sendable {
+    case owner
+    case admin
+    case memberTag
+}
+
+/// Single real TDLib message (`message`) inside a conversation history.
+public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int64
+    public var chatId: Int64
+    public var senderUserId: Int64?
+    public var senderChatId: Int64?
+    public var senderName: String
+    public var senderAvatarFileId: Int32?
+    public var senderColorSlot: PeerColorSlot
+    public var senderCustomTitle: String?
+    public var senderRoleBadgeKind: SenderRoleBadgeKind?
+    public var isOutgoing: Bool
+    public var isChannelPost: Bool
+    public var content: MessageContentPayload
+    public var formattedText: FormattedTextContent
+    public var timestamp: Date
+    public var editedAt: Date?
+    public var isPinned: Bool
+    public var canBeEdited: Bool
+    public var canBeForwarded: Bool
+    public var canBeDeletedOnlyForSelf: Bool
+    public var canBeDeletedForAllUsers: Bool
+    public var mediaAlbumId: Int64
+    public var replyToMessageId: Int64?
+    public var replyPreview: ReplyPreview?
+    public var forwardInfo: ForwardOriginSummary?
+    public var reactions: [MessageReaction]
+    public var deliveryStatus: DeliveryStatus
+    public var viewsCount: Int?
+    public var replyThreadCount: Int?
+    public var forumTopicId: Int64?
+    public var forumTopicName: String?
+
+    // Optional backing storage keeps sizeof(ChatMessage) compact and preserves 100% Codable backward compatibility
+    private var rawInlineKeyboardRows: [[InlineKeyboardButtonItem]]?
+    private var rawReplyCommentCount: Int?
+
+}
