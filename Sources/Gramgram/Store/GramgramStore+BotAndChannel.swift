@@ -1412,5 +1412,56 @@ extension GramgramStore {
             ]
         }
 
+        var req: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(targetChatId),
+            "input_message_content": content
+        ]
+        if let activeTopicId {
+            req["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(activeTopicId)
+            ]
+        }
+        let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
+
+        do {
+            let sent = try await engine.send(req)
+            if let parsed = parseMessage(sent) {
+                upsertMessage(parsed)
+                if targetChatId == selectedChatId {
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+            presentToast(error.message, kind: .error)
+        }
+    }
+
+    /// Sends a shared contact card (`inputMessageContact`) to `chatId`.
+    public func sendContactMessage(
+        phoneNumber: String,
+        firstName: String,
+        lastName: String = "",
+        userId: Int64 = 0,
+        chatId: Int64? = nil
+    ) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        let cleanPhone = phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanFirst = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleanPhone.isEmpty == false || cleanFirst.isEmpty == false else { return }
+
+        let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
+
 
 }
