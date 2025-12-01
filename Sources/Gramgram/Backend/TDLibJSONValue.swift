@@ -84,5 +84,66 @@ public enum TDJSON: Equatable, Sendable {
         return nil
     }
 
+    public var objectValue: [String: TDJSON]? {
+        if case .object(let dict) = self { return dict }
+        return nil
+    }
+
+    // MARK: - Serialization
+
+    public static func parse(utf8String: String) -> TDJSON? {
+        autoreleasepool {
+            guard let data = utf8String.data(using: .utf8),
+                  let raw = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+            else {
+                return nil
+            }
+            return fromFoundation(raw)
+        }
+    }
+
+    public func serializedString() -> String? {
+        autoreleasepool {
+            let raw = toFoundation()
+            guard JSONSerialization.isValidJSONObject(raw),
+                  let data = try? JSONSerialization.data(withJSONObject: raw, options: [])
+            else {
+                return nil
+            }
+            return String(data: data, encoding: .utf8)
+        }
+    }
+
+    private static func fromFoundation(_ any: Any) -> TDJSON {
+        if any is NSNull {
+            return .null
+        }
+        if let number = any as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                return .bool(number.boolValue)
+            }
+            let objCType = String(cString: number.objCType)
+            if objCType == "d" || objCType == "f" {
+                return .double(number.doubleValue)
+            }
+            return .int(number.int64Value)
+        }
+        if let str = any as? String {
+            return .string(str)
+        }
+        if let arr = any as? [Any] {
+            return .array(arr.map(fromFoundation))
+        }
+        if let dict = any as? [String: Any] {
+            var mapped: [String: TDJSON] = [:]
+            mapped.reserveCapacity(dict.count)
+            for (k, v) in dict {
+                mapped[k] = fromFoundation(v)
+            }
+            return .object(mapped)
+        }
+        return .null
+    }
+
 
 }
