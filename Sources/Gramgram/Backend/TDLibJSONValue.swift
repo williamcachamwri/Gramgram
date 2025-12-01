@@ -145,5 +145,39 @@ public enum TDJSON: Equatable, Sendable {
         return .null
     }
 
+    private func toFoundation() -> Any {
+        switch self {
+        case .null:
+            NSNull()
+        case .bool(let b):
+            NSNumber(value: b)
+        case .int(let i):
+            NSNumber(value: i)
+        case .double(let d):
+            NSNumber(value: d)
+        case .string(let s):
+            s
+        case .array(let arr):
+            arr.map { $0.toFoundation() }
+        case .object(let dict):
+            dict.mapValues { $0.toFoundation() }
+        }
+    }
+}
 
+extension TDJSON: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByBooleanLiteral, ExpressibleByFloatLiteral, ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral, ExpressibleByNilLiteral {
+    public init(nilLiteral: ()) { self = .null }
+    public init(stringLiteral value: String) { self = .string(value) }
+    public init(integerLiteral value: Int64) { self = .int(value) }
+    public init(booleanLiteral value: Bool) { self = .bool(value) }
+    public init(floatLiteral value: Double) { self = .double(value) }
+    public init(arrayLiteral elements: TDJSON...) { self = .array(elements) }
+    public init(dictionaryLiteral elements: (String, TDJSON)...) {
+        var dict: [String: TDJSON] = [:]
+        dict.reserveCapacity(elements.count)
+        for (k, v) in elements {
+            dict[k] = v
+        }
+        self = .object(dict)
+    }
 }
