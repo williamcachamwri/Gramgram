@@ -625,5 +625,108 @@ extension GramgramStore {
         }
     }
 
+    public func giftTelegramPremiumWithStars(recipientUserId: Int64, monthCount: Int, starCount: Int64, message: String) async throws {
+        _ = try await engine.send([
+            "@type": "giftPremiumWithStars",
+            "user_id": .int(recipientUserId),
+            "star_count": .int(starCount),
+            "month_count": .int(Int64(monthCount)),
+            "text": [
+                "@type": "formattedText",
+                "text": .string(message),
+                "entities": .array([])
+            ]
+        ])
+    }
 
+    private static func parseReceivedGiftsResponse(_ json: TDJSON, defaultOwnerName: String) -> [ReceivedPeerGiftItem] {
+        let rawList = json["gifts"].arrayValue ?? []
+        var items: [ReceivedPeerGiftItem] = []
+
+        for (idx, node) in rawList.enumerated() {
+            let rxId = node["received_gift_id"].stringValue ?? "gift-\(idx)"
+            let ts = Date(timeIntervalSince1970: TimeInterval(node["date"].int64Value ?? 0))
+            let msgText = node["text"]["text"].stringValue ?? ""
+            let giftUnion = node["gift"]
+
+            if giftUnion.typeName == "sentGiftUpgraded" {
+                let up = giftUnion["gift"]
+                let gid = up["id"].int64Value ?? Int64(idx + 1)
+                let title = up["title"].stringValue ?? "Collectible Gift"
+                let number = up["number"].intValue
+                let model = up["model"]
+                let symbol = up["symbol"]
+                let backdrop = up["backdrop"]
+                let sticker = TDLibMapper.parseSticker(model["sticker"])
+
+                items.append(
+                    ReceivedPeerGiftItem(
+                        id: rxId,
+                        receivedGiftId: rxId,
+                        giftId: gid,
+                        title: title,
+                        collectibleNumber: number,
+                        isCollectible: true,
+                        ownerName: defaultOwnerName,
+                        senderName: "",
+                        date: ts,
+                        messageText: msgText,
+                        starCount: node["sell_star_count"].int64Value ?? 0,
+                        convertStarCount: node["sell_star_count"].int64Value ?? 0,
+                        modelName: model["name"].stringValue,
+                        modelRarityPermille: model["rarity_per_mille"].intValue,
+                        symbolName: symbol["name"].stringValue,
+                        symbolRarityPermille: symbol["rarity_per_mille"].intValue,
+                        backdropName: backdrop["name"].stringValue,
+                        backdropRarityPermille: backdrop["rarity_per_mille"].intValue,
+                        backdropCenterRGB: backdrop["colors"]["center_color"].intValue,
+                        backdropEdgeRGB: backdrop["colors"]["edge_color"].intValue,
+                        issuedCount: up["total_upgraded_count"].intValue,
+                        totalIssuedCount: up["max_upgraded_count"].intValue,
+                        exportUrl: up["name"].stringValue.map { "https://t.me/nft/\($0)" },
+                        sticker: sticker
+                    )
+                )
+            } else {
+                let reg = giftUnion["gift"].typeName != nil ? giftUnion["gift"] : giftUnion
+                let gid = reg["id"].int64Value ?? Int64(idx + 1)
+                let sticker = TDLibMapper.parseSticker(reg["sticker"])
+                let stars = reg["star_count"].int64Value ?? 25
+                let sellStars = node["sell_star_count"].int64Value ?? reg["default_sell_star_count"].int64Value ?? stars
+
+                items.append(
+                    ReceivedPeerGiftItem(
+                        id: rxId,
+                        receivedGiftId: rxId,
+                        giftId: gid,
+                        title: "Telegram Gift",
+                        collectibleNumber: nil,
+                        isCollectible: false,
+                        ownerName: defaultOwnerName,
+                        senderName: "",
+                        date: ts,
+                        messageText: msgText,
+                        starCount: stars,
+                        convertStarCount: sellStars,
+                        modelName: nil,
+                        modelRarityPermille: nil,
+                        symbolName: nil,
+                        symbolRarityPermille: nil,
+                        backdropName: nil,
+                        backdropRarityPermille: nil,
+                        backdropCenterRGB: nil,
+                        backdropEdgeRGB: nil,
+                        issuedCount: reg["overall_limits"]["total_count"].intValue.map { $0 - (reg["overall_limits"]["remaining_count"].intValue ?? 0) },
+                        totalIssuedCount: reg["overall_limits"]["total_count"].intValue,
+                        exportUrl: nil,
+                        sticker: sticker
+                    )
+                )
+            }
+        }
+        return items
+    }
+
+
+}
 }
