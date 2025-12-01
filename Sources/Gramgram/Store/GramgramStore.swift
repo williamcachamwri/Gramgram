@@ -212,5 +212,47 @@ public final class GramgramStore {
     public var activeToast: GramgramToast?
     @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
     public var statusBannerMessage: String?
+    public var lastErrorMessage: String?
+
+    // MARK: - Decoupled Per-File Transfer Slots & Emoji / GIF / Sticker State
+
+    @ObservationIgnored private var fileSlotsById: [Int32: FileTransferSlot] = [:]
+    @ObservationIgnored private var fileSlotAccessOrder: [Int32] = []
+    @ObservationIgnored public internal(set) var fileStates: [Int32: TDFileTransferState] = [:]
+    @ObservationIgnored public internal(set) var localFileURLs: [Int32: URL] = [:]
+    @ObservationIgnored internal var requestedDownloadFileIds: Set<Int32> = []
+    @ObservationIgnored internal var avatarChatIdsByFileId: [Int32: Set<Int64>] = [:]
+
+    public internal(set) var recentlyUsedEmojis: [String] = []
+    public internal(set) var customEmojiStickers: [Int64: StickerItem] = [:]
+    public internal(set) var customEmojiRenderVersion: Int = 0
+    @ObservationIgnored internal var pendingCustomEmojiIds: Set<Int64> = []
+    @ObservationIgnored internal var inFlightCustomEmojiIds: Set<Int64> = []
+    @ObservationIgnored internal var customEmojiCoalesceTask: Task<Void, Never>?
+    @ObservationIgnored internal var customEmojiVersionBumpTask: Task<Void, Never>?
+    @ObservationIgnored internal var customEmojiFileIds: Set<Int32> = []
+    public internal(set) var savedAnimations: [AnimationAttachment] = []
+    public internal(set) var inlineGifResults: [InlineGifResult] = []
+    public internal(set) var isSearchingInlineGifs: Bool = false
+    @ObservationIgnored internal var cachedGifBotUserId: Int64?
+    public internal(set) var installedStickerSets: [StickerSetSummary] = []
+    public internal(set) var trendingStickerSets: [StickerSetSummary] = []
+    public internal(set) var recentStickers: [StickerItem] = []
+    public var previewingStickerSetId: Int64?
+
+    // MARK: - Stories (#2), General Inline Bots (#3), Gifts & Business (#5), Admin (#7) & Media Utilities (#8)
+
+    public internal(set) var storyRings: [StoryPeerRingSummary] = []
+    public var activeStoryViewerPeerId: Int64?
+    public var isPostStorySheetPresented: Bool = false
+    public internal(set) var storyPostCelebrationTick: Int = 0
+    public internal(set) var activeStoryUploadFileId: Int32? = nil
+    @ObservationIgnored internal var pendingStoryPostContinuations: [String: CheckedContinuation<TelegramStoryItem, Error>] = [:]
+
+    // Bot, Group, Supergroup & Channel Management + Invite/Public Join Preview Sheets
+    public var manageBotTargetUserId: Int64?
+    public var addBotToGroupTargetUserId: Int64?
+    public var shareBotLinkTarget: ShareBotLinkTarget?
+    public var reportTargetChatId: Int64?
 
 }
