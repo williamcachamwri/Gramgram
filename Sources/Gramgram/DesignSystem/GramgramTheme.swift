@@ -750,5 +750,86 @@ private struct MessagesInspectorGroupCardModifier: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
+    func body(content: Content) -> some View {
+        let isDark = colorScheme == .dark
+        let highContrast = contrast == .increased
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
+        let cardFill: Color = if highContrast || reduceTransparency {
+            GramgramPalette.controlBackground
+        } else {
+            isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.04)
+        }
+
+        let rimColor: Color = if highContrast {
+            GramgramPalette.primaryLabel.opacity(0.36)
+        } else {
+            isDark ? Color.white.opacity(0.065) : Color.black.opacity(0.06)
+        }
+
+        content
+            .background(cardFill, in: shape)
+            .overlay {
+                shape.strokeBorder(rimColor, lineWidth: highContrast ? 1.0 : 0.5)
+            }
+    }
 }
+
+private struct MessagesCircularActionGlassModifier: ViewModifier {
+    let tint: Color?
+    let interactive: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let isDark = colorScheme == .dark
+        let highContrast = contrast == .increased
+
+        if reduceTransparency {
+            content
+                .background(
+                    tint ?? (isDark ? Color(red: 38.0 / 255.0, green: 38.0 / 255.0, blue: 43.0 / 255.0) : Color(white: 0.97)),
+                    in: Circle()
+                )
+                .overlay {
+                    Circle().strokeBorder(
+                        highContrast
+                            ? (isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.42))
+                            : (isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.14)),
+                        lineWidth: 1
+                    )
+                }
+                .focusEffectDisabled()
+        } else {
+            #if arch(x86_64)
+            let baseGlass: Glass = if let tint {
+                Glass.regular.tint(tint)
+            } else {
+                Glass.regular
+            }
+            let _ = interactive
+            #else
+            let baseGlass: Glass = if let tint {
+                interactive ? Glass.regular.tint(tint).interactive() : Glass.regular.tint(tint)
+            } else {
+                interactive ? Glass.regular.interactive() : Glass.regular
+            }
+            #endif
+
+            content
+                .glassEffect(baseGlass, in: Circle())
+                .overlay {
+                    if highContrast {
+                        Circle().strokeBorder(
+                            isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.38),
+                            lineWidth: 1
+                        )
+                    }
+                }
+                .focusEffectDisabled()
+        }
+    }
+}
+
