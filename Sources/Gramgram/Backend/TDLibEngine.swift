@@ -175,5 +175,83 @@ public actor TDLibEngine {
 
     /// Sends a TDLib request with a correlation `@extra` token and awaits the matching TDLib response or `TDLibError`.
     @discardableResult
+    public func send(_ request: [String: TDJSON]) async throws(TDLibError) -> TDJSON {
+        if clientId == 0 {
+            startSession()
+        }
+        let currentClientId = clientId
+        let extraToken = "req-\(currentClientId)-\(nextExtraSequence)"
+        nextExtraSequence += 1
+
+        var tagged = request
+        tagged["@extra"] = .string(extraToken)
+        guard let serialized = TDJSON.object(tagged).serializedString() else {
+            throw TDLibError(code: 400, message: "Failed to encode TDLib request JSON")
+        }
+
+        do {
+            let response = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<TDJSON, any Error>) in
+                pendingContinuations[extraToken] = continuation
+                serialized.withCString { cStr in
+                    gg_td_send(currentClientId, cStr)
+                }
+            }
+            if response.typeName == "error" {
+                let code = response["code"].intValue ?? 500
+                let message = response["message"].stringValue ?? "Unknown Telegram error"
+                throw TDLibError(code: code, message: message)
+            }
+            return response
+        } catch let tdError as TDLibError {
+            throw tdError
+        } catch {
+            throw TDLibError(code: 500, message: error.localizedDescription)
+        }
+    }
+
+    private func handleIncoming(_ payload: TDJSON) {
+        // 1. Direct RPC responses bypass batching for zero RPC latency
+        if let extra = payload["@extra"].stringValue,
+           let continuation = pendingContinuations.removeValue(forKey: extra) {
+            continuation.resume(returning: payload)
+            return
+        }
+
+        // 2. Deduplicate high-churn progress/status updates within the 32ms coalescing window
+        let type = payload.typeName ?? ""
+        if type == "updateFile", let fileId = payload["file"]["id"].int32Value {
+            if let existingIdx = latestFileIndexById[fileId] {
+                bufferedUpdates[existingIdx] = payload
+            } else {
+                latestFileIndexById[fileId] = bufferedUpdates.count
+                bufferedUpdates.append(payload)
+            }
+        } else if type == "updateUserStatus", let userId = payload["user_id"].int64Value {
+            if let existingIdx = latestUserStatusIndexById[userId] {
+                bufferedUpdates[existingIdx] = payload
+            } else {
+                latestUserStatusIndexById[userId] = bufferedUpdates.count
+                bufferedUpdates.append(payload)
+            }
+        } else {
+            bufferedUpdates.append(payload)
+        }
+
+        // 3. Flush immediately on critical lifecycle transitions or when batch reaches 250 items;
+        //    otherwise coalesce over a 32ms frame budget.
+        let urgentFlush = (type == "updateAuthorizationState" || type == "updateCall" || bufferedUpdates.count >= 250)
+        if urgentFlush {
+            flushTask?.cancel()
+            flushTask = nil
+            flushBufferedUpdates()
+        } else if flushTask == nil {
+            flushTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(32))
+                guard Task.isCancelled == false, let self else { return }
+                await self.performScheduledFlush()
+            }
+        }
+    }
+
 
 }
