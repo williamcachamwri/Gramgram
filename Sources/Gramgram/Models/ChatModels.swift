@@ -887,5 +887,70 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// Human-readable monthly user count subtitle (`"2,971 monthly users"`) when `botActiveUserCount > 0`.
+    public var formattedBotActiveUsers: String? {
+        guard botActiveUserCount > 0 else { return nil }
+        return "\(botActiveUserCount.formatted()) monthly users"
+    }
+
+    /// Custom emoji IDs embedded inside `last_message` for sidebar custom emoji preloading.
+    public var lastMessageCustomEmojiIds: [Int64] {
+        get { rawLastMessageCustomEmojiIds ?? [] }
+        set { rawLastMessageCustomEmojiIds = newValue.isEmpty ? nil : newValue }
+    }
+
+    /// Whether the current user has permission to post messages in this chat/channel (`false` for subscriber broadcast channels or restricted chats).
+    public var canSendMessages: Bool {
+        get { rawCanSendMessages ?? true }
+        set { rawCanSendMessages = newValue ? nil : false }
+    }
+
+    /// Whether the current user is an active member/subscriber (`status != chatMemberStatusLeft`).
+    public var isMember: Bool {
+        get { rawIsMember ?? true }
+        set { rawIsMember = newValue ? nil : false }
+    }
+
+    /// Active slow-mode interval in seconds (`0` when slow mode is disabled).
+    public var slowModeDelaySeconds: Int {
+        get { rawSlowModeDelaySeconds ?? 0 }
+        set { rawSlowModeDelaySeconds = newValue > 0 ? newValue : nil }
+    }
+
+    /// Indicates whether a broadcast channel has a linked discussion supergroup (`supergroup.has_linked_chat`).
+    public var hasLinkedDiscussion: Bool {
+        get { rawHasLinkedDiscussion ?? ((linkedDiscussionChatId ?? 0) != 0) }
+        set { rawHasLinkedDiscussion = newValue ? true : nil }
+    }
+
+    public var chatId: Int64 { id }
+
+    /// Formats large Telegram unread counts compactly (`0` -> `""`, `999` -> `"999"`, `14120` -> `"14.1K"`, `19974` -> `"20K"`, `1250000` -> `"1.3M"`).
+    public static func formatCompactCount(_ count: Int) -> String {
+        guard count > 0 else { return "" }
+        if count < 1_000 {
+            return String(count)
+        }
+        if count < 99_950 {
+            let tenths = Int((Double(count) / 100.0).rounded())
+            if tenths >= 1000 {
+                return "100K"
+            }
+            if tenths % 10 == 0 {
+                return "\(tenths / 10)K"
+            }
+            return "\(tenths / 10).\(tenths % 10)K"
+        }
+        if count < 999_500 {
+            let k = Int((Double(count) / 1_000.0).rounded())
+            return "\(k)K"
+        }
+        let mTenths = Int((Double(count) / 100_000.0).rounded())
+        if mTenths % 10 == 0 {
+            return "\(mTenths / 10)M"
+        }
+        return "\(mTenths / 10).\(mTenths % 10)M"
+    }
+
+    /// Indicates whether the chat is pinned inside `list`.
 
 }
