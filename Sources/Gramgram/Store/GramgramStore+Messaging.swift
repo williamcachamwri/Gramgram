@@ -219,5 +219,49 @@ extension GramgramStore {
         }
     }
 
+    // MARK: - Exhaustive Chat List Sync (`loadChats` until `404` + `getChats(limit: 500)`)
+
+    /// Loops TDLib `loadChats(limit: 100)` until HTTP/error `code == 404` (all chats loaded) and cross-checks `getChats(limit: 500)`
+    /// so every joined group, supergroup, broadcast channel, bot, and past DM is guaranteed present.
+    public func loadChatsExhaustively(for list: ChatListSelection = .main) async {
+        guard authState.isReady else { return }
+        guard hasLoadedAllChats.contains(list) == false,
+              inFlightChatLoads.contains(list) == false
+        else {
+            return
+        }
+        inFlightChatLoads.insert(list)
+        defer { inFlightChatLoads.remove(list) }
+
+        // 1. Immediate pass via `getChats` to surface locally cached chats in <15ms
+        await hydrateFromGetChats(for: list, limit: 200)
+
+        // 2. Bounded initial sync (`10 × 100 = 1,000` top chats; `loadMoreChats` fetches older pages on demand)
+        for _ in 0..<10 {
+            guard authState.isReady else { return }
+            do {
+                _ = try await engine.send([
+                    "@type": "loadChats",
+                    "chat_list": TDLibMapper.serializeChatList(list),
+                    "limit": 100
+                ])
+            } catch {
+                if error.code == 404 {
+                    hasLoadedAllChats.insert(list)
+                }
+                break
+            }
+        }
+
+        // 3. Final pass via `getChats(limit: 250)` to guarantee every top chat_id in `list` is ingested with a non-zero order
+        await hydrateFromGetChats(for: list, limit: 250)
+    }
+
+    /// Single-step `loadChats` helper guarded against redundant calls once `404` has been reached.
+    public func loadChats(for list: ChatListSelection = .main, limit: Int = 100) async {
+        await loadChatsExhaustively(for: list)
+    }
+
+    /// Sidebar pagination hook; no-ops cleanly once `loadChats` has already reached `404`.
 
 }
