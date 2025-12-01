@@ -444,6 +444,51 @@ extension GramgramStore {
         }
 
         // Merge incoming positions + any existing positions + any out-of-order pending positions!
+        var mergedPositions = existing?.positions ?? []
+        if let pending = pendingPositionsByChatId.removeValue(forKey: chatId) {
+            for pos in pending {
+                applySinglePosition(pos, to: &mergedPositions)
+            }
+        }
+        for pos in (chatJson["positions"].arrayValue ?? []).compactMap(TDLibMapper.parseChatPosition) {
+            applySinglePosition(pos, to: &mergedPositions)
+        }
+
+        harvestFilesRecursively(from: chatJson["photo"])
+        let avatarFileId = chatJson["photo"]["small"]["id"].int32Value ?? existing?.avatarFileId
+        registerAvatarAssociation(chatId: chatId, oldFileId: existing?.avatarFileId, newFileId: avatarFileId)
+        let avatarURL = avatarFileId.flatMap { localFileURLs[$0] }
+        let avatarMini = TDLibMapper.parseMinithumbnail(chatJson["photo"]["minithumbnail"]) ?? existing?.avatarMinithumbnail
+        let muteFor = chatJson["notification_settings"]["mute_for"].intValue ?? 0
+        let draftText = chatJson["draft_message"]["input_message_text"]["text"]["text"].stringValue ?? ""
+        let draftReplyId = chatJson["draft_message"]["reply_to"]["message_id"].int64Value
+
+        if chatJson["permissions"] != .null {
+            chatPermissionsByChatId[chatId] = chatJson["permissions"]
+            if let canSendBasic = chatJson["permissions"]["can_send_basic_messages"].boolValue {
+                chatBaseCanSendByChatId[chatId] = canSendBasic
+            }
+        }
+        if let protectedFlag = chatJson["has_protected_content"].boolValue {
+            chatHasProtectedContentByChatId[chatId] = protectedFlag
+        }
+        if let markupMsgId = chatJson["reply_markup_message_id"].int64Value {
+            replyMarkupMessageIdByChatId[chatId] = markupMsgId
+            if markupMsgId == 0 {
+                replyKeyboardsByChatId.removeValue(forKey: chatId)
+                if selectedChatId == chatId {
+                    activeReplyKeyboard = nil
+                }
+            }
+        }
+        let rights = computeMembershipAndSendRights(
+            chatId: chatId,
+            kind: kind,
+            supergroupId: supergroupId,
+            basicGroupId: basicGroupId
+        )
+
+        let resolvedUnread = chatJson["unread_count"].intValue ?? existing?.unreadCount ?? 0
 
 }
 }
