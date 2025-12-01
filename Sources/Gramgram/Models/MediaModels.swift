@@ -657,3 +657,63 @@ public struct GiveawayAttachment: Hashable, Codable, Sendable {
 }
 
 /// Telegram Star Gift, Collectible Upgraded Gift, Gifted Premium, or Gift Code card (`history_view_gift.cpp`).
+public struct TelegramGiftAttachment: Hashable, Codable, Sendable {
+    public var kindTitle: String
+    public var subtitle: String
+    public var caption: FormattedTextContent
+    public var starCount: Int64
+    public var monthCount: Int
+    public var sticker: StickerItem?
+    public var giftCodeSlug: String?
+    public var isUpgradedCollectible: Bool
+
+    public init(
+        kindTitle: String,
+        subtitle: String,
+        caption: FormattedTextContent = .empty,
+        starCount: Int64 = 0,
+        monthCount: Int = 0,
+        sticker: StickerItem? = nil,
+        giftCodeSlug: String? = nil,
+        isUpgradedCollectible: Bool = false
+    ) {
+        self.kindTitle = kindTitle
+        self.subtitle = subtitle
+        self.caption = caption
+        self.starCount = starCount
+        self.monthCount = monthCount
+        self.sticker = sticker
+        self.giftCodeSlug = giftCodeSlug
+        self.isUpgradedCollectible = isUpgradedCollectible
+    }
+}
+
+/// Single task inside a Telegram Checklist / Todo List (`checklistTask`, `history_view_todo_list.cpp`).
+public struct ChecklistTodoItem: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int32
+    public var text: FormattedTextContent
+    public var isCompleted: Bool
+
+    public init(id: Int32, text: FormattedTextContent, isCompleted: Bool = false) {
+        self.id = id
+        self.text = text
+        self.isCompleted = isCompleted
+    }
+}
+
+/// Interactive Telegram Checklist / Todo List (`messageChecklist`, `history_view_todo_list.cpp`).
+public struct ChecklistAttachment: Hashable, Codable, Sendable {
+    public var title: FormattedTextContent
+    public var items: [ChecklistTodoItem]
+    public var othersCanMarkTasksAsDone: Bool
+
+    public init(
+        title: FormattedTextContent,
+        items: [ChecklistTodoItem],
+        othersCanMarkTasksAsDone: Bool = true
+    ) {
+        self.title = title
+        self.items = items
+        self.othersCanMarkTasksAsDone = othersCanMarkTasksAsDone
+    }
+}
