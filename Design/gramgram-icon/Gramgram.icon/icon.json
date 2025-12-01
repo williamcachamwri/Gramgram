@@ -1,0 +1,89 @@
+{
+  "color-space-for-untagged-svg-colors": "display-p3",
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.21961,0.72157,1.00000,1.00000",
+      "extended-srgb:0.00000,0.38431,0.94118,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
+  },
+  "groups": [
+    {
+      "blend-mode": "normal",
+      "hidden": false,
+      "layers": [
+        {
+          "image-name": "03-minimalist-paper-glider.svg",
+          "name": "minimalist paper glider",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "system-light"
+            }
+          ],
+          "glass": false
+        },
+        {
+          "image-name": "02-paper-fold-valley.svg",
+          "name": "paper fold valley",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
+          "glass": false
+        },
+        {
+          "image-name": "01-speech-bubble-cushion.svg",
+          "name": "speech bubble cushion",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
+          "opacity": 0.48,
+          "glass": true
+        }
+      ],
+      "lighting": "individual",
+      "name": "gramgram",
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          0
+        ]
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}
