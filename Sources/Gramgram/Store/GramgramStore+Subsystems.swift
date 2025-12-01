@@ -659,5 +659,47 @@ extension GramgramStore {
     }
 
     /// Convenience helper that immediately clears `activeCall` on `@MainActor` and discards any active TDLib call session.
+    public func endOrDismissActiveCall() async {
+        guard let currentCallId = activeCall?.id else {
+            activeCall = nil
+            return
+        }
+        await discardCall(callId: currentCallId)
+    }
+
+    /// Toggles microphone mute state on the active call overlay.
+    public func toggleCallMute() {
+        activeCall?.isMuted.toggle()
+    }
+
+    // MARK: - 6. Pre-Send Media Editor (`inputMessagePhoto(has_spoiler:)` vs `inputMessageDocument`)
+
+    /// Sends pre-edited media from `PreSendMediaEditorSheet` as either a compressed photo (with optional spoiler) or original document,
+    /// staging the URL into a verified readable cache path first so TDLib never fails with `"InputFile is not specified"`.
+    public func sendEditedMedia(
+        chatId: Int64,
+        fileURL: URL,
+        asCompressedPhoto: Bool,
+        hasSpoiler: Bool = false,
+        caption: String = "",
+        replyToMessageId: Int64? = nil
+    ) async throws {
+        let item = PreparedMediaSendItem(
+            url: fileURL,
+            sendAsDocument: !asCompressedPhoto,
+            hasSpoiler: hasSpoiler,
+            selfDestructSeconds: nil
+        )
+        try await sendPreparedMediaBatch(
+            [item],
+            chatId: chatId,
+            caption: caption,
+            replyToMessageId: replyToMessageId
+        )
+    }
+
+    // MARK: - 7. Channel/Group Statistics, Export & Instant View
+
+    /// Queries real channel or supergroup analytics (`getChatStatistics`).
 
 }
