@@ -838,3 +838,48 @@ extension GramgramStore {
     }
 
     /// Sends a label tapped from a bot's custom `ReplyKeyboardMarkup` and collapses one-time keyboards automatically.
+    public func sendReplyKeyboardButton(_ buttonText: String, in chatId: Int64? = nil) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        if replyKeyboardsByChatId[targetChatId]?.isOneTime == true {
+            isReplyKeyboardExpanded = false
+            replyKeyboardsByChatId.removeValue(forKey: targetChatId)
+            if selectedChatId == targetChatId {
+                activeReplyKeyboard = nil
+            }
+        }
+        await sendText(buttonText, chatId: targetChatId)
+    }
+
+    /// Starts a Telegram bot (`sendBotStartMessage` with deep-link parameter support, falling back cleanly to `/start`).
+    public func startBot(botUserId: Int64, chatId: Int64, parameter: String = "") async {
+        let cleanParam = parameter.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleanParam.isEmpty == false {
+            do {
+                let sent = try await engine.send([
+                    "@type": "sendBotStartMessage",
+                    "bot_user_id": .int(botUserId),
+                    "chat_id": .int(chatId),
+                    "parameter": .string(cleanParam)
+                ])
+                if let parsed = parseMessage(sent) {
+                    upsertMessage(parsed)
+                    if chatId == selectedChatId {
+                        outgoingSendScrollTrigger &+= 1
+                    }
+                }
+                return
+            } catch {
+                await sendText("/start \(cleanParam)", chatId: chatId)
+                return
+            }
+        }
+
+        await sendText("/start", chatId: chatId)
+    }
+
+    /// Convenience overload starting the bot in the currently selected conversation.
+    public func startBot(parameter: String = "") async {
+        guard let dialog = selectedDialog else { return }
+        await startBot(botUserId: dialog.peerId, chatId: dialog.id, parameter: parameter)
+    }
+
