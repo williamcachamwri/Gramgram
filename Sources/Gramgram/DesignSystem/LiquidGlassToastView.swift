@@ -78,5 +78,69 @@ public struct LiquidGlassToastBannerView: View {
     }
 
     @ViewBuilder
+    private func toastPillSurface(isDark: Bool, highContrast: Bool) -> some View {
+        let primaryText = GramgramPalette.floatingChromeIcon(for: colorScheme)
+        let secondaryText = GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme)
 
+        let innerContent = HStack(spacing: 7) {
+            Image(systemName: symbolName)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(accentColor)
+                .contentTransition(.symbolEffect(.replace))
+
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(primaryText)
+                    .lineLimit(1)
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text("·")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(secondaryText)
+
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(secondaryText)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: 420)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7.5)
+
+        if reduceTransparency {
+            let opaqueBg = isDark
+                ? Color(red: 34.0 / 255.0, green: 34.0 / 255.0, blue: 40.0 / 255.0)
+                : Color(white: 0.98)
+            innerContent
+                .background(opaqueBg, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(
+                        highContrast
+                            ? (isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.40))
+                            : (isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.12)),
+                        lineWidth: 0.8
+                    )
+                }
+        } else {
+            #if arch(x86_64)
+            let toastGlass: Glass = .regular
+            #else
+            let toastGlass: Glass = .regular.interactive()
+            #endif
+            innerContent
+                .glassEffect(toastGlass, in: Capsule())
+                .overlay {
+                    if highContrast {
+                        Capsule().strokeBorder(
+                            isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.38),
+                            lineWidth: 1
+                        )
+                    }
+                }
+        }
+    }
 }
+
