@@ -365,5 +365,114 @@ public struct TelegramVerificationCodeStepView: View {
         self.onBackToPhone = onBackToPhone
     }
 
+    private var sanitizedCode: String {
+        codeText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public var body: some View {
+        VStack(spacing: GramgramSpacing.lg) {
+            VStack(spacing: GramgramSpacing.xs) {
+                AuthStepSymbolHeader(symbolName: "message.badge.filled.fill")
+
+                Text(phoneNumberDisplay.isEmpty ? "Enter Verification Code" : phoneNumberDisplay)
+                    .font(GramgramTypography.authTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Text(
+                    deliveryDescription.isEmpty
+                        ? "We sent a login code to your Telegram app on another device."
+                        : deliveryDescription
+                )
+                .font(GramgramTypography.bodyMessage)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(spacing: GramgramSpacing.xs) {
+                TextField("Verification code", text: $codeText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                    .multilineTextAlignment(.center)
+                    .focused($isCodeFocused)
+                    .padding(.horizontal, GramgramSpacing.md)
+                    .padding(.vertical, GramgramSpacing.sm)
+                    .gramgramContentCard(cornerRadius: 10)
+                    .onChange(of: codeText) { _, newValue in
+                        let filtered = String(newValue.filter { $0.isNumber || $0.isLetter }.prefix(8))
+                        if filtered != newValue {
+                            codeText = filtered
+                        }
+                        onClearError?()
+                    }
+                    .onSubmit {
+                        submitIfValid()
+                    }
+                    .accessibilityLabel("Telegram verification code")
+            }
+
+            if let errorMessage, !errorMessage.isEmpty {
+                AuthInlineErrorBanner(message: errorMessage)
+            }
+
+            VStack(spacing: GramgramSpacing.sm) {
+                Button {
+                    submitIfValid()
+                } label: {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        if isSubmitting {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text("Verify Code")
+                            .font(GramgramTypography.rowTitle)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(GramgramPalette.accent)
+                .controlSize(.large)
+                .disabled(sanitizedCode.count < 4 || isSubmitting)
+                .keyboardShortcut(.defaultAction)
+
+                HStack(spacing: GramgramSpacing.md) {
+                    if canResendCode {
+                        Button {
+                            didRequestResend = true
+                            onResendCode()
+                        } label: {
+                            let resendLabel = if didRequestResend {
+                                "Code Resent"
+                            } else if let nextCodeTypeSummary, !nextCodeTypeSummary.isEmpty {
+                                "Resend Code (\(nextCodeTypeSummary))"
+                            } else {
+                                "Resend Code"
+                            }
+                            Text(resendLabel)
+                                .font(GramgramTypography.controlLabel)
+                                .foregroundStyle(GramgramPalette.accent)
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .disabled(isSubmitting)
+
+                        Text("·")
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+
+                    Button(action: onBackToPhone) {
+                        Text("Change Number")
+                            .font(GramgramTypography.controlLabel)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                }
+            }
+        }
+        .onAppear {
+            isCodeFocused = true
+        }
+    }
+
 
 }
