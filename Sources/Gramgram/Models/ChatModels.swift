@@ -802,5 +802,47 @@ public struct ForumTopicSummary: Identifiable, Hashable, Codable, Sendable {
 
 /// Placement position of a chat inside a TDLib chat list (`chatPosition`).
 public struct ChatListPositionEntry: Hashable, Codable, Sendable {
+    public var list: ChatListSelection
+    public var order: Int64
+    public var isPinned: Bool
+
+    public init(list: ChatListSelection, order: Int64, isPinned: Bool) {
+        self.list = list
+        self.order = order
+        self.isPinned = isPinned
+    }
+}
+
+/// Real TDLib conversation summary (`chat`) for the sidebar, folders, archive, MenuBarExtra, and Quick Switcher.
+public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int64
+    public var peerId: Int64
+    public var supergroupId: Int64?
+    public var basicGroupId: Int64?
+    public var title: String
+    public var handle: String
+    public var kind: PeerKind
+    public var isForum: Bool
+    public var avatarFileId: Int32?
+    public var avatarLocalURL: URL?
+    public var avatarMinithumbnail: MinithumbnailData?
+    public var avatarInitials: String
+    public var colorSlot: PeerColorSlot
+    public var presence: PresenceState
+    public var unreadCount: Int
+    public var formattedUnreadCount: String
+    public var unreadMentionCount: Int
+    public var unreadReactionCount: Int
+    public var isMarkedAsUnread: Bool
+    public var lastReadInboxMessageId: Int64
+    public var lastReadOutboxMessageId: Int64
+    public var positions: [ChatListPositionEntry]
+    public var isMuted: Bool
+    public var isVerified: Bool
+    public var isPremium: Bool
+    public var isScam: Bool
+    public var isFake: Bool
+    public var draftText: String
+    public var draftReplyToMessageId: Int64?
 
 }
