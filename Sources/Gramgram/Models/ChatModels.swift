@@ -196,5 +196,55 @@ public enum PresenceState: Hashable, Codable, Sendable {
     }
 
     /// Indicates whether an online badge dot should be displayed on the peer's avatar.
+    public var isOnlineIndicatorVisible: Bool {
+        if case .online = self { return true }
+        return false
+    }
 
+    /// Indicates whether someone is actively typing, recording voice, or uploading media.
+    public var isActiveChatAction: Bool {
+        if case .action = self { return true }
+        return false
+    }
 }
+
+/// Authentic 7-slot Telegram peer fallback monogram color index (`abs(peerId) % 7`).
+public enum PeerColorSlot: Int, Codable, CaseIterable, Hashable, Sendable {
+    case red = 0
+    case orange = 1
+    case violet = 2
+    case green = 3
+    case cyan = 4
+    case blue = 5
+    case pink = 6
+
+    public static func from(peerId: Int64) -> PeerColorSlot {
+        let index = Int(abs(peerId % 7))
+        return PeerColorSlot(rawValue: index) ?? .blue
+    }
+}
+
+/// Reaction pill attached to a TDLib message (`messageReaction`).
+public struct MessageReaction: Identifiable, Hashable, Codable, Sendable {
+    public var emoji: String
+    public var customEmojiId: Int64?
+    public var count: Int
+    public var isSelectedByMe: Bool
+
+    public var id: String {
+        if let customEmojiId {
+            "custom-\(customEmojiId)"
+        } else {
+            emoji
+        }
+    }
+
+    public init(emoji: String, customEmojiId: Int64? = nil, count: Int, isSelectedByMe: Bool = false) {
+        self.emoji = emoji
+        self.customEmojiId = customEmojiId
+        self.count = count
+        self.isSelectedByMe = isSelectedByMe
+    }
+}
+
+/// Compact metadata describing a replied-to message inside a bubble or the composer bar (`messageReplyToMessage`).
