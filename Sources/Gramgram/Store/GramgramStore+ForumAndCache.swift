@@ -190,6 +190,47 @@ extension GramgramStore {
         }
 
         // Only persist forum topics for the top 15 chats
+        var slimTopics: [Int64: [ForumTopicSummary]] = [:]
+        for (cid, topics) in forumTopicsByChatId.prefix(15) {
+            slimTopics[cid] = Array(topics.prefix(40))
+        }
 
-}
+        return WorkspaceCacheSnapshot(
+            currentUser: currentUser,
+            chatFolders: chatFolders,
+            dialogs: mergedDialogs,
+            forumTopicsByChatId: slimTopics,
+            selectedChatId: selectedChatId,
+            recentMessagesByChatId: recentMessages,
+            localFilePathsById: persistedPaths
+        )
+    }
+
+    /// Throttles disk snapshot writes to idle periods (>= 12 seconds after the latest mutation burst),
+    /// ensuring JSON encoding never runs during active scrolling or rapid TDLib sync bursts.
+    internal func scheduleDiskCacheSave() {
+        guard hasAuthorizedSession, dialogsById.isEmpty == false else { return }
+        diskCacheDebounceTask?.cancel()
+
+        diskCacheDebounceTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(12.0))
+            guard Task.isCancelled == false, let self else { return }
+            self.diskCacheDebounceTask = nil
+            guard self.hasAuthorizedSession, self.dialogsById.isEmpty == false else { return }
+            let snapshot = self.buildWorkspaceCacheSnapshot()
+            let slot = self.accountSlot
+            await GramgramDiskCache.saveOffMainActor(snapshot, slot: slot)
+        }
+    }
+
+    /// Synchronously writes the current workspace snapshot to disk (used on `SIGTERM` and `willTerminateNotification`).
+    public func flushDiskCacheSynchronously() {
+        diskCacheDebounceTask?.cancel()
+        diskCacheDebounceTask = nil
+        guard hasAuthorizedSession, dialogsById.isEmpty == false else { return }
+        let snapshot = buildWorkspaceCacheSnapshot()
+        GramgramDiskCache.writeSynchronously(snapshot, slot: accountSlot)
+    }
+
+
 }
