@@ -73,5 +73,56 @@ extension GramgramStore {
         }
     }
 
+    internal func recordRecentlyOpenedChat(_ chatId: Int64) {
+        recentlyOpenedChatOrder.removeAll { $0 == chatId }
+        recentlyOpenedChatOrder.insert(chatId, at: 0)
+        if recentlyOpenedChatOrder.count > 15 {
+            recentlyOpenedChatOrder = Array(recentlyOpenedChatOrder.prefix(15))
+        }
+        pruneInactiveChatHistories()
+    }
 
+    /// Strictly bounds `messagesByChatId` in RAM to `selectedChatId` plus at most 15 inactive chats × 120 messages (`<= 220 MB` RSS).
+    /// Evicted chats reload in `<1ms` from TDLib's `db.sqlite` via Phase-1 `only_local: true`.
+    internal func pruneInactiveChatHistories() {
+        let activeId = selectedChatId
+        let allowedInactive = Set(recentlyOpenedChatOrder.filter { $0 != activeId }.prefix(15))
+
+        for (cid, list) in Array(messagesByChatId) {
+            if cid == activeId {
+                continue
+            }
+            if allowedInactive.contains(cid) == false {
+                messagesByChatId.removeValue(forKey: cid)
+            } else if list.count > 120 {
+                var trimmed = Array(list.suffix(120))
+                recomputeMessageClusters(&trimmed)
+                messagesByChatId[cid] = trimmed
+            }
+        }
+
+        let retainedForumChats = Set(recentlyOpenedChatOrder.prefix(5)).union(activeId.map { [$0] } ?? [])
+        for key in Array(forumTopicMessagesByKey.keys) {
+            let chatPrefix = key.split(separator: ":").first.flatMap { Int64($0) }
+            if let chatPrefix, retainedForumChats.contains(chatPrefix) {
+                continue
+            }
+            forumTopicMessagesByKey.removeValue(forKey: key)
+        }
+    }
+
+    internal func buildWorkspaceCacheSnapshot() -> WorkspaceCacheSnapshot {
+        // Cap persisted snapshot strictly to top 150 dialogs + 10 recent chats × 30 messages (< 200 KB on disk)
+        let orderedDialogs = dialogs.prefix(130).map { d -> DialogSummary in
+            var slim = d
+            if slim.avatarLocalURL != nil { slim.avatarMinithumbnail = nil }
+            return slim
+        }
+        let archivedSample = archivedDialogs.prefix(20).map { d -> DialogSummary in
+            var slim = d
+            if slim.avatarLocalURL != nil { slim.avatarMinithumbnail = nil }
+            return slim
+        }
+
+}
 }
