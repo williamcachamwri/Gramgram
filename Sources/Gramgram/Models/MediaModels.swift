@@ -394,3 +394,58 @@ public struct VideoAttachment: Hashable, Codable, Sendable {
 }
 
 /// Circular instant video message (`messageVideoNote`).
+public struct VideoNoteAttachment: Hashable, Codable, Sendable {
+    public var fileId: Int32
+    public var durationSeconds: Int
+    public var length: Int
+    public var byteSize: Int64
+    public var thumbnailFileId: Int32?
+    public var minithumbnail: MinithumbnailData?
+    public var isViewed: Bool
+
+    public init(
+        fileId: Int32,
+        durationSeconds: Int,
+        length: Int = 240,
+        byteSize: Int64 = 0,
+        thumbnailFileId: Int32? = nil,
+        minithumbnail: MinithumbnailData? = nil,
+        isViewed: Bool = true
+    ) {
+        self.fileId = fileId
+        self.durationSeconds = durationSeconds
+        self.length = length
+        self.byteSize = byteSize
+        self.thumbnailFileId = thumbnailFileId
+        self.minithumbnail = minithumbnail
+        self.isViewed = isViewed
+    }
+}
+
+/// Voice message (`messageVoiceNote`) with decoded 5-bit TDLib waveform samples (`0.0 ... 1.0`).
+public struct VoiceNoteAttachment: Hashable, Codable, Sendable {
+    public var fileId: Int32
+    public var durationSeconds: Int
+    public var waveform: [Double]
+    public var mimeType: String
+    public var byteSize: Int64
+    public var isListened: Bool
+
+    public init(
+        fileId: Int32,
+        durationSeconds: Int,
+        waveform: [Double],
+        mimeType: String = "audio/ogg",
+        byteSize: Int64 = 0,
+        isListened: Bool = true
+    ) {
+        self.fileId = fileId
+        self.durationSeconds = durationSeconds
+        self.waveform = waveform
+        self.mimeType = mimeType
+        self.byteSize = byteSize
+        self.isListened = isListened
+    }
+}
+
+/// Music or audio file (`messageAudio`).
