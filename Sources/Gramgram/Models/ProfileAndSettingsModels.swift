@@ -179,3 +179,47 @@ public struct PeerFullInfo: Hashable, Codable, Sendable {
 }
 
 /// Shared media tab filter in `ChatInspectorColumnView` mapping directly to TDLib `SearchMessagesFilter`.
+public enum SharedMediaFilter: String, CaseIterable, Identifiable, Codable, Sendable {
+    case media
+    case gifs
+    case files
+    case links
+    case voice
+
+    public static var photoAndVideo: SharedMediaFilter { .media }
+    public static var animation: SharedMediaFilter { .gifs }
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .media: "Media"
+        case .gifs: "GIFs"
+        case .files: "Files"
+        case .links: "Links"
+        case .voice: "Voice"
+        }
+    }
+
+    public var tdlibFilterType: String {
+        switch self {
+        case .media: "searchMessagesFilterPhotoAndVideo"
+        case .gifs: "searchMessagesFilterAnimation"
+        case .files: "searchMessagesFilterDocument"
+        case .links: "searchMessagesFilterUrl"
+        case .voice: "searchMessagesFilterVoiceNote"
+        }
+    }
+}
+
+/// Active logged-in Telegram session (`session`) returned by `getActiveSessions`.
+public struct ActiveSessionInfo: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int64
+    public var isCurrent: Bool
+    public var isPasswordPending: Bool
+    public var isOfficialApplication: Bool
+    public var canAcceptCalls: Bool
+    public var canAcceptSecretChats: Bool
+    public var applicationName: String
+
+}
