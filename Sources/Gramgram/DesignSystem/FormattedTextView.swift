@@ -833,6 +833,78 @@ private enum InlineParagraphBuilder {
             )
         }
 
+        var pieces: [Text] = []
+        var accumulatedAttrString = AttributedString()
 
-}
+        func flushAccumulatedAttrString() {
+            guard !accumulatedAttrString.characters.isEmpty else { return }
+            pieces.append(Text(accumulatedAttrString))
+            accumulatedAttrString = AttributedString()
+        }
+
+        for slice in slices {
+            if let emojiImage = slice.customEmojiImage {
+                flushAccumulatedAttrString()
+                var piece: Text = Text(Image(nsImage: emojiImage)).baselineOffset(-2.5)
+                if let customEmojiId = slice.customEmojiId {
+                    piece = piece.customAttribute(
+                        CustomEmojiRunAttribute(
+                            customEmojiId: customEmojiId,
+                            pointSize: displayEmojiPointSize
+                        )
+                    )
+                }
+                if slice.isSpoiler {
+                    piece = piece.customAttribute(SpoilerRunAttribute())
+                }
+                pieces.append(piece)
+            } else if slice.isSpoiler {
+                flushAccumulatedAttrString()
+                let attr = makeAttributedPiece(
+                    for: slice,
+                    baseFontSize: baseFontSize,
+                    isOutgoingBubble: isOutgoingBubble,
+                    colorScheme: colorScheme,
+                    defaultForeground: defaultForeground,
+                    linkColor: linkColor
+                )
+                pieces.append(Text(attr).customAttribute(SpoilerRunAttribute()))
+            } else {
+                accumulatedAttrString.append(
+                    makeAttributedPiece(
+                        for: slice,
+                        baseFontSize: baseFontSize,
+                        isOutgoingBubble: isOutgoingBubble,
+                        colorScheme: colorScheme,
+                        defaultForeground: defaultForeground,
+                        linkColor: linkColor
+                    )
+                )
+            }
+        }
+        flushAccumulatedAttrString()
+
+        let combinedText: Text
+        if let first = pieces.first {
+            var builder = first
+            for idx in 1..<pieces.count {
+                builder = Text("\(builder)\(pieces[idx])")
+            }
+            combinedText = builder
+        } else {
+            combinedText = Text("")
+        }
+
+        return PrebuiltParagraphPlan(
+            composedText: combinedText,
+            singleAttributedString: nil,
+            containsSpoiler: containsSpoiler,
+            containsCustomEmoji: containsResolvedCustomEmoji,
+            actionTable: actionTable
+        )
+    }
+
+    private nonisolated(unsafe) static let placeholderCache: NSCache<NSNumber, NSImage> = NSCache()
+
+
 }
