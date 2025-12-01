@@ -274,6 +274,70 @@ extension GramgramStore {
         harvestFilesRecursively(from: resp)
         let queryId = resp["inline_query_id"].int64Value ?? 0
         let rawResults = resp["results"].arrayValue ?? []
+        var items: [InlineGifResult] = []
+        items.reserveCapacity(rawResults.count)
 
-}
+        for entry in rawResults {
+            guard let resultId = entry["id"].stringValue else { continue }
+            switch entry.typeName {
+            case "inlineQueryResultAnimation":
+                let anim = TDLibMapper.parseAnimation(entry["animation"])
+                if let anim {
+                    if let thumb = anim.thumbnailFileId { downloadFile(fileId: thumb, priority: 14) }
+                    downloadFile(fileId: anim.fileId, priority: 16)
+                }
+                items.append(
+                    InlineGifResult(
+                        id: resultId,
+                        queryId: queryId,
+                        title: entry["title"].stringValue ?? "",
+                        animation: anim,
+                        mimeType: anim?.mimeType ?? "video/mp4",
+                        width: anim?.width ?? 320,
+                        height: anim?.height ?? 240
+                    )
+                )
+            case "inlineQueryResultVideo":
+                let v = entry["video"]
+                if let vFileId = v["video"]["id"].int32Value {
+                    let anim = AnimationAttachment(
+                        fileId: vFileId,
+                        remoteFileId: v["video"]["remote"]["id"].stringValue,
+                        fileName: v["file_name"].stringValue ?? "gif.mp4",
+                        mimeType: v["mime_type"].stringValue ?? "video/mp4",
+                        width: v["width"].intValue ?? 320,
+                        height: v["height"].intValue ?? 240,
+                        durationSeconds: v["duration"].intValue ?? 0,
+                        byteSize: v["video"]["expected_size"].int64Value ?? 0,
+                        thumbnailFileId: v["thumbnail"]["file"]["id"].int32Value,
+                        minithumbnail: TDLibMapper.parseMinithumbnail(v["minithumbnail"])
+                    )
+                    downloadFile(fileId: vFileId, priority: 16)
+                    items.append(
+                        InlineGifResult(
+                            id: resultId,
+                            queryId: queryId,
+                            title: entry["title"].stringValue ?? "",
+                            animation: anim,
+                            mimeType: anim.mimeType,
+                            width: anim.width,
+                            height: anim.height
+                        )
+                    )
+                }
+            default:
+                break
+            }
+        }
+
+        if offset.isEmpty {
+            inlineGifResults = items
+        } else {
+            inlineGifResults.append(contentsOf: items)
+        }
+        return items
+    }
+
+    /// Sends a live `@gif` inline query result directly into `chatId` (`sendInlineQueryResultMessage`).
+
 }
