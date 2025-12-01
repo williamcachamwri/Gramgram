@@ -160,5 +160,76 @@ public struct PeerAvatarView: View {
     @State private var loadedImage: NSImage?
     @State private var loadedURL: URL?
 
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Creates a real TDLib peer avatar view.
+    ///
+    /// - Parameters:
+    ///   - peerID: TDLib user or chat identifier used for authentic `peerId % 7` fallback coloring.
+    ///   - title: Display name used to compute clean monogram initials and accessibility description.
+    ///   - avatarURL: Local file `URL` from TDLib `updateFile` when downloaded, if available.
+    ///   - minithumbnailData: Optional inline JPEG minithumbnail bytes shown while full avatar downloads.
+    ///   - size: Avatar diameter in points (aligned to base-4 grid, e.g. `28`, `36`, `44`, `56`, `72`).
+    ///   - isOnline: Whether to render the live green online status badge at bottom-trailing.
+    ///   - specialKind: Optional specialized Telegram peer treatment (`.savedMessages`, `.replies`, `.archivedChats`, `.deletedAccount`).
+    ///   - overridePalette: Optional explicit `TelegramPeerColor` override.
+    ///   - customSymbolName: Optional explicit SF Symbol override for monogram fallback.
+    ///   - badgeCutoutColor: Background color used for the online dot's crisp cutout ring.
+    ///   - isDecorative: Set `true` (default) when embedded inside an already-labeled row or button.
+    public init(
+        peerID: Int64 = 0,
+        title: String,
+        avatarURL: URL? = nil,
+        minithumbnailData: Data? = nil,
+        size: CGFloat = 36,
+        isOnline: Bool = false,
+        specialKind: PeerAvatarSpecialKind = .none,
+        overridePalette: TelegramPeerColor? = nil,
+        customSymbolName: String? = nil,
+        badgeCutoutColor: Color = GramgramPalette.windowBackground,
+        isDecorative: Bool = true
+    ) {
+        self.peerID = peerID
+        self.title = title
+        self.avatarURL = avatarURL
+        self.minithumbnailData = minithumbnailData
+        self.size = size
+        self.isOnline = isOnline
+        self.specialKind = specialKind
+        self.overridePalette = overridePalette
+        self.customSymbolName = customSymbolName
+        self.badgeCutoutColor = badgeCutoutColor
+        self.isDecorative = isDecorative
+    }
+
+    /// Convenience initializer constructing a `PeerAvatarView` directly from a TDLib `DialogSummary`.
+    public init(
+        dialog: DialogSummary,
+        avatarURL: URL? = nil,
+        size: CGFloat = 36,
+        badgeCutoutColor: Color = GramgramPalette.windowBackground,
+        isDecorative: Bool = true
+    ) {
+        let special: PeerAvatarSpecialKind = switch dialog.kind {
+        case .savedMessages: .savedMessages
+        case .replies: .replies
+        default: .none
+        }
+        self.init(
+            peerID: dialog.peerId,
+            title: dialog.title,
+            avatarURL: avatarURL ?? dialog.avatarLocalURL,
+            minithumbnailData: dialog.avatarMinithumbnail?.jpegData,
+            size: size,
+            isOnline: dialog.presence.isOnlineIndicatorVisible,
+            specialKind: special,
+            overridePalette: TelegramPeerColor(slot: dialog.colorSlot),
+            badgeCutoutColor: badgeCutoutColor,
+            isDecorative: isDecorative
+        )
+    }
+
+    /// Convenience constructor for the Sidebar's Archived Chats row icon.
 
 }
