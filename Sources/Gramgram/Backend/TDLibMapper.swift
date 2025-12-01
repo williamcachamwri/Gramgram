@@ -1144,6 +1144,52 @@ public enum TDLibMapper {
         }
     }
 
+    public static func parseChatPosition(_ posJson: TDJSON) -> ChatListPositionEntry? {
+        guard let list = parseChatList(posJson["list"]),
+              let order = posJson["order"].int64Value
+        else {
+            return nil
+        }
+        return ChatListPositionEntry(
+            list: list,
+            order: order,
+            isPinned: posJson["is_pinned"].boolValue ?? false
+        )
+    }
+
+    // MARK: - Sessions, Calls, Statistics & Instant View
+
+    public static func parseSession(_ json: TDJSON) -> ActiveSessionInfo? {
+        guard let id = json["id"].int64Value else { return nil }
+        return ActiveSessionInfo(
+            id: id,
+            isCurrent: json["is_current"].boolValue ?? false,
+            isPasswordPending: json["is_password_pending"].boolValue ?? false,
+            isOfficialApplication: json["is_official_application"].boolValue ?? false,
+            canAcceptCalls: json["can_accept_calls"].boolValue ?? true,
+            canAcceptSecretChats: json["can_accept_secret_chats"].boolValue ?? true,
+            applicationName: json["application_name"].stringValue ?? "Telegram",
+            applicationVersion: json["application_version"].stringValue ?? "",
+            deviceModel: json["device_model"].stringValue ?? "Device",
+            platform: json["platform"].stringValue ?? "",
+            systemVersion: json["system_version"].stringValue ?? "",
+            ipAddress: json["ip"].stringValue ?? json["ip_address"].stringValue ?? "",
+            country: json["country"].stringValue ?? "",
+            region: json["region"].stringValue ?? "",
+            logInDate: Date(timeIntervalSince1970: TimeInterval(json["log_in_date"].int64Value ?? 0)),
+            lastActiveDate: Date(timeIntervalSince1970: TimeInterval(json["last_active_date"].int64Value ?? 0))
+        )
+    }
+
+    public static func parseStatisticalValue(_ json: TDJSON) -> StatisticalMetricValue? {
+        guard json != .null else { return nil }
+        return StatisticalMetricValue(
+            value: json["value"].doubleValue ?? 0,
+            previousValue: json["previous_value"].doubleValue ?? 0,
+            growthRatePercentage: json["growth_rate_percentage"].doubleValue ?? 0
+        )
+    }
+
 
 }
 }
