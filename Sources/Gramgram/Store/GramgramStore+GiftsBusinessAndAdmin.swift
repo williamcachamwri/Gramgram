@@ -100,5 +100,47 @@ public struct SavedMessagesReactionTag: Identifiable, Equatable, Sendable {
     public let label: String
     public let count: Int
 
-
+    public var id: String {
+        if let cid = customEmojiId, cid != 0 {
+            return "ce:\(cid)"
+        }
+        return "em:\(emoji)"
+    }
 }
+
+public struct ActiveRichPeerExtras: Equatable, Sendable {
+    public let chatId: Int64
+    public var personalChannelChat: DialogSummary?
+    public var profileAudioTitle: String?
+    public var profileAudioPerformer: String?
+    public var profileAudioFileId: Int32?
+    public var profileAudioDuration: Int
+    public var businessOpeningHoursSummary: String?
+    public var businessIsOpenNow: Bool
+    public var businessLocationAddress: String?
+    public var businessLatitude: Double?
+    public var businessLongitude: Double?
+    public var isContact: Bool
+    public var giftCount: Int
+    public var receivedGifts: [ReceivedPeerGiftItem]
+    public var groupsInCommonCount: Int
+    public var groupsInCommon: [DialogSummary]
+    public var similarChats: [DialogSummary]
+    public var boostStatus: ChatBoostSummary?
+    public var pendingJoinRequestsCount: Int
+    public var pendingJoinRequests: [ChatJoinRequestItem]
+    public var inviteLinks: [ChatInviteLinkItem]
+    public var autoDeleteTimeSeconds: Int
+    public var isAdminOrCreator: Bool
+
+    // Owned & Public Bot Inspector Metadata (Images 2, 3, 4, 5)
+    public var botCanBeEdited: Bool = false
+    public var botCanJoinGroups: Bool = false
+    public var botPrivacyPolicyUrl: String? = nil
+    public var botAffiliateProgramActive: Bool = false
+    public var botShortDescription: String = ""
+    public var botDescription: String = ""
+    public var botEditCommandsLink: String? = nil
+    public var botEditSettingsLink: String? = nil
+}
+
