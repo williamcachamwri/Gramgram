@@ -2512,5 +2512,59 @@ extension GramgramStore {
     }
 
     /// Sends a recorded voice note (`inputMessageVoiceNote` + TDLib 1.8.71 `inputVoiceNote`) with 5-bit TDLib waveform bars.
+    public func sendVoiceNote(url: URL, duration: Int, waveform: [Double], chatId: Int64? = nil, caption: String = "") async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        guard let stagedURL = try? Self.stageUploadFile(url) else {
+            presentToast("Unable to read recorded voice message", kind: .error)
+            return
+        }
+        let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+
+        var req: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(targetChatId),
+            "input_message_content": [
+                "@type": "inputMessageVoiceNote",
+                "voice_note": [
+                    "@type": "inputVoiceNote",
+                    "voice_note": [
+                        "@type": "inputFileLocal",
+                        "path": .string(stagedURL.path(percentEncoded: false))
+                    ],
+                    "duration": .int(Int64(max(duration, 1))),
+                    "waveform": .string(TDLibMapper.encodeWaveformBase64(waveform))
+                ],
+                "caption": [
+                    "@type": "formattedText",
+                    "text": .string(caption),
+                    "entities": .array([])
+                ]
+            ]
+        ]
+        let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
+
+        do {
+            let sent = try await engine.send(req)
+            if let parsed = parseMessage(sent) {
+                if targetChatId == selectedChatId {
+                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                }
+                upsertMessage(parsed)
+                if targetChatId == selectedChatId {
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Sends a quick reply directly to `chatId` (used by `MenuBarExtra`) and marks the conversation read.
 
 }
