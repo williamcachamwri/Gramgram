@@ -779,5 +779,50 @@ extension GramgramStore {
     }
 
     @discardableResult
+    public func promoteOrUpdateChatAdmin(
+        chatId: Int64,
+        userId: Int64,
+        rights: EditableAdminRightsState
+    ) async throws -> Int64 {
+        var workingChatId = chatId
+        // Basic groups only support coarse admin status unless upgraded to Supergroup when customizing granular rights/titles
+        if dialogsById[workingChatId]?.supergroupId == nil {
+            let upgraded = try await ensureSupergroupForAdvancedFeature(chatId: workingChatId)
+            workingChatId = upgraded.chatId
+        }
+
+        let cleanTitle = String(rights.customTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(16))
+        _ = try await engine.send([
+            "@type": "setChatMemberStatus",
+            "chat_id": .int(workingChatId),
+            "member_id": ["@type": "messageSenderUser", "user_id": .int(userId)],
+            "status": [
+                "@type": "chatMemberStatusAdministrator",
+                "custom_title": .string(cleanTitle),
+                "can_be_edited": true,
+                "rights": [
+                    "@type": "chatAdministratorRights",
+                    "can_manage_chat": .bool(rights.canManageChat),
+                    "can_change_info": .bool(rights.canChangeInfo),
+                    "can_post_messages": .bool(rights.canPostMessages),
+                    "can_edit_messages": .bool(rights.canEditMessages),
+                    "can_delete_messages": .bool(rights.canDeleteMessages),
+                    "can_invite_users": .bool(rights.canInviteUsers),
+                    "can_restrict_members": .bool(rights.canRestrictMembers),
+                    "can_pin_messages": .bool(rights.canPinMessages),
+                    "can_manage_topics": .bool(rights.canManageTopics),
+                    "can_promote_members": .bool(rights.canPromoteMembers),
+                    "can_manage_video_chats": .bool(rights.canManageVideoChats),
+                    "can_post_stories": .bool(rights.canPostMessages),
+                    "can_edit_stories": .bool(rights.canEditMessages),
+                    "can_delete_stories": .bool(rights.canDeleteMessages),
+                    "is_anonymous": .bool(rights.isAnonymous)
+                ]
+            ]
+        ])
+        await loadActivePeerFullInfo(for: workingChatId)
+        return workingChatId
+    }
+
 
 }
