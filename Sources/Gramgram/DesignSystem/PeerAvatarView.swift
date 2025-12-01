@@ -231,5 +231,74 @@ public struct PeerAvatarView: View {
     }
 
     /// Convenience constructor for the Sidebar's Archived Chats row icon.
+    public static func archivedChats(
+        size: CGFloat = 36,
+        isDecorative: Bool = true
+    ) -> PeerAvatarView {
+        PeerAvatarView(
+            peerID: 0,
+            title: "Archived Chats",
+            size: size,
+            specialKind: .archivedChats,
+            isDecorative: isDecorative
+        )
+    }
+
+    private var resolvedSpecialKind: PeerAvatarSpecialKind {
+        if specialKind != .none {
+            return specialKind
+        }
+        // Automatic Telegram Replies chat recognition (`1271266957` / `708513`)
+        let normalizedID = peerID == .min ? 0 : abs(peerID)
+        if normalizedID == 1_271_266_957 || normalizedID == 708_513 {
+            return .replies
+        }
+        return .none
+    }
+
+    public var body: some View {
+        let highContrast = contrast == .increased
+        let effectiveImage: NSImage? = if let avatarURL {
+            if loadedURL == avatarURL, let loadedImage {
+                loadedImage
+            } else {
+                PeerAvatarImageCache.shared.cachedImage(for: avatarURL, pointSize: size)
+            }
+        } else {
+            nil
+        }
+
+        ZStack(alignment: .bottomTrailing) {
+            avatarCircle(effectiveImage: effectiveImage, highContrast: highContrast)
+                .frame(width: size, height: size)
+
+            if isOnline && resolvedSpecialKind == .none {
+                onlineBadge(highContrast: highContrast)
+            }
+        }
+        .task(id: AvatarLoadTaskID(url: avatarURL, bucket: PeerAvatarImageCache.pixelBucket(for: size))) {
+            guard let avatarURL else {
+                loadedImage = nil
+                loadedURL = nil
+                return
+            }
+            if let syncHit = PeerAvatarImageCache.shared.cachedImage(for: avatarURL, pointSize: size) {
+                loadedImage = syncHit
+                loadedURL = avatarURL
+                return
+            }
+            if let decoded = await PeerAvatarImageCache.shared.loadThumbnail(from: avatarURL, pointSize: size) {
+                withAnimation(GramgramMotion.resolved(.easeOut(duration: 0.14), reduceMotion: reduceMotion)) {
+                    loadedImage = decoded
+                    loadedURL = avatarURL
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityHidden(isDecorative)
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    @ViewBuilder
 
 }
