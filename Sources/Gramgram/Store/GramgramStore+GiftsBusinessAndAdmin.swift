@@ -727,6 +727,53 @@ extension GramgramStore {
         return items
     }
 
+    // MARK: Group / Channel Admin Actions, Join Requests, Invite Links & Event Log (#7)
+
+    public func addPeerUserToContacts(userId: Int64, fullName: String, phone: String) async {
+        let parts = fullName.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+        let first = parts.first.map(String.init) ?? fullName
+        let last = parts.count > 1 ? String(parts[1]) : ""
+
+        _ = try? await engine.send([
+            "@type": "addContact",
+            "contact": [
+                "@type": "contact",
+                "phone_number": .string(phone),
+                "first_name": .string(first),
+                "last_name": .string(last),
+                "vcard": "",
+                "user_id": .int(userId)
+            ],
+            "share_phone_number": false
+        ])
+        await loadContacts()
+        if let cid = selectedChatId {
+            await loadRichPeerExtras(for: cid)
+        }
+    }
+
+    public func handleChatJoinRequest(chatId: Int64, userId: Int64, approve: Bool) async {
+        _ = try? await engine.send([
+            "@type": "processChatJoinRequest",
+            "chat_id": .int(chatId),
+            "user_id": .int(userId),
+            "approve": .bool(approve)
+        ])
+        await loadRichPeerExtras(for: chatId)
+    }
+
+    public func createAdditionalChatInviteLink(chatId: Int64, name: String, requiresApproval: Bool) async {
+        _ = try? await engine.send([
+            "@type": "createChatInviteLink",
+            "chat_id": .int(chatId),
+            "name": .string(name),
+            "expiration_date": 0,
+            "member_limit": 0,
+            "creates_join_request": .bool(requiresApproval)
+        ])
+        await loadRichPeerExtras(for: chatId)
+    }
+
 
 }
 }
