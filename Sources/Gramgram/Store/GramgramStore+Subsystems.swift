@@ -818,5 +818,37 @@ extension GramgramStore {
     }
 
     /// Stages `imageURL` and sets it as the current user's public Telegram profile photo (`setProfilePhoto` + `inputChatPhotoStatic`).
+    public func updateMyProfilePhoto(_ imageURL: URL) async throws {
+        let staged = try Self.stageUploadFile(imageURL)
+        _ = try await engine.send([
+            "@type": "setProfilePhoto",
+            "photo": [
+                "@type": "inputChatPhotoStatic",
+                "photo": [
+                    "@type": "inputFileLocal",
+                    "path": .string(staged.path(percentEncoded: false))
+                ]
+            ],
+            "is_public": true
+        ])
+        await refreshMyFullProfile()
+        presentToast("Profile Photo Updated", kind: .success)
+    }
 
+    /// Publishes a 24-hour Telegram Story (`postStory` + automatic `<= 1920px` JPEG transcoding so large screenshots never fail!).
+    public func postMyPhotoStory(_ imageURL: URL, caption: String = "") async throws {
+        try await postNewStory(mediaURL: imageURL, caption: caption, privacyEveryone: true)
+    }
+
+    /// Jumps directly to the user's Saved Messages chat and dismisses the My Profile sheet if open.
+    public func openSavedMessages() async {
+        isMyProfilePresented = false
+        if let saved = dialogsById.values.first(where: { $0.kind == .savedMessages }) {
+            selectedChatId = saved.id
+            return
+        }
+        if let meId = currentUser?.id, meId != 0 {
+            _ = await openPrivateChat(userId: meId)
+        }
+    }
 }
