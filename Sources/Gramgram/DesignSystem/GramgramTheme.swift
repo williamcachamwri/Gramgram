@@ -626,5 +626,85 @@ extension View {
     }
 
     /// Exact Apple Messages circular Liquid Glass action button surface (`44pt` Inspector row / `40pt` Call pill).
+    public func messagesCircularActionGlass(
+        tint: Color? = nil,
+        interactive: Bool = true
+    ) -> some View {
+        modifier(MessagesCircularActionGlassModifier(tint: tint, interactive: interactive))
+    }
 
+    /// Exact macOS Tahoe Floating Call Pill HUD glass surface (`cornerRadius: 28`) with luminous specular rim.
+    public func messagesFloatingCallPillGlass(cornerRadius: CGFloat = 28) -> some View {
+        modifier(MessagesFloatingCallPillGlassModifier(cornerRadius: cornerRadius))
+    }
+
+    /// Authentic macOS 26 Liquid Glass surface for Telegram Bot inline keyboard buttons and channel comment pills (`cornerRadius: 11`).
+    public func messagesBotInlineGlassButton(
+        cornerRadius: CGFloat = 11,
+        tint: Color? = nil
+    ) -> some View {
+        modifier(MessagesBotInlineGlassButtonModifier(cornerRadius: cornerRadius, tint: tint))
+    }
 }
+
+// MARK: - Round 7 / Round 10 Frosted Gaussian-Blur Bot Inline Button Liquid Glass Modifier
+
+private struct MessagesBotInlineGlassButtonModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    let tint: Color?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let isDark = colorScheme == .dark
+        let highContrast = contrast == .increased
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
+        if reduceTransparency {
+            let opaqueFill = if let tint {
+                tint.opacity(isDark ? 0.34 : 0.18)
+            } else {
+                isDark
+                    ? Color(red: 40.0 / 255.0, green: 40.0 / 255.0, blue: 48.0 / 255.0)
+                    : Color(white: 0.96)
+            }
+            content
+                .background(opaqueFill, in: shape)
+                .overlay {
+                    shape.strokeBorder(
+                        highContrast
+                            ? (isDark ? Color.white.opacity(0.42) : Color.black.opacity(0.38))
+                            : (isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.12)),
+                        lineWidth: 1
+                    )
+                }
+                .focusEffectDisabled()
+        } else {
+            let baseGlass: Glass = if let tint {
+                Glass.regular.tint(tint)
+            } else {
+                Glass.regular
+            }
+            #if arch(x86_64)
+            let resolvedGlass: Glass = baseGlass
+            #else
+            let resolvedGlass: Glass = baseGlass.interactive()
+            #endif
+
+            content
+                .glassEffect(resolvedGlass, in: shape)
+                .overlay {
+                    if highContrast {
+                        shape.strokeBorder(
+                            isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.35),
+                            lineWidth: 1
+                        )
+                    }
+                }
+                .focusEffectDisabled()
+        }
+    }
+}
+
