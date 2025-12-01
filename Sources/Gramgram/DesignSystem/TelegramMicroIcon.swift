@@ -54,5 +54,137 @@ public struct AnimatedSymbolIcon<Trigger: Equatable & Sendable>: View {
         self.foreground = foreground
     }
 
+    public var body: some View {
+        if reduceMotion {
+            baseSymbolView
+                .symbolEffectsRemoved(true)
+        } else {
+            choreographedSymbolView
+        }
+    }
 
+    @ViewBuilder
+    private var baseSymbolView: some View {
+        let symbol = Image(systemName: systemName)
+            .font(.system(size: size, weight: weight))
+            .contentTransition(.symbolEffect(.replace))
+            .animation(GramgramMotion.resolved(GramgramMotion.symbolPop, reduceMotion: reduceMotion), value: systemName)
+
+        if let foreground {
+            symbol.foregroundStyle(foreground)
+        } else {
+            symbol
+        }
+    }
+
+    @ViewBuilder
+    private var choreographedSymbolView: some View {
+        switch preset {
+        case .sendLaunch:
+            baseSymbolView
+                .keyframeAnimator(initialValue: LaunchPose(), trigger: trigger) { view, pose in
+                    view
+                        .scaleEffect(pose.scale)
+                        .offset(x: pose.offsetX, y: pose.offsetY)
+                } keyframes: { _ in
+                    KeyframeTrack(\.scale) {
+                        CubicKeyframe(0.86, duration: 0.07)
+                        SpringKeyframe(1.16, duration: 0.16, spring: .bouncy)
+                        SpringKeyframe(1.0, duration: 0.18, spring: .smooth)
+                    }
+                    KeyframeTrack(\.offsetY) {
+                        CubicKeyframe(2.0, duration: 0.07)
+                        SpringKeyframe(-4.5, duration: 0.15, spring: .snappy)
+                        SpringKeyframe(0.0, duration: 0.20, spring: .smooth)
+                    }
+                }
+
+        case .readCheckmark:
+            baseSymbolView
+                .symbolEffect(.bounce.up.byLayer, value: trigger)
+
+        case .pinTiltDrop:
+            baseSymbolView
+                .keyframeAnimator(initialValue: PinPose(), trigger: trigger) { view, pose in
+                    view
+                        .rotationEffect(.degrees(pose.angle))
+                        .offset(y: pose.offsetY)
+                        .scaleEffect(pose.scale)
+                } keyframes: { _ in
+                    KeyframeTrack(\.angle) {
+                        CubicKeyframe(-22, duration: 0.10)
+                        SpringKeyframe(6, duration: 0.14, spring: .snappy)
+                        SpringKeyframe(0, duration: 0.18, spring: .smooth)
+                    }
+                    KeyframeTrack(\.offsetY) {
+                        CubicKeyframe(-3.5, duration: 0.10)
+                        SpringKeyframe(1.5, duration: 0.12, spring: .bouncy)
+                        SpringKeyframe(0, duration: 0.16, spring: .smooth)
+                    }
+                    KeyframeTrack(\.scale) {
+                        CubicKeyframe(1.12, duration: 0.10)
+                        SpringKeyframe(1.0, duration: 0.22, spring: .smooth)
+                    }
+                }
+
+        case .muteBellSlash:
+            baseSymbolView
+                .symbolEffect(.wiggle.byLayer, value: trigger)
+
+        case .composePencilTap:
+            baseSymbolView
+                .keyframeAnimator(initialValue: PencilPose(), trigger: trigger) { view, pose in
+                    view
+                        .rotationEffect(.degrees(pose.angle), anchor: .bottomLeading)
+                        .scaleEffect(pose.scale)
+                } keyframes: { _ in
+                    KeyframeTrack(\.angle) {
+                        CubicKeyframe(-12, duration: 0.09)
+                        CubicKeyframe(7, duration: 0.09)
+                        SpringKeyframe(0, duration: 0.18, spring: .smooth)
+                    }
+                    KeyframeTrack(\.scale) {
+                        CubicKeyframe(0.92, duration: 0.08)
+                        SpringKeyframe(1.08, duration: 0.14, spring: .snappy)
+                        SpringKeyframe(1.0, duration: 0.16, spring: .smooth)
+                    }
+                }
+
+        case .filterMorph:
+            baseSymbolView
+                .symbolEffect(.bounce.down.byLayer, value: trigger)
+
+        case .reactionPop:
+            baseSymbolView
+                .keyframeAnimator(initialValue: PopPose(), trigger: trigger) { view, pose in
+                    view
+                        .scaleEffect(pose.scale)
+                        .offset(y: pose.offsetY)
+                } keyframes: { _ in
+                    KeyframeTrack(\.scale) {
+                        SpringKeyframe(1.32, duration: 0.15, spring: .bouncy)
+                        SpringKeyframe(0.95, duration: 0.12, spring: .snappy)
+                        SpringKeyframe(1.0, duration: 0.16, spring: .smooth)
+                    }
+                    KeyframeTrack(\.offsetY) {
+                        CubicKeyframe(-4, duration: 0.12)
+                        SpringKeyframe(0, duration: 0.20, spring: .smooth)
+                    }
+                }
+
+        case .emojiWink:
+            baseSymbolView
+                .symbolEffect(.bounce.up, value: trigger)
+
+        case .attentionWiggle:
+            baseSymbolView
+                .symbolEffect(.wiggle, value: trigger)
+        }
+    }
 }
+
+/// Typealias matching both naming conventions in swarm specs (`TelegramMicroIcon` & `AnimatedSymbolIcon`).
+public typealias TelegramMicroIcon<Trigger: Equatable & Sendable> = AnimatedSymbolIcon<Trigger>
+
+/// Apple Messages inline composer trailing control morphing smoothly between `waveform` (voice note)
+/// and the iMessage Blue `arrow.up.circle.fill` (or `checkmark.circle.fill` when editing) send button.
