@@ -630,3 +630,69 @@ extension String.UnicodeScalarView {
     }
 }
 
+// MARK: - Prebuilt Inline Paragraph Compiler & View
+
+private struct SpoilerRunAttribute: TextAttribute {}
+
+private struct CustomEmojiRunAttribute: TextAttribute, Hashable {
+    let customEmojiId: Int64
+    let pointSize: CGFloat
+}
+
+private struct InlineRunSlice {
+    let text: String
+    var isBold = false
+    var isItalic = false
+    var isUnderline = false
+    var isStrikethrough = false
+    var isInlineCode = false
+    var isSpoiler = false
+    var actionURL: URL?
+    var customEmojiId: Int64?
+    var customEmojiImage: NSImage?
+    var isSuppressedCustomEmojiContinuation = false
+}
+
+private enum InlineParagraphBuilder {
+    @MainActor
+    static func build(
+        sourceText: String,
+        utf16Range: Range<Int>,
+        entities: [TextEntitySpan],
+        isOutgoingBubble: Bool,
+        baseFontSize: CGFloat,
+        colorScheme: ColorScheme,
+        customEmojiLookup: CustomEmojiImageLookup? = nil
+    ) -> PrebuiltParagraphPlan {
+        let overlapping = entities.filter { span in
+            guard span.length > 0 else { return false }
+            switch span.kind {
+            case .pre, .preCode, .blockquote, .expandableBlockquote:
+                return false
+            default:
+                let start = span.offset
+                let end = span.offset + span.length
+                return end > utf16Range.lowerBound && start < utf16Range.upperBound
+            }
+        }
+
+        let defaultForeground: Color = isOutgoingBubble ? .white : GramgramPalette.primaryLabel
+        let linkColor: Color = isOutgoingBubble ? .white : GramgramPalette.iMessageBlue
+
+        if overlapping.isEmpty {
+            let plain = UTF16SafeSlicer.substring(in: sourceText, range: utf16Range)
+            var attr = AttributedString(plain)
+            attr.font = .system(size: baseFontSize, weight: .regular)
+            attr.foregroundColor = defaultForeground
+            return PrebuiltParagraphPlan(
+                composedText: Text(attr),
+                singleAttributedString: attr,
+                containsSpoiler: false,
+                containsCustomEmoji: false,
+                actionTable: [:]
+            )
+        }
+
+
+}
+}
