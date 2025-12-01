@@ -536,3 +536,51 @@ private struct AdaptiveFunctionalGlassModifier<S: InsettableShape>: ViewModifier
 }
 
 /// Environment-aware functional Liquid Glass modifier automatically honoring Reduce Transparency and Increase Contrast.
+private struct EnvironmentFunctionalGlassModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let variant: GramgramGlassVariant
+    let interactive: Bool
+    let tint: Color?
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.adaptiveFunctionalGlass(
+            in: shape,
+            variant: variant,
+            interactive: interactive,
+            tint: tint,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+}
+
+extension View {
+    /// Applies native macOS 26 Liquid Glass in the floating functional layer with Reduce Transparency and Increase Contrast fallbacks.
+    ///
+    /// Never apply this modifier to content-layer rows, message bubbles, or static settings cards.
+    public func adaptiveFunctionalGlass<S: InsettableShape>(
+        in shape: S,
+        variant: GramgramGlassVariant = .regular,
+        interactive: Bool = false,
+        tint: Color? = nil,
+        reduceTransparency: Bool,
+        highContrast: Bool
+    ) -> some View {
+        modifier(
+            AdaptiveFunctionalGlassModifier(
+                shape: shape,
+                variant: variant,
+                interactive: interactive,
+                tint: tint,
+                reduceTransparency: reduceTransparency,
+                highContrast: highContrast
+            )
+        )
+    }
+
+    /// Convenience functional-layer Liquid Glass modifier that reads accessibility environment values automatically.
+
+}
