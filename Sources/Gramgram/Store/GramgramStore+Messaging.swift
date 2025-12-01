@@ -113,5 +113,62 @@ extension GramgramStore {
 
     /// Precomputes `isFirstInGroup`, `isLastInGroup`, `showsDateHeader`, `formattedTimeShort`, and `isLatestOutgoingInChat`
     /// in one O(N) pass whenever a chat's message array changes, so SwiftUI `body` performs zero O(N) scans or `Date` formatting.
+    internal func recomputeMessageClusters(_ list: inout [ChatMessage]) {
+        guard list.isEmpty == false else { return }
+        let cal = Calendar.autoupdatingCurrent
+        let lastOutgoingIndex = list.lastIndex(where: \.isOutgoing)
+
+        for idx in list.indices {
+            let current = list[idx]
+            let currMeta = FastTimeFormatter.entry(for: current.timestamp)
+            if current.formattedTimeShort.isEmpty {
+                list[idx].formattedTimeShort = currMeta.shortTime
+            }
+            list[idx].isLatestOutgoingInChat = (idx == lastOutgoingIndex)
+
+            let isStandalone = current.content.rendersFrameless || current.isChannelPost
+
+            if idx == 0 {
+                list[idx].showsDateHeader = Self.formatConversationHeaderTimestamp(current.timestamp, calendar: cal)
+                list[idx].isFirstInGroup = true
+            } else {
+                let prev = list[idx - 1]
+                let gapSeconds = current.timestamp.timeIntervalSince(prev.timestamp)
+                let prevMeta = FastTimeFormatter.entry(for: prev.timestamp)
+                let differentDay = (currMeta.dayKey != prevMeta.dayKey)
+                let needsTimeBreak = gapSeconds > 900 || differentDay
+
+                list[idx].showsDateHeader = needsTimeBreak
+                    ? Self.formatConversationHeaderTimestamp(current.timestamp, calendar: cal)
+                    : nil
+
+                let prevStandalone = prev.content.rendersFrameless || prev.isChannelPost
+                let sameSender = (current.isOutgoing == prev.isOutgoing)
+                    && (current.senderUserId == prev.senderUserId)
+                    && (current.senderChatId == prev.senderChatId)
+                let withinClusterGap = gapSeconds >= 0 && gapSeconds <= 180 && !needsTimeBreak
+
+                list[idx].isFirstInGroup = isStandalone || prevStandalone || !sameSender || !withinClusterGap
+            }
+
+            if idx == list.count - 1 {
+                list[idx].isLastInGroup = true
+            } else {
+                let next = list[idx + 1]
+                let gapToNext = next.timestamp.timeIntervalSince(current.timestamp)
+                let nextMeta = FastTimeFormatter.entry(for: next.timestamp)
+                let differentDay = (nextMeta.dayKey != currMeta.dayKey)
+                let nextNeedsTimeBreak = gapToNext > 900 || differentDay
+                let nextStandalone = next.content.rendersFrameless || next.isChannelPost
+                let sameSender = (current.isOutgoing == next.isOutgoing)
+                    && (current.senderUserId == next.senderUserId)
+                    && (current.senderChatId == next.senderChatId)
+                let withinClusterGap = gapToNext >= 0 && gapToNext <= 180 && !nextNeedsTimeBreak
+
+                list[idx].isLastInGroup = isStandalone || nextStandalone || !sameSender || !withinClusterGap
+            }
+        }
+    }
+
 
 }
