@@ -147,3 +147,47 @@ public struct FormattedTextView: View {
 
 /// Renders formatted text without subscribing to `@Environment(\.customEmojiImageLookup)`,
 /// ensuring zero body invalidation on standard messages when custom emojis finish downloading.
+private struct StandardFormattedBlocksView: View {
+    let content: FormattedTextContent
+    let isOutgoingBubble: Bool
+    let baseFontSize: CGFloat
+    let lineSpacing: CGFloat
+    let cacheKey: String?
+    let enablesTextSelection: Bool
+    let onEntityAction: ((FormattedEntityAction) -> Void)?
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let plan = FormattedTextPlanCache.shared.plan(
+            for: content,
+            isOutgoingBubble: isOutgoingBubble,
+            baseFontSize: baseFontSize,
+            colorScheme: colorScheme,
+            explicitKey: cacheKey,
+            containsCustomEmoji: false,
+            customEmojiLookup: nil
+        )
+        RenderedPlanBlocksContent(
+            plan: plan,
+            isOutgoingBubble: isOutgoingBubble,
+            lineSpacing: lineSpacing,
+            enablesTextSelection: enablesTextSelection,
+            onEntityAction: onEntityAction
+        )
+    }
+}
+
+/// Subscribes to `@Environment(\.customEmojiImageLookup)` strictly for messages containing `.customEmoji` spans.
+private struct CustomEmojiAwareFormattedBlocksView: View {
+    let content: FormattedTextContent
+    let isOutgoingBubble: Bool
+    let baseFontSize: CGFloat
+    let lineSpacing: CGFloat
+    let cacheKey: String?
+    let enablesTextSelection: Bool
+    let onEntityAction: ((FormattedEntityAction) -> Void)?
+
+    @Environment(\.colorScheme) private var colorScheme
+
+}
