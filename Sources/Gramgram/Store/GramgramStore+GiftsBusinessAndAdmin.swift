@@ -144,3 +144,51 @@ public struct ActiveRichPeerExtras: Equatable, Sendable {
     public var botEditSettingsLink: String? = nil
 }
 
+public struct OwnedBotEditableSnapshot: Equatable, Sendable {
+    public var botUserId: Int64
+    public var name: String
+    public var username: String
+    public var shortDescription: String
+    public var description: String
+    public var affiliateActive: Bool
+    public var commands: [BotCommandSummary]
+    public var editCommandsLink: String?
+    public var editSettingsLink: String?
+}
+
+public struct ShareBotLinkTarget: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let botTitle: String
+    public let botLinkURL: String
+
+    public init(botTitle: String, botLinkURL: String) {
+        self.id = botLinkURL
+        self.botTitle = botTitle
+        self.botLinkURL = botLinkURL
+    }
+}
+
+public struct PendingJoinChatPreviewInfo: Identifiable, Equatable, Sendable {
+    public enum PeerBadgeKind: String, Equatable, Sendable {
+        case group = "Group"
+        case supergroup = "Supergroup"
+        case channel = "Channel"
+    }
+
+    public let id: String
+    public let inviteLink: String?
+    public let publicChatId: Int64?
+    public let publicUsername: String?
+    public let title: String
+    public let kindBadge: PeerBadgeKind
+    public let descriptionText: String
+    public let memberCount: Int
+    public let avatarFileId: Int32?
+    public let colorSlot: PeerColorSlot
+    public let isVerified: Bool
+    public let isScam: Bool
+    public let isFake: Bool
+    public let createsJoinRequest: Bool
+    public let previewMemberIds: [Int64]
+}
+
