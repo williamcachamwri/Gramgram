@@ -2618,5 +2618,48 @@ extension GramgramStore {
     }
 
     /// Broadcasts a typing indicator (`chatActionTyping`) in `chatId`.
+    public func sendTypingAction(in chatId: Int64? = nil) {
+        guard let target = chatId ?? selectedChatId else { return }
+        Task {
+            await engine.sendFireAndForget([
+                "@type": "sendChatAction",
+                "chat_id": .int(target),
+                "message_thread_id": 0,
+                "action": ["@type": "chatActionTyping"]
+            ])
+        }
+    }
+
+    /// Begins replying to `message` inside the composer (optionally quoting a selected text substring via TDLib `inputTextQuote`).
+    public func beginReply(to message: ChatMessage, quoteText: String? = nil) {
+        editingMessageId = nil
+        activeReplyTarget = ReplyPreview(
+            chatId: message.chatId,
+            messageId: message.id,
+            senderName: message.senderName,
+            excerpt: message.text.isEmpty ? (message.content.sidebarMediaBadge ?? "Attachment") : message.text,
+            quoteText: quoteText,
+            mediaBadge: message.content.sidebarMediaBadge
+        )
+    }
+
+    /// Begins editing `message` (or the user's most recent editable message in the active chat).
+    public func beginEditing(_ message: ChatMessage? = nil) {
+        guard let chatId = selectedChatId else { return }
+        let target = message ?? messagesByChatId[chatId]?.last(where: { $0.isOutgoing && $0.canBeEdited })
+        guard let target, target.canBeEdited else { return }
+        activeReplyTarget = nil
+        editingMessageId = target.id
+        composerText = target.text
+    }
+
+    /// Opens the Forward Destination sheet for `messages`.
+    public func beginForwarding(_ messages: [ChatMessage]) {
+        guard messages.isEmpty == false else { return }
+        forwardingMessages = messages
+        isForwardSheetPresented = true
+    }
+
+    /// Dismisses transient composer/search states on `Escape`.
 
 }
