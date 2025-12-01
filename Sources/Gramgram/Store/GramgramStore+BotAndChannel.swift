@@ -1086,3 +1086,74 @@ extension GramgramStore {
         }
     }
 
+    // MARK: - 3. Custom Emoji Reactions & `getMessageAvailableReactions`
+
+    /// Toggles a Telegram Premium / VIP custom emoji reaction (`reactionTypeCustomEmoji`) on `message` with instant optimistic feedback.
+    public func toggleCustomEmojiReaction(_ customEmojiId: Int64, on message: ChatMessage) {
+        guard customEmojiId != 0 else { return }
+        ensureCustomEmojisLoaded([customEmojiId])
+
+        let alreadyChosen = message.reactions.contains { $0.customEmojiId == customEmojiId && $0.isSelectedByMe }
+        if var list = messagesByChatId[message.chatId],
+           let idx = list.firstIndex(where: { $0.id == message.id }) {
+            var updated = list[idx].reactions
+            if let rIdx = updated.firstIndex(where: { $0.customEmojiId == customEmojiId }) {
+                if alreadyChosen {
+                    updated[rIdx].isSelectedByMe = false
+                    updated[rIdx].count = max(updated[rIdx].count - 1, 0)
+                    if updated[rIdx].count == 0 {
+                        updated.remove(at: rIdx)
+                    }
+                } else if !updated[rIdx].isSelectedByMe {
+                    updated[rIdx].isSelectedByMe = true
+                    updated[rIdx].count += 1
+                }
+            } else if !alreadyChosen {
+                let fallbackEmoji = customEmojiStickers[customEmojiId]?.emoji ?? "✨"
+                updated.append(
+                    MessageReaction(
+                        emoji: fallbackEmoji.isEmpty ? "✨" : fallbackEmoji,
+                        customEmojiId: customEmojiId,
+                        count: 1,
+                        isSelectedByMe: true
+                    )
+                )
+            }
+            list[idx].reactions = updated
+            messagesByChatId[message.chatId] = list
+            if selectedChatId == message.chatId {
+                syncActiveChatDerivedMessages()
+            }
+        }
+
+        let reactionType: TDJSON = [
+            "@type": "reactionTypeCustomEmoji",
+            "custom_emoji_id": .string(String(customEmojiId))
+        ]
+        Task {
+            do throws(TDLibError) {
+                if alreadyChosen {
+                    _ = try await engine.send([
+                        "@type": "removeMessageReaction",
+                        "chat_id": .int(message.chatId),
+                        "message_id": .int(message.id),
+                        "reaction_type": reactionType
+                    ])
+                } else {
+                    _ = try await engine.send([
+                        "@type": "addMessageReaction",
+                        "chat_id": .int(message.chatId),
+                        "message_id": .int(message.id),
+                        "reaction_type": reactionType,
+                        "is_big": false,
+                        "update_recent_reactions": true
+                    ])
+                }
+            } catch {
+                lastErrorMessage = error.message
+                presentToast(error.message, kind: .error)
+            }
+        }
+    }
+
+    /// Queries allowed Unicode and Custom Emoji reactions for `(chatId, messageId)` via TDLib `getMessageAvailableReactions`.
