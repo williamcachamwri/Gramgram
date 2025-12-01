@@ -162,3 +162,48 @@ public struct AvatarAtmosphericBackdropView: View {
     }
 }
 
+// MARK: - Memory-Bounded Pre-Baked Atmosphere Cache (`16 MB` / `48` Entries)
+
+@MainActor
+private final class PrebakedAvatarAtmosphere {
+    let blurredImage: NSImage
+    let primaryTint: Color
+    let secondaryTint: Color
+
+    init(blurredImage: NSImage, primaryTint: Color, secondaryTint: Color) {
+        self.blurredImage = blurredImage
+        self.primaryTint = primaryTint
+        self.secondaryTint = secondaryTint
+    }
+}
+
+private struct SendableAtmospherePayload: Sendable {
+    let blurredCGImage: CGImage
+    let primaryRed: Double
+    let primaryGreen: Double
+    let primaryBlue: Double
+    let secondaryRed: Double
+    let secondaryGreen: Double
+    let secondaryBlue: Double
+    let costBytes: Int
+}
+
+@MainActor
+private final class AvatarAtmosphereCache {
+    static let shared = AvatarAtmosphereCache()
+
+    private let cache: NSCache<NSString, PrebakedAvatarAtmosphere> = {
+        let store = NSCache<NSString, PrebakedAvatarAtmosphere>()
+        store.countLimit = 48
+        store.totalCostLimit = 16 * 1024 * 1024
+        return store
+    }()
+
+    private init() {}
+
+    private func cacheKey(for url: URL) -> NSString {
+        url.path as NSString
+    }
+
+
+}
