@@ -170,5 +170,47 @@ public final class GramgramStore {
     public var isInChatSearchVisible: Bool = false
     public internal(set) var inChatSearchResults: [ChatMessage] = []
     public var inChatSearchSelectedIndex: Int = 0
+    public var highlightedMessageId: Int64?
+    public var isInspectorVisible: Bool = false
+    public var isQuickSwitcherPresented: Bool = false
+    public var isNewMessageSheetPresented: Bool = false
+    public var isMyProfilePresented: Bool = false {
+        didSet {
+            if isMyProfilePresented && oldValue == false {
+                Task { await refreshMyFullProfile() }
+            }
+        }
+    }
+
+    /// Resolved local filesystem URL for `currentUser`'s avatar photo (`FileTransferSlot`-observed for live updates).
+    public var currentUserAvatarURL: URL? {
+        fileURL(for: currentUser?.avatarFileId)
+    }
+    public internal(set) var activePeerFullInfo: PeerFullInfo?
+    public internal(set) var sharedMediaByFilter: [SharedMediaFilter: [ChatMessage]] = [:]
+    public internal(set) var isLoadingSharedMedia: Bool = false
+    public internal(set) var activeChatTypingSubtitle: String?
+    public internal(set) var activeReplyKeyboard: ReplyKeyboardMarkup?
+    public var isReplyKeyboardExpanded: Bool = false
+
+    // MARK: - Composer, Reply, Edit & Forward State
+
+    public var composerText: String = ""
+    public var composerSendWithSpoiler: Bool = false
+    public var activeReplyTarget: ReplyPreview?
+    public var editingMessageId: Int64?
+    public var forwardingMessages: [ChatMessage] = []
+    public var isForwardSheetPresented: Bool = false
+    public var isSelectingMessages: Bool = false
+    public var selectedMessageIds: Set<Int64> = []
+    public internal(set) var deletingMessageIds: Set<Int64> = []
+    public internal(set) var recentlySentRenderIds: Set<Int64> = []
+    public var activePinnedCycleOffset: Int = 0
+    public var activeMediaLightboxMessage: ChatMessage?
+    public var activeWebAppSession: ActiveWebAppSession?
+    public var activeNativeAlert: TelegramNativeAlert?
+    public var activeToast: GramgramToast?
+    @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
+    public var statusBannerMessage: String?
 
 }
