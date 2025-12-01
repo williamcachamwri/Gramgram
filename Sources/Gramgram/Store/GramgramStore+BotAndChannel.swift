@@ -1024,3 +1024,65 @@ extension GramgramStore {
     }
 
     /// Posts a comment into a channel post's linked discussion thread (`getMessageThread` -> `sendMessage` into `discussionChatId`).
+    public func sendCommentReply(chatId: Int64, threadMessageId: Int64, text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return }
+
+        let cacheKey = "\(chatId):\(threadMessageId)"
+        var targetDiscussionChatId = chatId
+        var targetThreadRootId = threadMessageId
+
+        if let cached = messageThreadTargets[cacheKey] {
+            targetDiscussionChatId = cached.discussionChatId
+            targetThreadRootId = cached.threadId
+        } else if let threadInfo = try? await engine.send([
+            "@type": "getMessageThread",
+            "chat_id": .int(chatId),
+            "message_id": .int(threadMessageId)
+        ]),
+        let discChatId = threadInfo["chat_id"].int64Value,
+        let discThreadId = threadInfo["message_thread_id"].int64Value,
+        discChatId != 0, discThreadId != 0 {
+            targetDiscussionChatId = discChatId
+            targetThreadRootId = discThreadId
+            messageThreadTargets[cacheKey] = (discChatId, discThreadId)
+        }
+
+        do {
+            _ = try await engine.send([
+                "@type": "sendMessage",
+                "chat_id": .int(targetDiscussionChatId),
+                "topic_id": [
+                    "@type": "messageTopicThread",
+                    "message_thread_id": .int(targetThreadRootId)
+                ],
+                "reply_to": [
+                    "@type": "inputMessageReplyToMessage",
+                    "chat_id": .int(targetDiscussionChatId),
+                    "message_id": .int(targetThreadRootId)
+                ],
+                "input_message_content": [
+                    "@type": "inputMessageText",
+                    "text": [
+                        "@type": "formattedText",
+                        "text": .string(trimmed),
+                        "entities": .array([])
+                    ],
+                    "clear_draft": false
+                ]
+            ])
+
+            if var list = messagesByChatId[chatId],
+               let idx = list.firstIndex(where: { $0.id == threadMessageId }) {
+                list[idx].replyCommentCount += 1
+                messagesByChatId[chatId] = list
+                if selectedChatId == chatId {
+                    syncActiveChatDerivedMessages()
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+            presentToast(error.message, kind: .error)
+        }
+    }
+
