@@ -40,5 +40,47 @@ public struct ManagePeerChatTarget: Identifiable, Equatable, Sendable {
 public struct EditableChatPermissionsState: Equatable, Sendable {
     public var canSendBasicMessages: Bool = true
     public var canSendPhotos: Bool = true
+    public var canSendVideos: Bool = true
+    public var canSendAudiosAndVoice: Bool = true
+    public var canSendDocuments: Bool = true
+    public var canSendOtherMessages: Bool = true
+    public var canAddLinkPreviews: Bool = true
+    public var canSendPolls: Bool = true
+    public var canInviteUsers: Bool = true
+    public var canPinMessages: Bool = false
+    public var canManageTopics: Bool = false
+    public var canChangeInfo: Bool = false
+
+    public var enabledCount: Int {
+        [
+            canSendBasicMessages,
+            canSendPhotos,
+            canSendVideos,
+            canSendAudiosAndVoice,
+            canSendDocuments,
+            canSendOtherMessages,
+            canAddLinkPreviews,
+            canSendPolls,
+            canInviteUsers,
+            canPinMessages,
+            canManageTopics,
+            canChangeInfo
+        ].filter { $0 }.count
+    }
+
+    public static let totalCount = 12
+}
+
+public struct EditableAdminRightsState: Equatable, Sendable {
+    public var canManageChat: Bool = true
+    public var canChangeInfo: Bool = true
+    public var canPostMessages: Bool = true
+    public var canEditMessages: Bool = true
+    public var canDeleteMessages: Bool = true
+    public var canInviteUsers: Bool = true
+    public var canRestrictMembers: Bool = true
+    public var canPinMessages: Bool = true
+    public var canManageTopics: Bool = true
+    public var canPromoteMembers: Bool = false
 
 }
