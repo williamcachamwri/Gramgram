@@ -300,5 +300,85 @@ public struct PeerAvatarView: View {
     }
 
     @ViewBuilder
+    private func avatarCircle(effectiveImage: NSImage?, highContrast: Bool) -> some View {
+        let kind = resolvedSpecialKind
+
+        ZStack {
+            if kind != .none {
+                specializedBackground(for: kind, highContrast: highContrast)
+            } else if let effectiveImage {
+                Image(nsImage: effectiveImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .antialiased(true)
+                    .scaledToFill()
+            } else if let minithumbnailData, let miniImage = NSImage(data: minithumbnailData) {
+                Image(nsImage: miniImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .blur(radius: max(2, size * 0.06))
+            } else {
+                monogramFallback(highContrast: highContrast)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay {
+            Circle()
+                .strokeBorder(
+                    highContrast ? GramgramPalette.primaryLabel.opacity(0.35) : Color.primary.opacity(0.08),
+                    lineWidth: highContrast ? 1.0 : 0.5
+                )
+        }
+    }
+
+    @ViewBuilder
+    private func specializedBackground(for kind: PeerAvatarSpecialKind, highContrast: Bool) -> some View {
+        let config: (stops: [Color], symbol: String) = switch kind {
+        case .savedMessages:
+            (
+                TelegramPeerColor.blue.monogramGradientStops(highContrast: highContrast),
+                "bookmark.fill"
+            )
+        case .replies:
+            (
+                TelegramPeerColor.cyan.monogramGradientStops(highContrast: highContrast),
+                "arrowshape.turn.up.left.fill"
+            )
+        case .archivedChats:
+            (
+                highContrast
+                    ? [Color(red: 0.36, green: 0.40, blue: 0.46), Color(red: 0.24, green: 0.28, blue: 0.34)]
+                    : [Color(red: 0.54, green: 0.59, blue: 0.66), Color(red: 0.39, green: 0.44, blue: 0.51)],
+                "archivebox.fill"
+            )
+        case .deletedAccount:
+            (
+                TelegramPeerColor.violet.monogramGradientStops(highContrast: highContrast),
+                "person.slash.fill"
+            )
+        case .none:
+            (
+                TelegramPeerColor.blue.monogramGradientStops(highContrast: highContrast),
+                "person.fill"
+            )
+        }
+
+        Circle()
+            .fill(
+                LinearGradient(
+                    colors: config.stops,
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay {
+                Image(systemName: config.symbol)
+                    .font(.system(size: round(size * 0.42), weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+    }
+
 
 }
