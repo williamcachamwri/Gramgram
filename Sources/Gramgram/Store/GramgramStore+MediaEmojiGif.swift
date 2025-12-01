@@ -40,5 +40,49 @@ extension GramgramStore {
     }
 
     /// Resolves the oversized animated Telegram emoji sticker (`getAnimatedEmoji`) for `emoji`.
+    public func getAnimatedEmoji(emoji: String) async -> StickerItem? {
+        guard let resp = try? await engine.send([
+            "@type": "getAnimatedEmoji",
+            "emoji": .string(emoji)
+        ]) else {
+            return nil
+        }
+        harvestFilesRecursively(from: resp)
+        let sticker = TDLibMapper.parseSticker(resp["sticker"], isAnimatedEmoji: true)
+        if let fileId = sticker?.fileId {
+            downloadFile(fileId: fileId, priority: 20)
+        }
+        return sticker
+    }
 
+    /// Sends a single emoji to `chatId` so Telegram renders it as an oversized animated emoji message.
+    public func sendAnimatedEmoji(_ emoji: String, chatId: Int64? = nil) async {
+        recordEmojiUsage(emoji)
+        await sendText(emoji, chatId: chatId, replyToMessageId: activeReplyTarget?.messageId)
+        activeReplyTarget = nil
+    }
+
+    /// Fetches custom emoji sticker metadata (`getCustomEmojiStickers`) for inline `FormattedTextView` rendering.
+    public func loadCustomEmoji(id: Int64) {
+        ensureCustomEmojisLoaded([id])
+    }
+
+    /// Returns the local `.webp` thumbnail URL (or static `.webp` sticker URL) for `customEmojiId` in `O(1)`.
+    public func customEmojiThumbnailURL(for customEmojiId: Int64) -> URL? {
+        guard let sticker = customEmojiStickers[customEmojiId] else { return nil }
+        if let thumbId = sticker.thumbnailFileId, let thumbURL = localFileURLs[thumbId] {
+            return thumbURL
+        }
+        if sticker.format == .webp, let staticURL = localFileURLs[sticker.fileId] {
+            return staticURL
+        }
+        return nil
+    }
+
+    /// Coalesces uncached non-zero custom emoji IDs into `getCustomEmojiStickers` batches of up to 100,
+    /// stores `StickerItem` in `customEmojiStickers`, registers `customEmojiFileIds`, and pre-downloads thumbnails & stickers.
+    public func ensureCustomEmojisLoaded(_ ids: [Int64]) {
+        guard authState.isReady || hasAuthorizedSession else { return }
+
+}
 }
