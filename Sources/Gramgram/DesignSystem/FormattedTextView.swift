@@ -51,3 +51,58 @@ public enum FormattedEntityAction: Hashable, Sendable {
 /// - Caches segmented blocks, pre-built `AttributedString` runs, inline custom emoji `Text` compositions,
 ///   and syntax-highlighted `PreCode` blocks in `NSCache` so `LazyVStack` scrolling never recomputes UTF-16 ranges inside `body`.
 /// - Preserves intrinsic text width (never stretches short bubbles like `"Hi"` or `"Ok"`).
+public struct FormattedTextView: View {
+    public let content: FormattedTextContent
+    public let isOutgoingBubble: Bool
+    public let baseFont: Font
+    public let baseFontSize: CGFloat
+    public let lineSpacing: CGFloat
+    public let cacheKey: String?
+    public let enablesTextSelection: Bool
+    public let onEntityAction: ((FormattedEntityAction) -> Void)?
+
+    public init(
+        content: FormattedTextContent,
+        isOutgoingBubble: Bool = false,
+        baseFont: Font = GramgramTypography.bodyMessage,
+        baseFontSize: CGFloat = 13,
+        lineSpacing: CGFloat = 2,
+        cacheKey: String? = nil,
+        enablesTextSelection: Bool = false,
+        onEntityAction: ((FormattedEntityAction) -> Void)? = nil
+    ) {
+        self.content = content
+        self.isOutgoingBubble = isOutgoingBubble
+        self.baseFont = baseFont
+        self.baseFontSize = baseFontSize
+        self.lineSpacing = lineSpacing
+        self.cacheKey = cacheKey
+        self.enablesTextSelection = enablesTextSelection
+        self.onEntityAction = onEntityAction
+    }
+
+    public init(
+        text: String,
+        entities: [TextEntitySpan] = [],
+        isOutgoingBubble: Bool = false,
+        baseFont: Font = GramgramTypography.bodyMessage,
+        baseFontSize: CGFloat = 13,
+        lineSpacing: CGFloat = 2,
+        cacheKey: String? = nil,
+        enablesTextSelection: Bool = false,
+        onEntityAction: ((FormattedEntityAction) -> Void)? = nil
+    ) {
+        self.init(
+            content: FormattedTextContent(text: text, entities: entities),
+            isOutgoingBubble: isOutgoingBubble,
+            baseFont: baseFont,
+            baseFontSize: baseFontSize,
+            lineSpacing: lineSpacing,
+            cacheKey: cacheKey,
+            enablesTextSelection: enablesTextSelection,
+            onEntityAction: onEntityAction
+        )
+    }
+
+
+}
