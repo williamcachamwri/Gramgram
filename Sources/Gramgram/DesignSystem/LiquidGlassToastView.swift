@@ -144,3 +144,30 @@ public struct LiquidGlassToastBannerView: View {
     }
 }
 
+// MARK: - Zero-CAFilter Fast GPU Toast Transition (`x86_64` + `arm64` Locked Smoothness)
+
+private struct LiquidGlassToastTransitionModifier: ViewModifier {
+    let isActive: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+                .opacity(isActive ? 0.0 : 1.0)
+        } else {
+            content
+                .scaleEffect(isActive ? 0.92 : 1.0, anchor: .top)
+                .offset(y: isActive ? -12 : 0)
+                .opacity(isActive ? 0.0 : 1.0)
+        }
+    }
+}
+
+public extension AnyTransition {
+    static var liquidGlassToast: AnyTransition {
+        .modifier(
+            active: LiquidGlassToastTransitionModifier(isActive: true),
+            identity: LiquidGlassToastTransitionModifier(isActive: false)
+        )
+    }
+}
