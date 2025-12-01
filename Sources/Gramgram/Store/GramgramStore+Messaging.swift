@@ -990,5 +990,68 @@ extension GramgramStore {
     /// returning the exact count of newly prepended messages (`only_local: true` first -> `only_local: false` fallback)
     /// and updating `activeMessages` in a single atomic assignment without touching `activeChatScrollGeneration`.
     @discardableResult
+    public func loadOlderMessages() async -> Int {
+        guard let chatId = selectedChatId,
+              isLoadingOlderMessages == false,
+              (canLoadOlderMessagesByChatId[chatId] ?? true)
+        else {
+            return 0
+        }
+        guard let oldestId = messagesByChatId[chatId]?.first(where: { $0.id > 0 })?.id else {
+            await loadInitialHistory(for: chatId)
+            return messagesByChatId[chatId]?.count ?? 0
+        }
+
+        isLoadingOlderMessages = true
+        defer { isLoadingOlderMessages = false }
+
+        // Phase 1: Instant SQLite fetch (`only_local: true`); Phase 2: Remote fetch if < 15 cached messages exist
+        var older = await fetchHistoryBatch(chatId: chatId, fromMessageId: oldestId, offset: 0, limit: 45, onlyLocal: true)
+        let currentIds = Set((messagesByChatId[chatId] ?? []).map(\.id))
+        let novelLocalCount = older.count(where: { currentIds.contains($0.id) == false })
+
+        if novelLocalCount < 15 {
+            let remoteOlder = await fetchHistoryBatch(chatId: chatId, fromMessageId: oldestId, offset: 0, limit: 45, onlyLocal: false)
+            for item in remoteOlder where older.contains(where: { $0.id == item.id }) == false {
+                older.append(item)
+            }
+        }
+
+        if older.isEmpty {
+            canLoadOlderMessagesByChatId[chatId] = false
+            if selectedChatId == chatId { canLoadOlderMessages = false }
+            return 0
+        }
+
+        var current = messagesByChatId[chatId] ?? []
+        var addedCount = 0
+        for msg in older where current.contains(where: { $0.id == msg.id }) == false {
+            current.append(msg)
+            addedCount += 1
+        }
+        if addedCount == 0 {
+            canLoadOlderMessagesByChatId[chatId] = false
+            if selectedChatId == chatId { canLoadOlderMessages = false }
+            return 0
+        }
+
+        current.sort(by: Self.isMessageOrderedBefore)
+        // Cap active chat buffer at 600 messages max in RAM even during extreme multi-year scrollback
+        if current.count > 600 {
+            current = Array(current.prefix(600))
+        }
+        recomputeMessageClusters(&current)
+        messagesByChatId[chatId] = current
+        if selectedChatId == chatId {
+            historyPrependGeneration &+= 1
+            // Single atomic assignment to `activeMessages` (never mutates `activeChatScrollGeneration`!)
+            syncActiveChatDerivedMessages()
+        }
+        Task {
+            await hydrateMissingReplyPreviews(in: chatId)
+        }
+        return addedCount
+    }
+
 
 }
