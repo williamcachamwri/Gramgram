@@ -1053,5 +1053,48 @@ extension GramgramStore {
         return addedCount
     }
 
+    internal func fetchHistoryBatch(chatId: Int64, fromMessageId: Int64, offset: Int, limit: Int, onlyLocal: Bool = false) async -> [ChatMessage] {
+        guard let resp = try? await engine.send([
+            "@type": "getChatHistory",
+            "chat_id": .int(chatId),
+            "from_message_id": .int(fromMessageId),
+            "offset": .int(Int64(offset)),
+            "limit": .int(Int64(limit)),
+            "only_local": .bool(onlyLocal)
+        ]) else {
+            return []
+        }
+        let rawMessages = resp["messages"].arrayValue ?? []
+        return rawMessages.compactMap { parseMessage($0) }
+    }
 
+    /// Reports visible message IDs as viewed (`viewMessages`) so TDLib updates read receipts and unread badges.
+    public func markActiveChatMessagesViewed(_ messageIds: [Int64]) {
+        guard let chatId = selectedChatId, messageIds.isEmpty == false else { return }
+        Task {
+            await engine.sendFireAndForget([
+                "@type": "viewMessages",
+                "chat_id": .int(chatId),
+                "message_ids": .array(messageIds.map { .int($0) }),
+                "source": ["@type": "messageSourceChatHistory"],
+                "force_read": true
+            ])
+        }
+    }
+
+    internal func parseMessage(_ json: TDJSON) -> ChatMessage? {
+        guard let msgId = json["id"].int64Value,
+              let chatId = json["chat_id"].int64Value
+        else {
+            return nil
+        }
+
+        let isOut = json["is_outgoing"].boolValue ?? false
+        let senderObj = json["sender_id"]
+        var senderUserId: Int64?
+        var senderChatId: Int64?
+        var senderName = "Telegram"
+        var senderAvatarFileId: Int32?
+
+}
 }
