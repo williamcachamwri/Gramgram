@@ -1992,5 +1992,38 @@ public final class GramgramStore {
     }
 
     /// Immediately dismisses any visible Liquid Glass toast banner.
+    public func dismissToast() {
+        toastDismissTask?.cancel()
+        toastDismissTask = nil
+        activeToast = nil
+        statusBannerMessage = nil
+    }
 
+    internal func showTransientStatus(_ text: String) {
+        let lower = text.lowercased()
+        let inferredKind: GramgramToastKind = if lower.contains("copied") {
+            .copied
+        } else if lower.contains("unmute") {
+            .muted(false)
+        } else if lower.contains("mute") {
+            .muted(true)
+        } else if lower.contains("fail") || lower.contains("error") || lower.contains("invalid") || lower.contains("denied") {
+            .error
+        } else if lower.contains("available in") || lower.contains("no ") || lower.contains("not found") {
+            .info
+        } else {
+            .success
+        }
+        presentToast(text, kind: inferredKind)
+    }
+
+    internal func updateUnreadTotalsAndDockBadge(mainTotal: Int, archiveTotal: Int) {
+        if totalUnreadCount != mainTotal {
+            totalUnreadCount = mainTotal
+            NSApp?.dockTile.badgeLabel = mainTotal > 0 ? String(mainTotal) : nil
+        }
+        if archivedUnreadCount != archiveTotal {
+            archivedUnreadCount = archiveTotal
+        }
+    }
 }
