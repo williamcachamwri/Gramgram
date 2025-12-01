@@ -507,5 +507,49 @@ public struct InlineKeyboardButtonItem: Identifiable, Hashable, Codable, Sendabl
     public var iconCustomEmojiId: Int64?
 
     /// Indicates whether tapping this button opens an external URL (`↗` badge; Mini WebApps open in-app).
+    public var opensExternalURL: Bool {
+        switch action {
+        case .url: true
+        default: false
+        }
+    }
 
+    /// Indicates whether tapping this button launches an in-app Telegram Mini Web App.
+    public var isWebAppAction: Bool {
+        if case .webApp = action { return true }
+        return false
+    }
+
+    /// Indicates whether tapping this button copies text to the clipboard (`⧉` badge).
+    public var isCopyAction: Bool {
+        if case .copyText = action { return true }
+        return false
+    }
+
+    public init(
+        id: String,
+        text: String,
+        action: InlineButtonAction,
+        iconCustomEmojiId: Int64? = nil
+    ) {
+        self.id = id
+        self.text = text
+        self.action = action
+        self.iconCustomEmojiId = (iconCustomEmojiId ?? 0) != 0 ? iconCustomEmojiId : nil
+    }
 }
+
+/// Persistent or one-time custom bot reply keyboard (`replyMarkupShowKeyboard`).
+public struct ReplyKeyboardMarkup: Hashable, Codable, Sendable {
+    public var rows: [[String]]
+    public var isOneTime: Bool
+    public var placeholder: String?
+
+    public init(rows: [[String]], isOneTime: Bool = false, placeholder: String? = nil) {
+        self.rows = rows
+        self.isOneTime = isOneTime
+        self.placeholder = placeholder
+    }
+}
+
+/// Role badge category for group/supergroup senders (`1:1 tdesktop` `HistoryView::Message::BadgeRole`).
