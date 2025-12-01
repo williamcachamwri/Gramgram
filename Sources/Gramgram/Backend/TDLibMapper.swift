@@ -100,5 +100,52 @@ public enum TDLibMapper {
         return FormattedTextContent(text: text, entities: spans)
     }
 
+    private static func parseEntityKind(_ typeObj: TDJSON) -> TextEntityKind? {
+        switch typeObj.typeName {
+        case "textEntityTypeBold":
+            .bold
+        case "textEntityTypeItalic":
+            .italic
+        case "textEntityTypeUnderline":
+            .underline
+        case "textEntityTypeStrikethrough":
+            .strikethrough
+        case "textEntityTypeSpoiler":
+            .spoiler
+        case "textEntityTypeCode":
+            .code
+        case "textEntityTypePre":
+            .pre
+        case "textEntityTypePreCode":
+            .preCode(language: typeObj["language"].stringValue ?? "")
+        case "textEntityTypeTextUrl":
+            .textUrl(url: typeObj["url"].stringValue ?? "")
+        case "textEntityTypeUrl":
+            .url
+        case "textEntityTypeEmailAddress":
+            .emailAddress
+        case "textEntityTypePhoneNumber":
+            .phoneNumber
+        case "textEntityTypeMention":
+            .mention
+        case "textEntityTypeMentionName":
+            .mentionName(userId: typeObj["user_id"].int64Value ?? 0)
+        case "textEntityTypeHashtag":
+            .hashtag
+        case "textEntityTypeCashtag":
+            .cashtag
+        case "textEntityTypeBotCommand":
+            .botCommand
+        case "textEntityTypeBlockQuote":
+            .blockquote
+        case "textEntityTypeExpandableBlockQuote":
+            .expandableBlockquote
+        case "textEntityTypeCustomEmoji":
+            .customEmoji(customEmojiId: typeObj["custom_emoji_id"].int64Value ?? 0)
+        default:
+            nil
+        }
+    }
+
 
 }
