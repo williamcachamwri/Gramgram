@@ -104,3 +104,78 @@ public struct TelegramUserProfile: Identifiable, Hashable, Codable, Sendable {
 public typealias ContactUserItem = TelegramUserProfile
 
 /// Slash command advertised by a bot (`botCommand`).
+public struct BotCommandSummary: Identifiable, Hashable, Codable, Sendable {
+    public var command: String
+    public var summary: String
+
+    public var id: String { command }
+
+    public init(command: String, summary: String) {
+        self.command = command
+        self.summary = summary
+    }
+}
+
+/// Extended peer inspector metadata assembled from `getUserFullInfo`, `getBasicGroupFullInfo`, or `getSupergroupFullInfo`.
+public struct PeerFullInfo: Hashable, Codable, Sendable {
+    public var chatId: Int64
+    public var peerId: Int64
+    public var bioOrDescription: String
+    public var username: String
+    public var phoneNumber: String
+    public var inviteLink: String?
+    public var memberCount: Int?
+    public var onlineCount: Int?
+    public var administratorCount: Int?
+    public var canGetStatistics: Bool
+    public var canCall: Bool
+    public var canVideoCall: Bool
+    public var isBlocked: Bool
+    public var linkedChatId: Int64?
+    public var botCommands: [BotCommandSummary]
+    public var botMenuButton: BotMenuButtonInfo?
+    public var hasMainWebApp: Bool
+    public var botActiveUserCount: Int
+
+    public init(
+        chatId: Int64,
+        peerId: Int64,
+        bioOrDescription: String = "",
+        username: String = "",
+        phoneNumber: String = "",
+        inviteLink: String? = nil,
+        memberCount: Int? = nil,
+        onlineCount: Int? = nil,
+        administratorCount: Int? = nil,
+        canGetStatistics: Bool = false,
+        canCall: Bool = false,
+        canVideoCall: Bool = false,
+        isBlocked: Bool = false,
+        linkedChatId: Int64? = nil,
+        botCommands: [BotCommandSummary] = [],
+        botMenuButton: BotMenuButtonInfo? = nil,
+        hasMainWebApp: Bool = false,
+        botActiveUserCount: Int = 0
+    ) {
+        self.chatId = chatId
+        self.peerId = peerId
+        self.bioOrDescription = bioOrDescription
+        self.username = username
+        self.phoneNumber = phoneNumber
+        self.inviteLink = inviteLink
+        self.memberCount = memberCount
+        self.onlineCount = onlineCount
+        self.administratorCount = administratorCount
+        self.canGetStatistics = canGetStatistics
+        self.canCall = canCall
+        self.canVideoCall = canVideoCall
+        self.isBlocked = isBlocked
+        self.linkedChatId = linkedChatId
+        self.botCommands = botCommands
+        self.botMenuButton = botMenuButton
+        self.hasMainWebApp = hasMainWebApp
+        self.botActiveUserCount = botActiveUserCount
+    }
+}
+
+/// Shared media tab filter in `ChatInspectorColumnView` mapping directly to TDLib `SearchMessagesFilter`.
