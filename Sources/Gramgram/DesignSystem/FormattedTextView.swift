@@ -189,5 +189,62 @@ private struct CustomEmojiAwareFormattedBlocksView: View {
     let onEntityAction: ((FormattedEntityAction) -> Void)?
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.customEmojiImageLookup) private var customEmojiLookup
 
+    var body: some View {
+        let plan = FormattedTextPlanCache.shared.plan(
+            for: content,
+            isOutgoingBubble: isOutgoingBubble,
+            baseFontSize: baseFontSize,
+            colorScheme: colorScheme,
+            explicitKey: cacheKey,
+            containsCustomEmoji: true,
+            customEmojiLookup: customEmojiLookup
+        )
+        RenderedPlanBlocksContent(
+            plan: plan,
+            isOutgoingBubble: isOutgoingBubble,
+            lineSpacing: lineSpacing,
+            enablesTextSelection: enablesTextSelection,
+            onEntityAction: onEntityAction
+        )
+    }
+}
+
+private struct BlockExpandsInColumnKey: LayoutValueKey {
+    static let defaultValue: Bool = false
+}
+
+/// Measures each formatted block's true intrinsic/wrapped width (using `.unspecified` first for expandable
+/// blockquote/code cards so short quotes never bloat narrow bubbles), then places expandable cards across the
+/// full resolved width of the text column (`1:1 tdesktop` `Ui::Text::BlockquoteBlock`).
+private struct BlockColumnSynchronizerLayout: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let maxW = proposal.width
+        var widest: CGFloat = 0
+
+        for sub in subviews {
+            if sub[BlockExpandsInColumnKey.self] {
+                let ideal = sub.sizeThatFits(.unspecified)
+                if let maxW {
+                    widest = max(widest, min(maxW, ideal.width))
+                } else {
+                    widest = max(widest, ideal.width)
+                }
+            } else {
+                let sz = sub.sizeThatFits(ProposedViewSize(width: maxW, height: nil))
+                if let maxW {
+                    widest = max(widest, min(maxW, sz.width))
+                } else {
+                    widest = max(widest, sz.width)
+                }
+            }
+        }
+
+        let resolvedW = max(1, widest)
+
+}
 }
