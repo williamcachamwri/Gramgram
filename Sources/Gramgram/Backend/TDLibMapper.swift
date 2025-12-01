@@ -1255,6 +1255,77 @@ public enum TDLibMapper {
         )
     }
 
+    public static func parseInstantView(url: String, _ json: TDJSON) -> InstantViewDocument {
+        let rawBlocks = json["page_blocks"].arrayValue ?? json["blocks"].arrayValue ?? []
+        let blocks = parsePageBlocks(rawBlocks)
+        return InstantViewDocument(
+            url: url,
+            viewCount: json["view_count"].intValue ?? 0,
+            isRTL: json["is_rtl"].boolValue ?? false,
+            isFull: json["is_full"].boolValue ?? true,
+            blocks: blocks
+        )
+    }
+
+    public static func parseRichMessagePayload(_ content: TDJSON) -> (
+        blocks: [InstantViewBlock],
+        isRTL: Bool,
+        isFull: Bool,
+        summary: FormattedTextContent
+    ) {
+        var richNode: TDJSON = .null
+        if content["message"].typeName == "richMessage" || content["message"]["blocks"].arrayValue != nil {
+            richNode = content["message"]
+        } else if content["rich_message"].typeName == "richMessage" || content["rich_message"]["blocks"].arrayValue != nil {
+            richNode = content["rich_message"]
+        } else if content["blocks"].arrayValue != nil {
+            richNode = content
+        } else if case .object(let dict) = content {
+            for (_, v) in dict where v.typeName == "richMessage" || v["blocks"].arrayValue != nil {
+                richNode = v
+                break
+            }
+        }
+
+        let rawBlocks = richNode["blocks"].arrayValue ?? richNode["page_blocks"].arrayValue ?? []
+        var blocks = parsePageBlocks(rawBlocks)
+        let fallbackCaption = parseFormattedText(content["text"] != .null ? content["text"] : content["caption"])
+        if blocks.isEmpty && !fallbackCaption.text.isEmpty {
+            blocks.append(.paragraph(id: 0, text: fallbackCaption))
+        }
+        let isRTL = richNode["is_rtl"].boolValue ?? false
+        let isFull = richNode["is_full"].boolValue ?? !blocks.isEmpty
+
+        let firstTextLine: String = {
+            for b in blocks {
+                switch b {
+                case .title(_, let t), .subtitle(_, let t), .kicker(_, let t), .header(_, let t, _), .paragraph(_, let t):
+                    let clean = t.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty { return clean }
+                case .blockquote(_, let t, _):
+                    let clean = t.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty { return clean }
+                case .list(_, let items, _):
+                    let clean = items.map(\.text).joined(separator: " • ").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty { return clean }
+                case .preformatted(_, let code, _):
+                    let clean = code.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty { return clean }
+                case .table(_, let headers, let rows):
+                    let clean = (headers + (rows.first?.map(\.text) ?? [])).joined(separator: " · ").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty { return clean }
+                case .button(_, let text, _):
+                    if !text.isEmpty { return text }
+                default:
+                    continue
+                }
+            }
+            return fallbackCaption.text.isEmpty ? "Formatted Message" : fallbackCaption.text
+        }()
+
+        return (blocks, isRTL, isFull, FormattedTextContent(text: firstTextLine))
+    }
+
 
 }
 }
