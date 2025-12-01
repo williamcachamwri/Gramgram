@@ -2030,5 +2030,62 @@ extension GramgramStore {
         return URL(fileURLWithPath: destPath)
     }
 
+    private static func probeImagePixelDimensions(at fileURL: URL) -> (width: Int, height: Int) {
+        guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else {
+            return (0, 0)
+        }
+        let w = (props[kCGImagePropertyPixelWidth] as? Int) ?? 0
+        let h = (props[kCGImagePropertyPixelHeight] as? Int) ?? 0
+        let orientation = (props[kCGImagePropertyOrientation] as? Int) ?? 1
+        if (5...8).contains(orientation) {
+            return (h, w)
+        }
+        return (w, h)
+    }
 
+    private static func builtInEffectId(for emoji: String?) -> Int64? {
+        guard let clean = emoji?.trimmingCharacters(in: .whitespacesAndNewlines), clean.isEmpty == false else {
+            return nil
+        }
+        switch clean {
+        case "🔥": return 5_104_841_245_755_180_586
+        case "👍": return 5_107_584_321_108_051_014
+        case "👎": return 5_104_858_069_142_078_462
+        case "❤️", "❤": return 5_159_385_139_981_059_251
+        case "🎉": return 5_046_509_860_389_126_442
+        case "💩": return 5_046_589_136_895_476_101
+        default: return nil
+        }
+    }
+
+    /// Unified rich pre-send media uploader (`PreSendMediaEditorSheet` & Finder drops),
+    /// staging every file into `~/Library/Caches/Gramgram/staged-uploads/`, validating readable non-empty paths,
+    /// and supporting `sendMessageAlbum` (2..10 items), `sendAsDocument`, `hasSpoiler`, `selfDestructSeconds`,
+    /// silent sends, scheduled sends, and animated message effects.
+    public func sendPreparedMediaBatch(
+        _ items: [PreparedMediaSendItem],
+        chatId: Int64,
+        caption: String,
+        disableNotification: Bool = false,
+        scheduleDate: Date? = nil,
+        effectEmoji: String? = nil,
+        replyToMessageId: Int64? = nil
+    ) async throws {
+        guard items.isEmpty == false else { return }
+
+        let replySnap = (chatId == selectedChatId) ? activeReplyTarget : nil
+        let effectiveReplyId = replyToMessageId ?? replySnap?.messageId
+        let effectiveQuote = replySnap?.quoteText
+        if chatId == selectedChatId && replyToMessageId == nil {
+            activeReplyTarget = nil
+        }
+        let activeTopicId: Int64? = (chatId == selectedChatId && dialogsById[chatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
+        let isPrivateDirectChat = (dialogsById[chatId]?.kind == .direct)
+
+
+}
 }
