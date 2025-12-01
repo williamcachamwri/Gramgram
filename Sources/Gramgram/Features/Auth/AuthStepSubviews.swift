@@ -121,5 +121,87 @@ public struct TelegramPhoneLoginStepView: View {
         }
     }
 
+    private var countrySelectorRow: some View {
+        Button {
+            countrySearchText = ""
+            isCountryPickerPresented = true
+        } label: {
+            HStack(spacing: GramgramSpacing.sm) {
+                Text(selectedCountry.flagEmoji)
+                    .font(.system(size: 16))
+
+                Text(selectedCountry.name)
+                    .font(GramgramTypography.bodyMessage)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                Spacer()
+
+                Text("+\(selectedCountry.callingCode)")
+                    .font(GramgramTypography.tabularMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.vertical, GramgramSpacing.sm)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Country: \(selectedCountry.name), plus \(selectedCountry.callingCode)")
+        .popover(isPresented: $isCountryPickerPresented, arrowEdge: .bottom) {
+            countryPickerPopover
+        }
+    }
+
+    private var phoneNumberInputRow: some View {
+        HStack(spacing: GramgramSpacing.xs) {
+            HStack(spacing: 2) {
+                Text("+")
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                TextField("1", text: $callingCodeInput)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .frame(width: 44)
+                    .focused($focusedField, equals: .dialCode)
+                    .onChange(of: callingCodeInput) { _, newValue in
+                        let filtered = String(newValue.filter(\.isNumber).prefix(4))
+                        if filtered != newValue {
+                            callingCodeInput = filtered
+                        }
+                        if let matched = effectiveCatalog.first(where: { $0.callingCode == filtered }) {
+                            selectedCountry = matched
+                        }
+                        localValidationError = nil
+                    }
+                    .onSubmit {
+                        focusedField = .phoneNumber
+                    }
+                    .accessibilityLabel("Country calling code")
+            }
+
+            Divider()
+                .frame(height: 18)
+
+            TextField("Phone number", text: $nationalNumberInput)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .regular).monospacedDigit())
+                .focused($focusedField, equals: .phoneNumber)
+                .onChange(of: nationalNumberInput) { _, newValue in
+                    handlePhoneInputMutation(newValue)
+                }
+                .onSubmit {
+                    attemptSubmit()
+                }
+                .accessibilityLabel("Phone number")
+        }
+        .padding(.horizontal, GramgramSpacing.md)
+        .padding(.vertical, GramgramSpacing.sm)
+    }
+
 
 }
