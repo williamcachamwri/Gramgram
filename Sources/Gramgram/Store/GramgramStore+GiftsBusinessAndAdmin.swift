@@ -1363,3 +1363,75 @@ extension GramgramStore {
         }
     }
 
+    private func inspectPublicUsernameAndPresentOrOpen(username: String, postId: Int64?) async {
+        let clean = username.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard let chatJson = try? await engine.send([
+            "@type": "searchPublicChat",
+            "username": .string(clean)
+        ]), let chatId = chatJson["id"].int64Value, chatId != 0 else {
+            if let fallbackURL = URL(string: "https://t.me/\(clean)") {
+                NSWorkspace.shared.open(fallbackURL)
+            }
+            return
+        }
+
+        ingestChat(chatJson)
+        guard let dialog = dialogsById[chatId] else { return }
+
+        // If it's a Group / Supergroup / Channel that the user has NOT joined yet (and no specific message link),
+        // present the 1:1 `tdesktop` Liquid Glass Group / Channel Preview & Join Sheet!
+        if dialog.kind.isGroupOrChannel && !dialog.isMember && postId == nil {
+            var memberCount = 0
+            var desc = ""
+            var createsJoinReq = false
+
+            if let sgId = dialog.supergroupId {
+                if let sg = try? await engine.send(["@type": "getSupergroup", "supergroup_id": .int(sgId)]) {
+                    memberCount = sg["member_count"].intValue ?? 0
+                    createsJoinReq = sg["join_by_request"].boolValue ?? false
+                }
+                if let sgFull = try? await engine.send(["@type": "getSupergroupFullInfo", "supergroup_id": .int(sgId)]) {
+                    desc = sgFull["description"].stringValue ?? ""
+                    if memberCount == 0 {
+                        memberCount = sgFull["member_count"].intValue ?? 0
+                    }
+                }
+            }
+
+            let badge: PendingJoinChatPreviewInfo.PeerBadgeKind = switch dialog.kind {
+            case .channel: .channel
+            case .supergroup: .supergroup
+            default: .group
+            }
+            if let av = dialog.avatarFileId {
+                downloadFile(fileId: av, priority: 24)
+            }
+
+            activeJoinChatPreview = PendingJoinChatPreviewInfo(
+                id: "public-\(chatId)",
+                inviteLink: nil,
+                publicChatId: chatId,
+                publicUsername: "@\(clean)",
+                title: dialog.title,
+                kindBadge: badge,
+                descriptionText: desc,
+                memberCount: memberCount,
+                avatarFileId: dialog.avatarFileId,
+                colorSlot: dialog.colorSlot,
+                isVerified: dialog.isVerified,
+                isScam: dialog.isScam,
+                isFake: dialog.isFake,
+                createsJoinRequest: createsJoinReq,
+                previewMemberIds: []
+            )
+            return
+        }
+
+        // Otherwise open chat directly (and jump to post if specified)
+        selectedChatId = chatId
+        if let postId, postId > 0 {
+            let tdMsgId = postId << 20
+            await jumpToMessage(tdMsgId, in: chatId)
+        }
+    }
+
