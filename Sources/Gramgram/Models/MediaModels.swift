@@ -546,3 +546,47 @@ public struct PollOptionItem: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Interactive Telegram poll (`messagePoll`).
+public struct PollAttachment: Hashable, Codable, Sendable {
+    public var pollId: Int64
+    public var question: FormattedTextContent
+    public var options: [PollOptionItem]
+    public var totalVoterCount: Int
+    public var isAnonymous: Bool
+    public var allowsMultipleAnswers: Bool
+    public var isQuiz: Bool
+    public var correctOptionIndex: Int?
+    public var explanation: FormattedTextContent?
+    public var isClosed: Bool
+
+    public init(
+        pollId: Int64,
+        question: FormattedTextContent,
+        options: [PollOptionItem],
+        totalVoterCount: Int = 0,
+        isAnonymous: Bool = true,
+        allowsMultipleAnswers: Bool = false,
+        isQuiz: Bool = false,
+        correctOptionIndex: Int? = nil,
+        explanation: FormattedTextContent? = nil,
+        isClosed: Bool = false
+    ) {
+        self.pollId = pollId
+        self.question = question
+        self.options = options
+        self.totalVoterCount = totalVoterCount
+        self.isAnonymous = isAnonymous
+        self.allowsMultipleAnswers = allowsMultipleAnswers
+        self.isQuiz = isQuiz
+        self.correctOptionIndex = correctOptionIndex
+        self.explanation = explanation
+        self.isClosed = isClosed
+    }
+}
+
+/// Rich link preview card (`linkPreview` / `webPage`).
+public struct WebPagePreview: Hashable, Codable, Sendable {
+    public var url: String
+    public var displayUrl: String
+    public var siteName: String
+
+}
