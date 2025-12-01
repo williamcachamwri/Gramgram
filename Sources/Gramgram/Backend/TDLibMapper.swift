@@ -300,6 +300,515 @@ public enum TDLibMapper {
         }
 
         guard rawSamples.count != targetCount else { return rawSamples }
+        var resampled: [Double] = []
+        resampled.reserveCapacity(targetCount)
+        for idx in 0..<targetCount {
+            let mapped = Int((Double(idx) / Double(max(targetCount - 1, 1))) * Double(rawSamples.count - 1))
+            resampled.append(rawSamples[min(max(mapped, 0), rawSamples.count - 1)])
+        }
+        return resampled
+    }
 
-}
+    /// Packs normalized `0.0 ... 1.0` waveform samples into TDLib's 5-bit base64 `bytes` format for `inputMessageVoiceNote`.
+    public static func encodeWaveformBase64(_ samples: [Double]) -> String {
+        let clamped = (samples.isEmpty ? Array(repeating: 0.3, count: 48) : samples).prefix(64).map {
+            UInt8(min(max(Int(($0 * 31.0).rounded()), 0), 31))
+        }
+        let totalBits = clamped.count * 5
+        let byteCount = (totalBits + 7) / 8
+        var buffer = [UInt8](repeating: 0, count: max(byteCount, 1))
+        for (idx, value) in clamped.enumerated() {
+            let bitOffset = idx * 5
+            let byteIndex = bitOffset / 8
+            let shift = bitOffset % 8
+            buffer[byteIndex] |= (value << shift)
+            if shift > 3, byteIndex + 1 < buffer.count {
+                buffer[byteIndex + 1] |= (value >> (8 - shift))
+            }
+        }
+        return Data(buffer).base64EncodedString()
+    }
+
+    // MARK: - Message Content & Reactions
+
+    public static func parseMessageContent(_ content: TDJSON) -> (payload: MessageContentPayload, text: FormattedTextContent) {
+        switch content.typeName {
+        case "messageText":
+            let text = parseFormattedText(content["text"])
+            let webPage = parseWebPage(content["link_preview"] != .null ? content["link_preview"] : content["web_page"])
+            return (.text(text, webPage: webPage), text)
+
+        case "messagePhoto":
+            let caption = parseFormattedText(content["caption"])
+            let hasSpoiler = content["has_spoiler"].boolValue ?? false
+            if let photo = parsePhoto(content["photo"], hasSpoiler: hasSpoiler) {
+                return (.photo(photo, caption: caption), caption)
+            }
+            return (.text(caption, webPage: nil), caption)
+
+        case "messageAnimation":
+            let caption = parseFormattedText(content["caption"])
+            let hasSpoiler = content["has_spoiler"].boolValue ?? false
+            if let anim = parseAnimation(content["animation"], hasSpoiler: hasSpoiler) {
+                return (.animation(anim, caption: caption), caption)
+            }
+            return (.text(caption, webPage: nil), caption)
+
+        case "messageSticker":
+            if let sticker = parseSticker(content["sticker"]) {
+                return (.sticker(sticker), FormattedTextContent(text: sticker.emoji))
+            }
+            return (.unsupported(typeName: "messageSticker"), .empty)
+
+        case "messageAnimatedEmoji":
+            let emoji = content["emoji"].stringValue ?? "✨"
+            let stickerNode = content["animated_emoji"]["sticker"]
+            if let sticker = parseSticker(stickerNode, isAnimatedEmoji: true) {
+                return (.animatedEmoji(sticker, emoji: emoji), FormattedTextContent(text: emoji))
+            }
+            let fallbackText = FormattedTextContent(text: emoji)
+            return (.text(fallbackText, webPage: nil), fallbackText)
+
+        case "messageVideo":
+            let caption = parseFormattedText(content["caption"])
+            let v = content["video"]
+            if let fileId = v["video"]["id"].int32Value, fileId > 0 {
+                let video = VideoAttachment(
+                    fileId: fileId,
+                    fileName: v["file_name"].stringValue ?? "video.mp4",
+                    mimeType: v["mime_type"].stringValue ?? "video/mp4",
+                    width: v["width"].intValue ?? 640,
+                    height: v["height"].intValue ?? 360,
+                    durationSeconds: v["duration"].intValue ?? 0,
+                    byteSize: max(v["video"]["size"].int64Value ?? 0, v["video"]["expected_size"].int64Value ?? 0),
+                    supportsStreaming: v["supports_streaming"].boolValue ?? true,
+                    thumbnailFileId: v["thumbnail"]["file"]["id"].int32Value,
+                    minithumbnail: parseMinithumbnail(v["minithumbnail"]),
+                    hasSpoiler: content["has_spoiler"].boolValue ?? false
+                )
+                return (.video(video, caption: caption), caption)
+            }
+            return (.text(caption, webPage: nil), caption)
+
+        case "messageVideoNote":
+            let vn = content["video_note"]
+            if let fileId = vn["video"]["id"].int32Value, fileId > 0 {
+                let note = VideoNoteAttachment(
+                    fileId: fileId,
+                    durationSeconds: vn["duration"].intValue ?? 0,
+                    length: vn["length"].intValue ?? 240,
+                    byteSize: max(vn["video"]["size"].int64Value ?? 0, vn["video"]["expected_size"].int64Value ?? 0),
+                    thumbnailFileId: vn["thumbnail"]["file"]["id"].int32Value,
+                    minithumbnail: parseMinithumbnail(vn["minithumbnail"]),
+                    isViewed: content["is_viewed"].boolValue ?? true
+                )
+                return (.videoNote(note), .empty)
+            }
+            return (.unsupported(typeName: "messageVideoNote"), .empty)
+
+        case "messageVoiceNote":
+            let caption = parseFormattedText(content["caption"])
+            let vn = content["voice_note"]
+            if let fileId = vn["voice"]["id"].int32Value, fileId > 0 {
+                let voice = VoiceNoteAttachment(
+                    fileId: fileId,
+                    durationSeconds: vn["duration"].intValue ?? 0,
+                    waveform: decodeWaveformBars(base64String: vn["waveform"].stringValue),
+                    mimeType: vn["mime_type"].stringValue ?? "audio/ogg",
+                    byteSize: max(vn["voice"]["size"].int64Value ?? 0, vn["voice"]["expected_size"].int64Value ?? 0),
+                    isListened: content["is_listened"].boolValue ?? true
+                )
+                return (.voiceNote(voice, caption: caption), caption)
+            }
+            return (.text(caption, webPage: nil), caption)
+
+        case "messageAudio":
+            let caption = parseFormattedText(content["caption"])
+            let a = content["audio"]
+            if let fileId = a["audio"]["id"].int32Value, fileId > 0 {
+                let audio = AudioAttachment(
+                    fileId: fileId,
+                    title: a["title"].stringValue ?? "",
+                    performer: a["performer"].stringValue ?? "",
+                    fileName: a["file_name"].stringValue ?? "audio.mp3",
+                    mimeType: a["mime_type"].stringValue ?? "audio/mpeg",
+                    durationSeconds: a["duration"].intValue ?? 0,
+                    byteSize: max(a["audio"]["size"].int64Value ?? 0, a["audio"]["expected_size"].int64Value ?? 0),
+                    albumCoverThumbnailFileId: a["album_cover_thumbnail"]["file"]["id"].int32Value
+                )
+                return (.audio(audio, caption: caption), caption)
+            }
+            return (.text(caption, webPage: nil), caption)
+
+        case "messageDocument":
+            let caption = parseFormattedText(content["caption"])
+            let d = content["document"]
+            if let fileId = d["document"]["id"].int32Value, fileId > 0 {
+                let doc = DocumentAttachment(
+                    fileId: fileId,
+                    fileName: d["file_name"].stringValue ?? "Document",
+                    mimeType: d["mime_type"].stringValue ?? "application/octet-stream",
+                    byteSize: max(d["document"]["size"].int64Value ?? 0, d["document"]["expected_size"].int64Value ?? 0),
+                    thumbnailFileId: d["thumbnail"]["file"]["id"].int32Value,
+                    minithumbnail: parseMinithumbnail(d["minithumbnail"])
+                )
+                return (.document(doc, caption: caption), caption)
+            }
+            return (.text(caption, webPage: nil), caption)
+
+        case "messagePoll":
+            if let poll = parsePoll(content["poll"]) {
+                return (.poll(poll), poll.question)
+            }
+            return (.serviceEvent("Poll"), FormattedTextContent(text: "Poll"))
+
+        case "messageLocation":
+            let loc = content["location"]
+            let lat = loc["latitude"].doubleValue ?? 0
+            let lon = loc["longitude"].doubleValue ?? 0
+            let acc = loc["horizontal_accuracy"].doubleValue ?? 0
+            let live = content["live_period"].int32Value ?? 0
+            let summary = live > 0 ? "Live Location" : String(format: "%.5f, %.5f", lat, lon)
+            return (
+                .location(latitude: lat, longitude: lon, horizontalAccuracy: acc, livePeriod: live),
+                FormattedTextContent(text: summary)
+            )
+
+        case "messageVenue":
+            let v = content["venue"]
+            let loc = v["location"]
+            let title = v["title"].stringValue ?? "Location"
+            let address = v["address"].stringValue ?? ""
+            let provider = v["provider"].stringValue ?? ""
+            let lat = loc["latitude"].doubleValue ?? 0
+            let lon = loc["longitude"].doubleValue ?? 0
+            let summary = address.isEmpty ? title : "\(title) · \(address)"
+            return (
+                .venue(title: title, address: address, provider: provider, latitude: lat, longitude: lon),
+                FormattedTextContent(text: summary)
+            )
+
+        case "messageContact":
+            let c = content["contact"]
+            let phone = c["phone_number"].stringValue ?? ""
+            let first = c["first_name"].stringValue ?? ""
+            let last = c["last_name"].stringValue ?? ""
+            let uid = c["user_id"].int64Value ?? 0
+            let vcard = c["vcard"].stringValue ?? ""
+            let full = [first, last].filter { !$0.isEmpty }.joined(separator: " ")
+            return (
+                .contact(phoneNumber: phone, firstName: first, lastName: last, userId: uid, vcard: vcard),
+                FormattedTextContent(text: full.isEmpty ? phone : full)
+            )
+
+        case "messageDice":
+            let emoji = content["emoji"].stringValue ?? "🎲"
+            let val = content["value"].int32Value ?? 0
+            return (.dice(emoji: emoji, value: val), FormattedTextContent(text: emoji))
+
+        case "messageStory":
+            let senderChatId = content["story_poster_chat_id"].int64Value
+                ?? content["story_sender_chat_id"].int64Value
+                ?? 0
+            let storyId = content["story_id"].int32Value ?? 0
+            let viaMention = content["via_mention"].boolValue ?? false
+            let caption = viaMention ? "Mentioned you in a story" : "Shared a story"
+            return (
+                .story(storySenderChatId: senderChatId, storyId: storyId, caption: caption),
+                FormattedTextContent(text: caption)
+            )
+
+        case "messagePaidMedia":
+            let stars = content["star_count"].int64Value ?? 0
+            let caption = parseFormattedText(content["caption"])
+            return (.paidMedia(starCount: stars, caption: caption), caption)
+
+        case "messageInvoice":
+            let title = content["product_info"]["title"].stringValue ?? content["title"].stringValue ?? "Invoice"
+            let desc = parseFormattedText(content["product_info"]["description"])
+            let amount = content["total_amount"].int64Value ?? 0
+            let currency = content["currency"].stringValue ?? "XTR"
+            let starCount = currency == "XTR" ? amount : max(amount / 100, 1)
+            let captionText = desc.text.isEmpty ? title : "\(title) — \(desc.text)"
+            return (.paidMedia(starCount: starCount, caption: FormattedTextContent(text: captionText)), FormattedTextContent(text: title))
+
+        case "messageGame":
+            let g = content["game"]
+            let title = g["title"].stringValue ?? "Game"
+            let desc = g["description"].stringValue ?? g["text"]["text"].stringValue ?? ""
+            let photo = parsePhoto(g["photo"])
+            return (.game(title: title, description: desc, photo: photo), FormattedTextContent(text: title))
+
+        case "messageCall":
+            let isVideo = content["is_video"].boolValue ?? false
+            let duration = content["duration"].intValue ?? 0
+            let reason = describeCallDiscardReason(content["discard_reason"]["@type"].stringValue)
+            let summary = isVideo ? "Video call · \(reason)" : "Voice call · \(reason)"
+            return (.call(isVideo: isVideo, discardReason: reason, durationSeconds: duration), FormattedTextContent(text: summary))
+
+        case "messagePinMessage":
+            let label = "Pinned a message"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatAddMembers":
+            let label = "Added members to the group"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatJoinByLink":
+            let label = "Joined the group via invite link"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatJoinByRequest":
+            let label = "Was accepted into the group"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatDeleteMember":
+            let label = "Left the group"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatChangeTitle":
+            let title = content["title"].stringValue ?? ""
+            let label = title.isEmpty ? "Updated conversation title" : "Changed title to “\(title)”"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatChangePhoto":
+            let label = "Updated conversation photo"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatDeletePhoto":
+            let label = "Removed conversation photo"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageBasicGroupChatCreate", "messageSupergroupChatCreate":
+            let title = content["title"].stringValue ?? "Conversation"
+            let label = "Created “\(title)”"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageScreenshotTaken":
+            let label = "Took a screenshot"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageForumTopicCreated":
+            let name = content["name"].stringValue ?? "Topic"
+            let label = "Created topic “\(name)”"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageForumTopicEdited":
+            let name = content["name"].stringValue ?? ""
+            let label = name.isEmpty ? "Updated topic" : "Renamed topic to “\(name)”"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageForumTopicIsClosedToggled":
+            let closed = content["is_closed"].boolValue ?? false
+            let label = closed ? "Closed the topic" : "Reopened the topic"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageForumTopicIsHiddenToggled":
+            let hidden = content["is_hidden"].boolValue ?? false
+            let label = hidden ? "Hid the General topic" : "Unhid the General topic"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageGiftedPremium":
+            let months = content["month_count"].intValue ?? 3
+            let sticker = parseSticker(content["sticker"])
+            let caption = parseFormattedText(content["text"])
+            let gift = TelegramGiftAttachment(
+                kindTitle: "Telegram Premium",
+                subtitle: "\(months)-month gift subscription",
+                caption: caption,
+                monthCount: months,
+                sticker: sticker
+            )
+            return (.gift(gift), FormattedTextContent(text: "Telegram Premium (\(months) months)"))
+
+        case "messageGift":
+            let giftNode = content["gift"]
+            let stars = giftNode["star_count"].int64Value ?? content["sell_star_count"].int64Value ?? 0
+            let sticker = parseSticker(giftNode["sticker"])
+            let caption = parseFormattedText(content["text"])
+            let subtitle = stars > 0 ? "\(stars.formatted()) Telegram Stars" : "Limited Edition Gift"
+            let gift = TelegramGiftAttachment(
+                kindTitle: "Telegram Gift",
+                subtitle: subtitle,
+                caption: caption,
+                starCount: stars,
+                sticker: sticker
+            )
+            return (.gift(gift), caption.text.isEmpty ? FormattedTextContent(text: "Telegram Gift") : caption)
+
+        case "messageUpgradedGift":
+            let giftNode = content["gift"]
+            let title = giftNode["title"].stringValue ?? "Collectible Gift"
+            let number = giftNode["number"].intValue ?? 0
+            let sticker = parseSticker(giftNode["model"]["sticker"] != .null ? giftNode["model"]["sticker"] : giftNode["symbol"]["sticker"])
+            let subtitle = number > 0 ? "Collectible #\(number.formatted())" : "Unique Collectible"
+            let gift = TelegramGiftAttachment(
+                kindTitle: title,
+                subtitle: subtitle,
+                sticker: sticker,
+                isUpgradedCollectible: true
+            )
+            return (.gift(gift), FormattedTextContent(text: "\(title) \(subtitle)"))
+
+        case "messageGiftedStars":
+            let stars = content["star_count"].int64Value ?? 0
+            let sticker = parseSticker(content["sticker"])
+            let gift = TelegramGiftAttachment(
+                kindTitle: "Telegram Stars",
+                subtitle: stars > 0 ? "\(stars.formatted()) Stars gifted" : "Telegram Stars gift",
+                starCount: stars,
+                sticker: sticker
+            )
+            return (.gift(gift), FormattedTextContent(text: gift.subtitle))
+
+        case "messagePremiumGiftCode":
+            let months = content["month_count"].intValue ?? 3
+            let code = content["code"].stringValue
+            let sticker = parseSticker(content["sticker"])
+            let caption = parseFormattedText(content["text"])
+            let gift = TelegramGiftAttachment(
+                kindTitle: "Telegram Premium Code",
+                subtitle: "\(months) \(months == 1 ? "month" : "months") of Telegram Premium",
+                caption: caption,
+                monthCount: months,
+                sticker: sticker,
+                giftCodeSlug: code
+            )
+            return (.gift(gift), FormattedTextContent(text: "Telegram Premium Gift Code"))
+
+        case "messageGiveaway":
+            let params = content["parameters"]
+            let winnerCount = max(1, content["winner_count"].intValue ?? 1)
+            let prize = content["prize"]
+            let months = prize["month_count"].intValue ?? 0
+            let stars = prize["star_count"].int64Value ?? 0
+            let prizeSummary: String = if stars > 0 {
+                "\(stars.formatted()) Telegram Stars · \(winnerCount) \(winnerCount == 1 ? "winner" : "winners")"
+            } else if months > 0 {
+                "\(winnerCount) × Telegram Premium (\(months) mo)"
+            } else {
+                "\(winnerCount) Giveaway \(winnerCount == 1 ? "Prize" : "Prizes")"
+            }
+            var chatIds: [Int64] = []
+            if let primaryChat = params["boosted_chat_id"].int64Value, primaryChat != 0 {
+                chatIds.append(primaryChat)
+            }
+            for extra in params["additional_chat_ids"].arrayValue ?? [] {
+                if let cid = extra.int64Value, cid != 0, !chatIds.contains(cid) {
+                    chatIds.append(cid)
+                }
+            }
+            let drawUnix = params["winners_selection_date"].int64Value ?? Int64(Date.now.timeIntervalSince1970)
+            let ga = GiveawayAttachment(
+                prizeSummary: prizeSummary,
+                winnerCount: winnerCount,
+                monthCount: months,
+                starCount: stars,
+                boostedChatIds: chatIds,
+                winnersSelectionDate: Date(timeIntervalSince1970: TimeInterval(drawUnix)),
+                onlyNewSubscribers: params["only_new_members"].boolValue ?? false,
+                isCompletedWinnersCard: false
+            )
+            return (.giveaway(ga), FormattedTextContent(text: prizeSummary))
+
+        case "messageGiveawayWinners":
+            let winnerCount = max(1, content["winner_count"].intValue ?? 1)
+            let prize = content["prize"]
+            let months = prize["month_count"].intValue ?? 0
+            let stars = prize["star_count"].int64Value ?? 0
+            let customDesc = content["prize_description"].stringValue ?? ""
+            let prizeSummary: String = if !customDesc.isEmpty {
+                customDesc
+            } else if stars > 0 {
+                "\(stars.formatted()) Telegram Stars shared among \(winnerCount) \(winnerCount == 1 ? "winner" : "winners")"
+            } else if months > 0 {
+                "Telegram Premium (\(months) mo) for \(winnerCount) \(winnerCount == 1 ? "winner" : "winners")"
+            } else {
+                "\(winnerCount) \(winnerCount == 1 ? "winner" : "winners") selected"
+            }
+            let boostedId = content["boosted_chat_id"].int64Value ?? 0
+            let winnerIds = (content["winner_user_ids"].arrayValue ?? []).compactMap(\.int64Value)
+            let drawUnix = content["actual_winners_selection_date"].int64Value ?? Int64(Date.now.timeIntervalSince1970)
+            let ga = GiveawayAttachment(
+                prizeSummary: prizeSummary,
+                winnerCount: winnerCount,
+                monthCount: months,
+                starCount: stars,
+                boostedChatIds: boostedId != 0 ? [boostedId] : [],
+                winnersSelectionDate: Date(timeIntervalSince1970: TimeInterval(drawUnix)),
+                isCompletedWinnersCard: true,
+                winnerUserIds: winnerIds,
+                unclaimedPrizeCount: content["unclaimed_prize_count"].intValue ?? 0
+            )
+            return (.giveaway(ga), FormattedTextContent(text: prizeSummary))
+
+        case "messageChecklist":
+            let listNode = content["list"]
+            let title = parseFormattedText(listNode["title"])
+            let rawTasks = listNode["tasks"].arrayValue ?? []
+            let items: [ChecklistTodoItem] = rawTasks.enumerated().map { idx, task in
+                let tid = task["id"].int32Value ?? Int32(idx + 1)
+                let taskText = parseFormattedText(task["text"])
+                let done = (task["completion_date"].int64Value ?? 0) > 0 || task["completed_by"] != .null
+                return ChecklistTodoItem(id: tid, text: taskText, isCompleted: done)
+            }
+            let checklist = ChecklistAttachment(
+                title: title.text.isEmpty ? FormattedTextContent(text: "Checklist") : title,
+                items: items,
+                othersCanMarkTasksAsDone: listNode["others_can_mark_tasks_as_done"].boolValue ?? true
+            )
+            return (.checklist(checklist), checklist.title)
+
+        case "messageRichMessage":
+            let parsed = parseRichMessagePayload(content)
+            return (
+                .richMessage(blocks: parsed.blocks, isRTL: parsed.isRTL, isFull: parsed.isFull),
+                parsed.summary
+            )
+
+        case "messageGiveawayCreated":
+            let label = "Started a giveaway"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageGiveawayCompleted":
+            let label = "Giveaway results finalized"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageCustomServiceAction":
+            let label = content["text"].stringValue ?? "Service notification"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageContactRegistered":
+            let label = "Joined Telegram"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatSetMessageAutoDeleteTime":
+            let seconds = content["message_auto_delete_time"].intValue ?? 0
+            let label = seconds > 0 ? "Enabled auto-delete timer" : "Disabled auto-delete timer"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatSetTheme", "messageChatSetBackground":
+            let label = "Updated chat appearance"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageChatBoost":
+            let count = content["boost_count"].intValue ?? 1
+            let label = count > 1 ? "Boosted the chat \(count) times" : "Boosted the chat"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageVideoChatScheduled":
+            let label = "Scheduled a video chat"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageVideoChatStarted":
+            let label = "Started a video chat"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageVideoChatEnded":
+            let label = "Video chat ended"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageInviteVideoChatParticipants":
+            let label = "Invited members to the video chat"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageExpiredPhoto":
+            let label = "Self-destructing photo expired"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageExpiredVideo", "messageExpiredVideoNote", "messageExpiredVoiceNote":
+            let label = "Self-destructing media expired"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messagePaymentSuccessful":
+            let label = "Payment completed"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        case "messageSuggestProfilePhoto":
+            let label = "Suggested a profile photo"
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        default:
+            let rawType = content.typeName ?? "messageService"
+            let cleanName = rawType
+                .replacingOccurrences(of: "message", with: "")
+                .replacing(/([a-z])([A-Z])/, with: { "\($0.1) \($0.2)" })
+                .trimmingCharacters(in: .whitespaces)
+            let label = cleanName.isEmpty ? "Telegram update" : cleanName
+            return (.serviceEvent(label), FormattedTextContent(text: label))
+        }
+    }
+
+
 }
