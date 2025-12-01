@@ -245,3 +245,58 @@ public struct ComposerActionMorphIcon: View {
 
 /// Crisp Telegram / iMessage outgoing delivery indicator supporting `.sending` clock, single `.sent` check,
 /// staggered double `.read` checkmarks, and red `.failed` (`!`) badge with zero idle CPU.
+public struct TelegramReadCheckmarksView: View {
+    public let status: DeliveryStatus
+    public let size: CGFloat
+    public let tint: Color
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        status: DeliveryStatus,
+        size: CGFloat = 11,
+        tint: Color = GramgramPalette.iMessageBlue
+    ) {
+        self.status = status
+        self.size = size
+        self.tint = tint
+    }
+
+    public var body: some View {
+        Group {
+            switch status {
+            case .sending:
+                Image(systemName: "clock")
+                    .font(.system(size: size - 1, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            case .failed:
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: size + 2, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.destructive)
+                    .symbolEffect(.wiggle, value: status)
+                    .symbolEffectsRemoved(reduceMotion)
+
+            case .sent:
+                Image(systemName: "checkmark")
+                    .font(.system(size: size - 1, weight: .semibold))
+                    .foregroundStyle(tint)
+
+            case .read:
+                HStack(spacing: -max(3, size * 0.36)) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: size - 1, weight: .semibold))
+                    Image(systemName: "checkmark")
+                        .font(.system(size: size - 1, weight: .semibold))
+                        .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
+                }
+                .foregroundStyle(tint)
+            }
+        }
+        .animation(GramgramMotion.resolved(GramgramMotion.symbolPop, reduceMotion: reduceMotion), value: status)
+        .accessibilityLabel(accessibilityStatusDescription)
+    }
+
+
+}
