@@ -417,3 +417,52 @@ extension GramgramStore {
         return s
     }
 
+    private func makeWebAppOpenParameters(isDark: Bool, shortAppName: String = "") -> TDJSON {
+        // Exact TDLib 1.8.71 `td_api::themeParameters` JSON field names (`background_color`, `secondary_background_color`, etc.)
+        let theme: TDJSON = if isDark {
+            [
+                "@type": "themeParameters",
+                "background_color": 0x1C1C1E,
+                "secondary_background_color": 0x2C2C2E,
+                "header_background_color": 0x1C1C1E,
+                "bottom_bar_background_color": 0x1C1C1E,
+                "section_background_color": 0x242426,
+                "section_header_text_color": 0x8E8E93,
+                "section_separator_color": 0x38383A,
+                "text_color": 0xF5F5F7,
+                "accent_text_color": 0x0A84FF,
+                "subtitle_text_color": 0x8E8E93,
+                "destructive_text_color": 0xFF453A,
+                "hint_color": 0x8E8E93,
+                "link_color": 0x0A84FF,
+                "button_color": 0x0A84FF,
+                "button_text_color": 0xFFFFFF
+            ]
+        } else {
+            [
+                "@type": "themeParameters",
+                "background_color": 0xFFFFFF,
+                "secondary_background_color": 0xF2F2F7,
+                "header_background_color": 0xFFFFFF,
+                "bottom_bar_background_color": 0xF2F2F7,
+                "section_background_color": 0xFFFFFF,
+                "section_header_text_color": 0x6D6D72,
+                "section_separator_color": 0xC6C6C8,
+                "text_color": 0x1C1C1E,
+                "accent_text_color": 0x007AFF,
+                "subtitle_text_color": 0x8E8E93,
+                "destructive_text_color": 0xFF3B30,
+                "hint_color": 0x8E8E93,
+                "link_color": 0x007AFF,
+                "button_color": 0x007AFF,
+                "button_text_color": 0xFFFFFF
+            ]
+        }
+        return [
+            "@type": "webAppOpenParameters",
+            "theme": theme,
+            "application_name": .string(shortAppName),
+            "mode": ["@type": "webAppOpenModeFullSize"]
+        ]
+    }
+
