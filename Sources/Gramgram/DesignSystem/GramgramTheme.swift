@@ -292,5 +292,50 @@ public enum GramgramPalette {
     public static let compactRailSelectionCornerRadius: CGFloat = 14
 
     /// Selected sidebar row fill (`#0A84FF` Dark / `#007AFF` Light, deepened slightly when Increase Contrast is active).
+    public static func sidebarSelectionFill(colorScheme: ColorScheme, highContrast: Bool = false) -> Color {
+        switch (colorScheme, highContrast) {
+        case (.dark, true):
+            Color(red: 0.00, green: 0.44, blue: 0.96)
+        case (.dark, false):
+            iMessageBlueDark
+        case (.light, true):
+            Color(red: 0.00, green: 0.40, blue: 0.88)
+        case (.light, false):
+            iMessageBlueLight
+        @unknown default:
+            iMessageBlue
+        }
+    }
+
+    /// Primary title foreground on a selected sidebar row (`#FFFFFF`).
+    public static let sidebarSelectionPrimaryText = Color.white
+
+    /// Secondary preview/date foreground on a selected sidebar row (`white.opacity(0.84)`).
+    public static let sidebarSelectionSecondaryText = Color.white.opacity(0.84)
+
+    /// Online indicator fill adapted to system green.
+    public static let onlineIndicator = Color(nsColor: .systemGreen)
+
+    /// Destructive / `Not Delivered` red (`#FF453A` Dark / `#FF3B30` Light).
+    public static let destructive = Color(nsColor: .systemRed)
+
+    // MARK: - Telegram Premium / VIP Luminous Gradient Tokens (`#6B73FF -> #9B59FF -> #DF57BC`)
+
+    /// Leading indigo stop (`#6B73FF`) of the Telegram Premium VIP star badge gradient.
+    public static let telegramPremiumIndigo = Color(red: 107.0 / 255.0, green: 115.0 / 255.0, blue: 255.0 / 255.0)
+
+    /// Mid violet stop (`#9B59FF`) of the Telegram Premium VIP star badge gradient.
+    public static let telegramPremiumViolet = Color(red: 155.0 / 255.0, green: 89.0 / 255.0, blue: 255.0 / 255.0)
+
+    /// Trailing luminous pink stop (`#DF57BC`) of the Telegram Premium VIP star badge gradient.
+    public static let telegramPremiumPink = Color(red: 223.0 / 255.0, green: 87.0 / 255.0, blue: 188.0 / 255.0)
+
+    /// Diagonal Telegram Premium gradient (`#6B73FF -> #9B59FF -> #DF57BC`).
+    public static let telegramPremiumGradient = LinearGradient(
+        colors: [telegramPremiumIndigo, telegramPremiumViolet, telegramPremiumPink],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+
 
 }
