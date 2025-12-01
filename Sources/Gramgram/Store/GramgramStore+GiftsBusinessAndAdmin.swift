@@ -567,6 +567,63 @@ extension GramgramStore {
             )
         }
 
+        var tiers: [PremiumGiftTierOption] = []
+        for opt in (premResp?["options"].arrayValue ?? []) {
+            let months = opt["month_count"].intValue ?? 3
+            let stars = opt["star_count"].int64Value ?? Int64(months * 330)
+            let currency = opt["currency"].stringValue ?? "USD"
+            let amount = Double(opt["amount"].int64Value ?? 0) / 100.0
+            let discount = opt["discount_percentage"].intValue ?? 0
+            let formatted = amount > 0
+                ? String(format: "%.0f %@", amount, currency)
+                : "⭐ \(stars)"
+            tiers.append(
+                PremiumGiftTierOption(
+                    id: "prem-\(months)",
+                    monthCount: months,
+                    starCount: stars,
+                    formattedPrice: formatted,
+                    discountPercent: discount
+                )
+            )
+        }
+        if tiers.isEmpty {
+            tiers = [
+                PremiumGiftTierOption(id: "prem-3", monthCount: 3, starCount: 1000, formattedPrice: "⭐ 1,000", discountPercent: 0),
+                PremiumGiftTierOption(id: "prem-6", monthCount: 6, starCount: 1500, formattedPrice: "⭐ 1,500", discountPercent: 25),
+                PremiumGiftTierOption(id: "prem-12", monthCount: 12, starCount: 2500, formattedPrice: "⭐ 2,500", discountPercent: 38)
+            ]
+        }
 
-}
+        return (catalog, tiers)
+    }
+
+    public func sendStarGiftToPeer(
+        giftId: Int64,
+        recipientUserId: Int64,
+        message: String,
+        isPrivate: Bool,
+        payForUpgrade: Bool
+    ) async throws {
+        _ = try await engine.send([
+            "@type": "sendGift",
+            "gift_id": .int(giftId),
+            "owner_id": [
+                "@type": "messageSenderUser",
+                "user_id": .int(recipientUserId)
+            ],
+            "text": [
+                "@type": "formattedText",
+                "text": .string(message),
+                "entities": .array([])
+            ],
+            "is_private": .bool(isPrivate),
+            "pay_for_upgrade": .bool(payForUpgrade)
+        ])
+        if let cid = selectedChatId {
+            await loadRichPeerExtras(for: cid)
+        }
+    }
+
+
 }
