@@ -1652,5 +1652,47 @@ extension GramgramStore {
         return tempId
     }
 
+    internal func buildInputFormattedText(_ rawText: String) -> TDJSON {
+        Self.parseOutboundFormattedTextJSON(rawText)
+    }
+
+    internal func buildReplyToSpec(
+        chatId: Int64,
+        replyToMessageId: Int64?,
+        quoteText: String? = nil
+    ) -> TDJSON {
+        guard let replyToMessageId, replyToMessageId != 0 else { return .null }
+        let effectiveQuote = (quoteText ?? (chatId == selectedChatId ? activeReplyTarget?.quoteText : nil))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var quoteNode: TDJSON = .null
+        if !effectiveQuote.isEmpty {
+            var utf16Offset = 0
+            if let sourceText = messagesByChatId[chatId]?.first(where: { $0.id == replyToMessageId })?.text,
+               let range = sourceText.range(of: effectiveQuote)
+            {
+                utf16Offset = sourceText.utf16.distance(from: sourceText.utf16.startIndex, to: range.lowerBound)
+            }
+            quoteNode = [
+                "@type": "inputTextQuote",
+                "text": [
+                    "@type": "formattedText",
+                    "text": .string(effectiveQuote),
+                    "entities": .array([])
+                ],
+                "rich_texts": .array([]),
+                "position": .int(Int64(max(0, utf16Offset)))
+            ]
+        }
+        return [
+            "@type": "inputMessageReplyToMessage",
+            "message_id": .int(replyToMessageId),
+            "quote": quoteNode,
+            "checklist_task_id": 0,
+            "poll_option_id": ""
+        ]
+    }
+
+    /// Sends a real text message via TDLib (`sendMessage` + `inputMessageText`) with `<1ms` optimistic bubble insertion
+    /// and Forum Topic (`messageTopicForum`) routing when sending inside an active Forum topic.
 
 }
