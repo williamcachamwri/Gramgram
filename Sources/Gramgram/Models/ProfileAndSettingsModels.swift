@@ -269,3 +269,47 @@ public struct ActiveSessionInfo: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Fast local disk usage snapshot returned by TDLib `getStorageStatisticsFast` / `optimizeStorage`.
+public struct StorageStatisticsSummary: Hashable, Codable, Sendable {
+    public var filesByteSize: Int64
+    public var fileCount: Int
+    public var databaseByteSize: Int64
+    public var logByteSize: Int64
+
+    public var totalByteSize: Int64 {
+        filesByteSize + databaseByteSize + logByteSize
+    }
+
+    public var formattedFilesSize: String {
+        ByteCountFormatter.string(fromByteCount: max(filesByteSize, 0), countStyle: .file)
+    }
+
+    public var formattedDatabaseSize: String {
+        ByteCountFormatter.string(fromByteCount: max(databaseByteSize, 0), countStyle: .file)
+    }
+
+    public var formattedTotalSize: String {
+        ByteCountFormatter.string(fromByteCount: max(totalByteSize, 0), countStyle: .file)
+    }
+
+    public static let zero = StorageStatisticsSummary(filesByteSize: 0, fileCount: 0, databaseByteSize: 0, logByteSize: 0)
+
+    public init(filesByteSize: Int64, fileCount: Int, databaseByteSize: Int64, logByteSize: Int64 = 0) {
+        self.filesByteSize = filesByteSize
+        self.fileCount = fileCount
+        self.databaseByteSize = databaseByteSize
+        self.logByteSize = logByteSize
+    }
+}
+
+/// Alias used by `ChatFolderEditorSheet` for full folder criteria editing.
+public typealias ChatFolderDetail = ChatFolderConfiguration
+
+/// Blocked user or chat entry returned by TDLib `getBlockedMessageSenders`.
+public struct BlockedSenderEntry: Identifiable, Hashable, Codable, Sendable {
+    public var peerId: Int64
+    public var isChat: Bool
+    public var title: String
+    public var handle: String
+    public var avatarFileId: Int32?
+
+}
