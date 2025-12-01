@@ -427,3 +427,47 @@ private final class FormattedTextPlanCache {
     }
 }
 
+private final class CachedRenderPlanBox {
+    let plan: CachedRenderPlan
+
+    init(plan: CachedRenderPlan) {
+        self.plan = plan
+    }
+}
+
+private struct CachedRenderPlan {
+    let blocks: [CachedBlockItem]
+}
+
+private struct CachedBlockItem: Identifiable {
+    enum Kind {
+        case paragraph(PrebuiltParagraphPlan)
+        case blockquote(PrebuiltParagraphPlan, isExpandable: Bool)
+        case codeBlock(language: String, rawCode: String, highlighted: AttributedString)
+    }
+
+    let id: String
+    let kind: Kind
+}
+
+private struct PrebuiltParagraphPlan {
+    let composedText: Text
+    let singleAttributedString: AttributedString?
+    let containsSpoiler: Bool
+    let containsCustomEmoji: Bool
+    let actionTable: [String: FormattedEntityAction]
+}
+
+// MARK: - Block Segmentation (UTF-16 Safe)
+
+private struct FormattedBlockSegment: Identifiable {
+    enum Kind {
+        case paragraph(Range<Int>)
+        case blockquote(Range<Int>, isExpandable: Bool)
+        case codeBlock(language: String, code: String)
+    }
+
+    let id: String
+    let kind: Kind
+}
+
