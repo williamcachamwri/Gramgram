@@ -3333,5 +3333,62 @@ extension GramgramStore {
     }
 
     /// Submits poll option selections (`setPollAnswer`).
+    public func setPollAnswer(chatId: Int64, messageId: Int64, optionIds: [Int]) async {
+        do {
+            _ = try await engine.send([
+                "@type": "setPollAnswer",
+                "chat_id": .int(chatId),
+                "message_id": .int(messageId),
+                "option_ids": .array(optionIds.map { .int(Int64($0)) })
+            ])
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Closes an active poll created by the current user (`stopPoll`).
+    public func stopPoll(chatId: Int64, messageId: Int64) async {
+        _ = try? await engine.send([
+            "@type": "stopPoll",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId)
+        ])
+    }
+
+    // MARK: - Sidebar Dialog Context Menu Actions
+
+    /// Pins or unpins a conversation inside `list` (`toggleChatIsPinned`).
+    public func togglePinDialog(_ chatId: Int64, in list: ChatListSelection? = nil) async {
+        let targetList = list ?? selectedChatList
+        let currentlyPinned = dialogsById[chatId]?.isPinned(in: targetList) ?? false
+        do {
+            _ = try await engine.send([
+                "@type": "toggleChatIsPinned",
+                "chat_list": TDLibMapper.serializeChatList(targetList),
+                "chat_id": .int(chatId),
+                "is_pinned": .bool(!currentlyPinned)
+            ])
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Moves a conversation into or out of Archived Chats (`addChatToList`).
+    public func toggleArchiveDialog(_ chatId: Int64) async {
+        let currentlyArchived = dialogsById[chatId]?.isArchived ?? false
+        let targetList: ChatListSelection = currentlyArchived ? .main : .archive
+        do {
+            _ = try await engine.send([
+                "@type": "addChatToList",
+                "chat_id": .int(chatId),
+                "chat_list": TDLibMapper.serializeChatList(targetList)
+            ])
+            showTransientStatus(currentlyArchived ? "Unarchived conversation" : "Moved to Archived Chats")
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Mutes or unmutes notifications for `chatId` (`setChatNotificationSettings`) with instant UI feedback and semantic Liquid Glass toast.
 
 }
