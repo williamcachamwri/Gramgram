@@ -311,5 +311,47 @@ public struct BlockedSenderEntry: Identifiable, Hashable, Codable, Sendable {
     public var title: String
     public var handle: String
     public var avatarFileId: Int32?
+    public var colorSlot: PeerColorSlot
+
+    public var id: String { "\(isChat ? "chat" : "user")-\(peerId)" }
+
+    public init(
+        peerId: Int64,
+        isChat: Bool,
+        title: String,
+        handle: String = "",
+        avatarFileId: Int32? = nil,
+        colorSlot: PeerColorSlot? = nil
+    ) {
+        self.peerId = peerId
+        self.isChat = isChat
+        self.title = title
+        self.handle = handle
+        self.avatarFileId = avatarFileId
+        self.colorSlot = colorSlot ?? .from(peerId: peerId)
+    }
+}
+
+/// Primary privacy audience mode (`UserPrivacySettingRule`).
+public enum PrivacyRuleMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case allowAll
+    case allowContacts
+    case disallowAll
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .allowAll: "Everybody"
+        case .allowContacts: "My Contacts"
+        case .disallowAll: "Nobody"
+        }
+    }
+}
+
+/// Resolved privacy rule summary for a TDLib `UserPrivacySetting` key.
+public struct PrivacyRuleSummary: Identifiable, Hashable, Codable, Sendable {
+    public var settingKey: String
+    public var mode: PrivacyRuleMode
 
 }
