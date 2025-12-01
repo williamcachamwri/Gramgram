@@ -3096,5 +3096,59 @@ extension GramgramStore {
 
     /// Transcodes any raster image exceeding Telegram's `10 MB` (`10,485,760 bytes`) photo limit or `maxDimension`
     /// into a crisp Display-P3/sRGB JPEG using `ImageIO` (`CGImageDestination`) so PNG screenshots never fail upload!
+    public static func transcodePhotoIfExceedingTelegramLimit(
+        _ sourceURL: URL,
+        maxDimension: Int = 1920,
+        maxBytes: Int64 = 9_400_000,
+        forceJPEG: Bool = false
+    ) throws -> URL {
+        let ext = sourceURL.pathExtension.lowercased()
+        let rasterExts: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "webp", "tiff", "tif", "bmp"]
+        guard rasterExts.contains(ext) else { return sourceURL }
+
+        let fileSize = (try? FileManager.default.attributesOfItem(atPath: sourceURL.path(percentEncoded: false))[.size] as? Int64) ?? 0
+        let dims = probeImagePixelDimensions(at: sourceURL)
+        let needsTranscode = forceJPEG
+            || fileSize > maxBytes
+            || dims.width > maxDimension
+            || dims.height > maxDimension
+            || (dims.width + dims.height) > 9_500
+
+        guard needsTranscode else { return sourceURL }
+
+        guard let src = CGImageSourceCreateWithURL(sourceURL as CFURL, nil) else {
+            return sourceURL
+        }
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxDimension
+        ]
+        guard let cgImg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) else {
+            return sourceURL
+        }
+
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let dir = caches.appendingPathComponent("Gramgram/staged-uploads", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let outURL = dir.appendingPathComponent("\(UUID().uuidString).jpg")
+
+        guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, "public.jpeg" as CFString, 1, nil) else {
+            return sourceURL
+        }
+        let props: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: 0.86
+        ]
+        CGImageDestinationAddImage(dest, cgImg, props as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else {
+            return sourceURL
+        }
+        return outURL
+    }
+
+    /// Deletes or unsends messages in TDLib (`deleteMessages`, `revoke: true` for everyone / `false` for self)
+    /// while playing Telegram's signature `0.95s` slow-floating GPU dust-particle disintegration effect and smooth row collapse.
 
 }
