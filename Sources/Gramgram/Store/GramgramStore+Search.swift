@@ -818,5 +818,47 @@ extension GramgramStore {
         )
     }
 
+    private func applyFetchedSearchPage(
+        mapped: [SidebarSearchedMessageItem],
+        totalCount: Int,
+        nextFromMessageId: Int64,
+        nextGlobalOffset: String,
+        hasMore: Bool,
+        cacheToken: String,
+        isLoadMore: Bool
+    ) {
+        sidebarSearchNextFromMessageId = nextFromMessageId
+        sidebarSearchNextGlobalOffset = nextGlobalOffset
+        hasMoreSidebarSearchMessages = hasMore
+
+        if isLoadMore {
+            var existingIds = Set(sidebarMessageSearchResults.map(\.id))
+            var combined = sidebarMessageSearchResults
+            for item in mapped where existingIds.insert(item.id).inserted {
+                combined.append(item)
+            }
+            sidebarMessageSearchResults = combined
+            sidebarMessageSearchTotalCount = max(totalCount, combined.count)
+        } else {
+            sidebarMessageSearchResults = mapped
+            sidebarMessageSearchTotalCount = max(totalCount, mapped.count)
+
+            let page = CachedMessageSearchPage(
+                items: mapped,
+                totalCount: max(totalCount, mapped.count),
+                nextFromMessageId: nextFromMessageId,
+                nextGlobalOffset: nextGlobalOffset,
+                hasMore: hasMore
+            )
+            sidebarSearchStartCache[cacheToken] = page
+            sidebarSearchStartCacheOrder.removeAll { $0 == cacheToken }
+            sidebarSearchStartCacheOrder.append(cacheToken)
+            if sidebarSearchStartCacheOrder.count > 48, let oldest = sidebarSearchStartCacheOrder.first {
+                sidebarSearchStartCacheOrder.removeFirst()
+                sidebarSearchStartCache.removeValue(forKey: oldest)
+            }
+        }
+    }
+
 
 }
