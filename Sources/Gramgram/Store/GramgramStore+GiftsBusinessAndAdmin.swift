@@ -1435,3 +1435,45 @@ extension GramgramStore {
         }
     }
 
+    public func confirmJoinFromPreview(_ preview: PendingJoinChatPreviewInfo) async throws -> Bool {
+        if let invite = preview.inviteLink {
+            if preview.createsJoinRequest {
+                _ = try? await engine.send([
+                    "@type": "joinChatByInviteLink",
+                    "invite_link": .string(invite)
+                ])
+                return false
+            }
+            let joinedChat = try await engine.send([
+                "@type": "joinChatByInviteLink",
+                "invite_link": .string(invite)
+            ])
+            ingestChat(joinedChat)
+            if let cid = joinedChat["id"].int64Value, cid != 0 {
+                withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
+                    activeJoinChatPreview = nil
+                    selectedChatId = cid
+                }
+                return true
+            }
+            return false
+        } else if let chatId = preview.publicChatId {
+            _ = try await engine.send([
+                "@type": "joinChat",
+                "chat_id": .int(chatId)
+            ])
+            if preview.createsJoinRequest {
+                return false
+            }
+            if let refreshed = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
+                ingestChat(refreshed)
+            }
+            withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
+                activeJoinChatPreview = nil
+                selectedChatId = chatId
+            }
+            return true
+        }
+        return false
+    }
+}
