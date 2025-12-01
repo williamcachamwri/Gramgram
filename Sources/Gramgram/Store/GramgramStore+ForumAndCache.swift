@@ -232,5 +232,78 @@ extension GramgramStore {
         GramgramDiskCache.writeSynchronously(snapshot, slot: accountSlot)
     }
 
+    // MARK: - Supergroup Forum Topics (`getForumTopics`, Topic Selection & Topic-Scoped History)
+
+    /// Applies `updateForumTopicInfo` and `updateForumTopic` incrementally in-place without calling `getForumTopics`
+    /// (preventing any recursive `getForumTopics` -> `updateForumTopic` RPC feedback loop).
+    internal func applyIncrementalForumTopicUpdate(_ update: TDJSON) {
+        let info = update["info"]
+        guard let chatId = update["chat_id"].int64Value ?? info["chat_id"].int64Value,
+              chatId != 0
+        else {
+            return
+        }
+
+        var currentList = forumTopicsByChatId[chatId] ?? []
+        guard currentList.isEmpty == false || info != .null else { return }
+
+        if update.typeName == "updateForumTopicInfo", info != .null {
+            guard let topicId = info["forum_topic_id"].int64Value ?? info["message_thread_id"].int64Value,
+                  topicId != 0
+            else {
+                return
+            }
+            let name = info["name"].stringValue ?? "Topic"
+            let icon = info["icon"]
+            let colorRGB = icon["color"].int32Value ?? 0x6FB9F0
+            let customEmojiId = icon["custom_emoji_id"].int64Value ?? 0
+            let isGeneral = info["is_general"].boolValue ?? (topicId == 1)
+            let isClosed = info["is_closed"].boolValue ?? false
+
+            if let idx = currentList.firstIndex(where: { $0.id == topicId }) {
+                currentList[idx].name = name
+                currentList[idx].iconColorRGB = colorRGB
+                currentList[idx].customEmojiId = customEmojiId
+                currentList[idx].isGeneral = isGeneral
+                currentList[idx].isClosed = isClosed
+            } else {
+                currentList.append(
+                    ForumTopicSummary(
+                        id: topicId,
+                        name: name,
+                        iconColorRGB: colorRGB,
+                        customEmojiId: customEmojiId,
+                        isGeneral: isGeneral,
+                        isClosed: isClosed
+                    )
+                )
+            }
+        } else if update.typeName == "updateForumTopic" {
+            guard let topicId = update["forum_topic_id"].int64Value ?? update["message_thread_id"].int64Value,
+                  let idx = currentList.firstIndex(where: { $0.id == topicId })
+            else {
+                return
+            }
+            let unread = update["unread_count"].intValue ?? currentList[idx].unreadCount
+            currentList[idx].isPinned = update["is_pinned"].boolValue ?? currentList[idx].isPinned
+            currentList[idx].unreadCount = unread
+            currentList[idx].formattedUnreadCount = DialogSummary.formatCompactCount(unread)
+        }
+
+        currentList.sort { lhs, rhs in
+            if lhs.isPinned != rhs.isPinned { return lhs.isPinned && !rhs.isPinned }
+            if lhs.order != rhs.order { return lhs.order > rhs.order }
+            return lhs.isGeneral && !rhs.isGeneral
+        }
+
+        if forumTopicsByChatId[chatId] != currentList {
+            forumTopicsByChatId[chatId] = currentList
+            if selectedChatId == chatId && activeForumTopics != currentList {
+                activeForumTopics = currentList
+            }
+        }
+    }
+
+    /// Loads Forum Topics (`getForumTopics`) for a Forum Supergroup (`dialog.isForum == true`).
 
 }
