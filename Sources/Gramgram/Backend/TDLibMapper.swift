@@ -147,5 +147,66 @@ public enum TDLibMapper {
         }
     }
 
+    // MARK: - Files & Media
+
+    public static func parseFile(_ json: TDJSON) -> TDFileTransferState? {
+        let fileObj = json["file"].typeName == "file" ? json["file"] : json
+        guard let fileId = fileObj["id"].int32Value, fileId > 0 else { return nil }
+        let expected = max(fileObj["expected_size"].int64Value ?? 0, fileObj["size"].int64Value ?? 0)
+        let local = fileObj["local"]
+        let remote = fileObj["remote"]
+        let rawPath = local["path"].stringValue ?? ""
+        return TDFileTransferState(
+            fileId: fileId,
+            expectedSize: expected,
+            downloadedSize: local["downloaded_size"].int64Value ?? 0,
+            downloadedPrefixSize: local["downloaded_prefix_size"].int64Value ?? (local["downloaded_size"].int64Value ?? 0),
+            uploadedSize: remote["uploaded_size"].int64Value ?? 0,
+            localPath: rawPath.isEmpty ? nil : rawPath,
+            remoteId: remote["id"].stringValue,
+            isDownloadingActive: local["is_downloading_active"].boolValue ?? false,
+            isDownloadingCompleted: local["is_downloading_completed"].boolValue ?? false,
+            isUploadingActive: remote["is_uploading_active"].boolValue ?? false,
+            isUploadingCompleted: remote["is_uploading_completed"].boolValue ?? false
+        )
+    }
+
+    public static func parseMinithumbnail(_ json: TDJSON) -> MinithumbnailData? {
+        guard json != .null,
+              let base64 = json["data"].stringValue,
+              let data = Data(base64Encoded: base64),
+              data.isEmpty == false
+        else {
+            return nil
+        }
+        return MinithumbnailData(
+            width: json["width"].intValue ?? 32,
+            height: json["height"].intValue ?? 32,
+            jpegData: data
+        )
+    }
+
+    public static func parsePhoto(_ json: TDJSON, hasSpoiler: Bool = false) -> PhotoAttachment? {
+        guard json != .null else { return nil }
+        let rawSizes = json["sizes"].arrayValue ?? []
+        let variants: [PhotoSizeVariant] = rawSizes.compactMap { item in
+            let photoFile = item["photo"]
+            guard let fileId = photoFile["id"].int32Value, fileId > 0 else { return nil }
+            return PhotoSizeVariant(
+                type: item["type"].stringValue ?? "m",
+                fileId: fileId,
+                width: item["width"].intValue ?? 320,
+                height: item["height"].intValue ?? 320,
+                byteSize: max(photoFile["size"].int64Value ?? 0, photoFile["expected_size"].int64Value ?? 0)
+            )
+        }
+        guard variants.isEmpty == false else { return nil }
+        return PhotoAttachment(
+            sizes: variants,
+            minithumbnail: parseMinithumbnail(json["minithumbnail"]),
+            hasSpoiler: hasSpoiler || (json["has_spoiler"].boolValue ?? false)
+        )
+    }
+
 
 }
