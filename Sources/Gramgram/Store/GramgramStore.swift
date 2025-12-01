@@ -803,5 +803,55 @@ public final class GramgramStore {
     }
 
     /// Cancels an active TDLib file download (`cancelDownloadFile`).
+    public func cancelDownloadFile(fileId: Int32) {
+        requestedDownloadFileIds.remove(fileId)
+        Task {
+            await engine.sendFireAndForget([
+                "@type": "cancelDownloadFile",
+                "file_id": .int(Int64(fileId)),
+                "only_if_pending": false
+            ])
+        }
+    }
+
+    /// Refreshes the read-only C++ `tdesktop` repository integrity report.
+    public func refreshBackendInspection() {
+        backendReport = diagnosticsClient.inspectBackend(workspaceHint: nil)
+    }
+
+    /// Copies text to the macOS system pasteboard and displays a semantic Liquid Glass confirmation toast.
+    public func copyToPasteboard(_ string: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(string, forType: .string)
+        presentToast("Copied to Clipboard", kind: .copied)
+    }
+
+    // MARK: - Coalesced ~32ms TDLib Batch Update Processor
+
+    internal func handleLiveScrollingStateChange(isScrolling: Bool) {
+        postScrollFlushTask?.cancel()
+        postScrollFlushTask = nil
+        guard isScrolling == false else { return }
+
+        guard deferredScrollUpdates.isEmpty == false || pendingDialogsRebuildAfterScroll else { return }
+        postScrollFlushTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(140))
+            guard Task.isCancelled == false, let self, self.isUserLiveScrolling == false else { return }
+            self.postScrollFlushTask = nil
+            let queued = self.deferredScrollUpdates
+            self.deferredScrollUpdates.removeAll(keepingCapacity: true)
+            let forceDialogRebuild = self.pendingDialogsRebuildAfterScroll
+            self.pendingDialogsRebuildAfterScroll = false
+
+            if queued.isEmpty == false {
+                await self.processTDLibUpdateBatch(queued)
+            }
+            if forceDialogRebuild {
+                self.rebuildFilteredDialogs()
+                self.scheduleDiskCacheSave()
+            }
+        }
+    }
+
 
 }
