@@ -489,6 +489,74 @@ extension GramgramStore {
         )
 
         let resolvedUnread = chatJson["unread_count"].intValue ?? existing?.unreadCount ?? 0
+        var summary = DialogSummary(
+            id: chatId,
+            peerId: peerId,
+            supergroupId: supergroupId,
+            basicGroupId: basicGroupId,
+            title: kind == .savedMessages ? "Saved Messages" : title,
+            handle: handle,
+            kind: kind,
+            isForum: isForum,
+            avatarFileId: avatarFileId,
+            avatarLocalURL: avatarURL,
+            avatarMinithumbnail: avatarMini,
+            avatarInitials: initials.isEmpty ? "TG" : initials,
+            colorSlot: .from(peerId: peerId),
+            presence: presence,
+            unreadCount: resolvedUnread,
+            formattedUnreadCount: DialogSummary.formatCompactCount(resolvedUnread),
+            unreadMentionCount: chatJson["unread_mention_count"].intValue ?? existing?.unreadMentionCount ?? 0,
+            unreadReactionCount: chatJson["unread_reaction_count"].intValue ?? existing?.unreadReactionCount ?? 0,
+            isMarkedAsUnread: chatJson["is_marked_as_unread"].boolValue ?? existing?.isMarkedAsUnread ?? false,
+            lastReadInboxMessageId: chatJson["last_read_inbox_message_id"].int64Value ?? existing?.lastReadInboxMessageId ?? 0,
+            lastReadOutboxMessageId: chatJson["last_read_outbox_message_id"].int64Value ?? existing?.lastReadOutboxMessageId ?? 0,
+            positions: mergedPositions,
+            isMuted: muteFor > 0,
+            isVerified: isVerified,
+            isPremium: isPremium,
+            isScam: isScam,
+            isFake: isFake,
+            draftText: draftText,
+            draftReplyToMessageId: draftReplyId,
+            lastMessageId: existing?.lastMessageId,
+            lastMessagePreview: existing?.lastMessagePreview ?? "",
+            lastMessageMediaBadge: existing?.lastMessageMediaBadge,
+            lastSenderPrefix: existing?.lastSenderPrefix,
+            lastMessageIsOutgoing: existing?.lastMessageIsOutgoing ?? false,
+            lastMessageDeliveryStatus: existing?.lastMessageDeliveryStatus,
+            lastActivityAt: existing?.lastActivityAt ?? .distantPast,
+            formattedLastActivity: existing?.formattedLastActivity ?? "",
+            canSendMessages: rights.canSendMessages,
+            isMember: rights.isMember,
+            slowModeDelaySeconds: existing?.slowModeDelaySeconds ?? 0,
+            hasLinkedDiscussion: (supergroupId.flatMap { supergroupsById[$0]?["has_linked_chat"].boolValue }) ?? existing?.hasLinkedDiscussion ?? false,
+            linkedDiscussionChatId: existing?.linkedDiscussionChatId,
+            emojiStatusCustomEmojiId: emojiStatusId,
+            hasMainWebApp: hasMainWebApp,
+            botActiveUserCount: botActiveUserCount,
+            botMenuButton: existing?.botMenuButton,
+            lastMessageCustomEmojiIds: existing?.lastMessageCustomEmojiIds ?? []
+        )
 
-}
+        if let emojiStatusId, emojiStatusId != 0 {
+            ensureCustomEmojisLoaded([emojiStatusId])
+        }
+
+        if chatJson["last_message"] != .null {
+            applyLastMessage(chatJson["last_message"], to: &summary)
+        }
+        summary.hasScheduledMessages = chatJson["has_scheduled_messages"].boolValue ?? existing?.hasScheduledMessages ?? false
+        let rawGroupCallId = chatJson["video_chat"]["group_call_id"].int32Value ?? 0
+        summary.activeGroupCallId = rawGroupCallId != 0 ? rawGroupCallId : existing?.activeGroupCallId
+        if typeObj.typeName == "chatTypeSecret" {
+            summary.secretChatId = typeObj["secret_chat_id"].int32Value ?? existing?.secretChatId
+        }
+        dialogsById[chatId] = summary
+        if let avatarFileId {
+            downloadFile(fileId: avatarFileId, priority: 10)
+        }
+    }
+
+
 }
