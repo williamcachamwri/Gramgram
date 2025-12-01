@@ -952,5 +952,89 @@ public enum TDLibMapper {
         return (reactions, views, replies, hasReplyInfo, replierIds)
     }
 
+    public enum ParsedReplyMarkup: Hashable, Sendable {
+        case none
+        case inlineKeyboard([[InlineKeyboardButtonItem]])
+        case showKeyboard(ReplyKeyboardMarkup)
+        case removeKeyboard
+    }
 
+    public static func parseReplyMarkup(_ json: TDJSON) -> ParsedReplyMarkup {
+        guard json != .null else { return .none }
+        switch json.typeName {
+        case "replyMarkupInlineKeyboard":
+            let rawRows = json["rows"].arrayValue ?? []
+            var rows: [[InlineKeyboardButtonItem]] = []
+            rows.reserveCapacity(rawRows.count)
+            for (rIdx, rawRow) in rawRows.enumerated() {
+                let rawButtons = rawRow.arrayValue ?? []
+                var mappedRow: [InlineKeyboardButtonItem] = []
+                mappedRow.reserveCapacity(rawButtons.count)
+                for (cIdx, btn) in rawButtons.enumerated() {
+                    let text = btn["text"].stringValue ?? ""
+                    guard text.isEmpty == false else { continue }
+                    let iconEmojiId = btn["icon_custom_emoji_id"].int64Value
+                    let btnType = btn["type"]
+                    let action: InlineButtonAction? = switch btnType.typeName {
+                    case "inlineKeyboardButtonTypeCallback", "inlineKeyboardButtonTypeCallbackWithPassword":
+                        .callback(dataBase64: btnType["data"].stringValue ?? "")
+                    case "inlineKeyboardButtonTypeUrl", "inlineKeyboardButtonTypeLoginUrl":
+                        .url(btnType["url"].stringValue ?? "")
+                    case "inlineKeyboardButtonTypeWebApp":
+                        .webApp(url: btnType["url"].stringValue ?? "")
+                    case "inlineKeyboardButtonTypeSwitchInline":
+                        .switchInline(
+                            query: btnType["query"].stringValue ?? "",
+                            inCurrentChat: btnType["target_chat"].typeName == "targetChatCurrent"
+                        )
+                    case "inlineKeyboardButtonTypeCopyText":
+                        .copyText(btnType["text"].stringValue ?? text)
+                    case "inlineKeyboardButtonTypeUser":
+                        btnType["user_id"].int64Value.map { .url("tg://user?id=\($0)") }
+                    default:
+                        nil
+                    }
+                    if let action {
+                        mappedRow.append(
+                            InlineKeyboardButtonItem(
+                                id: "ikb-\(rIdx)-\(cIdx)-\(text)",
+                                text: text,
+                                action: action,
+                                iconCustomEmojiId: (iconEmojiId ?? 0) != 0 ? iconEmojiId : nil
+                            )
+                        )
+                    }
+                }
+                if mappedRow.isEmpty == false {
+                    rows.append(mappedRow)
+                }
+            }
+            return rows.isEmpty ? .none : .inlineKeyboard(rows)
+
+        case "replyMarkupShowKeyboard":
+            let rawRows = json["rows"].arrayValue ?? []
+            let rows: [[String]] = rawRows.compactMap { rawRow in
+                let labels = (rawRow.arrayValue ?? []).compactMap { $0["text"].stringValue }.filter { $0.isEmpty == false }
+                return labels.isEmpty ? nil : labels
+            }
+            guard rows.isEmpty == false else { return .none }
+            let placeholder = json["input_field_placeholder"].stringValue.flatMap { $0.isEmpty ? nil : $0 }
+            return .showKeyboard(
+                ReplyKeyboardMarkup(
+                    rows: rows,
+                    isOneTime: json["one_time"].boolValue ?? false,
+                    placeholder: placeholder
+                )
+            )
+
+        case "replyMarkupRemoveKeyboard":
+            return .removeKeyboard
+
+        default:
+            return .none
+        }
+    }
+
+
+}
 }
