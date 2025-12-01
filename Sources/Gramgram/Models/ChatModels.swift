@@ -135,3 +135,66 @@ public struct ChatFolderConfiguration: Identifiable, Hashable, Codable, Sendable
 }
 
 /// Semantic category of a Telegram peer (`chatTypePrivate`, `chatTypeBasicGroup`, `chatTypeSupergroup`, `chatTypeSecret`).
+public enum PeerKind: String, Codable, Hashable, Sendable {
+    case savedMessages
+    case replies
+    case direct
+    case bot
+    case basicGroup
+    case supergroup
+    case channel
+    case secretChat
+
+    public var isGroupOrChannel: Bool {
+        switch self {
+        case .basicGroup, .supergroup, .channel: true
+        default: false
+        }
+    }
+}
+
+/// Live presence, member count, or chat action status (`updateUserStatus` / `updateChatAction`).
+public enum PresenceState: Hashable, Codable, Sendable {
+    case online
+    case lastSeenAt(Date)
+    case recently(String)
+    case action(String)
+    case members(total: Int, online: Int)
+    case subscribers(Int)
+    case bot
+    case savedMessages
+    case offline
+
+    /// Human-readable subtitle text suitable for conversation headers and the inspector.
+    public var subtitle: String {
+        switch self {
+        case .online:
+            return "online"
+        case .lastSeenAt(let date):
+            return "last seen \(date.formatted(.relative(presentation: .named)))"
+        case .recently(let window):
+            return "last seen \(window)"
+        case .action(let description):
+            return description
+        case .members(let total, let online):
+            let noun = total == 1 ? "member" : "members"
+            if online > 0 {
+                return "\(total.formatted()) \(noun), \(online.formatted()) online"
+            } else {
+                return "\(total.formatted()) \(noun)"
+            }
+        case .subscribers(let total):
+            let noun = total == 1 ? "subscriber" : "subscribers"
+            return "\(total.formatted()) \(noun)"
+        case .bot:
+            return "bot"
+        case .savedMessages:
+            return "cloud storage"
+        case .offline:
+            return "offline"
+        }
+    }
+
+    /// Indicates whether an online badge dot should be displayed on the peer's avatar.
+
+}
