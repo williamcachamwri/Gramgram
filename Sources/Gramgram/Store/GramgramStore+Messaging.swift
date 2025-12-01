@@ -3390,5 +3390,56 @@ extension GramgramStore {
     }
 
     /// Mutes or unmutes notifications for `chatId` (`setChatNotificationSettings`) with instant UI feedback and semantic Liquid Glass toast.
+    public func toggleMuteDialog(_ chatId: Int64) async {
+        let currentlyMuted = dialogsById[chatId]?.isMuted ?? false
+        let nextMuted = !currentlyMuted
+        let nextMuteSeconds: Int64 = currentlyMuted ? 0 : 630_720_000
+        let dialogTitle = dialogsById[chatId]?.title
+        if var dialog = dialogsById[chatId] {
+            dialog.isMuted = nextMuted
+            dialogsById[chatId] = dialog
+            rebuildFilteredDialogs()
+        }
+        presentToast(
+            nextMuted ? "Notifications Muted" : "Notifications Unmuted",
+            subtitle: dialogTitle,
+            kind: .muted(nextMuted)
+        )
+        do {
+            _ = try await engine.send([
+                "@type": "setChatNotificationSettings",
+                "chat_id": .int(chatId),
+                "notification_settings": [
+                    "@type": "chatNotificationSettings",
+                    "use_default_mute_for": false,
+                    "mute_for": .int(nextMuteSeconds),
+                    "use_default_sound": true,
+                    "sound_id": 0,
+                    "use_default_show_preview": true,
+                    "show_preview": true,
+                    "use_default_mute_stories": true,
+                    "mute_stories": false,
+                    "use_default_story_sound": true,
+                    "story_sound_id": 0,
+                    "use_default_show_story_sender": true,
+                    "show_story_sender": true,
+                    "use_default_disable_pinned_message_notifications": true,
+                    "disable_pinned_message_notifications": false,
+                    "use_default_disable_mention_notifications": true,
+                    "disable_mention_notifications": false
+                ]
+            ])
+        } catch {
+            if var dialog = dialogsById[chatId] {
+                dialog.isMuted = currentlyMuted
+                dialogsById[chatId] = dialog
+                rebuildFilteredDialogs()
+            }
+            lastErrorMessage = error.message
+            presentToast(error.message, kind: .error)
+        }
+    }
+
+    /// Marks a conversation as unread or read (`toggleChatIsMarkedAsUnread` + `viewMessages`).
 
 }
