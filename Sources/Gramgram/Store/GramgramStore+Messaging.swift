@@ -3701,5 +3701,69 @@ extension GramgramStore {
 
     /// Loads shared media items (`Media`, `GIFs`, `Files`, `Links`, `Voice`) for the Inspector via `searchChatMessages`,
     /// deduplicated and sorted strictly newest-first with validated media dimensions.
+    public func loadSharedMedia(filter: SharedMediaFilter, chatId: Int64? = nil) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        isLoadingSharedMedia = true
+        defer { isLoadingSharedMedia = false }
+
+        guard let resp = try? await engine.send([
+            "@type": "searchChatMessages",
+            "chat_id": .int(targetChatId),
+            "query": "",
+            "from_message_id": 0,
+            "offset": 0,
+            "limit": 60,
+            "filter": ["@type": .string(filter.tdlibFilterType)]
+        ]) else {
+            return
+        }
+
+        let rawItems = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        var seenMessageIds = Set<Int64>()
+        var seenFileIds = Set<Int32>()
+        var validItems: [ChatMessage] = []
+        validItems.reserveCapacity(rawItems.count)
+
+        for item in rawItems {
+            guard seenMessageIds.insert(item.id).inserted else { continue }
+            switch (filter, item.content) {
+            case (.media, .photo(let photo, _)):
+                guard let best = photo.bestDisplayVariant, best.width > 0, best.height > 0 else { continue }
+                guard seenFileIds.insert(best.fileId).inserted else { continue }
+                if let thumb = photo.previewVariant {
+                    downloadFile(fileId: thumb.fileId, priority: 14)
+                }
+            case (.media, .video(let video, _)):
+                guard video.width > 0, video.height > 0 else { continue }
+                guard seenFileIds.insert(video.fileId).inserted else { continue }
+                if let thumbId = video.thumbnailFileId {
+                    downloadFile(fileId: thumbId, priority: 14)
+                }
+            case (.gifs, .animation(let anim, _)):
+                guard anim.width > 0, anim.height > 0 else { continue }
+                guard seenFileIds.insert(anim.fileId).inserted else { continue }
+                if let thumbId = anim.thumbnailFileId {
+                    downloadFile(fileId: thumbId, priority: 14)
+                }
+                downloadFile(fileId: anim.fileId, priority: 10)
+            case (.media, _), (.gifs, _):
+                continue
+            default:
+                break
+            }
+            validItems.append(item)
+        }
+
+        validItems.sort { lhs, rhs in
+            if lhs.timestamp != rhs.timestamp { return lhs.timestamp > rhs.timestamp }
+            return lhs.id > rhs.id
+        }
+
+        if selectedChatId == targetChatId {
+            sharedMediaByFilter[filter] = validItems
+        }
+    }
+
+    /// Presents the full-window media lightbox for `message`.
 
 }
