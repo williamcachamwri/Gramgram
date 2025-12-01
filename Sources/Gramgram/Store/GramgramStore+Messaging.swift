@@ -2661,5 +2661,59 @@ extension GramgramStore {
     }
 
     /// Dismisses transient composer/search states on `Escape`.
+    public func cancelTransientInteraction() {
+        if previewingStickerSetId != nil {
+            previewingStickerSetId = nil
+        } else if activeMediaLightboxMessage != nil {
+            activeMediaLightboxMessage = nil
+        } else if editingMessageId != nil {
+            editingMessageId = nil
+            composerText = selectedDialog?.draftText ?? ""
+        } else if activeReplyTarget != nil {
+            activeReplyTarget = nil
+        } else if isInChatSearchVisible {
+            isInChatSearchVisible = false
+            inChatSearchQuery = ""
+            inChatSearchResults = []
+        }
+    }
+
+    /// Edits a text or media caption message via TDLib (`editMessageText` / `editMessageCaption`).
+    public func editMessage(chatId: Int64, messageId: Int64, newText: String) async {
+        let existing = messagesByChatId[chatId]?.first(where: { $0.id == messageId })
+        let formatted: TDJSON = Self.parseOutboundFormattedTextJSON(newText)
+
+        let isTextMessage: Bool = if case .text = existing?.content { true } else { existing == nil }
+        let req: [String: TDJSON] = if isTextMessage {
+            [
+                "@type": "editMessageText",
+                "chat_id": .int(chatId),
+                "message_id": .int(messageId),
+                "input_message_content": [
+                    "@type": "inputMessageText",
+                    "text": formatted,
+                    "clear_draft": false
+                ]
+            ]
+        } else {
+            [
+                "@type": "editMessageCaption",
+                "chat_id": .int(chatId),
+                "message_id": .int(messageId),
+                "caption": formatted
+            ]
+        }
+
+        do {
+            let updated = try await engine.send(req)
+            if let parsed = parseMessage(updated) {
+                upsertMessage(parsed)
+            }
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Marks a newly sent bubble's `stableRenderIdentity` for a `0.42s` spring entrance animation from the composer.
 
 }
