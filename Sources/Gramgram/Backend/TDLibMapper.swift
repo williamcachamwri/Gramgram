@@ -252,5 +252,54 @@ public enum TDLibMapper {
         )
     }
 
+    public static func parseStickerSet(_ json: TDJSON) -> StickerSetSummary? {
+        guard let setId = json["id"].int64Value else { return nil }
+        let rawStickers = json["stickers"].arrayValue ?? json["covers"].arrayValue ?? []
+        let stickers = rawStickers.compactMap { parseSticker($0) }
+        let thumbId = json["thumbnail"]["file"]["id"].int32Value ?? stickers.first?.fileId
+        return StickerSetSummary(
+            id: setId,
+            title: json["title"].stringValue ?? "Stickers",
+            name: json["name"].stringValue ?? "",
+            thumbnailFileId: thumbId,
+            isInstalled: json["is_installed"].boolValue ?? false,
+            isOfficial: json["is_official"].boolValue ?? false,
+            count: json["size"].intValue ?? stickers.count,
+            stickers: stickers
+        )
+    }
 
+    /// Unpacks TDLib's 5-bit packed waveform byte stream into normalized `0.08 ... 1.0` bars.
+    public static func decodeWaveformBars(base64String: String?, targetCount: Int = 36) -> [Double] {
+        guard let base64String,
+              let data = Data(base64Encoded: base64String),
+              data.isEmpty == false
+        else {
+            return Array(repeating: 0.25, count: targetCount)
+        }
+
+        let bytes = [UInt8](data)
+        let totalSamples = (bytes.count * 8) / 5
+        guard totalSamples > 0 else {
+            return Array(repeating: 0.25, count: targetCount)
+        }
+
+        var rawSamples: [Double] = []
+        rawSamples.reserveCapacity(totalSamples)
+        for sampleIndex in 0..<totalSamples {
+            let bitOffset = sampleIndex * 5
+            let byteIndex = bitOffset / 8
+            let bitShift = bitOffset % 8
+            var word = UInt16(bytes[byteIndex])
+            if byteIndex + 1 < bytes.count {
+                word |= UInt16(bytes[byteIndex + 1]) << 8
+            }
+            let fiveBit = (word >> bitShift) & 0x1F
+            let normalized = max(Double(fiveBit) / 31.0, 0.08)
+            rawSamples.append(normalized)
+        }
+
+        guard rawSamples.count != targetCount else { return rawSamples }
+
+}
 }
