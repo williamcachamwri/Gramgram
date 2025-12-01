@@ -1454,5 +1454,49 @@ extension GramgramStore {
 
     /// Fetches `getChatAdministrators(chat_id:)` for groups & supergroups and backfills `Owner` / `Admin` / custom rank pills
     /// onto cached messages (`1:1 tdesktop` `HistoryView::Message::refreshRightBadge` in `history_view_message.cpp:1105`).
+    internal func hydrateChatAdministratorsForBadges(chatId: Int64) async {
+        guard let kind = dialogsById[chatId]?.kind, kind == .basicGroup || kind == .supergroup else { return }
+        guard let resp = try? await engine.send([
+            "@type": "getChatAdministrators",
+            "chat_id": .int(chatId)
+        ]), resp.typeName == "chatAdministrators" else { return }
+
+        var adminMap: [Int64: (title: String, kind: SenderRoleBadgeKind)] = [:]
+        for item in resp["administrators"].arrayValue ?? [] {
+            guard let uid = item["user_id"].int64Value, uid != 0 else { continue }
+            let isOwner = item["is_owner"].boolValue ?? false
+            let custom = (item["custom_title"].stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = custom.isEmpty ? (isOwner ? "Owner" : "Admin") : custom
+            adminMap[uid] = (title, isOwner ? .owner : .admin)
+        }
+        chatAdminsByChatId[chatId] = adminMap
+
+        guard var list = messagesByChatId[chatId], !list.isEmpty else { return }
+        var didMutate = false
+        for idx in list.indices {
+            guard !list[idx].isChannelPost else { continue }
+            if let uid = list[idx].senderUserId, let entry = adminMap[uid] {
+                if list[idx].senderCustomTitle != entry.title || list[idx].senderRoleBadgeKind != entry.kind {
+                    list[idx].senderCustomTitle = entry.title
+                    list[idx].senderRoleBadgeKind = entry.kind
+                    didMutate = true
+                }
+            }
+        }
+        if didMutate {
+            messagesByChatId[chatId] = list
+            if selectedChatId == chatId {
+                syncActiveChatDerivedMessages()
+            }
+        }
+    }
+
+    internal func upsertMessage(_ message: ChatMessage) {
+        upsertMessageWithoutSync(message)
+        if message.chatId == selectedChatId {
+            syncActiveChatDerivedMessages()
+        }
+    }
+
 
 }
