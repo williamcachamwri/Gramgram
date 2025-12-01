@@ -1364,3 +1364,53 @@ extension GramgramStore {
     }
 
     /// Sends a map coordinate (`inputMessageLocation`) or named place (`inputMessageVenue`) to `chatId`.
+    public func sendLocationMessage(
+        latitude: Double,
+        longitude: Double,
+        horizontalAccuracy: Double = 0,
+        venueTitle: String? = nil,
+        venueAddress: String? = nil,
+        chatId: Int64? = nil
+    ) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
+
+        let locationNode: TDJSON = [
+            "@type": "location",
+            "latitude": .double(latitude),
+            "longitude": .double(longitude),
+            "horizontal_accuracy": .double(horizontalAccuracy)
+        ]
+
+        let cleanVenueTitle = venueTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let content: TDJSON = if cleanVenueTitle.isEmpty == false {
+            [
+                "@type": "inputMessageVenue",
+                "venue": [
+                    "@type": "venue",
+                    "location": locationNode,
+                    "title": .string(cleanVenueTitle),
+                    "address": .string(venueAddress?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
+                    "provider": "",
+                    "id": "",
+                    "type": ""
+                ]
+            ]
+        } else {
+            [
+                "@type": "inputMessageLocation",
+                "location": locationNode,
+                "live_period": 0,
+                "heading": 0,
+                "proximity_alert_radius": 0
+            ]
+        }
+
+
+}
