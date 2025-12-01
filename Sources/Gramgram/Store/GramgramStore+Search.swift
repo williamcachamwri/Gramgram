@@ -749,5 +749,74 @@ extension GramgramStore {
         )
     }
 
+    private func executeGlobalMessagesSearch(
+        trimmedQuery: String,
+        cacheToken: String,
+        expectedGeneration: UInt64,
+        isLoadMore: Bool
+    ) async {
+        guard !trimmedQuery.isEmpty else { return }
+
+        let chatListSpec: TDJSON = switch selectedChatList {
+        case .main:
+            ["@type": "chatListMain"]
+        case .archive:
+            ["@type": "chatListArchive"]
+        case .folder(let fid):
+            ["@type": "chatListFolder", "chat_folder_id": .int(Int64(fid))]
+        }
+
+        let req: [String: TDJSON] = [
+            "@type": "searchMessages",
+            "chat_list": chatListSpec,
+            "query": .string(trimmedQuery),
+            "offset": .string(isLoadMore ? sidebarSearchNextGlobalOffset : ""),
+            "limit": 50,
+            "filter": ["@type": "searchMessagesFilterEmpty"]
+        ]
+
+        guard let resp = try? await engine.send(req),
+              !Task.isCancelled,
+              sidebarSearchGeneration == expectedGeneration
+        else { return }
+
+        let rawMessages = resp["messages"].arrayValue ?? []
+        var missingChatIds: Set<Int64> = []
+        for raw in rawMessages {
+            if let cid = raw["chat_id"].int64Value, dialogsById[cid] == nil {
+                missingChatIds.insert(cid)
+            }
+        }
+        var didIngestMissing = false
+        for cid in missingChatIds {
+            if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cid)]) {
+                ingestChatWithoutRebuild(chatJson)
+                didIngestMissing = true
+            }
+        }
+        if didIngestMissing {
+            rebuildFilteredDialogs()
+        }
+
+        guard !Task.isCancelled, sidebarSearchGeneration == expectedGeneration else { return }
+
+        let parsedMessages = rawMessages.compactMap { parseMessage($0) }
+        let totalCount = resp["total_count"].intValue ?? parsedMessages.count
+        let nextOffset = resp["next_offset"].stringValue ?? ""
+        let mapped = parsedMessages.map {
+            makeSearchedMessageItem(from: $0, query: trimmedQuery, isSingleChatScope: false)
+        }
+
+        applyFetchedSearchPage(
+            mapped: mapped,
+            totalCount: totalCount,
+            nextFromMessageId: 0,
+            nextGlobalOffset: nextOffset,
+            hasMore: !nextOffset.isEmpty && !mapped.isEmpty,
+            cacheToken: cacheToken,
+            isLoadMore: isLoadMore
+        )
+    }
+
 
 }
