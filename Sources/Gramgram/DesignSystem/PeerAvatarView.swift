@@ -438,5 +438,25 @@ public struct PeerAvatarView: View {
             }
     }
 
+    private var accessibilitySummary: String {
+        switch resolvedSpecialKind {
+        case .savedMessages:
+            return "Saved Messages"
+        case .replies:
+            return "Replies"
+        case .archivedChats:
+            return "Archived Chats"
+        case .deletedAccount:
+            return "Deleted Account"
+        case .none:
+            let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let base = cleanTitle.isEmpty ? "Contact" : cleanTitle
+            return isOnline ? "\(base), online" : base
+        }
+    }
+}
 
+private struct AvatarLoadTaskID: Equatable {
+    let url: URL?
+    let bucket: Int
 }
