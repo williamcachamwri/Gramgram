@@ -50,3 +50,67 @@ public enum GramgramTypography {
 }
 
 /// Fluid, interruptible spring curves grounded in Apple's Designing Fluid Interfaces principles.
+public enum GramgramMotion {
+    /// Critically damped default spring (`dampingFraction = 1.0`) — fast, calm, zero overshoot.
+    public static let structural = Animation.spring(response: 0.26, dampingFraction: 1.0)
+
+    /// Snappy micro-transition for pointer hover, focus rings, and icon morphs.
+    public static let hover = Animation.spring(response: 0.18, dampingFraction: 1.0)
+
+    /// Tactile UI pop spring for Tapback reactions and symbol transitions.
+    public static let symbolPop = Animation.spring(response: 0.30, dampingFraction: 0.68)
+
+    /// Under-damped spring reserved strictly for momentum-carrying gesture releases.
+    public static let momentum = Animation.spring(response: 0.32, dampingFraction: 0.82)
+
+    /// Resolves an animation respecting the user's Reduce Motion accessibility preference.
+    public static func resolved(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+        reduceMotion ? .easeInOut(duration: 0.14) : animation
+    }
+
+    /// Progressive rubber-band boundary resistance (`constant = 0.55`).
+    public static func rubberband(_ overshoot: CGFloat, dimension: CGFloat, constant: CGFloat = 0.55) -> CGFloat {
+        guard dimension > 0 else { return 0 }
+        let magnitude = abs(overshoot)
+        let damped = (magnitude * dimension * constant) / (dimension + constant * magnitude)
+        return overshoot >= 0 ? damped : -damped
+    }
+}
+
+/// Authentic 7-slot Telegram peer color palette (`peerId % 7`) with accessible Light/Dark variants.
+public enum TelegramPeerColor: Int, CaseIterable, Hashable, Codable, Sendable {
+    case red = 0
+    case orange = 1
+    case violet = 2
+    case green = 3
+    case cyan = 4
+    case blue = 5
+    case pink = 6
+
+    /// Deterministically maps any TDLib user, group, or negative supergroup/channel ID to `0..<7`.
+    public init(peerID: Int64) {
+        let normalized: Int64 = peerID == .min ? 0 : abs(peerID)
+        let slot = Int(normalized % 7)
+        self = TelegramPeerColor(rawValue: slot) ?? .blue
+    }
+
+    /// Maps `PeerColorSlot` (`Models/ChatModels.swift`) onto `TelegramPeerColor`.
+    public init(slot: PeerColorSlot) {
+        self = TelegramPeerColor(rawValue: slot.rawValue) ?? .blue
+    }
+
+    /// Maps legacy `AvatarPalette` values onto the authentic 7-slot Telegram peer palette.
+    public init(avatarPalette: AvatarPalette) {
+        switch avatarPalette {
+        case .coral: self = .red
+        case .amber: self = .orange
+        case .indigo: self = .violet
+        case .emerald: self = .green
+        case .teal: self = .cyan
+        case .cerulean, .sapphire, .slate: self = .blue
+        }
+    }
+
+    /// Two-stop subtle top-to-bottom avatar monogram fill calibrated for crisp white initials.
+
+}
