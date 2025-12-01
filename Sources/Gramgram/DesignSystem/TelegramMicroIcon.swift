@@ -298,5 +298,63 @@ public struct TelegramReadCheckmarksView: View {
         .accessibilityLabel(accessibilityStatusDescription)
     }
 
-
+    private var accessibilityStatusDescription: String {
+        switch status {
+        case .sending: "Sending"
+        case .failed: "Not Delivered"
+        case .sent: "Delivered"
+        case .read: "Read"
+        }
+    }
 }
+
+/// Crisp vector Telegram Premium VIP star badge (`#6B73FF -> #9B59FF -> #DF57BC`) for Premium users,
+/// bots, and groups/channels when no custom emoji status sticker is set (or while custom emoji stickers load).
+///
+/// Consumes `0.0%` idle CPU (pure vector `Shape`, zero timers) and supports optional `monochromeTint`
+/// (e.g., `.white` when rendered on a selected iMessage Blue sidebar row).
+public struct TelegramPremiumStarBadge: View {
+    public let size: CGFloat
+    public let monochromeTint: Color?
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init(
+        size: CGFloat = 13,
+        monochromeTint: Color? = nil
+    ) {
+        self.size = size
+        self.monochromeTint = monochromeTint
+    }
+
+    public var body: some View {
+        let starShape = TelegramPremiumStarShape()
+
+        Group {
+            if let monochromeTint {
+                starShape
+                    .fill(monochromeTint)
+            } else {
+                starShape
+                    .fill(GramgramPalette.telegramPremiumGradient)
+                    .overlay {
+                        starShape
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(contrast == .increased ? 0.34 : 0.24),
+                                        Color.clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .center
+                                )
+                            )
+                    }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel("Telegram Premium")
+    }
+}
+
+/// Smoothly filleted 5-point Telegram Premium star vector shape with optical vertical centering.
