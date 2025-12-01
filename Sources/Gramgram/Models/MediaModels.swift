@@ -196,5 +196,47 @@ public struct AnimationAttachment: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// Aspect ratio clamped to crisp chat display proportions.
+    public var aspectRatio: Double {
+        guard height > 0 else { return 1.33 }
+        return min(max(Double(width) / Double(height), 0.4), 2.8)
+    }
+
+    /// Creates an animation attachment value.
+    public init(
+        fileId: Int32,
+        remoteFileId: String? = nil,
+        fileName: String,
+        mimeType: String,
+        width: Int,
+        height: Int,
+        durationSeconds: Int = 0,
+        byteSize: Int64 = 0,
+        thumbnailFileId: Int32? = nil,
+        minithumbnail: MinithumbnailData? = nil,
+        hasSpoiler: Bool = false
+    ) {
+        self.fileId = fileId
+        self.remoteFileId = remoteFileId
+        self.fileName = fileName
+        self.mimeType = mimeType
+        self.width = width
+        self.height = height
+        self.durationSeconds = durationSeconds
+        self.byteSize = byteSize
+        self.thumbnailFileId = thumbnailFileId
+        self.minithumbnail = minithumbnail
+        self.hasSpoiler = hasSpoiler
+    }
+}
+
+/// Rendering format of a Telegram sticker (`StickerFormat`).
+public enum StickerFormatKind: String, Hashable, Codable, Sendable {
+    case webp
+    case tgs
+    case webm
+}
+
+/// Static, Lottie, or WebM video sticker item (`sticker` / `messageSticker` / `animatedEmoji`).
+public struct StickerItem: Identifiable, Hashable, Codable, Sendable {
 
 }
