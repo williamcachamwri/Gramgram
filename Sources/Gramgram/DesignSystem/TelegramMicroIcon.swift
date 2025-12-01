@@ -188,3 +188,60 @@ public typealias TelegramMicroIcon<Trigger: Equatable & Sendable> = AnimatedSymb
 
 /// Apple Messages inline composer trailing control morphing smoothly between `waveform` (voice note)
 /// and the iMessage Blue `arrow.up.circle.fill` (or `checkmark.circle.fill` when editing) send button.
+public struct ComposerActionMorphIcon: View {
+    public let hasSendableContent: Bool
+    public let isEditingMessage: Bool
+    public let sendTrigger: Int
+    public let size: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        hasSendableContent: Bool,
+        isEditingMessage: Bool = false,
+        sendTrigger: Int = 0,
+        size: CGFloat = 24
+    ) {
+        self.hasSendableContent = hasSendableContent
+        self.isEditingMessage = isEditingMessage
+        self.sendTrigger = sendTrigger
+        self.size = size
+    }
+
+    public var body: some View {
+        ZStack {
+            if hasSendableContent {
+                AnimatedSymbolIcon(
+                    systemName: isEditingMessage ? "checkmark.circle.fill" : "arrow.up.circle.fill",
+                    preset: .sendLaunch,
+                    trigger: sendTrigger,
+                    size: size,
+                    weight: .semibold,
+                    foreground: GramgramPalette.iMessageBlue
+                )
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .scale(scale: 0.55).combined(with: .opacity)
+                )
+            } else {
+                Image(systemName: "waveform")
+                    .font(.system(size: max(14, size - 8), weight: .medium))
+                    .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                    .frame(width: size, height: size)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .scale(scale: 0.65).combined(with: .opacity)
+                    )
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(GramgramMotion.resolved(GramgramMotion.symbolPop, reduceMotion: reduceMotion), value: hasSendableContent)
+        .animation(GramgramMotion.resolved(GramgramMotion.symbolPop, reduceMotion: reduceMotion), value: isEditingMessage)
+    }
+}
+
+/// Crisp Telegram / iMessage outgoing delivery indicator supporting `.sending` clock, single `.sent` check,
+/// staggered double `.read` checkmarks, and red `.failed` (`!`) badge with zero idle CPU.
