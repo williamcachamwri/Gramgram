@@ -263,5 +263,47 @@ extension GramgramStore {
     }
 
     /// Sidebar pagination hook; no-ops cleanly once `loadChats` has already reached `404`.
+    public func loadMoreChats(in list: ChatListSelection? = nil) async {
+        let target = list ?? selectedChatList
+        guard hasLoadedAllChats.contains(target) == false else { return }
+        await loadChatsExhaustively(for: target)
+    }
+
+    private func hydrateFromGetChats(for list: ChatListSelection, limit: Int) async {
+        guard let resp = try? await engine.send([
+            "@type": "getChats",
+            "chat_list": TDLibMapper.serializeChatList(list),
+            "limit": .int(Int64(limit))
+        ]),
+        let chatIds = resp["chat_ids"].arrayValue?.compactMap(\.int64Value),
+        chatIds.isEmpty == false
+        else {
+            return
+        }
+
+        var didMutate = false
+        for (index, chatId) in chatIds.enumerated() {
+            if dialogsById[chatId] == nil {
+                if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
+                    ingestChatWithoutRebuild(chatJson)
+                    didMutate = true
+                }
+            }
+            if var dialog = dialogsById[chatId], dialog.sortOrder(in: list) == 0 {
+                // Guarantee chats explicitly returned by `getChats(list)` are never hidden by an empty/pending position
+                let fallbackOrder = Int64(10_000_000 - index)
+                applySinglePosition(
+                    ChatListPositionEntry(list: list, order: fallbackOrder, isPinned: false),
+                    to: &dialog.positions
+                )
+                dialogsById[chatId] = dialog
+                didMutate = true
+            }
+        }
+        if didMutate {
+            rebuildFilteredDialogs()
+        }
+    }
+
 
 }
