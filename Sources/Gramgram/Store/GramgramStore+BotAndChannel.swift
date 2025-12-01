@@ -517,5 +517,141 @@ extension GramgramStore {
         let sanitizedURL = Self.sanitizeBotWebAppURLString(trimmedRaw)
 
         // Helper trying `openWebApp` with themed params first, then minimal params
+        func tryOpenWebApp(urlCandidate: String) async -> (url: URL, launchId: Int64)? {
+            for params in [openParams, minimalParams] {
+                if let resp = try? await engine.send([
+                    "@type": "openWebApp",
+                    "chat_id": .int(resolvedChatId),
+                    "bot_user_id": .int(resolvedBotId),
+                    "url": .string(urlCandidate),
+                    "topic_id": .null,
+                    "reply_to": .null,
+                    "parameters": params
+                ]),
+                let urlStr = Optional(Self.sanitizeBotWebAppURLString(resp["url"].stringValue)),
+                !urlStr.isEmpty,
+                let resolvedURL = URL(string: urlStr) {
+                    return (resolvedURL, Self.parseWebAppLaunchId(resp))
+                }
+            }
+            return nil
+        }
 
-}
+        // 1. Explicit WebApp URL: pass `trimmedRaw` (`menu://https://...`) FIRST so TDLib sets `from_bot_menu = true`!
+        if !sanitizedURL.isEmpty {
+            var candidates: [String] = []
+            if !trimmedRaw.isEmpty {
+                candidates.append(trimmedRaw)
+            }
+            if sanitizedURL != trimmedRaw {
+                candidates.append(sanitizedURL)
+                candidates.append("menu://\(sanitizedURL)")
+            }
+            for candidate in candidates {
+                if let opened = await tryOpenWebApp(urlCandidate: candidate) {
+                    activeWebAppSession = ActiveWebAppSession(
+                        chatId: resolvedChatId,
+                        botUserId: resolvedBotId,
+                        botTitle: botTitle,
+                        launchId: opened.launchId,
+                        url: opened.url
+                    )
+                    return
+                }
+            }
+
+            for params in [openParams, minimalParams] {
+                if let resp = try? await engine.send([
+                    "@type": "getWebAppUrl",
+                    "bot_user_id": .int(resolvedBotId),
+                    "url": .string(sanitizedURL),
+                    "parameters": params
+                ]),
+                let urlStr = Optional(Self.sanitizeBotWebAppURLString(resp["url"].stringValue)),
+                !urlStr.isEmpty,
+                let resolvedURL = URL(string: urlStr) {
+                    activeWebAppSession = ActiveWebAppSession(
+                        chatId: resolvedChatId,
+                        botUserId: resolvedBotId,
+                        botTitle: botTitle,
+                        launchId: 0,
+                        url: resolvedURL
+                    )
+                    return
+                }
+            }
+        }
+
+        // 2. Main Mini App (`getMainWebApp`) or Bot Menu Button (`getMenuButton` -> `openWebApp` with `menu://...`)
+        for params in [openParams, minimalParams] {
+            if let resp = try? await engine.send([
+                "@type": "getMainWebApp",
+                "chat_id": .int(resolvedChatId),
+                "bot_user_id": .int(resolvedBotId),
+                "start_parameter": .string(startParameter),
+                "parameters": params
+            ]),
+            let urlStr = Optional(Self.sanitizeBotWebAppURLString(resp["url"].stringValue)),
+            !urlStr.isEmpty,
+            let resolvedURL = URL(string: urlStr) {
+                activeWebAppSession = ActiveWebAppSession(
+                    chatId: resolvedChatId,
+                    botUserId: resolvedBotId,
+                    botTitle: botTitle,
+                    launchId: Self.parseWebAppLaunchId(resp),
+                    url: resolvedURL
+                )
+                return
+            }
+        }
+
+        if let openedEmpty = await tryOpenWebApp(urlCandidate: "") {
+            activeWebAppSession = ActiveWebAppSession(
+                chatId: resolvedChatId,
+                botUserId: resolvedBotId,
+                botTitle: botTitle,
+                launchId: openedEmpty.launchId,
+                url: openedEmpty.url
+            )
+            return
+        }
+
+        if sanitizedURL.isEmpty {
+            if let rawMenuURL = dialogsById[resolvedChatId]?.botMenuButton?.url,
+               !Self.sanitizeBotWebAppURLString(rawMenuURL).isEmpty {
+                await launchBotWebApp(chatId: resolvedChatId, botUserId: resolvedBotId, rawURL: rawMenuURL, isDark: isDark)
+                return
+            }
+
+            if let menuResp = try? await engine.send([
+                "@type": "getMenuButton",
+                "user_id": .int(resolvedBotId)
+            ]), let rawMenuURL = menuResp["url"].stringValue,
+               !Self.sanitizeBotWebAppURLString(rawMenuURL).isEmpty {
+                await launchBotWebApp(chatId: resolvedChatId, botUserId: resolvedBotId, rawURL: rawMenuURL, isDark: isDark)
+                return
+            }
+        }
+
+        if !sanitizedURL.isEmpty,
+           let fallbackURL = URL(string: sanitizedURL),
+           let sc = fallbackURL.scheme?.lowercased(),
+           (sc == "https" || sc == "http") {
+            activeWebAppSession = ActiveWebAppSession(
+                chatId: resolvedChatId,
+                botUserId: resolvedBotId,
+                botTitle: botTitle,
+                launchId: 0,
+                url: fallbackURL
+            )
+            return
+        }
+
+        presentNativeAlert(
+            title: botTitle,
+            message: "This bot has not configured an active Mini Web App."
+        )
+    }
+
+    /// Launches a direct-link Mini App (`https://t.me/<bot>/<short_name>?startapp=...` or `https://t.me/<bot>?startapp=...`)
+    /// using TDLib `searchPublicChat` + `searchWebApp` + `getWebAppLinkUrl` / `getMainWebApp`.
