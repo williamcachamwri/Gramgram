@@ -337,5 +337,48 @@ public enum GramgramPalette {
         endPoint: .bottomTrailing
     )
 
+    // MARK: - Exact iMessage Content-Layer Surfaces (Zero Glass, Zero Radial Blobs)
+
+    /// Outgoing message bubble fill: exact iMessage Blue (`#0A84FF` Dark / `#007AFF` Light — NEVER green).
+    public static func outgoingBubbleFill(colorScheme: ColorScheme, highContrast: Bool = false) -> Color {
+        switch (colorScheme, highContrast) {
+        case (.dark, true):
+            Color(red: 0.00, green: 0.44, blue: 0.96)
+        case (.dark, false):
+            iMessageBlueDark
+        case (.light, true):
+            Color(red: 0.00, green: 0.40, blue: 0.88)
+        case (.light, false):
+            iMessageBlueLight
+        @unknown default:
+            iMessageBlue
+        }
+    }
+
+    /// Incoming message bubble fill: exact iMessage Gray (`#262629` Dark / `#E9E9EB` Light, zero border in standard contrast).
+    public static func incomingBubbleFill(colorScheme: ColorScheme, highContrast: Bool = false) -> Color {
+        switch (colorScheme, highContrast) {
+        case (.dark, true):
+            Color(red: 48.0 / 255.0, green: 48.0 / 255.0, blue: 52.0 / 255.0)
+        case (.dark, false):
+            iMessageIncomingDark
+        case (.light, true):
+            Color(red: 222.0 / 255.0, green: 222.0 / 255.0, blue: 226.0 / 255.0)
+        case (.light, false):
+            iMessageIncomingLight
+        @unknown default:
+            iMessageIncomingLight
+        }
+    }
+
+    /// Exact Apple Messages conversation stage background (`#161618` in Dark Mode, `#FFFFFF` in Light Mode).
+    public static func conversationCanvas(colorScheme: ColorScheme, highContrast: Bool = false) -> Color {
+        if highContrast {
+            return colorScheme == .dark ? Color(red: 14.0 / 255.0, green: 14.0 / 255.0, blue: 16.0 / 255.0) : .white
+        }
+        return colorScheme == .dark ? iMessageCanvasDark : iMessageCanvasLight
+    }
+
+    /// Code block surface background inside iMessage bubbles or cards.
 
 }
