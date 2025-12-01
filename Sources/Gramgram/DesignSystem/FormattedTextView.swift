@@ -693,6 +693,146 @@ private enum InlineParagraphBuilder {
             )
         }
 
+        var boundaries: Set<Int> = [utf16Range.lowerBound, utf16Range.upperBound]
+        for span in overlapping {
+            boundaries.insert(max(utf16Range.lowerBound, min(span.offset, utf16Range.upperBound)))
+            boundaries.insert(max(utf16Range.lowerBound, min(span.offset + span.length, utf16Range.upperBound)))
+        }
+        let sortedPoints = boundaries.sorted()
+
+        var slices: [InlineRunSlice] = []
+        var containsSpoiler = false
+        var containsResolvedCustomEmoji = false
+        var actionTable: [String: FormattedEntityAction] = [:]
+        let displayEmojiPointSize = max(14, round(baseFontSize + 3))
+
+        for idx in 0..<(sortedPoints.count - 1) {
+            let segStart = sortedPoints[idx]
+            let segEnd = sortedPoints[idx + 1]
+            guard segEnd > segStart else { continue }
+
+            let segmentText = UTF16SafeSlicer.substring(in: sourceText, range: segStart..<segEnd)
+            guard !segmentText.isEmpty else { continue }
+
+            var slice = InlineRunSlice(text: segmentText)
+            for span in overlapping {
+                let sStart = max(utf16Range.lowerBound, span.offset)
+                let sEnd = min(utf16Range.upperBound, span.offset + span.length)
+                guard segStart >= sStart && segEnd <= sEnd else { continue }
+
+                switch span.kind {
+                case .bold:
+                    slice.isBold = true
+                case .italic:
+                    slice.isItalic = true
+                case .underline:
+                    slice.isUnderline = true
+                case .strikethrough:
+                    slice.isStrikethrough = true
+                case .spoiler:
+                    slice.isSpoiler = true
+                    containsSpoiler = true
+                case .code:
+                    slice.isInlineCode = true
+                case .textUrl(let rawURL):
+                    if let parsed = normalizedWebURL(rawURL) {
+                        let token = "act-\(span.offset)-\(span.length)"
+                        actionTable[token] = .url(parsed)
+                        slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                    }
+                case .url:
+                    let fullSpanText = UTF16SafeSlicer.substring(in: sourceText, range: sStart..<sEnd)
+                    if let parsed = normalizedWebURL(fullSpanText) {
+                        let token = "act-\(span.offset)-\(span.length)"
+                        actionTable[token] = .url(parsed)
+                        slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                    }
+                case .mention:
+                    let mentionText = UTF16SafeSlicer.substring(in: sourceText, range: sStart..<sEnd)
+                    let token = "act-\(span.offset)-\(span.length)"
+                    actionTable[token] = .mention(mentionText)
+                    slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                case .mentionName(let userId):
+                    let mentionText = UTF16SafeSlicer.substring(in: sourceText, range: sStart..<sEnd)
+                    let token = "act-\(span.offset)-\(span.length)"
+                    actionTable[token] = .mentionUser(userID: userId, text: mentionText)
+                    slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                case .hashtag:
+                    let tag = UTF16SafeSlicer.substring(in: sourceText, range: sStart..<sEnd)
+                    let token = "act-\(span.offset)-\(span.length)"
+                    actionTable[token] = .hashtag(tag)
+                    slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                case .cashtag:
+                    let tag = UTF16SafeSlicer.substring(in: sourceText, range: sStart..<sEnd)
+                    let token = "act-\(span.offset)-\(span.length)"
+                    actionTable[token] = .cashtag(tag)
+                    slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                case .botCommand:
+                    let cmd = UTF16SafeSlicer.substring(in: sourceText, range: sStart..<sEnd)
+                    let token = "act-\(span.offset)-\(span.length)"
+                    actionTable[token] = .botCommand(cmd)
+                    slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                case .emailAddress:
+                    let email = UTF16SafeSlicer.substring(in: sourceText, range: sStart..<sEnd)
+                    let token = "act-\(span.offset)-\(span.length)"
+                    actionTable[token] = .email(email)
+                    slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                case .phoneNumber:
+                    let phone = UTF16SafeSlicer.substring(in: sourceText, range: sStart..<sEnd)
+                    let token = "act-\(span.offset)-\(span.length)"
+                    actionTable[token] = .phoneNumber(phone)
+                    slice.actionURL = URL(string: "gramgram-entity://\(token)")
+                case .customEmoji(let customEmojiId):
+                    if segStart == sStart {
+                        slice.customEmojiId = customEmojiId
+                        if let rawEmojiImage = customEmojiLookup?.resolve(customEmojiId, baseFontSize + 4) {
+                            slice.customEmojiImage = sizedInlineEmojiImage(
+                                rawEmojiImage,
+                                displayPointSize: displayEmojiPointSize
+                            )
+                        } else {
+                            slice.customEmojiImage = transparentPlaceholderEmojiImage(
+                                displayPointSize: displayEmojiPointSize
+                            )
+                        }
+                        containsResolvedCustomEmoji = true
+                    } else {
+                        slice.isSuppressedCustomEmojiContinuation = true
+                    }
+                case .pre, .preCode, .blockquote, .expandableBlockquote:
+                    break
+                }
+            }
+
+            if !slice.isSuppressedCustomEmojiContinuation {
+                slices.append(slice)
+            }
+        }
+
+        if !containsSpoiler && !containsResolvedCustomEmoji {
+            // Merge into a single unified AttributedString for 120fps native rendering
+            var fullAttributed = AttributedString()
+            for slice in slices {
+                fullAttributed.append(
+                    makeAttributedPiece(
+                        for: slice,
+                        baseFontSize: baseFontSize,
+                        isOutgoingBubble: isOutgoingBubble,
+                        colorScheme: colorScheme,
+                        defaultForeground: defaultForeground,
+                        linkColor: linkColor
+                    )
+                )
+            }
+            return PrebuiltParagraphPlan(
+                composedText: Text(fullAttributed),
+                singleAttributedString: fullAttributed,
+                containsSpoiler: false,
+                containsCustomEmoji: false,
+                actionTable: actionTable
+            )
+        }
+
 
 }
 }
