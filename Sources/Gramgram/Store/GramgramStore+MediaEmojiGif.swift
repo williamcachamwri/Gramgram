@@ -515,5 +515,57 @@ extension GramgramStore {
         }
     }
 
+    // MARK: - Stickers
+
+    /// Loads the user's installed sticker sets (`getInstalledStickerSets`) and hydrates the top packs.
+    @discardableResult
+    public func getInstalledStickerSets() async -> [StickerSetSummary] {
+        guard authState.isReady,
+              let resp = try? await engine.send([
+                  "@type": "getInstalledStickerSets",
+                  "sticker_type": ["@type": "stickerTypeRegular"]
+              ])
+        else {
+            return installedStickerSets
+        }
+
+        harvestFilesRecursively(from: resp)
+        var summaries = (resp["sets"].arrayValue ?? []).compactMap(TDLibMapper.parseStickerSet)
+
+        // Hydrate full sticker lists for the top 6 installed sets so the picker renders immediately
+        for idx in summaries.indices.prefix(6) where summaries[idx].stickers.count <= 1 {
+            if let full = await getStickerSet(setId: summaries[idx].id) {
+                summaries[idx] = full
+            }
+        }
+        installedStickerSets = summaries
+
+        if let recentResp = try? await engine.send(["@type": "getRecentStickers", "is_attached": false]) {
+            harvestFilesRecursively(from: recentResp)
+            recentStickers = (recentResp["stickers"].arrayValue ?? []).compactMap { TDLibMapper.parseSticker($0) }
+        }
+        return summaries
+    }
+
+    /// Loads trending sticker sets (`getTrendingStickerSets`).
+    @discardableResult
+    public func getTrendingStickerSets() async -> [StickerSetSummary] {
+        guard authState.isReady,
+              let resp = try? await engine.send([
+                  "@type": "getTrendingStickerSets",
+                  "sticker_type": ["@type": "stickerTypeRegular"],
+                  "offset": 0,
+                  "limit": 20
+              ])
+        else {
+            return trendingStickerSets
+        }
+        harvestFilesRecursively(from: resp)
+        let sets = (resp["sets"].arrayValue ?? []).compactMap(TDLibMapper.parseStickerSet)
+        trendingStickerSets = sets
+        return sets
+    }
+
+    /// Opens the full Telegram Sticker Pack preview sheet for `setId`.
 
 }
