@@ -133,5 +133,40 @@ public final class FloatingCallPanelController {
     }
 
     /// Immediately hides and closes the floating call panel, optionally marking `dismissingCallId` as dismissed.
+    public func hide(dismissingCallId: Int32? = nil) {
+        if let dismissingCallId {
+            dismissedCallIds.insert(dismissingCallId)
+        }
+        guard let existing = panel else {
+            isPanelVisible = false
+            return
+        }
+        existing.orderOut(nil)
+        existing.close()
+        self.panel = nil
+        self.isPanelVisible = false
+    }
 
+    /// Alias for `hide()` preserving existing call sites.
+    public func dismiss() {
+        hide()
+    }
+
+    private func positionTopTrailing(panel: NSPanel, size: NSSize) {
+        if let mainWindow = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }) {
+            let winFrame = mainWindow.frame
+            let origin = NSPoint(
+                x: winFrame.maxX - size.width - 8,
+                y: winFrame.maxY - size.height - 32
+            )
+            panel.setFrameOrigin(origin)
+        } else if let screen = NSScreen.main {
+            let visible = screen.visibleFrame
+            let origin = NSPoint(
+                x: visible.maxX - size.width - 12,
+                y: visible.maxY - size.height - 12
+            )
+            panel.setFrameOrigin(origin)
+        }
+    }
 }
