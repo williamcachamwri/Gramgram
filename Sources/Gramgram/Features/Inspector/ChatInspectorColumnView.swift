@@ -413,5 +413,51 @@ public struct ChatInspectorColumnView: View {
         }
     }
 
+    private func openBotMiniAppProminentButton(
+        for dialog: DialogSummary,
+        fullInfo: PeerFullInfo?,
+        menuURL: String?
+    ) -> some View {
+        let usesMainWebApp = dialog.hasMainWebApp || (fullInfo?.hasMainWebApp == true)
+        let buttonTitle: String = {
+            if usesMainWebApp {
+                return "Open App"
+            }
+            let customLabel = (dialog.botMenuButton?.text ?? fullInfo?.botMenuButton?.text ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return customLabel.isEmpty ? "Open App" : customLabel
+        }()
+
+        return Button {
+            let isDark = (colorScheme == .dark)
+            Task {
+                await store.launchBotWebApp(
+                    chatId: dialog.id,
+                    botUserId: dialog.peerId,
+                    rawURL: usesMainWebApp ? nil : menuURL,
+                    isDark: isDark
+                )
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "macwindow")
+                    .font(.system(size: 13.5, weight: .semibold))
+                Text(buttonTitle)
+                    .font(.system(size: 13.5, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(GramgramPalette.iMessageBlue)
+            )
+            .contentShape(.rect(cornerRadius: 12))
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .help("Launch \(dialog.title) Mini Web App")
+    }
+
 
 }
