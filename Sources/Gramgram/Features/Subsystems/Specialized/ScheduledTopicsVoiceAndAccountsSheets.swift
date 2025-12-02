@@ -155,5 +155,64 @@ extension GramgramStore {
         return dir
     }
 
+    // MARK: P1.8 Viewport Media Thumbnail Prefetcher
+
+    internal func prefetchViewportMediaThumbnails(for messages: ArraySlice<ChatMessage>) {
+        for msg in messages {
+            guard msg.selfDestructSeconds == nil else { continue }
+            switch msg.content {
+            case .photo(let photo, _):
+                if let prev = photo.previewVariant, localFileURLs[prev.fileId] == nil {
+                    downloadFile(fileId: prev.fileId, priority: 14)
+                }
+            case .video(let video, _):
+                if let tid = video.thumbnailFileId, localFileURLs[tid] == nil {
+                    downloadFile(fileId: tid, priority: 14)
+                }
+            case .animation(let anim, _):
+                if let tid = anim.thumbnailFileId, localFileURLs[tid] == nil {
+                    downloadFile(fileId: tid, priority: 12)
+                }
+            case .sticker(let st), .animatedEmoji(let st, _):
+                if let tid = st.thumbnailFileId, localFileURLs[tid] == nil {
+                    downloadFile(fileId: tid, priority: 14)
+                } else if st.format == .webp, localFileURLs[st.fileId] == nil {
+                    downloadFile(fileId: st.fileId, priority: 14)
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    // MARK: P1.6 Forum Topic CRUD (`createForumTopic`, `editForumTopic`, `toggleForumTopicIsClosed`, `toggleForumTopicIsPinned`, `deleteForumTopic`)
+
+    public func createNewForumTopic(
+        chatId: Int64,
+        name: String,
+        iconColorRGB: Int32,
+        customEmojiId: Int64 = 0
+    ) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let iconSpec: TDJSON = [
+            "@type": "forumTopicIcon",
+            "color": .int(Int64(iconColorRGB)),
+            "custom_emoji_id": .int(customEmojiId)
+        ]
+        let created = try await engine.send([
+            "@type": "createForumTopic",
+            "chat_id": .int(chatId),
+            "name": .string(trimmed),
+            "is_name_implicit": false,
+            "icon": iconSpec
+        ])
+        loadedForumTopicChatIds.remove(chatId)
+        await loadForumTopics(for: chatId)
+        if let newTopicId = created["forum_topic_id"].int64Value ?? created["message_thread_id"].int64Value, newTopicId != 0 {
+            selectForumTopic(newTopicId)
+        }
+    }
+
 
 }
