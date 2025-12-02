@@ -102,5 +102,48 @@ public struct MediaItemAdjustments: Hashable, Sendable {
         self.normalizedCropRect = MediaEditorGeometry.clampedNormalizedRect(normalizedCropRect)
     }
 
+    public var hasGeometricTransforms: Bool {
+        quarterTurnsClockwise != 0
+            || isFlippedHorizontally
+            || abs(normalizedCropRect.minX) > 0.001
+            || abs(normalizedCropRect.minY) > 0.001
+            || abs(normalizedCropRect.width - 1.0) > 0.001
+            || abs(normalizedCropRect.height - 1.0) > 0.001
+    }
+}
+
+/// Errors thrown during local media staging or archive packaging.
+public enum MediaStagingError: LocalizedError, Sendable {
+    case unreadableSource(String)
+    case zipFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unreadableSource(let name):
+            "Unable to read local file “\(name)”."
+        case .zipFailed(let reason):
+            "Unable to pack ZIP archive: \(reason)"
+        }
+    }
+}
+
+/// Centralized geometry, local staging, ZIP archiving, and Display P3 CoreImage/ImageIO export engine
+/// shared between `PreSendMediaEditorSheet` preview and final TDLib file upload.
+public enum MediaEditorGeometry {
+    private static let minimumNormalizedSpan: CGFloat = 0.12
+
+    /// Shared `~/Library/Caches/Gramgram/staged-uploads/` directory matching `GramgramStore+Messaging`.
+    public static func stagedUploadsDirectory() throws -> URL {
+        let cachesRoot = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let directory = cachesRoot
+            .appendingPathComponent("Gramgram", isDirectory: true)
+            .appendingPathComponent("staged-uploads", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    /// Immediately stages a picked, dropped, or security-scoped file URL into `~/Library/Caches/Gramgram/staged-uploads/`
+    /// (normalizing macOS `\u{202F}` screenshot filenames via `GramgramStore.stageUploadFile`) and verifies a non-empty readable path.
 
 }
