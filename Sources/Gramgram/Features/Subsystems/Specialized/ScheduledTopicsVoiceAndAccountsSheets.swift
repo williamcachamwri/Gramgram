@@ -611,5 +611,125 @@ public struct ScheduledMessagesSheetView: View {
         )
     }
 
+    private func reloadQueue() async {
+        isLoading = true
+        messages = await store.fetchScheduledMessages(for: chatId)
+        isLoading = false
+        if messages.isEmpty, var d = store.dialogsById[chatId] {
+            d.hasScheduledMessages = false
+            store.dialogsById[chatId] = d
+            if store.selectedChatId == chatId { store.selectedDialog = d }
+        }
+    }
+}
+
+// MARK: - 4. Forum Topic Create / Edit Sheet (`P1.6`)
+
+public struct ForumTopicEditorSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let chatId: Int64
+    public let editingTopic: ForumTopicSummary?
+
+    private static let iconColors: [Int32] = [
+        0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F
+    ]
+
+    @State private var topicName: String = ""
+    @State private var selectedColorRGB: Int32 = 0x6FB9F0
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    @Environment(\.dismiss) private var dismiss
+
+    public init(store: GramgramStore, chatId: Int64, editingTopic: ForumTopicSummary? = nil) {
+        self.store = store
+        self.chatId = chatId
+        self.editingTopic = editingTopic
+        self._topicName = State(initialValue: editingTopic?.name ?? "")
+        self._selectedColorRGB = State(initialValue: editingTopic?.iconColorRGB ?? 0x6FB9F0)
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(editingTopic == nil ? "New Forum Topic" : "Edit Topic")
+                    .font(.system(size: 16, weight: .bold))
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(ForumTopicsFloatingBar.topicTintColor(rgb: selectedColorRGB).opacity(0.20))
+                    .frame(width: 44, height: 44)
+                    .overlay {
+                        Text(String(topicName.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased().isEmpty ? "#" : String(topicName.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(ForumTopicsFloatingBar.topicTintColor(rgb: selectedColorRGB))
+                    }
+
+                TextField("Topic name…", text: $topicName)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 13.5))
+            }
+
+            if editingTopic == nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Icon Color")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                    HStack(spacing: 10) {
+                        ForEach(Self.iconColors, id: \.self) { rgb in
+                            let tint = ForumTopicsFloatingBar.topicTintColor(rgb: rgb)
+                            Button {
+                                selectedColorRGB = rgb
+                            } label: {
+                                Circle()
+                                    .fill(tint)
+                                    .frame(width: 26, height: 26)
+                                    .overlay {
+                                        if selectedColorRGB == rgb {
+                                            Circle().strokeBorder(.white, lineWidth: 2.2)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.destructive)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack {
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.glass)
+                Spacer()
+                Button(editingTopic == nil ? "Create Topic" : "Save") {
+                    saveTopic()
+                }
+                .buttonStyle(.glassProminent)
+                .tint(GramgramPalette.iMessageBlue)
+                .disabled(topicName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+            }
+        }
+        .padding(20)
+        .frame(width: 380, height: editingTopic == nil ? 250 : 196)
+    }
+
 
 }
