@@ -731,5 +731,50 @@ public struct MyProfileContactsSheetView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - Actions & Helpers
+
+    private func closeProfileSheet() {
+        store.isMyProfilePresented = false
+        dismiss()
+    }
+
+    private func syncDraftsFromCurrentUser() {
+        guard let user else { return }
+        draftFirstName = user.firstName
+        draftLastName = user.lastName
+        draftUsername = user.username
+        draftBio = user.bio
+    }
+
+    private func commitProfileEdits() {
+        let cleanFirst = draftFirstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleanFirst.isEmpty == false, !isSavingProfile else { return }
+        let cleanLast = draftLastName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBio = String(draftBio.trimmingCharacters(in: .whitespacesAndNewlines).prefix(70))
+        let cleanUsername = draftUsername
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+
+        inlineErrorMessage = nil
+        isSavingProfile = true
+        Task {
+            do {
+                try await store.updateMyProfile(
+                    firstName: cleanFirst,
+                    lastName: cleanLast,
+                    bio: cleanBio,
+                    username: cleanUsername
+                )
+                isSavingProfile = false
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    isEditing = false
+                }
+            } catch {
+                inlineErrorMessage = error.localizedDescription
+                isSavingProfile = false
+            }
+        }
+    }
+
 
 }
