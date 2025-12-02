@@ -447,5 +447,108 @@ public struct ScheduledMessagesSheetView: View {
     @State private var messages: [ChatMessage] = []
     @State private var isLoading = true
     @State private var reschedulingMessage: ChatMessage?
+    @State private var rescheduleDate: Date = Date().addingTimeInterval(3600)
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(store: GramgramStore, chatId: Int64) {
+        self.store = store
+        self.chatId = chatId
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("Scheduled Messages", systemImage: "calendar.badge.clock")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
+
+            Divider().opacity(0.4)
+
+            if isLoading {
+                VStack {
+                    Spacer()
+                    ProgressView("Loading scheduled messages…")
+                    Spacer()
+                }
+            } else if messages.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "calendar.badge.checkmark")
+                        .font(.system(size: 32, weight: .light))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Text("No Scheduled Messages")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Text("Use the + button → Send Later in the composer to schedule messages.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 36)
+                    Spacer()
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(messages) { msg in
+                            scheduledRow(msg)
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+        }
+        .frame(width: 460, height: 480)
+        .task {
+            await reloadQueue()
+        }
+        .popover(item: $reschedulingMessage) { target in
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Reschedule Message")
+                    .font(.system(size: 13, weight: .semibold))
+                DatePicker(
+                    "New Time",
+                    selection: $rescheduleDate,
+                    in: Date().addingTimeInterval(60)...,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
+                .labelsHidden()
+                HStack {
+                    Button("Cancel") { reschedulingMessage = nil }
+                        .buttonStyle(.glass)
+                    Spacer()
+                    Button("Save") {
+                        let newDate = rescheduleDate
+                        reschedulingMessage = nil
+                        Task {
+                            await store.rescheduleMessage(chatId: chatId, messageId: target.id, newDate: newDate)
+                            await reloadQueue()
+                        }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(GramgramPalette.iMessageBlue)
+                }
+            }
+            .padding(14)
+            .frame(width: 250)
+        }
+    }
+
 
 }
