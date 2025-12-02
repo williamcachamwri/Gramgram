@@ -277,5 +277,58 @@ public enum WebmStickerDecoder {
         return (renderedImages, baseDelay * Double(step), outW, outH)
     }
 
+    private nonisolated static func decodeSingleVP9Packet(
+        _ payload: Data,
+        ptsMs: Int64,
+        formatDesc: CMVideoFormatDescription,
+        session: VTDecompressionSession,
+        collector: DecodedFrameCollector
+    ) {
+        var blockBuffer: CMBlockBuffer?
+        payload.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            let status = CMBlockBufferCreateWithMemoryBlock(
+                allocator: kCFAllocatorDefault,
+                memoryBlock: nil,
+                blockLength: payload.count,
+                blockAllocator: kCFAllocatorDefault,
+                customBlockSource: nil,
+                offsetToData: 0,
+                dataLength: payload.count,
+                flags: 0,
+                blockBufferOut: &blockBuffer
+            )
+            if status == kCMBlockBufferNoErr, let blockBuffer {
+                CMBlockBufferReplaceDataBytes(
+                    with: base,
+                    blockBuffer: blockBuffer,
+                    offsetIntoDestination: 0,
+                    dataLength: payload.count
+                )
+            }
+        }
+        guard let blockBuffer else { return }
 
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 40, timescale: 1000),
+            presentationTimeStamp: CMTime(value: max(0, ptsMs), timescale: 1000),
+            decodeTimeStamp: .invalid
+        )
+        var sampleSize = payload.count
+        var sampleBuffer: CMSampleBuffer?
+        let sbStatus = CMSampleBufferCreateReady(
+            allocator: kCFAllocatorDefault,
+            dataBuffer: blockBuffer,
+            formatDescription: formatDesc,
+            sampleCount: 1,
+            sampleTimingEntryCount: 1,
+            sampleTimingArray: &timing,
+            sampleSizeEntryCount: 1,
+            sampleSizeArray: &sampleSize,
+            sampleBufferOut: &sampleBuffer
+        )
+        guard sbStatus == noErr, let sampleBuffer else { return }
+
+
+}
 }
