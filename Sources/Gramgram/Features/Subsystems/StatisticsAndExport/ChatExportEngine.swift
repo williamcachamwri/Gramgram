@@ -128,3 +128,64 @@ public struct ExportableMessageItem: Identifiable, Codable, Hashable, Sendable {
 }
 
 /// Real chat history serializer porting `tdesktop/Telegram/SourceFiles/export/output/` to native Swift 6.
+public enum ChatExportEngine {
+    private struct JSONExportEnvelope: Codable, Sendable {
+        let name: String
+        let type: String
+        let id: Int64
+        let exportedAtISO8601: String
+        let messageCount: Int
+        let messages: [JSONExportMessage]
+    }
+
+    private struct JSONExportMessage: Codable, Sendable {
+        let id: Int64
+        let type: String
+        let date: String
+        let dateUnixtime: Int64
+        let edited: String?
+        let from: String
+        let fromId: String
+        let replyToMessageId: Int64?
+        let forwardedFrom: String?
+        let mediaSummary: String?
+        let file: String?
+        let text: String
+        let reactions: [ExportableMessageItem.ReactionEntry]?
+        let views: Int?
+    }
+
+    /// Filters real messages according to `ChatExportOptions` and sorts chronologically oldest-first.
+    public static func filterMessages(
+        _ messages: [ExportableMessageItem],
+        options: ChatExportOptions
+    ) -> [ExportableMessageItem] {
+        messages
+            .filter { item in
+                if let from = options.fromDate, item.timestamp < from {
+                    return false
+                }
+                if let to = options.toDate, item.timestamp > to {
+                    return false
+                }
+                let hasMedia = (item.mediaSummary?.isEmpty == false)
+                let hasText = (item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                if hasMedia && !hasText {
+                    return options.includeMediaDescriptions
+                }
+                if hasText && !hasMedia {
+                    return options.includeTextMessages
+                }
+                return options.includeTextMessages || options.includeMediaDescriptions
+            }
+            .sorted { lhs, rhs in
+                if lhs.timestamp != rhs.timestamp {
+                    return lhs.timestamp < rhs.timestamp
+                }
+                return lhs.id < rhs.id
+            }
+    }
+
+    /// Serializes filtered messages into UTF-8 `Data` in the chosen format.
+
+}
