@@ -106,5 +106,55 @@ public struct DocumentAttachmentView: View {
         self.onCancelDownload = onCancelDownload
     }
 
+    private var iMessageBlue: Color {
+        GramgramPalette.iMessageBlue
+    }
+
+    private var resolvedLocalURL: URL? {
+        localFileURL ?? primarySlot?.localURL
+    }
+
+    private var resolvedThumbURL: URL? {
+        secondarySlot?.localURL
+    }
+
+    private var resolvedIsDownloading: Bool {
+        isDownloading || (primarySlot?.state.isDownloadingActive == true)
+    }
+
+    private var resolvedDownloadedBytes: Int64 {
+        if let slot = primarySlot, slot.state.downloadedSize > 0 {
+            return slot.state.downloadedSize
+        }
+        return downloadedBytes
+    }
+
+    private var resolvedTotalBytes: Int64 {
+        if let slot = primarySlot, slot.state.expectedSize > 0 {
+            return slot.state.expectedSize
+        }
+        return totalBytes
+    }
+
+    private var isDownloadedOnDisk: Bool {
+        resolvedLocalURL != nil
+    }
+
+    private var downloadFraction: Double {
+        let total = resolvedTotalBytes
+        guard total > 0 else { return resolvedIsDownloading ? 0.2 : 0 }
+        return min(max(Double(resolvedDownloadedBytes) / Double(total), 0.06), 0.99)
+    }
+
+    private var extensionBadge: String {
+        let ext = (fileName as NSString).pathExtension.uppercased()
+        if !ext.isEmpty {
+            return String(ext.prefix(4))
+        }
+        if mimeType.contains("pdf") { return "PDF" }
+        if mimeType.contains("zip") { return "ZIP" }
+        return "FILE"
+    }
+
 
 }
