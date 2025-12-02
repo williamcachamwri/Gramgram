@@ -363,5 +363,33 @@ public struct EmojiGridPanelView: View {
         .background(GramgramPalette.windowBackground)
     }
 
+    // MARK: - Live Emoji -> GIF Lookup
 
+    private func triggerEmojiToGif(_ entry: AppleEmojiEntry) {
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            activeGifEmoji = entry.emoji
+            activeGifEmojiName = entry.name.capitalized
+        }
+    }
+
+    private func runEmojiToGifLookup(for emoji: String) async {
+        isLoadingEmojiGifs = true
+        emojiGifInlineResults = []
+        emojiGifSavedMatches = []
+
+        let allSaved = await actions.loadSavedAnimations()
+        let inlineItems = await actions.searchInlineGifs(emoji)
+        guard !Task.isCancelled, activeGifEmoji == emoji else { return }
+
+        let metaKeywords = AppleEmojiCatalog.metadata(for: emoji)?.keywords ?? []
+        let filteredSaved = allSaved.filter { anim in
+            let lowerName = anim.fileName.lowercased()
+            if lowerName.contains(emoji) { return true }
+            return metaKeywords.contains { kw in !kw.isEmpty && lowerName.contains(kw.lowercased()) }
+        }
+
+        emojiGifSavedMatches = filteredSaved
+        emojiGifInlineResults = inlineItems
+        isLoadingEmojiGifs = false
+    }
 }
