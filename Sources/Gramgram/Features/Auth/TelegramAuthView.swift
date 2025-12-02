@@ -529,5 +529,61 @@ public struct TelegramAuthView: View {
         }
     }
 
+    private func triggerSubmitRegistration(_ firstName: String, _ lastName: String) {
+        switch source {
+        case .store(let store):
+            Task { await store.submitRegistration(firstName: firstName, lastName: lastName) }
+        case .explicit(let cfg):
+            cfg.onSubmitRegistration(firstName, lastName)
+        }
+    }
 
+    private func triggerResetToStart() {
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            localPrefersPhoneMode = false
+        }
+        guard !isCaptureAuthPreview else { return }
+        switch source {
+        case .store(let store):
+            store.prefersQrLoginOnWaitPhone = true
+            store.clearAuthError()
+            store.startEngineIfNeeded()
+            if case .waitPhoneNumber(let qrLink) = store.authState, qrLink == nil {
+                Task { await store.requestQrCodeLogin() }
+            }
+        case .explicit(let cfg):
+            cfg.onResetToStart()
+        }
+    }
+
+    private func triggerClearError() {
+        switch source {
+        case .store(let store):
+            store.clearAuthError()
+        case .explicit(let cfg):
+            cfg.onClearError()
+        }
+    }
+
+    private func triggerApplyConnectionSettings(
+        _ updatedCredentials: TelegramAPICredentials,
+        _ updatedProxy: TelegramProxySettings
+    ) {
+        let previousCredentials = apiCredentials
+        switch source {
+        case .store(let store):
+            Task {
+                await store.applyProxySettings(updatedProxy)
+                if updatedCredentials != previousCredentials {
+                    await store.updateAPICredentials(
+                        apiId: updatedCredentials.apiId,
+                        apiHash: updatedCredentials.apiHash,
+                        useDefault: !updatedCredentials.isCustom
+                    )
+                }
+            }
+        case .explicit(let cfg):
+            cfg.onApplyConnectionSettings(updatedCredentials, updatedProxy)
+        }
+    }
 }
