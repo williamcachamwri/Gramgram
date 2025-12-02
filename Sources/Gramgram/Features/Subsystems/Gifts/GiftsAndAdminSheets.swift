@@ -818,3 +818,51 @@ public struct ChatAdminEventLogSheetView: View {
     }
 }
 
+// MARK: - 4. Peer Shareable QR Code Popover (Image 4 Username QR Button)
+
+public struct PeerLinkQRCodePopoverView: View {
+    public let title: String
+    public let linkURL: String
+
+    public init(title: String, linkURL: String) {
+        self.title = title
+        self.linkURL = linkURL
+    }
+
+    public var body: some View {
+        VStack(spacing: 10) {
+            if let qrImage = Self.makeQRCode(from: linkURL) {
+                Image(nsImage: qrImage)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 156, height: 156)
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color.white)
+                    )
+            }
+
+            Text(title)
+                .font(.system(size: 13.5, weight: .semibold))
+
+            Text(linkURL.replacingOccurrences(of: "https://", with: ""))
+                .font(.system(size: 11.5))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+        }
+        .padding(16)
+    }
+
+    private static func makeQRCode(from string: String) -> NSImage? {
+        let context = CIContext()
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(string.utf8)
+        filter.correctionLevel = "M"
+        guard let outputImage = filter.outputImage else { return nil }
+        let scaled = outputImage.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        guard let cgImg = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return NSImage(cgImage: cgImg, size: NSSize(width: 160, height: 160))
+    }
+}
+
