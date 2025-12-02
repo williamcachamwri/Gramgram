@@ -58,5 +58,47 @@ public struct PollAttachmentView: View {
         self.onSubmitVote = onSubmitVote
     }
 
+    private var accentBlue: Color {
+        GramgramPalette.iMessageBlue
+    }
+
+    private var hasUserVoted: Bool {
+        poll.options.contains(where: \.isChosen)
+    }
+
+    private var showsResults: Bool {
+        hasUserVoted || poll.isClosed
+    }
+
+    private var calmSubtitle: String {
+        if poll.isClosed {
+            return poll.isQuiz ? "Final Quiz Results" : "Final Results"
+        }
+        var parts: [String] = []
+        if poll.isQuiz {
+            parts.append(poll.isAnonymous ? "Anonymous Quiz" : "Quiz")
+        } else {
+            parts.append(poll.isAnonymous ? "Anonymous Poll" : "Poll")
+        }
+        if poll.allowsMultipleAnswers {
+            parts.append("Multiple Answers")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var primaryFg: Color {
+        isOutgoing ? .white : GramgramPalette.primaryLabel
+    }
+
+    private var secondaryFg: Color {
+        isOutgoing ? .white.opacity(0.76) : GramgramPalette.secondaryLabel
+    }
+
+    private var dividerColor: Color {
+        isOutgoing
+            ? Color.white.opacity(0.16)
+            : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08)
+    }
+
 
 }
