@@ -302,5 +302,45 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         return false
     }
 
+    private static func feedBytes(
+        from fileURL: URL,
+        offset: Int64,
+        maxBytes: Int,
+        into dataRequest: AVAssetResourceLoadingDataRequest
+    ) -> Int? {
+        guard maxBytes > 0,
+              let handle = try? FileHandle(forReadingFrom: fileURL)
+        else {
+            return nil
+        }
+        defer { try? handle.close() }
+        do {
+            try handle.seek(toOffset: UInt64(max(0, offset)))
+            guard let data = try handle.read(upToCount: maxBytes), !data.isEmpty else {
+                return nil
+            }
+            dataRequest.respond(with: data)
+            return data.count
+        } catch {
+            return nil
+        }
+    }
 
+    private static func resolveUTI(mime: String, ext: String) -> String {
+        let lowerExt = ext.lowercased()
+        if !lowerExt.isEmpty, let ut = UTType(filenameExtension: lowerExt) {
+            return ut.identifier
+        }
+        let lowerMime = mime.lowercased()
+        if lowerMime.contains("mpeg") || lowerMime.contains("mp3") {
+            return UTType.mp3.identifier
+        }
+        if lowerMime.contains("mp4") && lowerMime.contains("audio") {
+            return UTType.mpeg4Audio.identifier
+        }
+        if !lowerMime.isEmpty, let ut = UTType(mimeType: lowerMime) {
+            return ut.identifier
+        }
+        return AVFileType.mp4.rawValue
+    }
 }
