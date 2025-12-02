@@ -852,5 +852,45 @@ public struct ExpandedReactionEmojiGridView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    private func reactionGridCell(_ emoji: String) -> some View {
+        let isSelected = selectedReactions.contains(emoji)
+        let isHovered = (hoveredKey == emoji)
 
+        return Button {
+            AppleEmojiCatalog.recordEmojiUse(emoji)
+            onSelectReaction(emoji)
+        } label: {
+            Text(emoji)
+                .font(.system(size: 22))
+                .scaleEffect(isHovered && !reduceMotion ? 1.22 : 1.0)
+                .frame(width: 32, height: 32)
+                .background {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.28 : 0.18))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(GramgramPalette.iMessageBlue.opacity(0.65), lineWidth: 1)
+                            }
+                    } else if isHovered {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                if hovering {
+                    hoveredKey = emoji
+                } else if hoveredKey == emoji {
+                    hoveredKey = nil
+                }
+            }
+        }
+        .accessibilityLabel("React with \(emoji)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
 }
+
