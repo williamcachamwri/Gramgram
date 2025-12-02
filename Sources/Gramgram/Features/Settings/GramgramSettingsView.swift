@@ -460,5 +460,55 @@ public struct GramgramSettingsView: View {
         .scrollContentBackground(.hidden)
     }
 
+    // MARK: - 5. Untouched `tdesktop` Backend Diagnostics Pane
 
+    private var backendDiagnosticsPane: some View {
+        let report = store.backendReport
+        return Form {
+            Section("Live TDLib 1.8 Engine") {
+                LabeledContent("Connection State", value: store.connectionState.title)
+                LabeledContent("Authorization State", value: store.authState.isReady ? "Authorized & Ready" : "Awaiting Login")
+                LabeledContent("Linked TDLib Binary", value: "Universal macOS Static XCFramework (arm64 + x86_64)")
+            }
+
+            Section("Untouched Upstream Checkout (telegramdesktop/tdesktop)") {
+                LabeledContent(
+                    "Git Working Tree",
+                    value: report.isBackendIntact ? "100% Untouched (0 modifications)" : "Not Found"
+                )
+                LabeledContent(
+                    "Verified C++/Obj-C++ Files",
+                    value: "\(report.totalVerifiedFiles.formatted()) (\(report.backendHeaderCount.formatted()) .h / \(report.backendSourceCount.formatted()) .cpp+.mm)"
+                )
+                LabeledContent(
+                    "macOS Platform Layer",
+                    value: report.macPlatformPresent ? "Telegram/SourceFiles/platform/mac ✓" : "Missing"
+                )
+                LabeledContent("PBKDF2 Iterations", value: report.localEncryptIterCount.formatted())
+                LabeledContent("Salt Size", value: "\(report.localEncryptSaltSize) B")
+                LabeledContent("App GUID (config.h)", value: report.guidString)
+
+                HStack {
+                    Spacer()
+                    Button {
+                        store.refreshBackendInspection()
+                    } label: {
+                        Label("Verify Checkout Integrity", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+
+    private func deviceSymbol(for platform: String) -> String {
+        let lower = platform.lowercased()
+        if lower.contains("ios") || lower.contains("iphone") { return "iphone" }
+        if lower.contains("ipad") { return "ipad" }
+        if lower.contains("android") { return "smartphone" }
+        if lower.contains("mac") { return "laptopcomputer" }
+        return "desktopcomputer"
+    }
 }
