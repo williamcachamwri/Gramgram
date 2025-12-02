@@ -555,3 +555,118 @@ public struct ManageOwnedBotSheetView: View {
     }
 }
 
+// MARK: - 2. Add Bot to Group / Invite to Bot Liquid Glass Sheet (Images 2, 4, 5)
+
+public struct AddBotToGroupSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let botUserId: Int64
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchQuery: String = ""
+    @State private var isAdding: Bool = false
+    @State private var errorMessage: String?
+
+    public init(store: GramgramStore, botUserId: Int64) {
+        self.store = store
+        self.botUserId = botUserId
+    }
+
+    private var eligibleGroups: [DialogSummary] {
+        let all = store.dialogsById.values.filter { d in
+            (d.kind == .basicGroup || d.kind == .supergroup || d.kind == .channel) && d.isMember
+        }
+        .sorted { $0.lastActivityAt > $1.lastActivityAt }
+
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return all }
+        return all.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.handle.localizedCaseInsensitiveContains(q) }
+    }
+
+    public var body: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+
+                Spacer()
+
+                Text("Add Bot to Group")
+                    .font(.system(size: 15, weight: .semibold))
+
+                Spacer()
+
+                Color.clear.frame(width: 28, height: 28)
+            }
+
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Search groups & channels…", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .functionalGlass(in: Capsule())
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.destructive)
+                    .multilineTextAlignment(.center)
+            }
+
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(eligibleGroups) { group in
+                        Button {
+                            selectGroup(group)
+                        } label: {
+                            HStack(spacing: 10) {
+                                PeerAvatarView(
+                                    dialog: group,
+                                    avatarURL: group.avatarLocalURL,
+                                    size: 36,
+                                    isDecorative: true
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(group.title)
+                                        .font(.system(size: 13.5, weight: .medium))
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                        .lineLimit(1)
+                                    Text(group.kind == .channel ? "Channel" : (group.kind == .supergroup ? "Supergroup" : "Group"))
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                }
+                                Spacer()
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 17))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isAdding)
+
+                        Divider().opacity(0.3).padding(.leading, 60)
+                    }
+                }
+                .messagesInspectorGroupCard(cornerRadius: 14)
+            }
+        }
+        .padding(18)
+        .frame(width: 420, height: 480)
+    }
+
+
+}
