@@ -248,5 +248,28 @@ struct ChannelCommentsThreadSheet: View {
         .padding(12)
     }
 
+    private func reloadComments() async {
+        isLoading = true
+        let fetched = await store.fetchMessageComments(chatId: channelPost.chatId, messageId: channelPost.id)
+        comments = fetched
+        isLoading = false
+    }
 
+    private func submitComment() {
+        let trimmed = commentDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isSending else { return }
+        commentDraft = ""
+        isSending = true
+        Task {
+            await store.sendCommentReply(
+                chatId: channelPost.chatId,
+                threadMessageId: channelPost.id,
+                text: trimmed
+            )
+            let updated = await store.fetchMessageComments(chatId: channelPost.chatId, messageId: channelPost.id)
+            comments = updated
+            isSending = false
+            isCommentFocused = true
+        }
+    }
 }
