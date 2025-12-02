@@ -42,5 +42,61 @@ public final class VoiceRecorderController: NSObject {
         state == .recording
     }
 
+    private var audioRecorder: AVAudioRecorder?
+    private var meteringTask: Task<Void, Never>?
+    private var activeRecordingURL: URL?
+    private var recordingStartedAt: Date?
+    private var allCapturedSamples: [Double] = []
+
+    public override init() {
+        super.init()
+    }
+
+    /// Requests macOS microphone permission if needed and begins capturing a real `.m4a` AAC voice note.
+    public func startRecording() async {
+        guard state != .recording, state != .requestingPermission else { return }
+
+        state = .requestingPermission
+        let granted = await Self.ensureMicrophoneAuthorization()
+        guard granted else {
+            state = .failed("Microphone access denied in System Settings → Privacy & Security → Microphone.")
+            return
+        }
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GramgramVoiceNotes", isDirectory: true)
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let targetURL = tempDir.appendingPathComponent("voice-\(UUID().uuidString).m4a")
+
+        let settings: [String: Any] = [
+            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+            AVSampleRateKey: 44_100.0,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64_000,
+            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+        ]
+
+        do {
+            let recorder = try AVAudioRecorder(url: targetURL, settings: settings)
+            recorder.isMeteringEnabled = true
+            guard recorder.prepareToRecord(), recorder.record() else {
+                state = .failed("Unable to start macOS audio input device.")
+                return
+            }
+
+            self.audioRecorder = recorder
+            self.activeRecordingURL = targetURL
+            self.recordingStartedAt = Date()
+            self.elapsedSeconds = 0
+            self.allCapturedSamples.removeAll(keepingCapacity: true)
+            self.liveWaveformBars = Array(repeating: 0.10, count: 40)
+            self.state = .recording
+            startMeteringLoop()
+        } catch {
+            state = .failed("Microphone error: \(error.localizedDescription)")
+        }
+    }
+
+    /// Stops active recording, finalizes the `.m4a` file on disk, and returns the `RecordedVoicePayload` for TDLib.
 
 }
