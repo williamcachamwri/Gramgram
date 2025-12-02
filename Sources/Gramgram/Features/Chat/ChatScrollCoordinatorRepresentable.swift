@@ -602,6 +602,78 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             return false
         }
 
+        private func restoreSavedScrollPositionIfNeeded() {
+            guard let targetDist = pendingSavedRestoreDistFromBottom,
+                  let sv = scrollView,
+                  let doc = sv.documentView
+            else { return }
+            let g = computeGeometry(sv: sv, doc: doc)
+            guard g.docHeight > g.clipHeight + 40 else { return }
+            let clampedDist = min(targetDist, max(0, g.docHeight - g.clipHeight))
+            let targetY = originYForDistFromBottom(
+                clampedDist,
+                sv: sv,
+                doc: doc,
+                maxBottomOriginY: g.maxBottomOriginY
+            )
+            applyImmediateBoundsOriginY(targetY, in: sv, doc: doc, updateLockedDist: true)
+            if parent.isInitialHistorySettled {
+                pendingSavedRestoreDistFromBottom = nil
+            }
+        }
+
+        @objc private func didEndLiveScroll(_ notification: Notification) {
+            if let sv = scrollView, let doc = sv.documentView {
+                _ = compensateDocHeightChangeIfNeeded(sv: sv, doc: doc)
+                let g = computeGeometry(sv: sv, doc: doc)
+                lockedDistFromBottom = g.distFromBottom
+                lockedOriginY = g.originY
+            }
+            if isUserLiveScrolling {
+                isUserLiveScrolling = false
+                reportLiveScrollState(false)
+            }
+            evaluateScrollMetrics(allowPagination: false)
+        }
+
+        @objc private func clipBoundsDidChange(_ notification: Notification) {
+            guard !isRestoringBoundsInternally else { return }
+            guard let sv = scrollView, let doc = sv.documentView else { return }
+
+            // Always compensate top-of-document height changes FIRST before reading scroll metrics!
+            if compensateDocHeightChangeIfNeeded(sv: sv, doc: doc) {
+                if isUserLiveScrolling {
+                    evaluateScrollMetrics(allowPagination: true)
+                }
+                return
+            }
+
+            let now = CFAbsoluteTimeGetCurrent()
+            if !isUserLiveScrolling
+                && !isProgrammaticAnimating
+                && pendingSavedRestoreDistFromBottom == nil
+                && now >= allowMidChatJumpUntil {
+                let g = computeGeometry(sv: sv, doc: doc)
+                if lockedDistFromBottom <= 140 {
+                    if abs(g.distFromBottom - lockedDistFromBottom) > 2.0 {
+                        let restoredY = originYForDistFromBottom(
+                            lockedDistFromBottom,
+                            sv: sv,
+                            doc: doc,
+                            maxBottomOriginY: g.maxBottomOriginY
+                        )
+                        applyImmediateBoundsOriginY(restoredY, in: sv, doc: doc, updateLockedDist: false)
+                        return
+                    }
+                } else if abs(g.originY - lockedOriginY) > 2.0 {
+                    applyImmediateBoundsOriginY(lockedOriginY, in: sv, doc: doc, updateLockedDist: true)
+                    return
+                }
+            }
+
+            evaluateScrollMetrics(allowPagination: isUserLiveScrolling)
+        }
+
 
 }
 }
