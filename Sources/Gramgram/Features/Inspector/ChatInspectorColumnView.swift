@@ -1350,5 +1350,94 @@ public struct ChatInspectorColumnView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: - 1:1 `tdesktop` Date-Grouped Rich Shared Links Cards (`#106` Image 2 Fix)
+
+    private func sharedLinksList(_ messages: [ChatMessage]) -> some View {
+        let sections = groupMessagesByDateHeader(messages)
+
+        return LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(sections) { section in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(section.title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .padding(.horizontal, 4)
+
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(section.messages.enumerated()), id: \.element.id) { idx, msg in
+                            InspectorSharedLinkRowView(
+                                store: store,
+                                router: router,
+                                message: msg,
+                                resolvedURLString: extractURLString(from: msg)
+                            )
+
+                            if idx + 1 < section.messages.count {
+                                Rectangle()
+                                    .fill(GramgramPalette.separator.opacity(0.55))
+                                    .frame(height: 0.5)
+                                    .padding(.leading, 64)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .messagesInspectorGroupCard(cornerRadius: 14)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func sharedVoiceNotesList(_ messages: [ChatMessage]) -> some View {
+        let sections = groupMessagesByDateHeader(messages)
+
+        return LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(sections) { section in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(section.title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .padding(.horizontal, 4)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(section.messages) { msg in
+                            if case .voiceNote(let vn, _) = msg.content {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(msg.senderName)
+                                            .font(GramgramTypography.sectionLabel)
+                                            .foregroundStyle(GramgramPalette.primaryLabel)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Text(msg.formattedTimeShort)
+                                            .font(GramgramTypography.tabularMeta)
+                                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    }
+
+                                    VoiceNoteAttachmentView(
+                                        store: store,
+                                        message: msg,
+                                        voiceNote: vn
+                                    )
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .messagesInspectorGroupCard(cornerRadius: 14)
+                                .contextMenu {
+                                    Button("Show in Conversation", systemImage: "arrow.forward.circle") {
+                                        Task { await store.jumpToMessage(msg.id, in: msg.chatId) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
 
 }
