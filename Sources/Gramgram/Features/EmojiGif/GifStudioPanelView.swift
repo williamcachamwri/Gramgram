@@ -76,5 +76,65 @@ public struct GifStudioPanelView: View {
         }
     }
 
+    // MARK: - Quick Emoji / Mood Filter Chips
+
+    private var moodFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: GramgramSpacing.xs) {
+                Button {
+                    selectedMoodChip = nil
+                    if !searchQuery.isEmpty {
+                        onSelectMoodQuery("")
+                    }
+                } label: {
+                    Label("Saved", systemImage: "bookmark.fill")
+                        .font(GramgramTypography.sectionLabel)
+                        .padding(.horizontal, GramgramSpacing.sm)
+                        .padding(.vertical, GramgramSpacing.xxs)
+                        .background(
+                            Capsule().fill(
+                                effectiveQuery.isEmpty
+                                    ? GramgramPalette.accent.opacity(0.16)
+                                    : Color.primary.opacity(0.06)
+                            )
+                        )
+                        .foregroundStyle(effectiveQuery.isEmpty ? GramgramPalette.accent : GramgramPalette.secondaryLabel)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+
+                ForEach(moodChips, id: \.self) { emoji in
+                    let isActive = effectiveQuery == emoji
+                    Button {
+                        if isActive {
+                            selectedMoodChip = nil
+                            onSelectMoodQuery("")
+                        } else {
+                            selectedMoodChip = emoji
+                        }
+                    } label: {
+                        Text(emoji)
+                            .font(.system(size: 15))
+                            .padding(.horizontal, GramgramSpacing.sm)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule().fill(
+                                    isActive ? GramgramPalette.accent.opacity(0.18) : Color.primary.opacity(0.06)
+                                )
+                            )
+                            .overlay {
+                                if isActive {
+                                    Capsule().strokeBorder(GramgramPalette.accent.opacity(0.45), lineWidth: 1)
+                                }
+                            }
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .accessibilityLabel("Search \(emoji) GIFs")
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, GramgramSpacing.xs)
+        }
+    }
+
 
 }
