@@ -385,5 +385,66 @@ public struct DialogRowView: View, Equatable {
     }
 
     @ViewBuilder
+    private var contextMenuItems: some View {
+        if dialog.hasMainWebApp, let onOpenWebApp {
+            Button("Open Mini App", systemImage: "macwindow", action: onOpenWebApp)
+            Divider()
+        }
+
+        Button(
+            isPinned ? "Unpin Conversation" : "Pin Conversation",
+            systemImage: isPinned ? "pin.slash" : "pin",
+            action: onTogglePin
+        )
+
+        if dialog.kind != .savedMessages {
+            Button(
+                dialog.isArchived ? "Unarchive Conversation" : "Archive Conversation",
+                systemImage: dialog.isArchived ? "tray.and.arrow.up" : "archivebox",
+                action: onToggleArchive
+            )
+        }
+
+        Button(
+            hasUnreadIndicator ? "Mark as Read" : "Mark as Unread",
+            systemImage: hasUnreadIndicator ? "envelope.open" : "envelope.badge",
+            action: onToggleUnread
+        )
+
+        if dialog.kind != .savedMessages {
+            Button(
+                dialog.isMuted ? "Unmute Notifications" : "Mute Notifications",
+                systemImage: dialog.isMuted ? "bell" : "bell.slash",
+                action: onToggleMute
+            )
+        }
+
+        Divider()
+
+        Button("Conversation Info", systemImage: "info.circle", action: onInspectInfo)
+
+        if !dialog.handle.isEmpty {
+            Button("Copy \(dialog.handle)", systemImage: "doc.on.doc", action: onCopyHandle)
+        }
+
+        Button("Export Chat History…", systemImage: "square.and.arrow.up", action: onExportHistory)
+
+        Divider()
+
+        Button("Clear History…", systemImage: "trash", role: .destructive) {
+            isConfirmingClearHistory = true
+        }
+
+        if dialog.kind.isGroupOrChannel {
+            Button(
+                dialog.kind == .channel ? "Leave Channel…" : "Leave Group…",
+                systemImage: "rectangle.portrait.and.arrow.right",
+                role: .destructive
+            ) {
+                isConfirmingLeave = true
+            }
+        }
+    }
+
 
 }
