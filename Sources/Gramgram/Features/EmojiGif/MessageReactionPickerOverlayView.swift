@@ -894,3 +894,84 @@ public struct ExpandedReactionEmojiGridView: View {
     }
 }
 
+// MARK: - 3. Unified Morphing `GlassEffectContainer` Reaction Picker Overlay
+
+/// Composable Liquid Glass container that smoothly morphs `QuickReactionStripBarView` (Image 2) into
+/// `ExpandedReactionEmojiGridView` (Image 3) inside a macOS 26 `GlassEffectContainer` when `⌄` is clicked,
+/// automatically fetching `store.fetchAvailableReactions(chatId:messageId:)` (both Unicode & Custom VIP Emojis!).
+public struct MessageReactionPickerOverlayView: View {
+    public let store: GramgramStore?
+    public let message: ChatMessage?
+    public let selectedReactions: Set<String>
+    public let selectedCustomEmojiIds: Set<Int64>
+    public let onSelectReaction: (String) -> Void
+    public let onSelectCustomEmojiReaction: ((Int64) -> Void)?
+
+    private var externalExpandedBinding: Binding<Bool>?
+    @State private var internalExpanded = false
+    @State private var fetchedAvailableReactions: [String] = []
+    @State private var fetchedAvailableItems: [AvailableReactionItem] = []
+    @Namespace private var morphNamespace
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isExpanded: Bool {
+        externalExpandedBinding?.wrappedValue ?? internalExpanded
+    }
+
+    private func setExpanded(_ next: Bool) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.86)) {
+            if let binding = externalExpandedBinding {
+                binding.wrappedValue = next
+            } else {
+                internalExpanded = next
+            }
+        }
+    }
+
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        isExpanded: Binding<Bool>? = nil,
+        onAfterSelectReaction: ((String) -> Void)? = nil
+    ) {
+        self.store = store
+        self.message = message
+        self.selectedReactions = Set(message.reactions.filter { $0.isSelectedByMe && ($0.customEmojiId == nil || $0.customEmojiId == 0) }.map(\.emoji))
+        self.selectedCustomEmojiIds = Set(message.reactions.compactMap { $0.isSelectedByMe ? $0.customEmojiId : nil }.filter { $0 != 0 })
+        self.externalExpandedBinding = isExpanded
+        self.onSelectReaction = { emoji in
+            AppleEmojiCatalog.recordEmojiUse(emoji)
+            store.recordEmojiUsage(emoji)
+            store.toggleReaction(emoji, on: message)
+            onAfterSelectReaction?(emoji)
+        }
+        self.onSelectCustomEmojiReaction = { customId in
+            store.toggleCustomEmojiReaction(customId, on: message)
+            onAfterSelectReaction?("custom-\(customId)")
+        }
+    }
+
+    public init(
+        availableReactions: [String] = [],
+        availableReactionItems: [AvailableReactionItem] = [],
+        selectedReactions: Set<String> = [],
+        selectedCustomEmojiIds: Set<Int64> = [],
+        isExpanded: Binding<Bool>? = nil,
+        store: GramgramStore? = nil,
+        onSelectReaction: @escaping (String) -> Void,
+        onSelectCustomEmojiReaction: ((Int64) -> Void)? = nil
+    ) {
+        self.store = store
+        self.message = nil
+        self.selectedReactions = selectedReactions
+        self.selectedCustomEmojiIds = selectedCustomEmojiIds
+        self.externalExpandedBinding = isExpanded
+        self._fetchedAvailableReactions = State(initialValue: availableReactions)
+        self._fetchedAvailableItems = State(initialValue: availableReactionItems)
+        self.onSelectReaction = onSelectReaction
+        self.onSelectCustomEmojiReaction = onSelectCustomEmojiReaction
+    }
+
+
+}
