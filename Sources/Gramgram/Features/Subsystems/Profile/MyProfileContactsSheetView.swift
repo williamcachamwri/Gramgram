@@ -107,5 +107,114 @@ public struct MyProfileContactsSheetView: View {
         }
     }
 
+    // MARK: - Top Floating Liquid Glass Pill Bar (`Contacts.app` 1:1)
+
+    private var floatingTopPillBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.xs) {
+            HStack(spacing: GramgramSpacing.xs) {
+                Button {
+                    closeProfileSheet()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .focusEffectDisabled()
+                .keyboardShortcut(.cancelAction)
+                .help("Close Profile")
+                .accessibilityLabel("Close Profile")
+
+                Spacer()
+
+                if isEditing {
+                    Button("Cancel") {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            syncDraftsFromCurrentUser()
+                            inlineErrorMessage = nil
+                            isEditing = false
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .disabled(isSavingProfile)
+
+                    Button {
+                        commitProfileEdits()
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isSavingProfile {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Text("Done")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isSavingProfile || draftFirstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } else {
+                    Button("Edit") {
+                        syncDraftsFromCurrentUser()
+                        inlineErrorMessage = nil
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            isEditing = true
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .help("Edit Profile")
+                }
+
+                Menu {
+                    Button {
+                        pickAndUpdateProfilePhoto()
+                    } label: {
+                        Label("Set Profile Photo…", systemImage: "camera")
+                    }
+
+                    Button {
+                        pickStoryMediaFile()
+                    } label: {
+                        Label("Post Story…", systemImage: "plus.circle")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .menuIndicator(.hidden)
+                .focusEffectDisabled()
+                .help("Set Photo or Post Story")
+                .accessibilityLabel("Set Photo or Post Story")
+
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isQRCodeExpanded.toggle()
+                    }
+                } label: {
+                    Image(systemName: "qrcode")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .tint(isQRCodeExpanded ? SubsystemTahoeStyle.messagesBlue : nil)
+                .focusEffectDisabled()
+                .help("Show Profile QR Code")
+                .accessibilityLabel("Show Profile QR Code")
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.top, GramgramSpacing.md)
+            .padding(.bottom, GramgramSpacing.xs)
+        }
+    }
+
 
 }
