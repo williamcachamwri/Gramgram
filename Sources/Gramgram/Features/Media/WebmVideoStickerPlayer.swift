@@ -118,5 +118,60 @@ public enum WebmStickerDecoder {
         return nil
     }
 
+    private nonisolated static func diskCacheFileURL(for sourceURL: URL) -> URL {
+        let cachesRoot = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let dir = cachesRoot.appendingPathComponent(cacheSubdirectory, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let attrs = try? FileManager.default.attributesOfItem(atPath: sourceURL.path)
+        let byteSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        let digest = SHA256.hash(data: Data("\(sourceURL.path):\(byteSize):v1".utf8))
+        let hex = digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+        return dir.appendingPathComponent("\(hex).gif")
+    }
 
+    // MARK: - Minimal Matroska / WebM EBML Demuxer + VideoToolbox VP9 Decoder
+
+    private struct RawWebmPacket {
+        let ptsMs: Int64
+        let vp9Payload: Data
+        let alphaPayload: Data?
+    }
+
+    private final class DecodedFrameCollector: @unchecked Sendable {
+        var pixelBuffers: [CVPixelBuffer] = []
+    }
+
+    private nonisolated static func decodeViaVideoToolbox(
+        webmURL: URL,
+        maxDimension: Int,
+        maxFrames: Int
+    ) -> (frames: [CGImage], frameDelay: Double, width: Int, height: Int)? {
+        VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
+
+        guard let data = try? Data(contentsOf: webmURL), data.count > 32 else {
+            return nil
+        }
+
+        let parsed = parseMatroskaVP9(data: data)
+        guard !parsed.packets.isEmpty, parsed.width > 0, parsed.height > 0 else {
+            return nil
+        }
+
+        let vpcC = parsed.codecPrivate.flatMap { raw -> Data? in
+            if raw.count >= 8 {
+                var full = Data([0x01, 0x00, 0x00, 0x00])
+                full.append(raw)
+                return full
+            }
+            return nil
+        } ?? Data([0x01, 0x00, 0x00, 0x00, 0x00, 0x1F, 0x82, 0x01, 0x01, 0x01, 0x00, 0x00])
+
+        let atoms: [CFString: Any] = ["vpcC" as CFString: vpcC as CFData]
+        let extensions: [CFString: Any] = [
+            kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms: atoms as CFDictionary
+        ]
+
+
+}
 }
