@@ -276,5 +276,69 @@ public struct MessageBubbleRowView: View, Equatable {
     }
 
     /// Indicates whether a `tdesktop`-style circular Quick Forward button should appear beside the bubble on hover.
+    private var showsQuickForwardCircleOnHover: Bool {
+        guard primaryMessage.canBeForwarded else { return false }
+        if isMultiItemAlbum { return true }
+        switch primaryMessage.content {
+        case .photo, .animation, .video, .document, .audio, .voiceNote, .videoNote, .location, .venue:
+            return true
+        default:
+            return false
+        }
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            if let headerTitle = showsDateHeader {
+                centeredTimestampHeader(headerTitle)
+            }
+
+            if case .serviceEvent(let eventText) = primaryMessage.content, !isMultiItemAlbum {
+                serviceEventRow(text: eventText)
+            } else {
+                messageClusterRow
+            }
+        }
+    }
+
+    // MARK: - Centered Apple Messages Cluster Timestamp & Service Notice
+
+    private func centeredTimestampHeader(_ title: String) -> some View {
+        Text(title)
+            .font(GramgramTypography.captionMeta)
+            .foregroundStyle(GramgramPalette.secondaryLabel)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func serviceEventRow(text: String) -> some View {
+        let actor = primaryMessage.senderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fullNotice: String = {
+            guard !actor.isEmpty,
+                  !text.localizedCaseInsensitiveContains(actor),
+                  let firstChar = text.first
+            else { return text }
+            let lowered = String(firstChar).lowercased() + text.dropFirst()
+            return "\(actor) \(lowered)"
+        }()
+
+        return Text(fullNotice)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(GramgramPalette.secondaryLabel)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4.5)
+            .background(
+                Capsule()
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045))
+            )
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity)
+    }
+
 
 }
