@@ -187,3 +187,76 @@ struct SidebarFolderChipsStripView: View {
     }
 }
 
+// MARK: - 1B. 1:1 Apple Messages Sidebar "New Message" Active Row (Image 2)
+
+struct NewMessageSidebarActiveRowView: View {
+    let recipientTitle: String?
+    let onCancel: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: GramgramSpacing.xs) {
+            Color.clear
+                .frame(width: 10, height: 8)
+
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.38),
+                                Color.white.opacity(0.20)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                Image(systemName: "person.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .offset(y: 1)
+            }
+            .frame(width: 40, height: 40)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(recipientTitle?.isEmpty == false ? (recipientTitle ?? "New Message") : "New Message")
+                    .font(GramgramTypography.dialogRowTitle)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+
+                Text("Draft")
+                    .font(GramgramTypography.sidebarSecondary)
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            if isHovered {
+                Button(action: onCancel) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.white.opacity(0.84))
+                }
+                .buttonStyle(.plain)
+                .help("Cancel New Message (Esc)")
+                .transition(.opacity.combined(with: .scale(scale: 0.85)))
+            }
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, GramgramSpacing.sm)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: GramgramPalette.sidebarSelectionCornerRadius, style: .continuous)
+                .fill(GramgramPalette.iMessageBlue)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: GramgramPalette.sidebarSelectionCornerRadius, style: .continuous))
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.14)) {
+                isHovered = hovering
+            }
+        }
+    }
+}
+
