@@ -683,5 +683,71 @@ fileprivate final class LoopingAnimationHostNSView: NSView {
         playerLayer.isHidden = true
     }
 
+    private func stopGifAnimationOnly() {
+        activeGifStopToken?.isCancelled = true
+        activeGifStopToken = nil
+        legacyGifImageView.animates = false
+    }
+
+    private func startCGImageAnimationIfNeeded() {
+        guard activeGifStopToken == nil, let url = currentURL, url.isFileURL else { return }
+        let token = StopToken()
+        activeGifStopToken = token
+
+        let status = CGAnimateImageAtURLWithBlock(url as CFURL, nil) { [weak self] _, cgImage, stopPointer in
+            if token.isCancelled {
+                stopPointer.pointee = true
+                return
+            }
+            MainActor.assumeIsolated {
+                guard let self, !token.isCancelled else {
+                    stopPointer.pointee = true
+                    return
+                }
+                self.imageLayer.contents = cgImage
+            }
+        }
+
+        if status != 0 {
+            token.isCancelled = true
+            activeGifStopToken = nil
+            if let image = NSImage(contentsOf: url) {
+                activeBackend = .nsImageFallback
+                imageLayer.isHidden = true
+                legacyGifImageView.image = image
+                legacyGifImageView.isHidden = false
+                legacyGifImageView.animates = wantsPlaying
+            }
+        }
+    }
+
+    private func syncPlaybackRunningState() {
+        let isWindowVisible = window.map { $0.occlusionState.contains(.visible) } ?? false
+        let effectivePlay = wantsPlaying && window != nil && isWindowVisible && !evictedByPool
+
+        switch activeBackend {
+        case .avVideoCandidate:
+            if effectivePlay {
+                ensureAVQueueLooperStarted()
+            } else {
+                releaseAVPlayerResources()
+            }
+        case .cgImageAnimation:
+            if effectivePlay {
+                startCGImageAnimationIfNeeded()
+            } else {
+                stopGifAnimationOnly()
+            }
+        case .nsImageFallback:
+            legacyGifImageView.animates = effectivePlay
+            if !effectivePlay {
+                legacyGifImageView.image = nil
+                legacyGifImageView.isHidden = true
+            }
+        case .staticFrame, .none:
+            releaseAVPlayerResources()
+        }
+    }
+
 
 }
