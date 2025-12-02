@@ -1097,5 +1097,85 @@ public struct ConversationDetailView: View {
         .glassEffectID("pinned-message-bar", in: detailGlassNamespace)
     }
 
+    private var floatingInChatSearchBar: some View {
+        let matchCount = store.inChatSearchResults.count
+        let trimmed = store.inChatSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return HStack(spacing: GramgramSpacing.xs) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+
+            TextField("Find in conversation…", text: $store.inChatSearchQuery)
+                .textFieldStyle(.plain)
+                .font(GramgramTypography.bodyMessage)
+                .focused($isSearchFieldFocused)
+                .onSubmit {
+                    Task { await store.performInChatSearch(store.inChatSearchQuery) }
+                }
+                .onChange(of: store.inChatSearchQuery) { _, updatedQuery in
+                    searchDebounceTask?.cancel()
+                    searchDebounceTask = Task {
+                        try? await Task.sleep(for: .milliseconds(260))
+                        guard !Task.isCancelled else { return }
+                        await store.performInChatSearch(updatedQuery)
+                    }
+                }
+                .onKeyPress(.escape) {
+                    closeInChatSearch()
+                    return .handled
+                }
+
+            if !trimmed.isEmpty {
+                Text(
+                    matchCount == 0
+                        ? "0 matches"
+                        : "\(store.inChatSearchSelectedIndex + 1) of \(matchCount)"
+                )
+                .font(GramgramTypography.tabularMeta)
+                .contentTransition(.numericText())
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                HStack(spacing: GramgramSpacing.xxs) {
+                    Button("Previous Match", systemImage: "chevron.up") {
+                        store.selectPreviousSearchMatch()
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .disabled(matchCount == 0)
+
+                    Button("Next Match", systemImage: "chevron.down") {
+                        store.selectNextSearchMatch()
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .disabled(matchCount == 0)
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+            }
+
+            Button("Close Search", systemImage: "xmark.circle.fill") {
+                closeInChatSearch()
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, 6)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .glassEffectID("in-chat-search-bar", in: detailGlassNamespace)
+        .glassEffectTransition(.materialize)
+    }
+
 
 }
