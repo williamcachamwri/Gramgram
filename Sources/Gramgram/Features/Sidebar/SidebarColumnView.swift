@@ -892,5 +892,66 @@ public struct SidebarColumnView: View {
         .buttonStyle(.plain)
     }
 
+    private func makeDialogRow(
+        for dialog: DialogSummary,
+        in listContext: ChatListSelection,
+        showsBottomSeparator: Bool
+    ) -> DialogRowView {
+        DialogRowView(
+            dialog: dialog,
+            isSelected: !store.isComposingNewMessage && store.selectedChatId == dialog.id,
+            isPinned: dialog.isPinned(in: listContext),
+            showsBottomSeparator: showsBottomSeparator,
+            store: store,
+            onSelect: {
+                if store.isComposingNewMessage {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        store.cancelComposingNewMessage()
+                    }
+                }
+                store.selectedChatId = dialog.id
+            },
+            onOpenWebApp: dialog.hasMainWebApp ? {
+                store.selectedChatId = dialog.id
+                let isDark = (colorScheme == .dark)
+                Task {
+                    await store.launchBotWebApp(
+                        chatId: dialog.id,
+                        botUserId: dialog.peerId,
+                        isDark: isDark
+                    )
+                }
+            } : nil,
+            onTogglePin: {
+                Task { await store.togglePinDialog(dialog.id, in: listContext) }
+            },
+            onToggleArchive: {
+                Task { await store.toggleArchiveDialog(dialog.id) }
+            },
+            onToggleUnread: {
+                Task { await store.toggleUnreadDialog(dialog.id) }
+            },
+            onToggleMute: {
+                Task { await store.toggleMuteDialog(dialog.id) }
+            },
+            onCopyHandle: {
+                store.copyToPasteboard(dialog.handle)
+            },
+            onInspectInfo: {
+                store.selectedChatId = dialog.id
+                store.isInspectorVisible = true
+            },
+            onExportHistory: {
+                router.present(.exportChatHistory(chatId: dialog.id))
+            },
+            onClearHistory: {
+                Task { await store.clearChatHistory(dialog.id) }
+            },
+            onLeaveChat: {
+                Task { await store.leaveChat(dialog.id) }
+            }
+        )
+    }
+
 
 }
