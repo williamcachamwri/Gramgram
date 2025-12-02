@@ -253,5 +253,131 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
+    // MARK: - 4. Received Star Gifts & Collectibles Card (Images 4 & 6)
+
+    private var receivedGiftsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("\(max(extras.giftCount, extras.receivedGifts.count)) Gifts", systemImage: "gift.fill")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                if dialog.kind == .direct && dialog.peerId != 0 {
+                    Button("Send Gift") {
+                        store.sendGiftTargetUserId = dialog.peerId
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+
+            if !extras.receivedGifts.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 8) {
+                        ForEach(extras.receivedGifts) { gift in
+                            let stSlot = gift.sticker.map { store.fileSlot(for: $0.fileId) }
+                            let thSlot = gift.sticker?.thumbnailFileId.map { store.fileSlot(for: $0) }
+                            let isHoveredGift = (hoveredGiftId == gift.id)
+
+                            Button {
+                                store.inspectedReceivedGift = gift
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Group {
+                                        // 120fps NFT optimization: render crisp static `.webp` thumbnail by default;
+                                        // mount CoreAnimation `.tgs` vector tree ONLY when hovered (or in detail sheet)!
+                                        if isHoveredGift,
+                                           let st = gift.sticker,
+                                           st.format == .tgs,
+                                           let tgsURL = stSlot?.localURL
+                                        {
+                                            TgsAnimatedStickerView(
+                                                tgsFileURL: tgsURL,
+                                                fallbackThumbnailURL: thSlot?.localURL,
+                                                minithumbnailData: st.minithumbnail?.jpegData,
+                                                emoji: st.emoji
+                                            )
+                                        } else if let thumbURL = thSlot?.localURL,
+                                                  let img = MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 112)
+                                        {
+                                            Image(nsImage: img)
+                                                .resizable()
+                                                .interpolation(.high)
+                                                .scaledToFit()
+                                        } else if let st = gift.sticker,
+                                                  st.format == .webp,
+                                                  let webpURL = stSlot?.localURL,
+                                                  let img = MinithumbnailImageDecoder.cachedImage(at: webpURL, maxPixelSize: 112)
+                                        {
+                                            Image(nsImage: img)
+                                                .resizable()
+                                                .interpolation(.high)
+                                                .scaledToFit()
+                                        } else if let miniData = gift.sticker?.minithumbnail?.jpegData,
+                                                  let mini = MinithumbnailImageDecoder.cachedDataImage(miniData, cacheKey: "gift-mini-\(gift.id)")
+                                                      ?? MinithumbnailImageDecoder.decode(data: miniData, cacheKey: "gift-mini-\(gift.id)")
+                                        {
+                                            Image(nsImage: mini)
+                                                .resizable()
+                                                .interpolation(.high)
+                                                .scaledToFit()
+                                        } else if let st = gift.sticker, st.format == .tgs, let tgsURL = stSlot?.localURL {
+                                            TgsAnimatedStickerView(
+                                                tgsFileURL: tgsURL,
+                                                fallbackThumbnailURL: thSlot?.localURL,
+                                                minithumbnailData: st.minithumbnail?.jpegData,
+                                                emoji: st.emoji
+                                            )
+                                        } else {
+                                            Text(gift.sticker?.emoji ?? "🎁").font(.system(size: 26))
+                                        }
+                                    }
+                                    .frame(width: 44, height: 44)
+                                    .allowsHitTesting(false)
+
+                                    Text(gift.isCollectible ? "#\(gift.collectibleNumber ?? 1)" : "⭐ \(gift.starCount)")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(gift.isCollectible ? GramgramPalette.iMessageBlue : GramgramPalette.secondaryLabel)
+                                        .lineLimit(1)
+                                }
+                                .padding(8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .fill(Color.primary.opacity(colorScheme == .dark ? (isHoveredGift ? 0.13 : 0.08) : (isHoveredGift ? 0.08 : 0.04)))
+                                )
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .onHover { hovering in
+                                if hovering {
+                                    hoveredGiftId = gift.id
+                                    if let st = gift.sticker, st.format == .tgs, stSlot?.localURL == nil {
+                                        store.downloadFile(fileId: st.fileId, priority: 24)
+                                    }
+                                } else if hoveredGiftId == gift.id {
+                                    hoveredGiftId = nil
+                                }
+                            }
+                            .task(id: thSlot?.localURL) {
+                                if let thumbURL = thSlot?.localURL,
+                                   MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 112) == nil
+                                {
+                                    _ = await MinithumbnailImageDecoder.decodeAsync(at: thumbURL, maxPixelSize: 112)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+                }
+            }
+        }
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
 
 }
