@@ -618,5 +618,75 @@ public struct PhotoAlbumGridView: View {
         self.onRequestDownload = onRequestDownload
     }
 
+    public func mediaCornerRadii(
+        topLeading: CGFloat,
+        topTrailing: CGFloat,
+        bottomLeading: CGFloat,
+        bottomTrailing: CGFloat
+    ) -> PhotoAlbumGridView {
+        var copy = self
+        copy.cornerRadii = MediaBubbleCornerRadii(
+            topLeading: topLeading,
+            topTrailing: topTrailing,
+            bottomLeading: bottomLeading,
+            bottomTrailing: bottomTrailing
+        )
+        return copy
+    }
+
+    public func mediaCornerRadii(top: CGFloat, bottom: CGFloat) -> PhotoAlbumGridView {
+        mediaCornerRadii(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom)
+    }
+
+    public static func computeMosaicSize(
+        for items: [MediaLightboxItem],
+        maxWidth: CGFloat,
+        fillsMaxWidth: Bool = true
+    ) -> CGSize {
+        let visible = Array(items.prefix(10))
+        let sizes = visible.map { CGSize(width: $0.pixelWidth, height: $0.pixelHeight) }
+        return TDesktopGroupedMediaLayouter.layout(
+            sizes: sizes,
+            maxWidth: maxWidth,
+            fillsMaxWidth: fillsMaxWidth
+        ).totalSize
+    }
+
+    public var body: some View {
+        let visibleItems = Array(items.prefix(10))
+        let overflowCount = max(0, items.count - 10)
+        let sizes = visibleItems.map { CGSize(width: $0.pixelWidth, height: $0.pixelHeight) }
+        let layoutResult = TDesktopGroupedMediaLayouter.layout(
+            sizes: sizes,
+            maxWidth: maxWidth,
+            minWidth: 68,
+            spacing: 2,
+            fillsMaxWidth: fillsMaxWidth
+        )
+        let outerShape = cornerRadii.shape
+
+        ZStack(alignment: .topLeading) {
+            ForEach(layoutResult.placements, id: \.index) { placement in
+                let item = visibleItems[placement.index]
+                let isLastCell = placement.index == visibleItems.count - 1
+                albumCell(
+                    item,
+                    frame: placement.frame,
+                    overflowBadge: isLastCell ? overflowCount : 0
+                )
+                .frame(width: placement.frame.width, height: placement.frame.height)
+                .offset(x: placement.frame.minX, y: placement.frame.minY)
+            }
+        }
+        .frame(width: layoutResult.totalSize.width, height: layoutResult.totalSize.height, alignment: .topLeading)
+        .clipShape(outerShape)
+        .overlay {
+            if contrast == .increased {
+                outerShape.strokeBorder(GramgramPalette.primaryLabel.opacity(0.32), lineWidth: 1)
+            }
+        }
+    }
+
+    @ViewBuilder
 
 }
