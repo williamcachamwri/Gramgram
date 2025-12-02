@@ -2664,5 +2664,48 @@ private struct ReplierSingleMiniAvatarLeafView: View {
         }
     }
 
+    var body: some View {
+        PeerAvatarView(
+            peerID: peerId,
+            title: title,
+            avatarURL: slot?.localURL ?? fallbackLocalURL,
+            size: 18,
+            overridePalette: TelegramPeerColor(slot: colorSlot),
+            isDecorative: true
+        )
+        .overlay {
+            Circle()
+                .strokeBorder(cutoutColor, lineWidth: 1.5)
+        }
+    }
+}
 
+/// `tdesktop`-style unified layout synchronizing a message bubble (`subviews[0]`) and all attached
+/// inline keyboard rows (`subviews[1...]`) to the exact same pixel width:
+/// `unifiedWidth = min(cappedMaxWidth, max(bubbleNaturalWidth, maxMarkupRowNaturalWidth))`.
+private struct UnifiedBubbleAndMarkupStackLayout: Layout {
+    let maxWidth: CGFloat
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let cappedMaxWidth = min(proposal.width ?? maxWidth, maxWidth)
+
+        let unwrappedBubbleWidth = subviews[0].sizeThatFits(.unspecified).width
+        let naturalBubbleWidth = min(cappedMaxWidth, unwrappedBubbleWidth)
+
+        var maxMarkupNaturalWidth: CGFloat = 0
+        if subviews.count > 1 {
+            for index in 1..<subviews.count {
+                let rowIdealWidth = subviews[index].sizeThatFits(.unspecified).width
+                if rowIdealWidth > maxMarkupNaturalWidth {
+                    maxMarkupNaturalWidth = rowIdealWidth
+                }
+            }
+        }
+
+        let unifiedWidth = min(cappedMaxWidth, max(naturalBubbleWidth, maxMarkupNaturalWidth))
+
+
+}
 }
