@@ -268,5 +268,83 @@ public struct PollAttachmentView: View {
         }
     }
 
+    private func votedResultRow(_ option: PollOptionItem) -> some View {
+        let isCorrectQuiz = poll.isQuiz && (poll.correctOptionIndex == option.index)
+        let isWrongQuiz = poll.isQuiz && option.isChosen && (poll.correctOptionIndex != nil) && (poll.correctOptionIndex != option.index)
+        let fraction = min(max(CGFloat(option.votePercentage) / 100.0, 0), 1)
+
+        let barColor: Color = if isOutgoing {
+            Color.white.opacity(option.isChosen || isCorrectQuiz ? 0.95 : 0.45)
+        } else if isWrongQuiz {
+            GramgramPalette.destructive
+        } else if isCorrectQuiz {
+            GramgramPalette.onlineIndicator
+        } else if option.isChosen {
+            accentBlue
+        } else {
+            GramgramPalette.secondaryLabel.opacity(0.52)
+        }
+
+        let trackColor: Color = isOutgoing
+            ? Color.white.opacity(0.18)
+            : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07)
+
+        return HStack(alignment: .top, spacing: 8) {
+            // Left Percentage + Status Badge Column (`tdesktop` `history_view_poll.cpp` layout)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(option.votePercentage)%")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(primaryFg)
+
+                if isCorrectQuiz {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? .white : GramgramPalette.onlineIndicator)
+                } else if isWrongQuiz {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? .white : GramgramPalette.destructive)
+                } else if option.isChosen {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? .white : accentBlue)
+                }
+            }
+            .frame(width: 36, alignment: .trailing)
+            .padding(.top, 1)
+
+            // Right Label + 4pt Progress Capsule Column
+            VStack(alignment: .leading, spacing: 5) {
+                FormattedTextView(
+                    content: option.text,
+                    isOutgoingBubble: isOutgoing,
+                    baseFont: .system(size: 13, weight: option.isChosen ? .medium : .regular),
+                    baseFontSize: 13,
+                    lineSpacing: 2
+                )
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(trackColor)
+                            .frame(height: 4)
+
+                        Capsule()
+                            .fill(barColor)
+                            .frame(width: max(4, geo.size.width * fraction), height: 4)
+                            .animation(
+                                reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.34, bounce: 0.06),
+                                value: option.votePercentage
+                            )
+                    }
+                }
+                .frame(height: 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 5)
+    }
+
 
 }
