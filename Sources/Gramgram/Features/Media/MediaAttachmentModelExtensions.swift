@@ -280,3 +280,71 @@ extension PhotoAlbumGridView {
     }
 }
 
+extension StickerBubbleView {
+    /// Creates a frameless sticker or oversized animated emoji view directly from TDLib `StickerItem`.
+    public init(
+        sticker: StickerItem,
+        localStickerURL: URL?,
+        thumbnailURL: URL? = nil,
+        isAnimatedEmojiOverride: Bool? = nil,
+        timestampText: String? = nil,
+        onRequestDownload: (() -> Void)? = nil,
+        onInspectStickerSet: (() -> Void)? = nil
+    ) {
+        let mappedFormat: TelegramStickerRenderFormat = switch sticker.format {
+        case .webp: .webp
+        case .webm: .webm
+        case .tgs: .tgs
+        }
+        self.init(
+            stickerFileID: sticker.fileId,
+            stickerSetID: sticker.setId,
+            localStickerURL: localStickerURL,
+            thumbnailURL: thumbnailURL,
+            minithumbnailData: sticker.minithumbnail?.jpegData,
+            emoji: sticker.emoji,
+            format: mappedFormat,
+            isAnimatedEmoji: (isAnimatedEmojiOverride == true) || sticker.isAnimatedEmoji,
+            timestampText: timestampText,
+            onRequestDownload: onRequestDownload,
+            onInspectStickerSet: onInspectStickerSet
+        )
+    }
+
+    /// Creates a frameless sticker or oversized animated emoji view bound to leaf-observed `FileTransferSlot` and `store.presentStickerSetPreview`.
+    public init(
+        store: GramgramStore,
+        sticker: StickerItem,
+        isAnimatedEmojiOverride: Bool? = nil,
+        timestampText: String? = nil,
+        onInspectStickerSet: (() -> Void)? = nil
+    ) {
+        let mainSlot = store.fileSlot(for: sticker.fileId)
+        let thumbSlot = sticker.thumbnailFileId.map { store.fileSlot(for: $0) }
+        let resolvedInspect: (() -> Void)? = onInspectStickerSet ?? (sticker.setId != 0 ? {
+            store.presentStickerSetPreview(setId: sticker.setId)
+        } : nil)
+        self.init(
+            sticker: sticker,
+            localStickerURL: nil,
+            thumbnailURL: nil,
+            isAnimatedEmojiOverride: isAnimatedEmojiOverride,
+            timestampText: timestampText,
+            onRequestDownload: {
+                store.downloadFile(fileId: sticker.fileId, priority: 22)
+                if let thumbId = sticker.thumbnailFileId {
+                    store.downloadFile(fileId: thumbId, priority: 20)
+                }
+            },
+            onInspectStickerSet: resolvedInspect
+        )
+        self.primarySlot = mainSlot
+        self.secondarySlot = thumbSlot
+        self.onSendAgain = {
+            Task {
+                await store.sendSticker(sticker)
+            }
+        }
+    }
+}
+
