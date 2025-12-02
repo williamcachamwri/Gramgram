@@ -577,5 +577,68 @@ public struct ExpandedReactionEmojiGridView: View {
         return TelegramReactionCatalog.emojis(for: selectedTab, recents: mergedRecents)
     }
 
+    public var body: some View {
+        let customIds = resolvedCustomEmojiIds
+        let showsCustomSection = (store != nil && onSelectCustomEmojiReaction != nil && !customIds.isEmpty && searchQuery.isEmpty && activeMoodFilter == nil)
+
+        VStack(spacing: 8) {
+            topCategoryStrip
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+
+            searchAndMoodFilterCapsule
+                .padding(.horizontal, 10)
+
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if showsCustomSection && (selectedTab == .vipCustom || selectedTab == .allRecent) {
+                        let visibleCustom = selectedTab == .vipCustom ? customIds : Array(customIds.prefix(16))
+                        if !visibleCustom.isEmpty {
+                            HStack(spacing: 4) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(Color.purple)
+                                Text("CUSTOM & VIP REACTIONS")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                            }
+                            .padding(.horizontal, 12)
+
+                            LazyVGrid(columns: gridColumns, spacing: 6) {
+                                ForEach(visibleCustom, id: \.self) { cid in
+                                    customEmojiReactionCell(cid)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                        }
+                    }
+
+                    if selectedTab != .vipCustom || customIds.isEmpty {
+                        LazyVGrid(columns: gridColumns, spacing: 6) {
+                            ForEach(displayedReactions, id: \.self) { emoji in
+                                reactionGridCell(emoji)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                    }
+                }
+                .padding(.top, 2)
+                .padding(.bottom, 10)
+            }
+        }
+        .frame(width: 316, height: 356)
+        .messagesFloatingSidebarGlass(cornerRadius: 18, showsElevationShadow: true)
+        .task(id: searchQuery) {
+            let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, let store else {
+                remoteSearchMatches = []
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(140))
+            guard !Task.isCancelled else { return }
+            remoteSearchMatches = await store.searchEmojis(text: trimmed)
+        }
+    }
+
 
 }
