@@ -686,5 +686,73 @@ public struct MessageBubbleRowView: View, Equatable {
     }
 
     @ViewBuilder
+    private func fallbackContextMenuItems(for inter: ChatMessage) -> some View {
+        let perms = store.effectivePermissions(for: inter.chatId)
+        if perms.canSendBasicMessages {
+            Button("Reply", systemImage: "arrowshape.turn.up.left") {
+                onReply(inter)
+            }
+        }
+        if inter.canBeEdited && messages.count == 1 {
+            Button("Edit", systemImage: "pencil") {
+                onEdit(inter)
+            }
+        }
+        if perms.canPinMessages {
+            Button(inter.isPinned ? "Unpin" : "Pin", systemImage: inter.isPinned ? "pin.slash" : "pin") {
+                Task { await store.toggleMessagePin(chatId: inter.chatId, messageId: inter.id, isPinned: inter.isPinned) }
+            }
+        }
+        if perms.canSendBasicMessages || (inter.canBeEdited && messages.count == 1) || perms.canPinMessages {
+            Divider()
+        }
+        let combinedText = messages.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n")
+        if !combinedText.isEmpty && !perms.hasProtectedContent {
+            Button("Copy Text", systemImage: "doc.on.doc") {
+                store.copyToPasteboard(combinedText)
+            }
+        }
+        if case .photo(let p, _) = primaryMessage.content,
+           primaryMessage.selfDestructSeconds == nil,
+           primaryMessage.isExpiredSelfDestruct != true,
+           !perms.hasProtectedContent,
+           let photoURL = store.fileURL(for: p.bestDisplayVariant?.fileId) ?? store.fileURL(for: p.previewVariant?.fileId)
+        {
+            Button("Copy Image", systemImage: "photo.on.rectangle") {
+                store.copyImageFileToPasteboard(photoURL)
+            }
+        }
+        Button("Copy Message Link", systemImage: "link") {
+            Task { await store.copyMessageLink(chatId: inter.chatId, messageId: inter.id) }
+        }
+        if primaryMessage.canBeForwarded {
+            Button("Forward", systemImage: "arrowshape.turn.up.right") {
+                store.beginForwarding(messages)
+            }
+        }
+        Button("Select", systemImage: "checkmark.circle") {
+            store.beginSelectingMessages(startingWith: inter.id)
+        }
+        if tailMessage.canBeDeletedForAllUsers || tailMessage.canBeDeletedOnlyForSelf {
+            Divider()
+            if tailMessage.canBeDeletedForAllUsers {
+                Button(
+                    tailMessage.isOutgoing ? "Unsend for Everyone" : "Delete for Everyone",
+                    systemImage: "arrow.uturn.backward.circle",
+                    role: .destructive
+                ) {
+                    let ids = messages.map(\.id)
+                    Task { await store.deleteMessages(chatId: tailMessage.chatId, messageIds: ids, revoke: true) }
+                }
+            }
+            if tailMessage.canBeDeletedOnlyForSelf || tailMessage.canBeDeletedForAllUsers {
+                Button("Delete Only for Me", systemImage: "trash", role: .destructive) {
+                    let ids = messages.map(\.id)
+                    Task { await store.deleteMessages(chatId: tailMessage.chatId, messageIds: ids, revoke: false) }
+                }
+            }
+        }
+    }
+
 
 }
