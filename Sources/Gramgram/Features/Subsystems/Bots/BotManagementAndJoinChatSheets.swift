@@ -117,5 +117,50 @@ public struct ManageOwnedBotSheetView: View {
         }
     }
 
+    private var floatingTopPillBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.xs) {
+            HStack(spacing: GramgramSpacing.xs) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .focusEffectDisabled()
+                .keyboardShortcut(.cancelAction)
+                .help("Close")
+
+                Spacer()
+
+                Button {
+                    saveChanges()
+                } label: {
+                    HStack(spacing: 5) {
+                        if isSaving {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(.white)
+                        } else if didSaveSuccess {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11.5, weight: .bold))
+                        }
+                        Text(didSaveSuccess ? "Saved" : "Save")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(didSaveSuccess ? Color.green : GramgramPalette.iMessageBlue)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isSaving || isLoading || draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+        }
+    }
+
 
 }
