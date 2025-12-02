@@ -182,3 +182,101 @@ extension ProgressivePhotoMediaView {
     }
 }
 
+extension PhotoAlbumGridView {
+    /// Creates a grouped Telegram album mosaic (`TDesktopGroupedMediaLayouter`) directly from `GramgramStore` and grouped `ChatMessage` items.
+    public init(
+        store: GramgramStore,
+        messages: [ChatMessage],
+        maxWidth: CGFloat = 368,
+        fillsMaxWidth: Bool = true,
+        cornerRadius: CGFloat = 18,
+        topCorners: CGFloat? = nil,
+        bottomCorners: CGFloat? = nil
+    ) {
+        var collectedSlots: [FileTransferSlot] = []
+        var slotPairs: [String: PhotoAlbumGridView.CellSlotPair] = [:]
+
+        let mapped: [MediaLightboxItem] = messages.compactMap { msg in
+            let itemID = "album-\(msg.id)"
+            switch msg.content {
+            case .photo(let photo, let caption):
+                let best = photo.bestDisplayVariant
+                let preview = photo.previewVariant
+                let bestSlot = best.map { store.fileSlot(for: $0.fileId) }
+                let previewSlot = preview.map { store.fileSlot(for: $0.fileId) }
+                if let bestSlot { collectedSlots.append(bestSlot) }
+                slotPairs[itemID] = PhotoAlbumGridView.CellSlotPair(primary: bestSlot, secondary: previewSlot)
+                return MediaLightboxItem(
+                    id: itemID,
+                    fileID: best?.fileId,
+                    thumbnailFileID: preview?.fileId,
+                    kind: .photo,
+                    localFileURL: nil,
+                    minithumbnailData: photo.minithumbnail?.jpegData,
+                    pixelWidth: best?.width ?? photo.minithumbnail?.width ?? 1280,
+                    pixelHeight: best?.height ?? photo.minithumbnail?.height ?? 960,
+                    hasSpoiler: photo.hasSpoiler,
+                    caption: caption.text,
+                    senderName: msg.senderName,
+                    timestamp: msg.timestamp
+                )
+            case .animation(let anim, let caption):
+                let slot = store.fileSlot(for: anim.fileId)
+                let thumbSlot = anim.thumbnailFileId.map { store.fileSlot(for: $0) }
+                collectedSlots.append(slot)
+                slotPairs[itemID] = PhotoAlbumGridView.CellSlotPair(primary: slot, secondary: thumbSlot)
+                return MediaLightboxItem(
+                    id: itemID,
+                    fileID: anim.fileId,
+                    thumbnailFileID: anim.thumbnailFileId,
+                    kind: .animation,
+                    localFileURL: nil,
+                    minithumbnailData: anim.minithumbnail?.jpegData,
+                    pixelWidth: anim.width,
+                    pixelHeight: anim.height,
+                    durationSeconds: anim.durationSeconds,
+                    hasSpoiler: anim.hasSpoiler,
+                    caption: caption.text,
+                    senderName: msg.senderName,
+                    timestamp: msg.timestamp
+                )
+            case .video(let video, let caption):
+                let slot = store.fileSlot(for: video.fileId)
+                let thumbSlot = video.thumbnailFileId.map { store.fileSlot(for: $0) }
+                collectedSlots.append(slot)
+                slotPairs[itemID] = PhotoAlbumGridView.CellSlotPair(primary: slot, secondary: thumbSlot)
+                return MediaLightboxItem(
+                    id: itemID,
+                    fileID: video.fileId,
+                    thumbnailFileID: video.thumbnailFileId,
+                    kind: .video,
+                    localFileURL: nil,
+                    minithumbnailData: video.minithumbnail?.jpegData,
+                    pixelWidth: video.width,
+                    pixelHeight: video.height,
+                    durationSeconds: video.durationSeconds,
+                    hasSpoiler: video.hasSpoiler,
+                    caption: caption.text,
+                    senderName: msg.senderName,
+                    timestamp: msg.timestamp
+                )
+            default:
+                return nil
+            }
+        }
+        MediaLightboxController.shared.registerSlots(collectedSlots)
+        self.init(
+            items: mapped,
+            maxWidth: maxWidth,
+            fillsMaxWidth: fillsMaxWidth,
+            cornerRadius: cornerRadius,
+            topCorners: topCorners,
+            bottomCorners: bottomCorners,
+            onRequestDownload: { fileId in
+                store.downloadFile(fileId: fileId, priority: 22)
+            }
+        )
+        self.slotPairsByItemID = slotPairs
+    }
+}
+
