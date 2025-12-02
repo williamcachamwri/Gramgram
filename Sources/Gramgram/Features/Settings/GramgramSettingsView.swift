@@ -385,5 +385,80 @@ public struct GramgramSettingsView: View {
         }
     }
 
+    // MARK: - 4. Chat, Keyboard & Folders Pane
+
+    private var chatAndFoldersPane: some View {
+        Form {
+            Section("Messages & Keyboard") {
+                Toggle(isOn: $store.sendWithReturnKey) {
+                    Text("Send Message with Return (Shift+Return inserts New Line)")
+                }
+
+                Toggle(isOn: $store.showCompactTimestamps) {
+                    Text("Show Tabular Timestamps Inside Message Bubbles")
+                }
+
+                Text("Light Mode, Dark Mode, Reduce Transparency, Increase Contrast, and Reduce Motion automatically follow macOS System Settings.")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+
+            Section("Chat Folders (\(store.chatFolders.count))") {
+                if store.chatFolders.isEmpty {
+                    Text("No custom chat folders configured yet.")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                } else {
+                    ForEach(store.chatFolders) { folder in
+                        HStack(spacing: GramgramSpacing.sm) {
+                            Image(systemName: folder.sfSymbolName)
+                                .foregroundStyle(GramgramPalette.accent)
+                                .frame(width: 20)
+                            Text(folder.title)
+                                .font(GramgramTypography.rowTitle)
+                            Spacer()
+                            Button("Edit…") {
+                                settingsSubsystemSheet = .chatFolderEditor(editingFolderId: folder.id)
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+
+                            Button("Delete", role: .destructive) {
+                                Task { try? await store.deleteChatFolder(folderId: folder.id) }
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                HStack(spacing: GramgramSpacing.xs) {
+                    TextField("Quick new folder name (e.g. Work)…", text: $newFolderTitle)
+                    Button("Create Folder") {
+                        let clean = newFolderTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !clean.isEmpty else {
+                            settingsSubsystemSheet = .chatFolderEditor(editingFolderId: nil)
+                            return
+                        }
+                        newFolderTitle = ""
+                        Task {
+                            try? await store.createChatFolder(
+                                ChatFolderDetail(
+                                    title: clean,
+                                    includeContacts: true,
+                                    includeGroups: true
+                                )
+                            )
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(!store.authState.isReady)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+
 
 }
