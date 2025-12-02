@@ -953,5 +953,47 @@ public struct SidebarColumnView: View {
         )
     }
 
+    private var emptyChatListPlaceholder: some View {
+        VStack(spacing: GramgramSpacing.xs) {
+            Image(systemName: store.selectedChatList == .archive ? "archivebox" : "bubble.left.and.bubble.right")
+                .font(.system(size: 24, weight: .light))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            Text(
+                store.selectedChatList == .archive
+                    ? "No Archived Chats"
+                    : (store.sidebarQuickFilter != .all ? "No Matching Conversations" : "Loading Conversations…")
+            )
+            .font(GramgramTypography.rowTitle)
+            .foregroundStyle(GramgramPalette.primaryLabel)
+
+            if store.sidebarQuickFilter != .all || store.selectedChatList != .main {
+                Button("Show All Messages") {
+                    applyFilter(list: .main, quick: .all)
+                }
+                .buttonStyle(.link)
+                .font(GramgramTypography.controlLabel)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, GramgramSpacing.xxl)
+    }
+}
+
+/// 1:1 Apple Messages Collapsed Avatar-Only Rail Row (`56 × 56pt` `#0A84FF` `14pt` squircle around `44pt` avatar — Image 7).
+private struct CompactAvatarRailRowView: View, Equatable {
+    let dialog: DialogSummary
+    let isSelected: Bool
+    let isPinned: Bool
+    let onSelect: () -> Void
+    let onTogglePin: () -> Void
+    let onToggleArchive: () -> Void
+    let onToggleUnread: () -> Void
+    let onToggleMute: () -> Void
+    let onInspectInfo: () -> Void
+    let onClearHistory: () -> Void
+    let onLeaveChat: () -> Void
+
+    @State private var isHovered = false
 
 }
