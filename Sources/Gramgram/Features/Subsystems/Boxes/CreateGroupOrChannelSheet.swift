@@ -520,5 +520,70 @@ public struct CreateGroupOrChannelSheet: View {
         }
     }
 
+    private func memberRow(_ member: CandidateMember) -> some View {
+        let isSelected = selectedUserIds.contains(member.userId)
+
+        return Button {
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                if let idx = selectedUserIds.firstIndex(of: member.userId) {
+                    selectedUserIds.remove(at: idx)
+                } else {
+                    selectedUserIds.append(member.userId)
+                }
+            }
+        } label: {
+            HStack(spacing: 11) {
+                PeerAvatarView(
+                    peerID: member.userId,
+                    title: member.title,
+                    avatarURL: store.fileURL(for: member.avatarFileId),
+                    size: 36,
+                    isOnline: member.isOnline,
+                    overridePalette: TelegramPeerColor(slot: member.colorSlot),
+                    isDecorative: true
+                )
+
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(member.title)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+
+                    if !member.subtitle.isEmpty {
+                        Text(member.subtitle)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(member.isOnline ? GramgramPalette.iMessageBlue : GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                ZStack {
+                    if isSelected {
+                        Circle()
+                            .fill(GramgramPalette.iMessageBlue)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.white)
+                    } else {
+                        Circle()
+                            .strokeBorder(GramgramPalette.tertiaryLabel.opacity(0.65), lineWidth: 1.5)
+                    }
+                }
+                .frame(width: 20, height: 20)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .task(id: member.avatarFileId) {
+            if let fileId = member.avatarFileId, store.fileURL(for: fileId) == nil {
+                store.downloadFile(fileId: fileId)
+            }
+        }
+    }
+
 
 }
