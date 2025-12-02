@@ -244,5 +244,235 @@ public struct MessageContextReactionOverlayView: View {
             && primaryMessage.forumTopicId != nil
     }
 
+    // MARK: - Bottom Floating Apple Messages Liquid Glass Action Card (`width: 224pt`, `cornerRadius: 14`)
+
+    private var actionMenuCard: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if isConfirmingDeleteSubmenu {
+                deleteConfirmationRows
+            } else if isShowingActorsSubmenu {
+                interactionActorsSubmenuRows
+            } else {
+                standardActionRows
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 6)
+        .frame(width: isShowingActorsSubmenu ? 248 : 224)
+        .messagesFloatingSidebarGlass(cornerRadius: 14, showsElevationShadow: true)
+    }
+
+    private var actorsSummaryTitle: String {
+        let reactCount = interactionActors.filter { $0.reactionEmoji != nil || $0.customEmojiId != nil }.count
+        let viewOnlyCount = interactionActors.count - reactCount
+        if viewOnlyCount > 0 && reactCount > 0 {
+            return "\(interactionActors.count) Seen · \(reactCount) Reacted"
+        } else if viewOnlyCount > 0 {
+            return "Seen by \(viewOnlyCount)"
+        } else {
+            return "\(interactionActors.count) \(interactionActors.count == 1 ? "Reaction" : "Reactions")"
+        }
+    }
+
+    @ViewBuilder
+    private var standardActionRows: some View {
+        let perms = store.effectivePermissions(for: interactionMessage.chatId)
+
+        if !interactionActors.isEmpty {
+            contextActionRow(
+                id: "seen-actors",
+                title: actorsSummaryTitle,
+                systemImage: interactionMessage.isOutgoing ? "checkmark.circle" : "heart.circle"
+            ) {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                    isShowingActorsSubmenu = true
+                }
+            }
+            menuDivider
+        }
+
+        if perms.canSendBasicMessages {
+            contextActionRow(id: "reply", title: "Reply", systemImage: "arrowshape.turn.up.left") {
+                let msg = interactionMessage
+                onDismiss()
+                onReply(msg)
+            }
+
+            if let quote = capturedSelectedQuote, !quote.isEmpty {
+                contextActionRow(id: "quote-reply", title: "Quote & Reply", systemImage: "quote.opening") {
+                    let msg = interactionMessage
+                    onDismiss()
+                    store.beginReply(to: msg, quoteText: quote)
+                }
+            }
+        }
+
+        if showsViewInTopicRow, let topicId = primaryMessage.forumTopicId {
+            contextActionRow(id: "topic", title: "View in Topic", systemImage: "bubble.left.and.text.bubble.right") {
+                onDismiss()
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.selectForumTopic(topicId)
+                }
+            }
+        }
+
+        if interactionMessage.canBeEdited && target.messages.count == 1 {
+            contextActionRow(id: "edit", title: "Edit", systemImage: "pencil") {
+                let msg = interactionMessage
+                onDismiss()
+                onEdit(msg)
+            }
+        }
+
+        if perms.canPinMessages {
+            contextActionRow(
+                id: "pin",
+                title: interactionMessage.isPinned ? "Unpin" : "Pin",
+                systemImage: interactionMessage.isPinned ? "pin.slash" : "pin"
+            ) {
+                let chatId = interactionMessage.chatId
+                let msgId = interactionMessage.id
+                let currentlyPinned = interactionMessage.isPinned
+                onDismiss()
+                Task {
+                    await store.toggleMessagePin(chatId: chatId, messageId: msgId, isPinned: currentlyPinned)
+                }
+            }
+        }
+
+        if perms.canSendBasicMessages || showsViewInTopicRow || (interactionMessage.canBeEdited && target.messages.count == 1) || perms.canPinMessages {
+            menuDivider
+        }
+
+        if case .photo = primaryMessage.content,
+           let imgURL = primaryLocalMediaURL,
+           primaryMessage.selfDestructSeconds == nil,
+           !perms.hasProtectedContent
+        {
+            contextActionRow(id: "copy-image", title: "Copy Image", systemImage: "photo.on.rectangle") {
+                store.copyImageFileToPasteboard(imgURL)
+                onDismiss()
+            }
+
+            contextActionRow(id: "save-image", title: "Save Image…", systemImage: "arrow.down.circle") {
+                onDismiss()
+                let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                    ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
+                let dest = downloads.appendingPathComponent(imgURL.lastPathComponent)
+                try? FileManager.default.removeItem(at: dest)
+                try? FileManager.default.copyItem(at: imgURL, to: dest)
+            }
+        }
+
+        if !combinedCopyText.isEmpty {
+            let textToCopy = combinedCopyText
+            contextActionRow(id: "copy-text", title: "Copy Text", systemImage: "doc.on.doc") {
+                if let textView = NSApp.keyWindow?.firstResponder as? NSTextView,
+                   textView.selectedRange().length > 0
+                {
+                    NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+                } else {
+                    store.copyToPasteboard(textToCopy)
+                }
+                onDismiss()
+            }
+
+            let msgForTranslate = primaryMessage
+            let hasTranslation = (store.translatedTextByMessageId[msgForTranslate.id] != nil)
+            contextActionRow(
+                id: "translate",
+                title: hasTranslation ? "Hide Translation" : "Translate",
+                systemImage: "character.bubble"
+            ) {
+                onDismiss()
+                Task { await store.translateMessage(msgForTranslate) }
+            }
+        }
+
+        contextActionRow(id: "copy-link", title: "Copy Message Link", systemImage: "link") {
+            let chatId = interactionMessage.chatId
+            let msgId = interactionMessage.id
+            onDismiss()
+            Task {
+                await store.copyMessageLink(chatId: chatId, messageId: msgId)
+            }
+        }
+
+        if case .animation(let anim, _) = primaryMessage.content {
+            contextActionRow(id: "save-gif", title: "Save to GIFs", systemImage: "star") {
+                let fileId = anim.fileId
+                onDismiss()
+                Task { await store.addSavedAnimation(fileId: fileId) }
+            }
+        }
+
+        if case .sticker(let sticker) = primaryMessage.content, sticker.setId != 0 {
+            contextActionRow(id: "sticker-pack", title: "View Sticker Pack", systemImage: "face.smiling") {
+                let setId = sticker.setId
+                onDismiss()
+                store.presentStickerSetPreview(setId: setId)
+            }
+        }
+
+        if let localURL = primaryLocalMediaURL {
+            contextActionRow(id: "quick-look", title: "Quick Look", systemImage: "eye") {
+                onDismiss()
+                MediaQuickLookCoordinator.shared.presentQuickLook(for: [localURL])
+            }
+        }
+
+        if case .poll(let poll) = primaryMessage.content,
+           (primaryMessage.isOutgoing || store.effectivePermissions(for: primaryMessage.chatId).isAdminOrCreator) && !poll.isClosed
+        {
+            contextActionRow(id: "stop-poll", title: "Stop Poll", systemImage: "stop.circle") {
+                let chatId = primaryMessage.chatId
+                let msgId = primaryMessage.id
+                onDismiss()
+                Task { await store.stopPoll(chatId: chatId, messageId: msgId) }
+            }
+        }
+
+        if primaryMessage.canBeForwarded {
+            contextActionRow(id: "forward", title: "Forward", systemImage: "arrowshape.turn.up.right") {
+                let msgs = target.messages
+                onDismiss()
+                store.beginForwarding(msgs)
+            }
+        }
+
+        contextActionRow(id: "select", title: "Select", systemImage: "checkmark.circle") {
+            let startId = interactionMessage.id
+            onDismiss()
+            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                store.beginSelectingMessages(startingWith: startId)
+            }
+        }
+
+        if tailMessage.canBeDeletedForAllUsers || tailMessage.canBeDeletedOnlyForSelf {
+            menuDivider
+
+            contextActionRow(
+                id: "delete",
+                title: "Delete",
+                systemImage: "trash",
+                isDestructive: true
+            ) {
+                if tailMessage.canBeDeletedForAllUsers {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                        isConfirmingDeleteSubmenu = true
+                    }
+                } else {
+                    let chatId = tailMessage.chatId
+                    let ids = target.messages.map(\.id)
+                    onDismiss()
+                    Task {
+                        await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: false)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
 
 }
