@@ -112,5 +112,64 @@ public struct BlockAndPrivacyBoxSheet: View {
         }
     }
 
+    private var headerBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                Text("Privacy & Blocked")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                if isLoading {
+                    ProgressView().controlSize(.small)
+                }
+
+                Spacer()
+
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isBlockPickerExpanded.toggle()
+                    }
+                } label: {
+                    Image(systemName: isBlockPickerExpanded ? "xmark" : "nosign")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .help("Block Peer")
+
+                Button("Done") {
+                    dismiss()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.vertical, GramgramSpacing.md)
+        }
+    }
+
+    private var privacyAudienceSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            Text("Privacy")
+                .font(GramgramTypography.rowTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            VStack(spacing: 0) {
+                ForEach(Array(Self.privacySpecs.enumerated()), id: \.element.id) { index, spec in
+                    privacyRuleRow(for: spec)
+                    if index < Self.privacySpecs.count - 1 {
+                        Divider()
+                            .opacity(0.40)
+                            .padding(.leading, 48)
+                    }
+                }
+            }
+            .subsystemGroupCard(cornerRadius: 14)
+        }
+    }
+
 
 }
