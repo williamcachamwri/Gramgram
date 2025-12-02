@@ -245,5 +245,31 @@ public struct CallsHistoryPanelView: View {
         }
     }
 
+    private func callSubtitle(for entry: CallHistoryEntry) -> String {
+        let kindPrefix = entry.isOutgoing ? "Outgoing" : (entry.isMissed ? "Missed" : "Incoming")
+        if entry.durationSeconds > 0 {
+            let mins = entry.durationSeconds / 60
+            let secs = entry.durationSeconds % 60
+            let formatted = String(format: "%d:%02d", mins, secs)
+            return "\(kindPrefix) · \(formatted)"
+        }
+        if entry.discardReason.isEmpty == false {
+            return "\(kindPrefix) · \(entry.discardReason)"
+        }
+        return kindPrefix
+    }
 
+    private func initiateRedial(userId: Int64, isVideo: Bool) {
+        callErrorMessage = nil
+        Task {
+            do {
+                try await store.startCall(userId: userId, isVideo: isVideo)
+                if showsDoneButton {
+                    dismiss()
+                }
+            } catch {
+                callErrorMessage = error.localizedDescription
+            }
+        }
+    }
 }
