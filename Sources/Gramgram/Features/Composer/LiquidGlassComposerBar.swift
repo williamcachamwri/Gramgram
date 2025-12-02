@@ -1506,5 +1506,77 @@ public struct LiquidGlassComposerBar: View {
         .padding(.bottom, 4)
     }
 
+    private func musicChatTrackRow(audio: AudioAttachment) -> some View {
+        let slot = store.fileSlot(for: audio.fileId)
+        let localURL = slot.localURL
+        let isPlayingThis = (previewingAudioFileId == audio.fileId)
+        let rawTitle = audio.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayTitle = rawTitle.isEmpty ? (audio.fileName.isEmpty ? "Audio Track" : audio.fileName) : rawTitle
+        let performer = audio.performer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mins = max(0, audio.durationSeconds) / 60
+        let secs = max(0, audio.durationSeconds) % 60
+        let durationStr = String(format: "%02d:%02d", mins, secs)
+        let sizeStr = MediaCompactByteFormatter.string(fromByteCount: audio.byteSize)
+        let subtitle = performer.isEmpty ? "\(durationStr) · \(sizeStr)" : "\(performer) · \(durationStr) · \(sizeStr)"
+
+        return HStack(spacing: 10) {
+            Button {
+                toggleMusicTrackPreview(audio: audio, localURL: localURL)
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(GramgramPalette.iMessageBlue)
+                        .frame(width: 38, height: 38)
+
+                    if slot.state.isDownloadingActive && localURL == nil {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.white)
+                    } else {
+                        Image(systemName: isPlayingThis ? "pause.fill" : "play.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .offset(x: isPlayingThis ? 0 : 1)
+                    }
+                }
+                .frame(width: 40, height: 40)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .focusEffectDisabled()
+            .help(isPlayingThis ? "Pause Preview" : "Preview Track")
+
+            Button {
+                let caption = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                let chatId = store.selectedChatId
+                stopMusicPreview()
+                storeSyncDebounceTask?.cancel()
+                draftInput = ""
+                store.composerText = ""
+                isPlusPopoverPresented = false
+                Task {
+                    await store.sendExistingAudio(audio, caption: caption, chatId: chatId)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(displayTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+
+                    Text(subtitle)
+                        .font(.system(size: 11, weight: .regular).monospacedDigit())
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+    }
+
 
 }
