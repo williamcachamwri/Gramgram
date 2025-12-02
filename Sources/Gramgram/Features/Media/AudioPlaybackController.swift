@@ -321,5 +321,60 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         startProgressLoop()
     }
 
+    private func pauseCurrent() {
+        avAudioPlayer?.pause()
+        fallbackAVPlayer?.pause()
+        isPlaying = false
+        progressTask?.cancel()
+        progressTask = nil
+    }
 
+    private func resumeCurrent() {
+        let rate = Float(playbackSpeed.rawValue)
+        if let player = avAudioPlayer {
+            player.enableRate = true
+            player.rate = rate
+            player.play()
+            isPlaying = true
+            startProgressLoop()
+        } else if let player = fallbackAVPlayer {
+            player.playImmediately(atRate: rate)
+            isPlaying = true
+            startProgressLoop()
+        }
+    }
+
+    private func startProgressLoop() {
+        progressTask?.cancel()
+        progressTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, let self, self.isPlaying else { break }
+                if let player = self.avAudioPlayer {
+                    self.currentTimeSeconds = player.currentTime
+                    if player.duration > 0 {
+                        self.durationSeconds = player.duration
+                    }
+                } else if let player = self.fallbackAVPlayer {
+                    let secs = player.currentTime().seconds
+                    if secs.isFinite && secs >= 0 {
+                        self.currentTimeSeconds = secs
+                    }
+                }
+            }
+        }
+    }
+
+    private func handleFinishedPlayback() {
+        progressTask?.cancel()
+        progressTask = nil
+        isPlaying = false
+        currentTimeSeconds = 0
+    }
+
+    nonisolated public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        MainActor.assumeIsolated {
+            handleFinishedPlayback()
+        }
+    }
 }
