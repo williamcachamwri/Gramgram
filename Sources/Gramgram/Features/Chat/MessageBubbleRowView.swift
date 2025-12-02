@@ -1571,5 +1571,47 @@ public struct MessageBubbleRowView: View, Equatable {
         )
     }
 
+    private func senderHeaderLine(for message: ChatMessage) -> some View {
+        let roleTitle = (message.senderCustomTitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let roleKind = message.senderRoleBadgeKind ?? .memberTag
+
+        return BubbleHeaderSpreadLayout(minGap: 10) {
+            HStack(spacing: 4) {
+                Text(message.senderName)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(
+                        GramgramPalette.senderTitleColor(
+                            for: message.senderColorSlot,
+                            colorScheme: colorScheme,
+                            highContrast: contrast == .increased
+                        )
+                    )
+                    .lineLimit(1)
+
+                if let customEmojiId = message.senderEmojiStatusId {
+                    CustomEmojiInlineIconView(
+                        store: store,
+                        customEmojiId: customEmojiId,
+                        size: 13.5,
+                        allowsAnimation: true
+                    )
+                } else if message.senderIsPremium {
+                    TelegramPremiumStarBadge(size: 11.5)
+                }
+
+                if let viaBot = message.viaBotUsername, !viaBot.isEmpty, !message.isChannelPost {
+                    Text("via \(viaBot)")
+                        .font(.system(size: 10.5, weight: .regular))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+            }
+
+            if !roleTitle.isEmpty {
+                senderRoleCapsulePill(title: roleTitle, kind: roleKind)
+            }
+        }
+    }
+
 
 }
