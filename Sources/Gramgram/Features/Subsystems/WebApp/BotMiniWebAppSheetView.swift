@@ -178,5 +178,184 @@ public struct BotMiniWebAppSheetView: View {
         }
     }
 
+    // MARK: - 1:1 `tdesktop` + Apple Tahoe Liquid Glass Top Bar
 
-}
+    private var liquidGlassHeaderBar: some View {
+        let headerTint = bridge.customHeaderColor
+
+        return ZStack {
+            if let headerTint {
+                headerTint.opacity(0.88)
+            }
+
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    // Left: Morphing Back / Close button
+                    Button {
+                        if showsBackButton {
+                            bridge.performBackAction()
+                        } else {
+                            requestCloseMiniApp()
+                        }
+                    } label: {
+                        Image(systemName: showsBackButton ? "chevron.left" : "xmark")
+                            .contentTransition(.symbolEffect(.replace))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .messagesCircularActionGlass()
+                    .keyboardShortcut(.escape, modifiers: [])
+                    .help(showsBackButton ? "Back" : "Close Mini App")
+
+                    Spacer(minLength: 6)
+
+                    // Center: Bot Avatar + Name + Verified Seal + Subtitle
+                    HStack(spacing: 7) {
+                        PeerAvatarView(
+                            peerID: session.botUserId,
+                            title: session.botTitle,
+                            avatarURL: botAvatarURL,
+                            size: 24,
+                            overridePalette: TelegramPeerColor(slot: botUser?.colorSlot ?? .blue)
+                        )
+
+                        VStack(alignment: .leading, spacing: 0.5) {
+                            HStack(spacing: 3.5) {
+                                Text(session.botTitle)
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                    .lineLimit(1)
+
+                                if botUser?.isVerified == true {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                                }
+                            }
+
+                            Text(bridge.pageTitle.isEmpty ? "mini app" : bridge.pageTitle)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 6)
+
+                    // Right: Expand/Compact Toggle + More Menu (`Settings`, `Reload`, `Open in Browser`, `Terms`)
+                    HStack(spacing: 6) {
+                        Button {
+                            withAnimation(GramgramMotion.resolved(.spring(response: 0.34, dampingFraction: 0.84), reduceMotion: reduceMotion)) {
+                                bridge.isExpandedFullscreen.toggle()
+                            }
+                            bridge.notifyFullscreenChanged()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                bridge.notifyViewportChanged()
+                            }
+                        } label: {
+                            Image(
+                                systemName: bridge.isExpandedFullscreen
+                                    ? "arrow.down.right.and.arrow.up.left"
+                                    : "arrow.up.left.and.arrow.down.right"
+                            )
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .messagesCircularActionGlass()
+                        .help(bridge.isExpandedFullscreen ? "Compact Size" : "Expand Window")
+
+                        Button {
+                            isMorePopoverPresented.toggle()
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                                .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .messagesCircularActionGlass()
+                        .help("Mini App Options")
+                        .popover(isPresented: $isMorePopoverPresented, arrowEdge: .bottom) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                if bridge.isSettingsButtonVisible {
+                                    miniAppMenuRow(title: "App Settings", icon: "gearshape") {
+                                        isMorePopoverPresented = false
+                                        bridge.triggerSettingsButtonPressed()
+                                    }
+                                    Divider().padding(.vertical, 3)
+                                }
+
+                                miniAppMenuRow(title: "Reload Page", icon: "arrow.clockwise") {
+                                    isMorePopoverPresented = false
+                                    bridge.reload()
+                                }
+
+                                miniAppMenuRow(
+                                    title: bridge.isExpandedFullscreen ? "Compact Size" : "Expand Window",
+                                    icon: bridge.isExpandedFullscreen
+                                        ? "arrow.down.right.and.arrow.up.left"
+                                        : "arrow.up.left.and.arrow.down.right"
+                                ) {
+                                    isMorePopoverPresented = false
+                                    withAnimation(GramgramMotion.resolved(.spring(response: 0.34, dampingFraction: 0.84), reduceMotion: reduceMotion)) {
+                                        bridge.isExpandedFullscreen.toggle()
+                                    }
+                                    bridge.notifyFullscreenChanged()
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                        bridge.notifyViewportChanged()
+                                    }
+                                }
+
+                                if let validWebURL = sanitizedHTTPURL(bridge.currentURL ?? session.url) {
+                                    miniAppMenuRow(title: "Open in Browser", icon: "safari") {
+                                        isMorePopoverPresented = false
+                                        NSWorkspace.shared.open(validWebURL)
+                                    }
+
+                                    miniAppMenuRow(title: "Copy Mini App Link", icon: "link") {
+                                        isMorePopoverPresented = false
+                                        if let uname = botUser?.username, !uname.isEmpty {
+                                            store.copyToPasteboard("https://t.me/\(uname)")
+                                        } else {
+                                            store.copyToPasteboard(validWebURL.absoluteString)
+                                        }
+                                    }
+                                }
+
+                                Divider().padding(.vertical, 3)
+
+                                miniAppMenuRow(title: "Open Bot Info", icon: "info.circle") {
+                                    isMorePopoverPresented = false
+                                    let botChatId = session.chatId
+                                    forceCloseMiniApp()
+                                    if botChatId != 0 {
+                                        store.selectedChatId = botChatId
+                                        store.isInspectorVisible = true
+                                    }
+                                }
+
+                                miniAppMenuRow(title: "Terms of Use", icon: "checkmark.shield") {
+                                    isMorePopoverPresented = false
+                                    if let terms = URL(string: "https://telegram.org/tos/mini-apps") {
+                                        NSWorkspace.shared.open(terms)
+                                    }
+                                }
+                            }
+                            .padding(6)
+                            .frame(width: 214)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            Divider().opacity(0.32)
+        }
+    }
+
