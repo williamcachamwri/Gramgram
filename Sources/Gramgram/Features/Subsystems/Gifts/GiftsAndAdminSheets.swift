@@ -717,5 +717,104 @@ public struct ChatAdminEventLogSheetView: View {
         self.chatId = chatId
     }
 
+    private var filteredEvents: [ChatAdminEventItem] {
+        let needle = filterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return events }
+        return events.filter {
+            $0.actorName.localizedStandardContains(needle)
+                || $0.actionSummary.localizedStandardContains(needle)
+                || $0.detailSnippet.localizedStandardContains(needle)
+        }
+    }
 
+    public var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .messagesCircularActionGlass()
+
+                Spacer()
+
+                Text("Recent Admin Actions")
+                    .font(.system(size: 15, weight: .semibold))
+
+                Spacer()
+
+                Color.clear.frame(width: 30, height: 30)
+            }
+
+            SubsystemSearchPill(prompt: "Search actions or admins", text: $filterQuery)
+
+            if isLoading {
+                Spacer()
+                ProgressView()
+                Spacer()
+            } else if filteredEvents.isEmpty {
+                Spacer()
+                Text("No recent admin actions recorded in the last 48 hours.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(filteredEvents.enumerated()), id: \.element.id) { idx, item in
+                            HStack(alignment: .top, spacing: 10) {
+                                PeerAvatarView(
+                                    peerID: item.actorUserId,
+                                    title: item.actorName,
+                                    avatarURL: store.fileURL(for: item.actorAvatarFileId),
+                                    size: 32,
+                                    isDecorative: true
+                                )
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack {
+                                        Text(item.actorName)
+                                            .font(.system(size: 13, weight: .semibold))
+                                        Text("· \(item.actionSummary)")
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                                        Spacer()
+                                        Text(FastTimeFormatter.shortTime(for: item.timestamp))
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    }
+
+                                    if !item.detailSnippet.isEmpty {
+                                        Text(item.detailSnippet)
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                                            .lineLimit(2)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+
+                            if idx + 1 < filteredEvents.count {
+                                Divider().opacity(0.35).padding(.leading, 56)
+                            }
+                        }
+                    }
+                    .messagesInspectorGroupCard(cornerRadius: 14)
+                }
+            }
+        }
+        .padding(18)
+        .frame(width: 480, height: 540)
+        .task {
+            events = await store.fetchChatAdminEventLog(chatId: chatId)
+            isLoading = false
+        }
+    }
 }
+
