@@ -545,5 +545,81 @@ public struct PreSendMediaEditorSheet: View {
         .subsystemGroupCard(cornerRadius: 16)
     }
 
+    private func floatingAttachmentControlsPill(for index: Int) -> some View {
+        let item = items[index]
+        return HStack(spacing: 0) {
+            Menu {
+                Button {
+                    replaceAttachment(at: index)
+                } label: {
+                    Label("Replace attachment", systemImage: "arrow.triangle.2.circlepath")
+                }
+
+                if item.isRasterImage && !sendAsDocument {
+                    Button {
+                        openEditor(for: index)
+                    } label: {
+                        Label("Edit Image", systemImage: "paintbrush.pointed")
+                    }
+
+                    Button {
+                        items[index].hasSpoiler.toggle()
+                    } label: {
+                        Label(
+                            item.hasSpoiler ? "Remove Spoiler" : "Hide with Spoiler",
+                            systemImage: "eye.slash"
+                        )
+                    }
+
+                    if isPrivateDirectHumanChat {
+                        Menu {
+                            selfDestructMenuButton(title: "Off", seconds: nil, index: index)
+                            Divider()
+                            selfDestructMenuButton(title: "View Once", seconds: 0, index: index)
+                            selfDestructMenuButton(title: "3s", seconds: 3, index: index)
+                            selfDestructMenuButton(title: "10s", seconds: 10, index: index)
+                            selfDestructMenuButton(title: "30s", seconds: 30, index: index)
+                        } label: {
+                            Label("Self-Destruct Timer", systemImage: "timer")
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("Attachment Options")
+
+            Rectangle()
+                .fill(.white.opacity(0.22))
+                .frame(width: 0.75, height: 14)
+
+            Button {
+                removeAttachment(at: index)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Remove Attachment")
+        }
+        .padding(.horizontal, 2)
+        .background(.black.opacity(0.56), in: Capsule())
+        .overlay {
+            Capsule()
+                .strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
+        }
+    }
+
 
 }
