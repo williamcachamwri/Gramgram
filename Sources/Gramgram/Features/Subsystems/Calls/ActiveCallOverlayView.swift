@@ -373,5 +373,64 @@ public struct ActiveCallOverlayView: View {
         }
     }
 
+    private func circularCallGlassButton(
+        symbol: String,
+        accessibilityTitle: String,
+        isProminentWhite: Bool = false,
+        symbolOpacity: Double = 1.0,
+        bounceTrigger: Int = 0,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(isProminentWhite ? Color.white : Color.white.opacity(0.16))
+                    .frame(width: 40, height: 40)
+                    .overlay {
+                        if !isProminentWhite {
+                            Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.8)
+                        }
+                    }
+
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(
+                        isProminentWhite
+                            ? Color(red: 0.08, green: 0.09, blue: 0.18)
+                            : Color.white.opacity(symbolOpacity)
+                    )
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: bounceTrigger)
+            }
+            .frame(width: 40, height: 40)
+            .contentShape(Circle())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .accessibilityLabel(accessibilityTitle)
+    }
+
+    private func endCallButton(callId: Int32) -> some View {
+        Button {
+            hangUpAndCloseImmediately(callId: callId)
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(SubsystemTahoeStyle.callHangupRed)
+                    .frame(width: 40, height: 40)
+                    .overlay {
+                        Circle().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.8)
+                    }
+
+                Image(systemName: "phone.down.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Color.white)
+            }
+            .frame(width: 40, height: 40)
+            .contentShape(Circle())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .accessibilityLabel("End Call")
+    }
+
 
 }
