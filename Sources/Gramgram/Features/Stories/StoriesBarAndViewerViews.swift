@@ -1265,5 +1265,64 @@ public struct ComposerInlineBotResultsCardView: View {
         self.onSelectResult = onSelectResult
     }
 
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("@\(session.botUsername)")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                Text(session.botTitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .lineLimit(1)
+
+                Spacer()
+
+                if store.isQueryingComposerInlineBot {
+                    ProgressView().controlSize(.mini)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 6)
+
+            if session.results.isEmpty {
+                Text(store.isQueryingComposerInlineBot ? "Searching @\(session.botUsername)…" : "No results from @\(session.botUsername)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            } else if session.isGalleryLayout {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 6) {
+                        ForEach(session.results) { item in
+                            inlineVisualTileButton(item)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
+                }
+                .frame(height: 98)
+            } else {
+                ScrollView(.vertical, showsIndicators: true) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(session.results) { item in
+                            inlineArticleRowButton(item)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 6)
+                }
+                .frame(maxHeight: 210)
+            }
+        }
+        .adaptiveFunctionalGlass(
+            in: .rect(cornerRadius: 14),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
