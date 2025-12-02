@@ -372,5 +372,45 @@ public struct InstantViewReaderSheet: View {
         }
     }
 
+    private func blockPlainText(_ block: InstantViewBlock) -> String {
+        switch block {
+        case .title(_, let t), .subtitle(_, let t), .kicker(_, let t), .header(_, let t, _), .paragraph(_, let t):
+            t.text
+        case .authorDate(_, let author, _):
+            author
+        case .blockquote(_, let t, let c):
+            "\(t.text) \(c.text)"
+        case .preformatted(_, let code, _):
+            code
+        case .photo(_, _, let caption):
+            caption.text
+        case .list(_, let items, _):
+            items.map(\.text).joined(separator: " ")
+        case .table(_, let headers, let rows):
+            (headers + rows.flatMap { $0.map(\.text) }).joined(separator: " ")
+        case .button(_, let text, _):
+            text
+        case .divider:
+            ""
+        }
+    }
 
+    private func loadArticle(for rawURL: String) async {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return }
+        isLoading = true
+        errorMessage = nil
+        do {
+            if let fetched = try await store.fetchInstantView(url: trimmed) {
+                document = fetched
+            } else {
+                document = nil
+                errorMessage = "Telegram does not have an Instant View template cached for this URL."
+            }
+        } catch {
+            document = nil
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
+    }
 }
