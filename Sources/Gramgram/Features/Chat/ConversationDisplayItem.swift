@@ -52,5 +52,68 @@ public enum ConversationTimelineBuilder {
     }
 
     /// Builds renderable timeline items in a single O(N) pass with zero `DateFormatter` calls.
+    public static func build(
+        from messages: [ChatMessage],
+        lastReadInboxMessageId: Int64 = 0,
+        unreadCount: Int = 0
+    ) -> [ConversationDisplayItem] {
+        guard !messages.isEmpty else { return [] }
 
+        // Step 1: Coalesce consecutive messages sharing a non-zero `mediaAlbumId` and compatible category
+        var chunks: [[ChatMessage]] = []
+        chunks.reserveCapacity(messages.count)
+
+        for message in messages {
+            let category = albumCategory(for: message)
+
+            if category != .none,
+               let lastChunk = chunks.last,
+               let prev = lastChunk.last,
+               prev.mediaAlbumId == message.mediaAlbumId,
+               albumCategory(for: prev) == category,
+               prev.isOutgoing == message.isOutgoing,
+               prev.senderName == message.senderName {
+                chunks[chunks.count - 1].append(message)
+            } else {
+                chunks.append([message])
+            }
+        }
+
+        // Step 2: Emit items preserving precomputed cluster metadata + optional Unread Messages marker
+        var items: [ConversationDisplayItem] = []
+        items.reserveCapacity(chunks.count + 1)
+
+        let shouldInsertUnreadMarker = unreadCount > 0 && lastReadInboxMessageId > 0
+        var didInsertUnreadMarker = false
+
+        for chunk in chunks {
+            guard let lead = chunk.first, let tail = chunk.last else { continue }
+
+            if shouldInsertUnreadMarker,
+               !didInsertUnreadMarker,
+               !lead.isOutgoing,
+               lead.id > lastReadInboxMessageId {
+                didInsertUnreadMarker = true
+                items.append(
+                    .unreadDivider(
+                        id: -(max(1, abs(lead.id))),
+                        count: unreadCount
+                    )
+                )
+            }
+
+            let latestOutgoing = chunk.contains(where: \.isLatestOutgoingInChat)
+            items.append(
+                .messageCluster(
+                    messages: chunk,
+                    isFirstInGroup: lead.isFirstInGroup,
+                    isLastInGroup: tail.isLastInGroup,
+                    showsDateHeader: lead.showsDateHeader,
+                    isLatestOutgoingInChat: latestOutgoing
+                )
+            )
+        }
+
+        return items
+    }
 }
