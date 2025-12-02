@@ -172,6 +172,67 @@ public enum WebmStickerDecoder {
             kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms: atoms as CFDictionary
         ]
 
+        var colorFormatDesc: CMVideoFormatDescription?
+        let fmtStatus = CMVideoFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault,
+            codecType: kCMVideoCodecType_VP9,
+            width: parsed.width,
+            height: parsed.height,
+            extensions: extensions as CFDictionary,
+            formatDescriptionOut: &colorFormatDesc
+        )
+        guard fmtStatus == noErr, let colorFormatDesc else {
+            return nil
+        }
+
+        let scale = min(1.0, Double(maxDimension) / Double(max(parsed.width, parsed.height)))
+        let outW = max(32, Int((Double(parsed.width) * scale).rounded()))
+        let outH = max(32, Int((Double(parsed.height) * scale).rounded()))
+
+        let destAttrs: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey: outW,
+            kCVPixelBufferHeightKey: outH
+        ]
+
+        var colorSession: VTDecompressionSession?
+        let sessionStatus = VTDecompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            formatDescription: colorFormatDesc,
+            decoderSpecification: nil,
+            imageBufferAttributes: destAttrs as CFDictionary,
+            outputCallback: nil,
+            decompressionSessionOut: &colorSession
+        )
+        guard sessionStatus == noErr, let colorSession else {
+            return nil
+        }
+        defer { VTDecompressionSessionInvalidate(colorSession) }
+
+        let hasAlphaStream = parsed.packets.contains { $0.alphaPayload != nil }
+        var alphaSession: VTDecompressionSession?
+        if hasAlphaStream {
+            let alphaAttrs: [CFString: Any] = [
+                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                kCVPixelBufferWidthKey: outW,
+                kCVPixelBufferHeightKey: outH
+            ]
+            _ = VTDecompressionSessionCreate(
+                allocator: kCFAllocatorDefault,
+                formatDescription: colorFormatDesc,
+                decoderSpecification: nil,
+                imageBufferAttributes: alphaAttrs as CFDictionary,
+                outputCallback: nil,
+                decompressionSessionOut: &alphaSession
+            )
+        }
+        defer {
+            if let alphaSession {
+                VTDecompressionSessionInvalidate(alphaSession)
+            }
+        }
+
+        let step = max(1, parsed.packets.count / maxFrames)
 
 }
 }
