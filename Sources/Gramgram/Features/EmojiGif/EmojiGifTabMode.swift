@@ -40,5 +40,57 @@ public struct EmojiGifStudioActions {
     public var addSavedAnimation: (Int32) async -> Void
     public var removeSavedAnimation: (Int32) async -> Void
 
+    public var loadInstalledStickerSets: () async -> [StickerSetSummary]
+    public var loadTrendingStickerSets: () async -> [StickerSetSummary]
+    public var hydrateStickerSet: (Int64) async -> StickerSetSummary?
+    public var searchStickersByEmoji: (String) async -> [StickerItem]
+    public var sendSticker: (StickerItem) async -> Void
+    public var openStickerSetPreview: (Int64) -> Void
+
+    public var resolveFileSlot: (Int32) -> FileTransferSlot
+    public var resolveTransferState: (Int32) -> TDFileTransferState?
+    public var requestDownloadFile: (Int32, Int32) -> Void
+
+    public init(
+        searchEmojisInTDLib: @escaping (String) async -> [String],
+        sendAnimatedEmoji: @escaping (String) async -> Void,
+        onInsertEmojiText: @escaping (String) -> Void,
+        loadSavedAnimations: @escaping () async -> [AnimationAttachment],
+        searchInlineGifs: @escaping (String) async -> [InlineGifResult],
+        sendSavedAnimation: @escaping (AnimationAttachment) async -> Void,
+        sendInlineGif: @escaping (InlineGifResult) async -> Void,
+        addSavedAnimation: @escaping (Int32) async -> Void = { _ in },
+        removeSavedAnimation: @escaping (Int32) async -> Void = { _ in },
+        loadInstalledStickerSets: @escaping () async -> [StickerSetSummary],
+        loadTrendingStickerSets: @escaping () async -> [StickerSetSummary],
+        hydrateStickerSet: @escaping (Int64) async -> StickerSetSummary?,
+        searchStickersByEmoji: @escaping (String) async -> [StickerItem],
+        sendSticker: @escaping (StickerItem) async -> Void,
+        openStickerSetPreview: @escaping (Int64) -> Void = { _ in },
+        resolveFileSlot: @escaping (Int32) -> FileTransferSlot = { FileTransferSlot(fileId: $0) },
+        resolveTransferState: @escaping (Int32) -> TDFileTransferState?,
+        requestDownloadFile: @escaping (Int32, Int32) -> Void
+    ) {
+        self.searchEmojisInTDLib = searchEmojisInTDLib
+        self.sendAnimatedEmoji = sendAnimatedEmoji
+        self.onInsertEmojiText = onInsertEmojiText
+        self.loadSavedAnimations = loadSavedAnimations
+        self.searchInlineGifs = searchInlineGifs
+        self.sendSavedAnimation = sendSavedAnimation
+        self.sendInlineGif = sendInlineGif
+        self.addSavedAnimation = addSavedAnimation
+        self.removeSavedAnimation = removeSavedAnimation
+        self.loadInstalledStickerSets = loadInstalledStickerSets
+        self.loadTrendingStickerSets = loadTrendingStickerSets
+        self.hydrateStickerSet = hydrateStickerSet
+        self.searchStickersByEmoji = searchStickersByEmoji
+        self.sendSticker = sendSticker
+        self.openStickerSetPreview = openStickerSetPreview
+        self.resolveFileSlot = resolveFileSlot
+        self.resolveTransferState = resolveTransferState
+        self.requestDownloadFile = requestDownloadFile
+    }
+
+    /// Creates a real TDLib-backed `EmojiGifStudioActions` adapter directly bound to `GramgramStore`.
 
 }
