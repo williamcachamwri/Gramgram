@@ -190,6 +190,53 @@ public enum TDesktopGroupedMediaLayouter {
             ]
         }
 
+        private func layoutTwoLeftRightEqual() -> [TDesktopAlbumCellPlacement] {
+            let width = (maxWidth - spacing) / 2
+            let secondWidth = maxWidth - width - spacing
+            let height = max(
+                minWidth,
+                sRound(min(Double(width) / ratios[0], min(Double(width) / ratios[1], Double(maxHeight))))
+            )
+            return [
+                TDesktopAlbumCellPlacement(
+                    index: 0,
+                    frame: CGRect(x: 0, y: 0, width: width, height: height),
+                    sides: [.top, .left, .bottom]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 1,
+                    frame: CGRect(x: width + spacing, y: 0, width: secondWidth, height: height),
+                    sides: [.top, .right, .bottom]
+                )
+            ]
+        }
+
+        private func layoutTwoLeftRight() -> [TDesktopAlbumCellPlacement] {
+            let minimalWidth = sRound(Double(minWidth) * 1.5)
+            let avail = Double(maxWidth - spacing)
+            let secondWidth = min(
+                sRound(max(0.4 * avail, (avail / ratios[0]) / (1.0 / ratios[0] + 1.0 / ratios[1]))),
+                maxWidth - spacing - minimalWidth
+            )
+            let firstWidth = maxWidth - secondWidth - spacing
+            let height = max(
+                minWidth,
+                min(maxHeight, sRound(min(Double(firstWidth) / ratios[0], Double(secondWidth) / ratios[1])))
+            )
+            return [
+                TDesktopAlbumCellPlacement(
+                    index: 0,
+                    frame: CGRect(x: 0, y: 0, width: firstWidth, height: height),
+                    sides: [.top, .left, .bottom]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 1,
+                    frame: CGRect(x: firstWidth + spacing, y: 0, width: secondWidth, height: height),
+                    sides: [.top, .right, .bottom]
+                )
+            ]
+        }
+
 
 }
 }
