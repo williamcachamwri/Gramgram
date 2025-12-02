@@ -125,5 +125,116 @@ public struct SendGiftCatalogSheetView: View {
         .padding(.bottom, 10)
     }
 
+    private var recipientHeroHeader: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color(red: 1.0, green: 0.78, blue: 0.22).opacity(0.28),
+                                Color.clear
+                            ],
+                            center: .center,
+                            startRadius: 12,
+                            endRadius: 56
+                        )
+                    )
+                    .frame(width: 108, height: 108)
+
+                PeerAvatarView(
+                    peerID: recipientUserId,
+                    title: recipientName,
+                    avatarURL: store.fileURL(for: recipientAvatarFileId),
+                    size: 68,
+                    isDecorative: true
+                )
+            }
+
+            Text("Gift Telegram Premium")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Text("Give \(recipientName) exclusive features or a collectible Star Gift.")
+                .font(.system(size: 12))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var giftPremiumTiersSection: some View {
+        HStack(spacing: 8) {
+            ForEach(premiumTiers.prefix(3)) { tier in
+                Button {
+                    Task {
+                        do {
+                            try await store.giftTelegramPremiumWithStars(
+                                recipientUserId: recipientUserId,
+                                monthCount: tier.monthCount,
+                                starCount: tier.starCount,
+                                message: ""
+                            )
+                            dismiss()
+                        } catch {
+                            store.presentNativeAlert(
+                                title: "Gift Premium",
+                                message: (error as? TDLibError)?.message ?? error.localizedDescription
+                            )
+                        }
+                    }
+                } label: {
+                    VStack(spacing: 6) {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "gift.fill")
+                                .font(.system(size: 26))
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: [GramgramPalette.iMessageBlue, Color.purple],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 4)
+
+                            if tier.discountPercent > 0 {
+                                Text("-\(tier.discountPercent)%")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(Capsule().fill(GramgramPalette.iMessageBlue))
+                            }
+                        }
+
+                        Text("\(tier.monthCount) Months")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+
+                        Text(tier.formattedPrice)
+                            .font(.system(size: 11))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(Color(red: 1.0, green: 0.76, blue: 0.14))
+                            Text("\(tier.starCount)")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color(red: 0.96, green: 0.68, blue: 0.10))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color(red: 1.0, green: 0.76, blue: 0.14).opacity(0.14)))
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity)
+                    .messagesInspectorGroupCard(cornerRadius: 14)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+            }
+        }
+    }
+
 
 }
