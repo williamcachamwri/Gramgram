@@ -40,5 +40,135 @@ public struct MainWorkspaceWindowView: View {
         AppWindowScreenshotExporter.shared.isCompactSidebarOverride ?? isSidebarCompact
     }
 
+    private var resolvedSidebarFrameWidth: CGFloat {
+        effectiveCompactSidebar
+            ? 76
+            : CGFloat(min(380, max(240, sidebarWidth)))
+    }
+
+    public var body: some View {
+        ZStack(alignment: .top) {
+            GramgramPalette.conversationCanvas(
+                colorScheme: colorScheme,
+                highContrast: contrast == .increased
+            )
+            .ignoresSafeArea()
+
+            // Full-window atmospheric Chat Backdrop underneath BOTH the floating Liquid Glass Sidebar
+            // and the floating Liquid Glass Chat Inspector (never overriding their `.glassEffect`!).
+            if shouldShowWorkspace,
+               let activeDialogId = store.selectedChatId,
+               let tintSlot = store.perChatBackdropTintByChatId[activeDialogId]
+            {
+                let stops = TelegramPeerColor(slot: tintSlot).monogramGradientStops(highContrast: false)
+                let primaryTint = stops.first ?? GramgramPalette.iMessageBlue
+                let secondaryTint = stops.last ?? primaryTint
+                LinearGradient(
+                    colors: [
+                        primaryTint.opacity(colorScheme == .dark ? 0.24 : 0.14),
+                        secondaryTint.opacity(colorScheme == .dark ? 0.12 : 0.07),
+                        primaryTint.opacity(colorScheme == .dark ? 0.06 : 0.03)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 0.25), value: tintSlot)
+            }
+
+            if shouldShowWorkspace {
+                authenticatedFloatingSplitWorkspace
+                    .transition(.opacity)
+            } else {
+                TelegramAuthView(store: store)
+                    .transition(.opacity)
+            }
+
+            if store.activeCall != nil && shouldShowWorkspace && AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
+                HStack {
+                    Spacer()
+                    ActiveCallOverlayView(store: store)
+                        .padding(GramgramSpacing.md)
+                        .padding(.top, 52)
+                }
+                .zIndex(20)
+            }
+
+            if store.activeStoryViewerPeerId != nil {
+                LiquidGlassStoryViewerOverlay(store: store)
+                    .zIndex(900)
+            }
+        }
+        .environment(
+            \.customEmojiImageLookup,
+            CustomEmojiImageLookup(
+                resolve: { id, pt in
+                    CustomEmojiInlineIconView.cachedInlineImage(
+                        store: store,
+                        customEmojiId: id,
+                        pointSize: pt
+                    )
+                },
+                version: store.customEmojiRenderVersion
+            )
+        )
+        .environment(
+            \.animatedCustomEmojiFactory,
+            AnimatedCustomEmojiViewFactory { id, pt in
+                AnyView(
+                    CustomEmojiInlineIconView(
+                        store: store,
+                        customEmojiId: id,
+                        size: pt,
+                        allowsAnimation: true
+                    )
+                )
+            }
+        )
+        .background(MacWindowChromeConfigurator())
+        .preferredColorScheme(AppWindowScreenshotExporter.shared.colorSchemeOverride)
+        .ignoresSafeArea(.container, edges: .top)
+        .animation(
+            GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion),
+            value: shouldShowWorkspace
+        )
+        .frame(minWidth: 820, minHeight: 540)
+        .alert(
+            store.activeNativeAlert?.title ?? "Gramgram",
+            isPresented: Binding(
+                get: { store.activeNativeAlert != nil },
+                set: { if !$0 { store.activeNativeAlert = nil } }
+            ),
+            presenting: store.activeNativeAlert
+        ) { _ in
+            Button("OK", role: .cancel) {
+                store.activeNativeAlert = nil
+            }
+        } message: { alert in
+            Text(alert.message)
+        }
+        .sheet(item: unifiedWorkspaceSheetBinding) { sheet in
+            unifiedWorkspaceSheetDestination(for: sheet)
+        }
+        .onChange(of: store.isNewMessageSheetPresented) { _, presented in
+            if presented {
+                store.isNewMessageSheetPresented = false
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    if !isSidebarVisible { isSidebarVisible = true }
+                    if isSidebarCompact { isSidebarCompact = false }
+                    store.beginComposingNewMessage()
+                }
+            }
+        }
+        .onChange(of: store.activeCall) { _, _ in
+            FloatingCallPanelController.shared.sync(with: store)
+        }
+        .onAppear {
+            FloatingCallPanelController.shared.sync(with: store)
+            AppWindowScreenshotExporter.shared.runIfRequested(store: store)
+        }
+    }
+
 
 }
