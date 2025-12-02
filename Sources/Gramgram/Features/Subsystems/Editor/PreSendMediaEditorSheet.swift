@@ -621,5 +621,59 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
+    private func selfDestructMenuButton(title: String, seconds: Int?, index: Int) -> some View {
+        let isSelected = items.indices.contains(index) && items[index].selfDestructSeconds == seconds
+        return Button {
+            guard items.indices.contains(index) else { return }
+            items[index].selfDestructSeconds = seconds
+        } label: {
+            if isSelected {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
+    }
+
+    private func selfDestructLabel(for seconds: Int?) -> String? {
+        guard let seconds else { return nil }
+        return seconds == 0 ? "View Once" : "\(seconds)s"
+    }
+
+    // MARK: - Schedule Row, Caption Input + Emoji Popover, and Bottom Bar (Image 3)
+
+    private var scheduleRow: some View {
+        HStack(spacing: GramgramSpacing.sm) {
+            Image(systemName: "calendar.badge.clock")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+
+            DatePicker(
+                "Schedule",
+                selection: $scheduledDate,
+                in: Date().addingTimeInterval(60)...,
+                displayedComponents: [.date, .hourAndMinute]
+            )
+            .labelsHidden()
+            .datePickerStyle(.compact)
+
+            Spacer()
+
+            Button {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    isScheduling = false
+                }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+            }
+            .buttonStyle(.plain)
+            .help("Clear Schedule")
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, 8)
+        .subsystemGroupCard(cornerRadius: 12)
+    }
+
 
 }
