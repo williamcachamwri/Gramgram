@@ -86,5 +86,49 @@ public struct NativeLoopingGifView: View {
     public let onRequestDownload: (() -> Void)?
 
     @State private var isVisibleOnScreen = false
+    @State private var isHovered = false
+    @State private var isSpoilerRevealed = false
+    @State private var cachedRemoteGifURL: URL?
+    @State private var asyncBackdropImage: NSImage?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init(
+        localFileURL: URL?,
+        remoteStreamURL: URL? = nil,
+        minithumbnailData: Data? = nil,
+        fallbackThumbnailURL: URL? = nil,
+        contentMode: ContentMode = .fill,
+        isTransparentSticker: Bool = false,
+        isPaused: Bool = false,
+        showsGifBadge: Bool = false,
+        hasSpoiler: Bool = false,
+        intrinsicPixelSize: CGSize? = nil,
+        maxBubbleWidth: CGFloat = 320,
+        maxBubbleHeight: CGFloat = 280,
+        cornerRadius: CGFloat = 0,
+        onRequestDownload: (() -> Void)? = nil
+    ) {
+        self.localFileURL = localFileURL
+        self.remoteStreamURL = remoteStreamURL
+        self.minithumbnailData = minithumbnailData
+        self.fallbackThumbnailURL = fallbackThumbnailURL
+        self.contentMode = contentMode
+        self.isTransparentSticker = isTransparentSticker
+        self.isPaused = isPaused
+        self.showsGifBadge = showsGifBadge
+        self.hasSpoiler = hasSpoiler
+        self.intrinsicPixelSize = intrinsicPixelSize
+        self.maxBubbleWidth = maxBubbleWidth
+        self.maxBubbleHeight = maxBubbleHeight
+        self.cornerRadius = cornerRadius
+        self.onRequestDownload = onRequestDownload
+    }
+
+    private var fittedIntrinsicSize: CGSize? {
+        guard let px = intrinsicPixelSize, px.width > 0, px.height > 0 else { return nil }
+        let ratio = min(max(px.width / px.height, 0.48), 2.35)
+
+}
 }
