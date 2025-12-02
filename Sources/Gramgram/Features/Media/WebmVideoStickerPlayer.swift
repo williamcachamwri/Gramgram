@@ -233,6 +233,49 @@ public enum WebmStickerDecoder {
         }
 
         let step = max(1, parsed.packets.count / maxFrames)
+        var renderedImages: [CGImage] = []
+        renderedImages.reserveCapacity(min(parsed.packets.count, maxFrames))
 
-}
+        for (index, pkt) in parsed.packets.enumerated() {
+            let colorBox = DecodedFrameCollector()
+            decodeSingleVP9Packet(
+                pkt.vp9Payload,
+                ptsMs: pkt.ptsMs,
+                formatDesc: colorFormatDesc,
+                session: colorSession,
+                collector: colorBox
+            )
+            VTDecompressionSessionWaitForAsynchronousFrames(colorSession)
+
+            var alphaBuffer: CVPixelBuffer?
+            if let alphaSession, let alphaData = pkt.alphaPayload {
+                let alphaBox = DecodedFrameCollector()
+                decodeSingleVP9Packet(
+                    alphaData,
+                    ptsMs: pkt.ptsMs,
+                    formatDesc: colorFormatDesc,
+                    session: alphaSession,
+                    collector: alphaBox
+                )
+                VTDecompressionSessionWaitForAsynchronousFrames(alphaSession)
+                alphaBuffer = alphaBox.pixelBuffers.first
+            }
+
+            if index % step == 0,
+               let colorBuf = colorBox.pixelBuffers.first,
+               let cgImage = makeCGImage(colorBGRA: colorBuf, alphaPlaneBuffer: alphaBuffer)
+            {
+                renderedImages.append(cgImage)
+                if renderedImages.count >= maxFrames {
+                    break
+                }
+            }
+        }
+
+        guard !renderedImages.isEmpty else { return nil }
+        let baseDelay = parsed.defaultFrameDurationSec > 0 ? parsed.defaultFrameDurationSec : 0.04
+        return (renderedImages, baseDelay * Double(step), outW, outH)
+    }
+
+
 }
