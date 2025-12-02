@@ -136,5 +136,47 @@ public enum MinithumbnailImageDecoder {
     private static let chatMediaCache = DeterministicBitmapLRU(maxCostBytes: 96 * 1024 * 1024, maxCount: 360)
     private static let lightboxCache = DeterministicBitmapLRU(maxCostBytes: 36 * 1024 * 1024, maxCount: 12)
 
+    private static func tierCache(forMaxPixels maxPixels: Int) -> DeterministicBitmapLRU {
+        if maxPixels <= 260 {
+            return pinnedThumbCache
+        } else if maxPixels <= 900 {
+            return chatMediaCache
+        } else {
+            return lightboxCache
+        }
+    }
+
+    /// Evicts Lightbox and overflow chat bitmaps on demand while keeping compact thumbnails warm.
+    public static func purgeMemoryCache() {
+        lightboxCache.removeAllObjects()
+        chatMediaCache.removeAllObjects()
+    }
+
+    // MARK: - O(1) Memory-Only Synchronous Cache Lookups (Zero Disk I/O, Safe in `body`)
+
+    /// Returns an already-decoded `NSImage` from the appropriate tier cache in O(1) without touching disk.
+    public static func cachedImage(at url: URL?, maxPixelSize: Int? = nil) -> NSImage? {
+        guard let url else { return nil }
+        let resolvedMax = effectivePixelCap(maxPixelSize)
+        let key = cacheKey(for: url, maxPixelSize: resolvedMax)
+        return tierCache(forMaxPixels: resolvedMax).object(forKey: key)
+    }
+
+    /// Returns an already-decoded `NSImage` for inline `minithumbnail` bytes from Tier-1 pinned cache in O(1).
+    public static func cachedDataImage(_ data: Data?, cacheKey customKey: String? = nil) -> NSImage? {
+        guard let data, !data.isEmpty else { return nil }
+        let key = customKey ?? "data-\(data.hashValue)-\(data.count)"
+        return pinnedThumbCache.object(forKey: key)
+    }
+
+    /// Returns a pre-blurred `NSImage` from Tier-1 pinned cache in O(1) so scrolling views never attach live `CAFilter` `.blur(radius:)`.
+    public static func cachedBlurredDataImage(_ data: Data?, radius: Int = 15, cacheKey customKey: String? = nil) -> NSImage? {
+        guard let data, !data.isEmpty else { return nil }
+        let base = customKey ?? "data-\(data.hashValue)-\(data.count)"
+        let key = "\(base)-blur\(radius)"
+        return pinnedThumbCache.object(forKey: key)
+    }
+
+    /// Returns a pre-blurred spoiler/backdrop `NSImage` for a local file URL from Tier-1 pinned cache in O(1).
 
 }
