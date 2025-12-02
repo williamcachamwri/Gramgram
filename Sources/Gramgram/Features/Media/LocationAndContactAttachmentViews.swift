@@ -223,3 +223,89 @@ private enum MapSnapshotCache {
     }
 }
 
+// MARK: - 2. Apple iMessage Contact Card (`messageContact`)
+
+/// Shared contact vCard row (`messageContact`) styled like an Apple Messages Contact Card.
+public struct ContactCardAttachmentView: View {
+    public let phoneNumber: String
+    public let firstName: String
+    public let lastName: String
+    public let userId: Int64
+    public let isOutgoing: Bool
+    public let onOpenChat: (() -> Void)?
+
+    public init(
+        phoneNumber: String,
+        firstName: String,
+        lastName: String,
+        userId: Int64,
+        isOutgoing: Bool = false,
+        onOpenChat: (() -> Void)? = nil
+    ) {
+        self.phoneNumber = phoneNumber
+        self.firstName = firstName
+        self.lastName = lastName
+        self.userId = userId
+        self.isOutgoing = isOutgoing
+        self.onOpenChat = onOpenChat
+    }
+
+    private var fullName: String {
+        let joined = "\(firstName) \(lastName)".trimmingCharacters(in: .whitespacesAndNewlines)
+        return joined.isEmpty ? (phoneNumber.isEmpty ? "Contact" : phoneNumber) : joined
+    }
+
+    public var body: some View {
+        HStack(spacing: GramgramSpacing.sm) {
+            PeerAvatarView(
+                peerID: userId != 0 ? userId : Int64(fullName.hashValue),
+                title: fullName,
+                size: 40
+            )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fullName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isOutgoing ? .white : GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                if !phoneNumber.isEmpty {
+                    Text(phoneNumber)
+                        .font(GramgramTypography.tabularMeta)
+                        .foregroundStyle(isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: GramgramSpacing.xs)
+
+            if userId != 0, let onOpenChat {
+                Button("Message", action: onOpenChat)
+                    .font(GramgramTypography.sectionLabel)
+                    .foregroundStyle(isOutgoing ? GramgramPalette.iMessageBlue : .white)
+                    .padding(.horizontal, GramgramSpacing.sm)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(isOutgoing ? Color.white : GramgramPalette.iMessageBlue)
+                    )
+                    .buttonStyle(TactilePressButtonStyle())
+            }
+        }
+        .padding(.vertical, 2)
+        .frame(minWidth: 220, maxWidth: 284)
+        .contextMenu {
+            if !phoneNumber.isEmpty {
+                Button("Copy Phone Number", systemImage: "doc.on.doc") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(phoneNumber, forType: .string)
+                }
+            }
+            if userId != 0, let onOpenChat {
+                Button("Send Message", systemImage: "message") {
+                    onOpenChat()
+                }
+            }
+        }
+    }
+}
+
