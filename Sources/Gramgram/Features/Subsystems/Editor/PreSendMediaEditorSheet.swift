@@ -1250,5 +1250,70 @@ public struct PreSendMediaEditorSheet: View {
         )
     }
 
+    private func refreshRenderedPreview(at index: Int) {
+        guard items.indices.contains(index) else { return }
+        let item = items[index]
+        guard item.isRasterImage else { return }
+        if !item.adjustments.hasGeometricTransforms {
+            items[index].renderedPreviewImage = item.baseImage
+            return
+        }
+        if let cg = MediaEditorGeometry.renderPreviewCGImage(from: item.stagedURL, adjustments: item.adjustments) {
+            items[index].renderedPreviewImage = NSImage(
+                cgImage: cg,
+                size: NSSize(width: cg.width, height: cg.height)
+            )
+        }
+    }
+
+    private func openAddAttachmentsPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Add Attachments"
+        panel.prompt = "Add"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.item]
+
+        guard panel.runModal() == .OK, panel.urls.isEmpty == false else { return }
+        errorMessage = nil
+        for pickedURL in panel.urls {
+            do {
+                let entry = try buildEditableItem(from: pickedURL)
+                items.append(entry)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+        if !hasAnyRasterImage {
+            sendAsDocument = true
+        }
+    }
+
+    private func replaceAttachment(at index: Int) {
+        guard items.indices.contains(index) else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Replace Attachment"
+        panel.prompt = "Replace"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.item]
+
+        guard panel.runModal() == .OK, let replacementURL = panel.url else { return }
+        errorMessage = nil
+        do {
+            var replaced = try buildEditableItem(from: replacementURL)
+            replaced.hasSpoiler = items[index].hasSpoiler && replaced.isRasterImage
+            replaced.selfDestructSeconds = replaced.isRasterImage ? items[index].selfDestructSeconds : nil
+            items[index] = replaced
+            if !hasAnyRasterImage {
+                sendAsDocument = true
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
 
 }
