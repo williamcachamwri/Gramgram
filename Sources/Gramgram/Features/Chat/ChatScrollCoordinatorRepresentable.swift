@@ -507,6 +507,101 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
         }
 
+        @objc private func willStartLiveScroll(_ notification: Notification) {
+            willStartLiveScrollImpl()
+        }
+
+        /// Unified `0.0pt`-jump height compensator invoked at the very start of BOTH `clipBoundsDidChange` and
+        /// `documentFrameDidChange` BEFORE `lastObservedDocHeight` or `lockedDistFromBottom` is ever overwritten!
+        ///
+        /// Handles all 3 physical layout cases on flipped `NSClipView` (`y = 0` at top, `y = docHeight` at bottom):
+        /// 1. **Upward History Prepend / Realization (`isFetchingOlder` or `now < prependCompensationUntil`)**:
+        ///    Works **both while standing still AND during active live scrolling up or down** — shifts `clip.bounds.origin.y`
+        ///    by `+deltaH` on every single `LazyVStack` frame change so viewed messages NEVER jump downward!
+        /// 2. **New Message Appended at Bottom While Reading Above (`now < recentBottomAppendUntil`)**:
+        ///    Keeps `origin.y` untouched (`0.0pt` viewport shift) and updates `lockedDistFromBottom`.
+        /// 3. **Stationary Reading (`!isUserLiveScrolling`)**:
+        ///    Keeps bottom pinned when `lockedDistFromBottom <= 140`, compensates upper row realizations when near top,
+        ///    and keeps `origin.y` rock-solid in mid-chat.
+        @discardableResult
+        private func compensateDocHeightChangeIfNeeded(sv: NSScrollView, doc: NSView) -> Bool {
+            let newDocHeight = doc.frame.height
+            let deltaH = newDocHeight - lastObservedDocHeight
+            guard lastObservedDocHeight > 1, abs(deltaH) > 0.5 else {
+                if lastObservedDocHeight <= 1 && newDocHeight > 1 {
+                    lastObservedDocHeight = newDocHeight
+                }
+                return false
+            }
+
+            // Initial chat open hydration: stay flush at bottom
+            if keepPinnedDuringInitialHydration && !parent.isInitialHistorySettled && !isUserLiveScrolling {
+                lastObservedDocHeight = newDocHeight
+                lockedDistFromBottom = 0
+                scrollToBottomImmediate()
+                return true
+            }
+
+            // Let CADisplayLink track live `maxBottomOriginY` smoothly
+            if isProgrammaticAnimating {
+                lastObservedDocHeight = newDocHeight
+                return false
+            }
+
+            let now = CFAbsoluteTimeGetCurrent()
+            let clip = sv.contentView
+            let currentY = clip.bounds.origin.y
+
+            // Case 1: Prepend / upper-history load active — compensate `+deltaH` EVEN DURING LIVE SCROLLING!
+            if isFetchingOlder || parent.isLoadingOlderMessages || now < prependCompensationUntil {
+                let targetY = doc.isFlipped ? max(-sv.contentInsets.top, currentY + deltaH) : currentY
+                applyImmediateBoundsOriginY(targetY, in: sv, doc: doc, updateLockedDist: true)
+                return true
+            }
+
+            // Case 2: New message appended at bottom while reading older messages above — keep `origin.y` 100% still!
+            if now < recentBottomAppendUntil && !isNearBottomReported {
+                lastObservedDocHeight = newDocHeight
+                let g = computeGeometry(sv: sv, doc: doc)
+                lockedDistFromBottom = g.distFromBottom
+                lockedOriginY = g.originY
+                return true
+            }
+
+            // Case 3: Stationary layout refinement (`!isUserLiveScrolling`)
+            if !isUserLiveScrolling && now >= allowMidChatJumpUntil {
+                let g = computeGeometry(sv: sv, doc: doc)
+                if lockedDistFromBottom <= 140 {
+                    // Near bottom: stay anchored to bottom so expanding media/previews don't clip below composer
+                    let restoredY = originYForDistFromBottom(
+                        lockedDistFromBottom,
+                        sv: sv,
+                        doc: doc,
+                        maxBottomOriginY: g.maxBottomOriginY
+                    )
+                    applyImmediateBoundsOriginY(restoredY, in: sv, doc: doc, updateLockedDist: false)
+                    return true
+                } else if g.distFromTop < 900 {
+                    // Upper history region: offscreen/upper LazyVStack row realized above viewport -> shift by `+deltaH`!
+                    let targetY = doc.isFlipped ? max(-sv.contentInsets.top, currentY + deltaH) : currentY
+                    applyImmediateBoundsOriginY(targetY, in: sv, doc: doc, updateLockedDist: true)
+                    return true
+                } else {
+                    // Mid-chat stationary: preserve exact `lockedOriginY` so messages on screen never budge!
+                    lastObservedDocHeight = newDocHeight
+                    if abs(currentY - lockedOriginY) > 1.5 {
+                        applyImmediateBoundsOriginY(lockedOriginY, in: sv, doc: doc, updateLockedDist: true)
+                    } else {
+                        lockedDistFromBottom = g.distFromBottom
+                    }
+                    return true
+                }
+            }
+
+            lastObservedDocHeight = newDocHeight
+            return false
+        }
+
 
 }
 }
