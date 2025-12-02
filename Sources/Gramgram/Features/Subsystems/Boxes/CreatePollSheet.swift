@@ -495,5 +495,36 @@ public struct CreatePollSheet: View {
         }
     }
 
+    private func submitPoll() {
+        guard let chatId = targetChatId, canSubmit else { return }
+        errorMessage = nil
+        isSending = true
+        let optionStrings = nonEmptyOptions.map(\.text)
+        let isChannelTarget = targetDialog?.kind == .channel
+        let effectiveAnonymous = isChannelTarget ? true : isAnonymous
+        let allowMultiple = pollKind == .multipleAnswers
+        let isQuiz = pollKind == .quiz
+        let correctIndex = resolvedCorrectIndex
+        let explanation = quizExplanation.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        Task {
+            do {
+                try await store.sendPoll(
+                    chatId: chatId,
+                    question: question,
+                    options: optionStrings,
+                    isAnonymous: effectiveAnonymous,
+                    allowMultipleAnswers: allowMultiple,
+                    isQuiz: isQuiz,
+                    correctOptionIndex: correctIndex,
+                    quizExplanation: explanation.isEmpty ? nil : explanation
+                )
+                isSending = false
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+                isSending = false
+            }
+        }
+    }
 }
