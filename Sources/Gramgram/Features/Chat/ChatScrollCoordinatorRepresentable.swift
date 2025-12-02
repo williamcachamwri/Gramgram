@@ -197,6 +197,63 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             rebindDocumentObserver(for: sv)
         }
 
+        private func rebindDocumentObserver(for sv: NSScrollView) {
+            let nc = NotificationCenter.default
+            if let oldDoc = observedDocView {
+                nc.removeObserver(self, name: NSView.frameDidChangeNotification, object: oldDoc)
+            }
+            if let doc = sv.documentView {
+                doc.postsFrameChangedNotifications = true
+                observedDocView = doc
+                lastObservedDocHeight = doc.frame.height
+                nc.addObserver(
+                    self,
+                    selector: #selector(documentFrameDidChange(_:)),
+                    name: NSView.frameDidChangeNotification,
+                    object: doc
+                )
+            }
+        }
+
+        func teardownAll() {
+            cancelScrollAnimation()
+            displayLink?.invalidate()
+            displayLink = nil
+            NotificationCenter.default.removeObserver(self)
+        }
+
+        // MARK: - Unified Inset-Aware Scroll Geometry
+
+        private func computeGeometry(sv: NSScrollView, doc: NSView) -> (
+            originY: CGFloat,
+            docHeight: CGFloat,
+            clipHeight: CGFloat,
+            maxBottomOriginY: CGFloat,
+            distFromTop: CGFloat,
+            distFromBottom: CGFloat
+        ) {
+            let clip = sv.contentView
+            let originY = clip.bounds.origin.y
+            let docHeight = doc.frame.height
+            let clipHeight = max(1, clip.bounds.height)
+            let topInset = sv.contentInsets.top
+            let bottomInset = sv.contentInsets.bottom
+
+            if doc.isFlipped {
+                let minTopY = -topInset
+                let maxBottomY = max(minTopY, docHeight + bottomInset - clipHeight)
+                let distTop = max(0, originY - minTopY)
+                let distBottom = max(0, maxBottomY - originY)
+                return (originY, docHeight, clipHeight, maxBottomY, distTop, distBottom)
+            } else {
+                let maxBottomY = -bottomInset
+                let maxTopY = max(maxBottomY, docHeight + topInset - clipHeight)
+                let distBottom = max(0, originY - maxBottomY)
+                let distTop = max(0, maxTopY - originY)
+                return (originY, docHeight, clipHeight, maxBottomY, distTop, distBottom)
+            }
+        }
+
 
 }
 }
