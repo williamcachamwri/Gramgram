@@ -1693,3 +1693,55 @@ private struct InspectorSharedFileRowView: View {
     }
 }
 
+// MARK: - 1:1 `tdesktop` Rich Shared Link Row (`42×42pt` Thumbnail / Monogram + Title + 2-Line Excerpt + `#0A84FF` URL)
+
+private struct InspectorSharedLinkRowView: View {
+    let store: GramgramStore
+    let router: WorkspaceSheetRouter
+    let message: ChatMessage
+    let resolvedURLString: String?
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var webPage: WebPagePreview? {
+        if case .text(_, let preview) = message.content {
+            return preview
+        }
+        return nil
+    }
+
+    private var cleanHostDomain: String {
+        guard let raw = resolvedURLString, let url = URL(string: raw), let host = url.host, !host.isEmpty else {
+            return ""
+        }
+        var stripped = host.lowercased()
+        for prefix in ["www.", "m.", "vt.", "vm.", "tools."] where stripped.hasPrefix(prefix) {
+            stripped = String(stripped.dropFirst(prefix.count))
+        }
+        let core = stripped.split(separator: ".").first.map(String.init) ?? stripped
+        guard let first = core.first else { return host }
+        if first.isNumber {
+            return stripped
+        }
+        return String(first).uppercased() + core.dropFirst()
+    }
+
+    private var displayTitle: String {
+        if let title = webPage?.title.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+            return title
+        }
+        if let site = webPage?.siteName.trimmingCharacters(in: .whitespacesAndNewlines), !site.isEmpty {
+            return site
+        }
+        if let raw = resolvedURLString, raw.contains("t.me/call/") {
+            return "Call Link"
+        }
+        if !cleanHostDomain.isEmpty {
+            return cleanHostDomain
+        }
+        return message.senderName.isEmpty ? "Shared Link" : message.senderName
+    }
+
+
+}
