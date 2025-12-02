@@ -776,5 +776,181 @@ public struct GroupVoiceChatSheetView: View {
         self.chatId = chatId
     }
 
+    public var body: some View {
+        let canStart = store.effectivePermissions(for: chatId).canManageVideoChats
 
+        VStack(spacing: 0) {
+            HStack {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(Color.green)
+                        .frame(width: 9, height: 9)
+                    Text(snapshot?.title ?? (store.dialogsById[chatId]?.title ?? "Voice Chat"))
+                        .font(.system(size: 16, weight: .bold))
+                }
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
+
+            Divider().opacity(0.4)
+
+            if isLoading {
+                VStack {
+                    Spacer()
+                    ProgressView("Connecting to Voice Chat…")
+                    Spacer()
+                }
+            } else if let snap = snapshot {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        Text("\(snap.participantCount) listening")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .padding(.top, 6)
+
+                        ForEach(snap.participants) { p in
+                            HStack(spacing: 10) {
+                                PeerAvatarView(
+                                    peerID: p.id,
+                                    title: p.displayName,
+                                    avatarURL: store.fileURL(for: p.avatarFileId),
+                                    size: 36,
+                                    overridePalette: TelegramPeerColor(slot: p.colorSlot),
+                                    isDecorative: true
+                                )
+                                .overlay {
+                                    if p.isSpeaking {
+                                        Circle().strokeBorder(Color.green, lineWidth: 2)
+                                    }
+                                }
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(p.displayName)
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                    Text(p.isSpeaking ? "Speaking" : "Listening")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(p.isSpeaking ? Color.green : GramgramPalette.secondaryLabel)
+                                }
+
+                                Spacer()
+
+                                Image(systemName: (p.isCurrentUser ? isLocalMicMuted : p.isMuted) ? "mic.slash.fill" : "waveform")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle((p.isCurrentUser ? isLocalMicMuted : p.isMuted) ? GramgramPalette.secondaryLabel : Color.green)
+                            }
+                            .padding(10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.04))
+                            )
+                        }
+                    }
+                    .padding(16)
+                }
+
+                Divider().opacity(0.4)
+
+                HStack(spacing: 14) {
+                    if !snap.inviteLink.isEmpty {
+                        Button {
+                            store.copyToPasteboard(snap.inviteLink)
+                        } label: {
+                            Label("Copy Invite Link", systemImage: "link")
+                        }
+                        .buttonStyle(.glass)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        let nextMuted = !isLocalMicMuted
+                        isLocalMicMuted = nextMuted
+                        Task {
+                            await store.toggleGroupCallMicMuted(groupCallId: snap.groupCallId, isMuted: nextMuted)
+                        }
+                    } label: {
+                        Label(isLocalMicMuted ? "Unmute" : "Mute", systemImage: isLocalMicMuted ? "mic.slash.fill" : "mic.fill")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(isLocalMicMuted ? .gray : Color.green)
+
+                    if snap.canBeManaged {
+                        Menu("Leave") {
+                            Button("Leave Voice Chat") {
+                                Task {
+                                    await store.endOrLeaveGroupCall(groupCallId: snap.groupCallId, endForEveryone: false, chatId: chatId)
+                                    dismiss()
+                                }
+                            }
+                            Button("End Voice Chat for Everyone", role: .destructive) {
+                                Task {
+                                    await store.endOrLeaveGroupCall(groupCallId: snap.groupCallId, endForEveryone: true, chatId: chatId)
+                                    dismiss()
+                                }
+                            }
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.glass)
+                        .tint(GramgramPalette.destructive)
+                    } else {
+                        Button("Leave", role: .destructive) {
+                            Task {
+                                await store.endOrLeaveGroupCall(groupCallId: snap.groupCallId, endForEveryone: false, chatId: chatId)
+                                dismiss()
+                            }
+                        }
+                        .buttonStyle(.glass)
+                        .tint(GramgramPalette.destructive)
+                    }
+                }
+                .padding(16)
+            } else {
+                VStack(spacing: 12) {
+                    Spacer()
+                    Image(systemName: "waveform.circle.fill")
+                        .font(.system(size: 42))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                    Text("No Active Voice Chat")
+                        .font(.system(size: 15, weight: .semibold))
+                    if canStart {
+                        Button("Start Voice Chat") {
+                            isLoading = true
+                            Task {
+                                snapshot = await store.loadOrStartGroupCallSnapshot(chatId: chatId, createIfMissing: true)
+                                isLoading = false
+                            }
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(GramgramPalette.iMessageBlue)
+                    } else {
+                        Text("Only group or channel administrators with Manage Voice Chats permission can start one.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 36)
+                    }
+                    Spacer()
+                }
+            }
+        }
+        .frame(width: 420, height: 440)
+        .task {
+            let hasActive = (store.dialogsById[chatId]?.activeGroupCallId ?? 0) != 0
+            snapshot = await store.loadOrStartGroupCallSnapshot(
+                chatId: chatId,
+                createIfMissing: !hasActive && canStart
+            )
+            isLoading = false
+        }
+    }
 }
