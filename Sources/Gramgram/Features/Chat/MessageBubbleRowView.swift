@@ -2935,5 +2935,60 @@ private struct SenderAvatarLeafView: View {
         self.onTap = onTap
     }
 
-
+    var body: some View {
+        PeerAvatarView(
+            peerID: peerID,
+            title: title,
+            avatarURL: slot?.localURL,
+            size: 28,
+            overridePalette: TelegramPeerColor(slot: colorSlot),
+            isDecorative: true
+        )
+        .onTapGesture(perform: onTap)
+    }
 }
+
+/// Synchronizes bubble inner children (`senderHeaderLine`, `replyHeaderButton`, `content`) to the exact widest natural child
+/// during `sizeThatFits`, then places every child at the full resolved inner width during `placeSubviews`.
+private struct BubbleInnerColumnLayout: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let childProposal = ProposedViewSize(width: proposal.width, height: nil)
+        var maxNaturalW: CGFloat = 0
+        var totalH: CGFloat = 0
+
+        for (idx, sub) in subviews.enumerated() {
+            let sz = sub.sizeThatFits(childProposal)
+            if sz.width.isFinite {
+                maxNaturalW = max(maxNaturalW, sz.width)
+            }
+            totalH += sz.height
+            if idx > 0 {
+                totalH += spacing
+            }
+        }
+        if let capW = proposal.width, capW.isFinite {
+            maxNaturalW = min(maxNaturalW, capW)
+        }
+        return CGSize(width: ceil(maxNaturalW), height: ceil(totalH))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var cursorY = bounds.minY
+        let targetW = bounds.width
+        for (idx, sub) in subviews.enumerated() {
+            let childH = sub.sizeThatFits(ProposedViewSize(width: targetW, height: nil)).height
+            sub.place(
+                at: CGPoint(x: bounds.minX, y: cursorY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: targetW, height: childH)
+            )
+            cursorY += childH + (idx + 1 < subviews.count ? spacing : 0)
+        }
+    }
+}
+
+/// Spreads `[senderNameCluster]` on the left and `[roleBadgeCapsule]` flush on the right (`1:1 Image 1`)
+/// without using a greedy `Spacer()` that would inflate short bubbles out to `maxWidth`.
