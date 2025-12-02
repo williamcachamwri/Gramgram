@@ -40,5 +40,50 @@ public struct ManageGroupAndChannelSheetView: View {
     @State private var memberSearchTask: Task<Void, Never>?
     @State private var loadedMembers: [ManagedChatMemberRow] = []
     @State private var isLoadingMembers = false
+    @State private var isAddingMembersInline = false
+    @State private var addMemberFilterText: String = ""
+    @State private var selectedNewMemberIds: Set<Int64> = []
+    @State private var editingAdminTarget: (userId: Int64, fullName: String, rights: EditableAdminRightsState, isExistingAdmin: Bool)?
+
+    // Invite Links State
+    @State private var isCreatingExtraLink = false
+    @State private var extraLinkName: String = ""
+    @State private var extraLinkMemberLimit: Int = 0
+    @State private var extraLinkExpHours: Int = 0
+    @State private var extraLinkJoinRequest: Bool = false
+    @State private var isResettingPrimaryLink = false
+    @State private var isConfirmingDeleteChat = false
+
+    @Namespace private var sectionStripNamespace
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(store: GramgramStore, target: ManagePeerChatTarget) {
+        self.store = store
+        self.initialTarget = target
+        self._activeSection = State(initialValue: target.initialSection)
+    }
+
+    private var currentChatId: Int64 {
+        store.managePeerChatTarget?.chatId ?? snapshot?.chatId ?? initialTarget.chatId
+    }
+
+    private var availableSections: [ManagePeerChatSection] {
+        guard let snap = snapshot else { return [.overview] }
+        var tabs: [ManagePeerChatSection] = [.overview]
+        if snap.kind != .channel {
+            tabs.append(.permissions)
+        }
+        tabs.append(.administrators)
+        tabs.append(.members)
+        if snap.canInviteUsers || !snap.primaryInviteLink.isEmpty {
+            tabs.append(.inviteLinks)
+        }
+        if !snap.isBasicGroup && snap.canRestrictMembers {
+            tabs.append(.removedUsers)
+        }
+        return tabs
+    }
+
 
 }
