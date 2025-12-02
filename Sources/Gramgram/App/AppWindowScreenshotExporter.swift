@@ -290,5 +290,55 @@ final class AppWindowScreenshotExporter {
         }
     }
 
+    private func waitForActiveMessages(in store: GramgramStore, maxAttempts: Int) async {
+        for _ in 0..<maxAttempts {
+            if store.activeMessages.count >= 3 {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+    }
 
+    private func waitForRichMessages(in store: GramgramStore, maxAttempts: Int) async {
+        for _ in 0..<maxAttempts {
+            if store.activeMessages.count >= 4 {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+    }
+
+    private func captureWindow(
+        _ window: NSWindow,
+        appearance: NSAppearance,
+        scheme: ColorScheme,
+        to destinationURL: URL
+    ) async {
+        colorSchemeOverride = scheme
+        NSApp.appearance = appearance
+        window.appearance = appearance
+        window.setContentSize(NSSize(width: 1180, height: 760))
+        window.contentView?.needsLayout = true
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+
+        try? await Task.sleep(for: .milliseconds(480))
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+
+        guard let targetView = window.contentView?.superview ?? window.contentView else { return }
+        let bounds = targetView.bounds
+        guard bounds.width > 10, bounds.height > 10,
+              let bitmapRep = targetView.bitmapImageRepForCachingDisplay(in: bounds) else {
+            return
+        }
+
+        window.effectiveAppearance.performAsCurrentDrawingAppearance {
+            targetView.cacheDisplay(in: bounds, to: bitmapRep)
+        }
+
+        if let pngData = bitmapRep.representation(using: .png, properties: [:]) {
+            try? pngData.write(to: destinationURL, options: .atomic)
+        }
+    }
 }
