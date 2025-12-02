@@ -44,5 +44,49 @@ public final class MediaLightboxController {
     }
 
     /// Presents the Lightbox with one or more media items (e.g. single photo or grouped album).
+    public func present(
+        items: [MediaLightboxItem],
+        initialID: String? = nil,
+        slots: [FileTransferSlot] = [],
+        openStandaloneWindow: Bool = true
+    ) {
+        guard !items.isEmpty else { return }
+        for slot in slots {
+            slotsByFileID[slot.fileId] = slot
+        }
+        self.items = items
+        self.selectedItemID = initialID ?? items.first?.id
+        self.isPresented = true
+
+        if openStandaloneWindow {
+            presentInStandaloneMacWindow()
+        }
+    }
+
+    /// Merges surrounding conversation photos/videos into the open Lightbox gallery (`P0.4`) without resetting `selectedItemID`.
+    public func mergeGalleryItems(_ incoming: [MediaLightboxItem], slots: [FileTransferSlot] = []) {
+        guard isPresented, !incoming.isEmpty else { return }
+        for slot in slots {
+            slotsByFileID[slot.fileId] = slot
+        }
+        var byID: [String: MediaLightboxItem] = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        for item in incoming {
+            if let existing = byID[item.id] {
+                var merged = item
+                if merged.localFileURL == nil { merged.localFileURL = existing.localFileURL }
+                byID[item.id] = merged
+            } else {
+                byID[item.id] = item
+            }
+        }
+        items = byID.values.sorted { lhs, rhs in
+            let lDate = lhs.timestamp ?? .distantPast
+            let rDate = rhs.timestamp ?? .distantPast
+            if lDate != rDate { return lDate < rDate }
+            return lhs.id < rhs.id
+        }
+    }
+
+    /// Updates a local file URL dynamically when TDLib finishes `downloadFile` while the Lightbox is open.
 
 }
