@@ -1277,5 +1277,55 @@ public struct ConversationDetailView: View {
         .padding(.vertical, GramgramSpacing.xxl)
     }
 
+    private var emptySelectionStage: some View {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: GramgramSpacing.xs) {
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(.system(size: 30, weight: .regular))
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
 
+                Text("No Conversation Selected")
+                    .font(GramgramTypography.headerTitle)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Text("Choose a conversation in the sidebar or press ⌘N to start a new message.")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack(spacing: 8) {
+                if !isSidebarVisible {
+                    Color.clear.frame(width: 66, height: 32)
+                }
+                composeFloatingCircleButton
+            }
+            .padding(.leading, GramgramSpacing.md)
+            .padding(.top, 10)
+        }
+    }
+
+    private var finderDropOverlay: some View {
+        VStack(spacing: GramgramSpacing.sm) {
+            Image(systemName: "arrow.down.doc.fill")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+
+            Text("Drop Files to Send")
+                .font(GramgramTypography.headerTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Text("Photos, GIFs, videos, and documents send instantly. Hold Option (⌥) to crop or add a spoiler first.")
+                .font(GramgramTypography.captionMeta)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 320)
+        }
+        .padding(GramgramSpacing.xl)
+        .adaptiveFunctionalGlass(
+            in: .rect(cornerRadius: 20),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
 }
