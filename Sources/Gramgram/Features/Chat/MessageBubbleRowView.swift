@@ -2892,3 +2892,48 @@ private struct TDesktopUnifiedAttachmentAndCaptionLayout: Layout {
 }
 
 /// Proposes at most `maxWidth` to its child while returning the child's exact intrinsic fitted size.
+private struct MaxWidthIntrinsicLayout: Layout {
+    let maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let cappedWidth = min(proposal.width ?? maxWidth, maxWidth)
+        return subview.sizeThatFits(ProposedViewSize(width: cappedWidth, height: proposal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        subview.place(
+            at: bounds.origin,
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
+    }
+}
+
+/// Dedicated leaf view observing only a single sender avatar `FileTransferSlot` so `MessageBubbleRowView`
+/// never re-evaluates during background media downloads.
+private struct SenderAvatarLeafView: View {
+    let slot: FileTransferSlot?
+    let peerID: Int64
+    let title: String
+    let colorSlot: PeerColorSlot
+    let onTap: () -> Void
+
+    init(
+        store: GramgramStore,
+        peerID: Int64,
+        title: String,
+        avatarFileId: Int32?,
+        colorSlot: PeerColorSlot,
+        onTap: @escaping () -> Void
+    ) {
+        self.slot = avatarFileId.map { store.fileSlot(for: $0) }
+        self.peerID = peerID
+        self.title = title
+        self.colorSlot = colorSlot
+        self.onTap = onTap
+    }
+
+
+}
