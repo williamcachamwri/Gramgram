@@ -474,5 +474,47 @@ public struct MessageContextReactionOverlayView: View {
     }
 
     @ViewBuilder
+    private var deleteConfirmationRows: some View {
+        let chatId = tailMessage.chatId
+        let ids = target.messages.map(\.id)
+
+        contextActionRow(
+            id: "delete-everyone",
+            title: isOutgoing ? "Unsend for Everyone" : "Delete for Everyone",
+            systemImage: "arrow.uturn.backward.circle",
+            isDestructive: true
+        ) {
+            onDismiss()
+            Task {
+                await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: true)
+            }
+        }
+
+        contextActionRow(
+            id: "delete-self",
+            title: "Delete Only for Me",
+            systemImage: "trash",
+            isDestructive: true
+        ) {
+            onDismiss()
+            Task {
+                await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: false)
+            }
+        }
+
+        menuDivider
+
+        contextActionRow(
+            id: "delete-cancel",
+            title: "Back",
+            systemImage: "chevron.left"
+        ) {
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                isConfirmingDeleteSubmenu = false
+            }
+        }
+    }
+
+    @ViewBuilder
 
 }
