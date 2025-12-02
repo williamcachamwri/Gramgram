@@ -178,5 +178,56 @@ public struct MessageBubbleRowView: View, Equatable {
         return lhs.messages == rhs.messages
     }
 
+    private var primaryMessage: ChatMessage {
+        messages[0]
+    }
+
+    private var tailMessage: ChatMessage {
+        messages[messages.count - 1]
+    }
+
+    /// Critical TDLib album interaction target (`#103` Item 1): in grouped albums (`[msg0, msg1, ...]`),
+    /// TDLib stores reactions, `viewsCount`, `replyCommentCount`, `canGetMessageThread`, and `recentReplierPeerIds`
+    /// on `messages[0]` (`primaryMessage`) while `tailMessage` has empty interaction fields.
+    private var interactionMessage: ChatMessage {
+        messages.first(where: {
+            !$0.reactions.isEmpty || $0.replyCommentCount > 0 || $0.canGetMessageThread
+        }) ?? primaryMessage
+    }
+
+    private var isMultiItemAlbum: Bool {
+        messages.count > 1
+    }
+
+    private var isVisualMediaAlbum: Bool {
+        guard isMultiItemAlbum else { return false }
+        return messages.contains { msg in
+            switch msg.content {
+            case .photo, .animation, .video:
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    private var isFileOrAudioAlbum: Bool {
+        isMultiItemAlbum && !isVisualMediaAlbum
+    }
+
+    private var isFramelessPayload: Bool {
+        !isMultiItemAlbum && primaryMessage.content.rendersFrameless
+    }
+
+    private var activeInlineKeyboardRows: [[InlineKeyboardButtonItem]] {
+        if !tailMessage.inlineKeyboardRows.isEmpty {
+            return tailMessage.inlineKeyboardRows
+        }
+        return interactionMessage.inlineKeyboardRows
+    }
+
+    /// Minimum natural width demanded by `activeInlineKeyboardRows` (`tdesktop` `HistoryLayout::ReplyMarkup`),
+    /// so short emoji rows (`[❤️] [🔥] [😂] [😮] [👍]`) stay compact inside `cardWidth` while wide multi-column
+    /// bot menus expand both the bubble and its edge-to-edge visual media symmetrically (`0pt` side gap).
 
 }
