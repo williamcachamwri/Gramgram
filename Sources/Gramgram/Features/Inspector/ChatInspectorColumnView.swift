@@ -1858,5 +1858,61 @@ private struct InspectorSharedLinkRowView: View {
         }
     }
 
+    private var monogramSquareView: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(inspectorPeerSlotLinearGradient(deterministicColorSlot))
+            .frame(width: 42, height: 42)
+            .overlay {
+                Text(monogramCharacter)
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+    }
+}
+
+private func inspectorPeerSlotLinearGradient(_ slot: PeerColorSlot) -> LinearGradient {
+    let colors: [Color] = switch slot {
+    case .red:
+        [Color(red: 1.00, green: 0.44, blue: 0.38), Color(red: 0.90, green: 0.24, blue: 0.28)]
+    case .orange:
+        [Color(red: 1.00, green: 0.66, blue: 0.26), Color(red: 0.94, green: 0.45, blue: 0.14)]
+    case .violet:
+        [Color(red: 0.64, green: 0.46, blue: 0.98), Color(red: 0.45, green: 0.30, blue: 0.90)]
+    case .green:
+        [Color(red: 0.34, green: 0.84, blue: 0.46), Color(red: 0.18, green: 0.66, blue: 0.34)]
+    case .cyan:
+        [Color(red: 0.24, green: 0.80, blue: 0.88), Color(red: 0.14, green: 0.60, blue: 0.78)]
+    case .blue:
+        [Color(red: 0.26, green: 0.64, blue: 0.98), Color(red: 0.12, green: 0.46, blue: 0.92)]
+    case .pink:
+        [Color(red: 0.98, green: 0.44, blue: 0.72), Color(red: 0.88, green: 0.24, blue: 0.56)]
+    }
+    return LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+}
+
+private struct InspectorLinkPhotoSquareView: View {
+    let store: GramgramStore
+    let photo: PhotoAttachment
+    let fallbackLetter: String
+    let fallbackSlot: PeerColorSlot
+    let previewSlot: FileTransferSlot?
+    let bestSlot: FileTransferSlot?
+
+    @State private var loadedImage: NSImage?
+
+    init(
+        store: GramgramStore,
+        photo: PhotoAttachment,
+        fallbackLetter: String,
+        fallbackSlot: PeerColorSlot
+    ) {
+        self.store = store
+        self.photo = photo
+        self.fallbackLetter = fallbackLetter
+        self.fallbackSlot = fallbackSlot
+        self.previewSlot = photo.previewVariant.map { store.fileSlot(for: $0.fileId) }
+        self.bestSlot = photo.bestDisplayVariant.map { store.fileSlot(for: $0.fileId) }
+    }
+
 
 }
