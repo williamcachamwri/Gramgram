@@ -417,5 +417,108 @@ public struct CreateGroupOrChannelSheet: View {
         }
     }
 
+    // MARK: - Clean Members / Subscribers Picker with Selected Chips
+
+    private var membersSelectionSection: some View {
+        let allCandidates = candidateMembers
+        let selectedMap = Dictionary(uniqueKeysWithValues: allCandidates.map { ($0.userId, $0) })
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(mode == .channel ? "Invite Subscribers (Optional)" : "Add Members")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Spacer()
+
+                if !selectedUserIds.isEmpty {
+                    Text("\(selectedUserIds.count) selected")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .contentTransition(.numericText())
+                }
+            }
+            .padding(.horizontal, 4)
+
+            if !selectedUserIds.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(selectedUserIds, id: \.self) { uid in
+                            if let item = selectedMap[uid] {
+                                HStack(spacing: 5) {
+                                    PeerAvatarView(
+                                        peerID: item.userId,
+                                        title: item.title,
+                                        avatarURL: store.fileURL(for: item.avatarFileId),
+                                        size: 18,
+                                        overridePalette: TelegramPeerColor(slot: item.colorSlot),
+                                        isDecorative: true
+                                    )
+                                    Text(item.title)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Button {
+                                        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                                            selectedUserIds.removeAll { $0 == uid }
+                                        }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(.white.opacity(0.84))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.leading, 4)
+                                .padding(.trailing, 7)
+                                .padding(.vertical, 3.5)
+                                .background(Capsule().fill(GramgramPalette.iMessageBlue))
+                                .transition(.scale(scale: 0.88).combined(with: .opacity))
+                            }
+                        }
+                    }
+                }
+            }
+
+            SubsystemSearchPill(prompt: "Search people", text: $memberSearchQuery)
+
+            VStack(spacing: 0) {
+                if allCandidates.isEmpty {
+                    VStack(spacing: 4) {
+                        Image(systemName: "person.2")
+                            .font(.system(size: 20, weight: .light))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                        Text(memberSearchQuery.isEmpty ? "No Contacts Found" : "No Matching People")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        if mode == .basicGroup && memberSearchQuery.isEmpty {
+                            Text("Switch to Supergroup or Channel to create without initial members.")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(allCandidates.enumerated()), id: \.element.id) { index, member in
+                                memberRow(member)
+                                if index + 1 < allCandidates.count {
+                                    Divider()
+                                        .opacity(0.38)
+                                        .padding(.leading, 62)
+                                }
+                            }
+                        }
+                    }
+                    .frame(minHeight: 168, maxHeight: 220)
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 14)
+        }
+    }
+
 
 }
