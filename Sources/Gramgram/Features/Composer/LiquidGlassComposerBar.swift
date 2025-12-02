@@ -862,5 +862,55 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
+    // MARK: - Armed Send Later / Silent / Spoiler Chips
+
+    private var armedSendModifiersStrip: some View {
+        HStack(spacing: 6) {
+            if let label = armedDeliveryOption.badgeLabel {
+                HStack(spacing: 4) {
+                    Image(systemName: armedDeliveryOption == .silent ? "bell.slash.fill" : "clock.fill")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(label)
+                        .font(.system(size: 11, weight: .semibold))
+                    Button {
+                        armedDeliveryOption = .standard
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Color(red: 0.20, green: 0.68, blue: 0.90)))
+            }
+
+            if store.composerSendWithSpoiler {
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 10, weight: .bold))
+                    Text("Spoiler Effect")
+                        .font(.system(size: 11, weight: .semibold))
+                    Button {
+                        store.composerSendWithSpoiler = false
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                }
+                .foregroundStyle(.black.opacity(0.88))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Color(red: 1.0, green: 0.84, blue: 0.04)))
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
 
 }
