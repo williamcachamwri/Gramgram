@@ -1914,5 +1914,47 @@ private struct InspectorLinkPhotoSquareView: View {
         self.bestSlot = photo.bestDisplayVariant.map { store.fileSlot(for: $0.fileId) }
     }
 
+    var body: some View {
+        let resolvedURL = previewSlot?.localURL ?? bestSlot?.localURL
 
+        ZStack {
+            if let loadedImage {
+                Image(nsImage: loadedImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 42, height: 42)
+                    .clipShape(.rect(cornerRadius: 10))
+            } else {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(inspectorPeerSlotLinearGradient(fallbackSlot))
+                    .frame(width: 42, height: 42)
+                    .overlay {
+                        Text(fallbackLetter)
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                    }
+            }
+        }
+        .frame(width: 42, height: 42)
+        .task(id: resolvedURL) {
+            if let resolvedURL {
+                loadedImage = await MinithumbnailImageDecoder.decodeAsync(
+                    at: resolvedURL,
+                    maxPixelSize: 112
+                )
+            } else {
+                if let mini = photo.minithumbnail?.jpegData {
+                    loadedImage = await MinithumbnailImageDecoder.decodeDataAsync(
+                        mini,
+                        cacheKey: "insp-link-\(photo.previewVariant?.fileId ?? 0)"
+                    )
+                }
+                if let previewId = photo.previewVariant?.fileId {
+                    store.downloadFile(fileId: previewId, priority: 18)
+                } else if let bestId = photo.bestDisplayVariant?.fileId {
+                    store.downloadFile(fileId: bestId, priority: 16)
+                }
+            }
+        }
+    }
 }
