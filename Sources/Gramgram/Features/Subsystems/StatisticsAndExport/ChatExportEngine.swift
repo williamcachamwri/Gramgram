@@ -347,5 +347,57 @@ public enum ChatExportEngine {
         return out
     }
 
+    private static func serializeMarkdown(
+        chatId: Int64,
+        chatTitle: String,
+        chatKindLabel: String,
+        messages: [ExportableMessageItem],
+        options: ChatExportOptions,
+        exportedAt: Date
+    ) -> String {
+        var lines: [String] = [
+            "# \(chatTitle)",
+            "",
+            "- **Type**: \(chatKindLabel)",
+            "- **Chat ID**: `\(String(chatId))`",
+            "- **Messages**: \(messages.count)",
+            "- **Exported**: \(exportedAt.formatted(date: .abbreviated, time: .standard))",
+            "",
+            "---",
+            ""
+        ]
 
+        for item in messages {
+            let stamp = item.timestamp.formatted(date: .numeric, time: .standard)
+            lines.append("### \(item.senderName) · `\(stamp)`")
+            if options.includeReplyReferences, let replyId = item.replyToMessageId {
+                lines.append("> Replying to message `#\(String(replyId))`")
+            }
+            if let forwardedFrom = item.forwardedFrom, !forwardedFrom.isEmpty {
+                lines.append("> Forwarded from **\(forwardedFrom)**")
+            }
+            if options.includeMediaDescriptions, let media = item.mediaSummary, !media.isEmpty {
+                lines.append("*\(media)*")
+            }
+            if options.includeTextMessages, !item.text.isEmpty {
+                lines.append("")
+                lines.append(item.text)
+            }
+            if options.includeReactions, !item.reactions.isEmpty {
+                let rendered = item.reactions.map { "\($0.emoji) \($0.count)" }.joined(separator: " · ")
+                lines.append("")
+                lines.append("Reactions: \(rendered)")
+            }
+            lines.append("")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func escapeHTML(_ text: String) -> String {
+        text
+            .replacing("&", with: "&amp;")
+            .replacing("<", with: "&lt;")
+            .replacing(">", with: "&gt;")
+            .replacing("\"", with: "&quot;")
+    }
 }
