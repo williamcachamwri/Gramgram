@@ -1526,5 +1526,170 @@ private struct InspectorSharedFileRowView: View {
         self.thumbSlot = document.thumbnailFileId.map { store.fileSlot(for: $0) }
     }
 
+    private var badgeTint: Color {
+        let ext = document.extensionBadge.lowercased()
+        switch ext {
+        case "zip", "rar", "7z", "tar", "gz", "dmg":
+            return Color(red: 1.0, green: 0.62, blue: 0.04)
+        case "csv", "xls", "xlsx", "numbers":
+            return Color(red: 0.19, green: 0.82, blue: 0.35)
+        case "pdf", "ppt", "pptx", "key":
+            return Color(red: 1.0, green: 0.27, blue: 0.23)
+        case "mp3", "m4a", "flac", "wav", "ogg":
+            return Color(red: 0.75, green: 0.35, blue: 0.95)
+        default:
+            return GramgramPalette.iMessageBlue
+        }
+    }
 
+    var body: some View {
+        let localURL = primarySlot.localURL
+        let transfer = primarySlot.state
+        let isDownloading = transfer.isDownloadingActive && localURL == nil
+        let progress = max(0.05, min(1.0, transfer.progress))
+        let compactSize = MediaCompactByteFormatter.string(fromByteCount: document.byteSize)
+        let metaLine = message.formattedTimeShort.isEmpty
+            ? "\(compactSize) · \(document.extensionBadge)"
+            : "\(compactSize) · \(document.extensionBadge) · \(message.formattedTimeShort)"
+
+        Button {
+            if let localURL {
+                MediaQuickLookCoordinator.shared.presentQuickLook(for: [localURL])
+            } else if isDownloading {
+                store.cancelDownloadFile(fileId: document.fileId)
+            } else {
+                if let thumbId = document.thumbnailFileId {
+                    store.downloadFile(fileId: thumbId, priority: 18)
+                }
+                store.downloadFile(fileId: document.fileId, priority: 28)
+            }
+        } label: {
+            HStack(alignment: .center, spacing: 10) {
+                ZStack {
+                    if let thumb = decodedThumbImage {
+                        Image(nsImage: thumb)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 40, height: 40)
+                            .clipShape(.rect(cornerRadius: 10))
+                    } else {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(badgeTint)
+                            .frame(width: 40, height: 40)
+                    }
+
+                    if isDownloading {
+                        ZStack {
+                            if decodedThumbImage != nil {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.black.opacity(0.45))
+                            }
+                            Circle()
+                                .stroke(Color.white.opacity(0.28), lineWidth: 2.2)
+                                .frame(width: 24, height: 24)
+                            Circle()
+                                .trim(from: 0, to: progress)
+                                .stroke(Color.white, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                                .frame(width: 24, height: 24)
+                            Image(systemName: "xmark")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                    } else if localURL == nil {
+                        if decodedThumbImage != nil {
+                            Circle()
+                                .fill(Color.black.opacity(0.55))
+                                .frame(width: 22, height: 22)
+                                .overlay {
+                                    Image(systemName: "arrow.down")
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .foregroundStyle(.white)
+                                }
+                        } else {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                    } else if decodedThumbImage == nil {
+                        VStack(spacing: 1) {
+                            Image(systemName: "doc.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(String(document.extensionBadge.prefix(4)))
+                                .font(.system(size: 7.5, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 40, height: 40)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(document.fileName.isEmpty ? "Document" : document.fileName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    Text(metaLine)
+                        .font(.system(size: 11.5, weight: .regular).monospacedDigit())
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                isHovered
+                    ? Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.04)
+                    : Color.clear
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if isHovered != hovering {
+                isHovered = hovering
+            }
+        }
+        .task(id: thumbSlot?.localURL) {
+            if let thumbURL = thumbSlot?.localURL {
+                decodedThumbImage = await MinithumbnailImageDecoder.decodeAsync(
+                    at: thumbURL,
+                    maxPixelSize: 96
+                )
+            } else if let mini = document.minithumbnail?.jpegData {
+                decodedThumbImage = await MinithumbnailImageDecoder.decodeDataAsync(
+                    mini,
+                    cacheKey: "insp-doc-\(document.fileId)"
+                )
+                if let thumbId = document.thumbnailFileId {
+                    store.downloadFile(fileId: thumbId, priority: 14)
+                }
+            }
+        }
+        .contextMenu {
+            if let localURL {
+                Button("Open", systemImage: "arrow.up.forward.app") {
+                    NSWorkspace.shared.open(localURL)
+                }
+                Button("Quick Look", systemImage: "eye") {
+                    MediaQuickLookCoordinator.shared.presentQuickLook(for: [localURL])
+                }
+                Button("Show in Finder", systemImage: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([localURL])
+                }
+            } else {
+                Button("Download File", systemImage: "arrow.down.circle") {
+                    store.downloadFile(fileId: document.fileId, priority: 28)
+                }
+            }
+            Divider()
+            Button("Show in Conversation", systemImage: "arrow.forward.circle") {
+                Task { await store.jumpToMessage(message.id, in: message.chatId) }
+            }
+        }
+    }
 }
+
