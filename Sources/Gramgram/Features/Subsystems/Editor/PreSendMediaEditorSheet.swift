@@ -1098,5 +1098,47 @@ public struct PreSendMediaEditorSheet: View {
             )
     }
 
+    private func applyCornerDelta(
+        corner: CropCorner,
+        itemIndex: Int,
+        orientedSize: CGSize,
+        base: CGRect,
+        dx: CGFloat,
+        dy: CGFloat
+    ) {
+        var minX = base.minX
+        var maxX = base.maxX
+        var minY = base.minY
+        var maxY = base.maxY
+
+        switch corner {
+        case .topLeading:
+            minX = min(base.maxX - 0.12, max(0.0, base.minX + dx))
+            minY = min(base.maxY - 0.12, max(0.0, base.minY + dy))
+        case .topTrailing:
+            maxX = max(base.minX + 0.12, min(1.0, base.maxX + dx))
+            minY = min(base.maxY - 0.12, max(0.0, base.minY + dy))
+        case .bottomLeading:
+            minX = min(base.maxX - 0.12, max(0.0, base.minX + dx))
+            maxY = max(base.minY + 0.12, min(1.0, base.maxY + dy))
+        case .bottomTrailing:
+            maxX = max(base.minX + 0.12, min(1.0, base.maxX + dx))
+            maxY = max(base.minY + 0.12, min(1.0, base.maxY + dy))
+        }
+
+        let candidate = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        var updated = items[itemIndex].adjustments
+        if updated.aspectRatio == .free {
+            updated.normalizedCropRect = MediaEditorGeometry.clampedNormalizedRect(candidate)
+        } else {
+            updated.normalizedCropRect = MediaEditorGeometry.aspectConstrainedNormalizedRect(
+                aspectRatio: updated.aspectRatio,
+                orientedImageSize: orientedSize,
+                around: candidate
+            )
+        }
+        items[itemIndex].adjustments = updated
+    }
+
 
 }
