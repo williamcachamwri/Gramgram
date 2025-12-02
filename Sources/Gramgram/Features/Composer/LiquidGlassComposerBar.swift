@@ -2908,5 +2908,46 @@ private final class OneShotMacLocationFetcher: NSObject, CLLocationManagerDelega
 
 private struct PlusMenuRowButton<Badge: View>: View {
     let title: String
+    var isRestricted: Bool = false
+    @ViewBuilder let badge: () -> Badge
+    let action: () -> Void
 
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                badge()
+                    .frame(width: 28, height: 28)
+                    .opacity(isRestricted ? 0.42 : 1.0)
+
+                Text(title)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(isRestricted ? GramgramPalette.secondaryLabel : GramgramPalette.primaryLabel)
+
+                Spacer(minLength: 0)
+
+                if isRestricted {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(isHovered && !isRestricted ? Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.065) : .clear)
+            )
+            .contentShape(.rect(cornerRadius: 11))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .disabled(isRestricted)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
 }
+
