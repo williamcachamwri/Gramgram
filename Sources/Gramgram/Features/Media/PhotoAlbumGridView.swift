@@ -286,6 +286,48 @@ public enum TDesktopGroupedMediaLayouter {
             ]
         }
 
+        private func layoutThreeTopAndOther() -> [TDesktopAlbumCellPlacement] {
+            let firstWidth = maxWidth
+            let firstHeight = max(
+                minWidth,
+                sRound(min(Double(firstWidth) / ratios[0], Double(maxHeight - spacing) * 0.66))
+            )
+            let secondWidth = (maxWidth - spacing) / 2
+            let secondHeight = max(
+                minWidth,
+                min(
+                    maxHeight - firstHeight - spacing,
+                    sRound(min(Double(secondWidth) / ratios[1], Double(secondWidth) / ratios[2]))
+                )
+            )
+            let thirdWidth = firstWidth - secondWidth - spacing
+
+            return [
+                TDesktopAlbumCellPlacement(
+                    index: 0,
+                    frame: CGRect(x: 0, y: 0, width: firstWidth, height: firstHeight),
+                    sides: [.left, .top, .right]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 1,
+                    frame: CGRect(x: 0, y: firstHeight + spacing, width: secondWidth, height: secondHeight),
+                    sides: [.bottom, .left]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 2,
+                    frame: CGRect(x: secondWidth + spacing, y: firstHeight + spacing, width: thirdWidth, height: secondHeight),
+                    sides: [.bottom, .right]
+                )
+            ]
+        }
+
+        private func layoutFour() -> [TDesktopAlbumCellPlacement] {
+            if proportions[0] == "w" {
+                return layoutFourTopAndOther()
+            }
+            return layoutFourLeftAndOther()
+        }
+
 
 }
 }
