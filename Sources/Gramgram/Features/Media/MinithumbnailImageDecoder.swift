@@ -225,5 +225,48 @@ public enum MinithumbnailImageDecoder {
 
     /// Asynchronously decodes and pre-blurs inline `minithumbnail` bytes off `@MainActor` via SIMD `vImageTentConvolve_ARGB8888`.
     @MainActor
+    public static func decodeBlurredDataAsync(_ data: Data?, radius: Int = 15, cacheKey customKey: String? = nil) async -> NSImage? {
+        guard let data, !data.isEmpty else { return nil }
+        let base = customKey ?? "data-\(data.hashValue)-\(data.count)"
+        let key = "\(base)-blur\(radius)"
+        if let hit = pinnedThumbCache.object(forKey: key) {
+            return hit
+        }
+        guard let cgImage = await decodeAndBlurDataOffMainActor(data: data, radius: radius) else {
+            return nil
+        }
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        pinnedThumbCache.setObject(image, forKey: key, cost: max(uncompressedByteCost(of: cgImage), data.count))
+        return image
+    }
+
+    /// Asynchronously decodes a compact `220px` downsampled frame and pre-blurs it via SIMD `vImageTentConvolve_ARGB8888` for zero-`CAFilter` spoilers & ambient backdrops.
+    @MainActor
+    public static func decodeBlurredAsync(at url: URL?, radius: Int = 21) async -> NSImage? {
+        guard let url else { return nil }
+        let key = "url-blur-\(url.path)-\(radius)"
+        if let hit = pinnedThumbCache.object(forKey: key) {
+            return hit
+        }
+        guard let cgImage = await decodeAndBlurURLOffMainActor(url: url, radius: radius) else {
+            return nil
+        }
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        pinnedThumbCache.setObject(image, forKey: key, cost: uncompressedByteCost(of: cgImage))
+        return image
+    }
+
+    @concurrent
+    private static func decodeAndBlurDataOffMainActor(data: Data, radius: Int) async -> CGImage? {
+        guard let raw = await decodeCGImageFromDataOffMainActor(data: data) else { return nil }
+        return fastBoxTentBlur(raw, kernelRadius: radius) ?? raw
+    }
+
+    @concurrent
+    private static func decodeAndBlurURLOffMainActor(url: URL, radius: Int) async -> CGImage? {
+        guard let raw = await decodeCGImageOffMainActor(url: url, maxPixelSize: 220) else { return nil }
+        return fastBoxTentBlur(raw, kernelRadius: radius) ?? raw
+    }
+
 
 }
