@@ -138,5 +138,169 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         stopPollTimerIfIdle()
     }
 
+    private func servicePendingRequests(for fileId: Int32) {
+        guard let current = pendingRequestsByFileId[fileId], !current.isEmpty else { return }
+        var remaining: [AVAssetResourceLoadingRequest] = []
+        for req in current where !req.isFinished && !req.isCancelled {
+            let finished = serviceSingleRequest(req, fileId: fileId, triggerDownloadIfNeeded: false)
+            if !finished && !req.isFinished && !req.isCancelled {
+                remaining.append(req)
+            }
+        }
+        if remaining.isEmpty {
+            pendingRequestsByFileId.removeValue(forKey: fileId)
+        } else {
+            pendingRequestsByFileId[fileId] = remaining
+        }
+        stopPollTimerIfIdle()
+    }
+
+    @discardableResult
+    private func serviceSingleRequest(
+        _ loadingRequest: AVAssetResourceLoadingRequest,
+        fileId: Int32,
+        triggerDownloadIfNeeded: Bool
+    ) -> Bool {
+        guard !loadingRequest.isFinished && !loadingRequest.isCancelled else { return true }
+        let url = loadingRequest.request.url
+        let queryItems = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
+        let querySize = queryItems.first(where: { $0.name == "size" })?.value.flatMap(Int64.init) ?? 0
+        let mime = queryItems.first(where: { $0.name == "mime" })?.value ?? "video/mp4"
+        let ext = queryItems.first(where: { $0.name == "ext" })?.value ?? ""
+
+        let (engineRef, snapshot) = stateLock.withLock { ($0.engine, $0.fileSnapshots[fileId]) }
+
+        // 1. Populate ContentInformationRequest immediately if expectedSize is known; otherwise fetch `getFile`
+        if let infoReq = loadingRequest.contentInformationRequest {
+            let resolvedSize = max(snapshot?.expectedSize ?? 0, querySize)
+            if resolvedSize > 0 {
+                infoReq.contentLength = resolvedSize
+                infoReq.isByteRangeAccessSupported = true
+                infoReq.contentType = Self.resolveUTI(mime: mime, ext: ext)
+            } else if let engineRef {
+                Task {
+                    if let fileJson = try? await engineRef.send(["@type": "getFile", "file_id": .int(Int64(fileId))]),
+                       let parsed = TDLibMapper.parseFile(fileJson)
+                    {
+                        self.updateFileSnapshot(parsed)
+                    }
+                }
+                return false
+            }
+        }
+
+        guard let dataReq = loadingRequest.dataRequest else {
+            if loadingRequest.contentInformationRequest?.contentLength ?? 0 > 0 {
+                loadingRequest.finishLoading()
+                return true
+            }
+            return false
+        }
+
+        let startOffset = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
+        let totalEndOffset: Int64
+        if dataReq.requestsAllDataToEndOfResource,
+           let knownTotal = loadingRequest.contentInformationRequest?.contentLength ?? snapshot?.expectedSize,
+           knownTotal > 0
+        {
+            totalEndOffset = knownTotal
+        } else {
+            totalEndOffset = dataReq.requestedOffset + Int64(dataReq.requestedLength)
+        }
+        let neededBytes = max(0, totalEndOffset - startOffset)
+        if neededBytes == 0 {
+            loadingRequest.finishLoading()
+            return true
+        }
+
+        // Fast-path: complete local file already on disk
+        if snapshot?.isDownloadingCompleted == true,
+           let fullURL = snapshot?.partialLocalURL,
+           let fed = Self.feedBytes(from: fullURL, offset: startOffset, maxBytes: Int(min(neededBytes, 2_097_152)), into: dataReq)
+        {
+            if startOffset + Int64(fed) >= totalEndOffset {
+                loadingRequest.finishLoading()
+                return true
+            }
+            return false
+        }
+
+        // Query TDLib `getFileDownloadedPrefixSize` asynchronously for exact contiguous bytes ready at `startOffset`
+        if let engineRef {
+            let chunkWindow = max(min(neededBytes + Self.preloadAheadBytes, 4_194_304), Self.minChunkRequestBytes)
+            if triggerDownloadIfNeeded {
+                Task {
+                    _ = try? await engineRef.send([
+                        "@type": "downloadFile",
+                        "file_id": .int(Int64(fileId)),
+                        "priority": 32,
+                        "offset": .int(startOffset),
+                        "limit": .int(chunkWindow),
+                        "synchronous": false
+                    ])
+                }
+            }
+
+            Task {
+                guard let prefixResp = try? await engineRef.send([
+                    "@type": "getFileDownloadedPrefixSize",
+                    "file_id": .int(Int64(fileId)),
+                    "offset": .int(startOffset)
+                ]) else { return }
+
+                let contiguousReady = prefixResp["count"].int64Value ?? 0
+                var localFileURL = self.stateLock.withLock { $0.fileSnapshots[fileId]?.partialLocalURL }
+                if localFileURL == nil,
+                   let fileJson = try? await engineRef.send(["@type": "getFile", "file_id": .int(Int64(fileId))]),
+                   let parsed = TDLibMapper.parseFile(fileJson)
+                {
+                    self.stateLock.withLock { $0.fileSnapshots[fileId] = parsed }
+                    localFileURL = parsed.partialLocalURL
+                }
+
+                if contiguousReady > 0, let localFileURL {
+                    self.loaderQueue.async {
+                        guard !loadingRequest.isFinished && !loadingRequest.isCancelled else { return }
+                        let curOff = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
+                        let consumedSinceQuery = max(0, curOff - startOffset)
+                        let safeAvailable = max(0, contiguousReady - consumedSinceQuery)
+                        let remNeed = max(0, totalEndOffset - curOff)
+                        let toRead = Int(min(min(safeAvailable, remNeed), 1_048_576))
+                        if toRead > 0,
+                           let fed = Self.feedBytes(from: localFileURL, offset: curOff, maxBytes: toRead, into: dataReq)
+                        {
+                            if curOff + Int64(fed) >= totalEndOffset {
+                                loadingRequest.finishLoading()
+                            } else if safeAvailable - Int64(fed) < 131_072 {
+                                let nextOff = curOff + Int64(fed)
+                                Task {
+                                    _ = try? await engineRef.send([
+                                        "@type": "downloadFile",
+                                        "file_id": .int(Int64(fileId)),
+                                        "priority": 32,
+                                        "offset": .int(nextOff),
+                                        "limit": .int(Self.preloadAheadBytes * 2),
+                                        "synchronous": false
+                                    ])
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    _ = try? await engineRef.send([
+                        "@type": "downloadFile",
+                        "file_id": .int(Int64(fileId)),
+                        "priority": 32,
+                        "offset": .int(startOffset),
+                        "limit": .int(chunkWindow),
+                        "synchronous": false
+                    ])
+                }
+            }
+        }
+
+        return false
+    }
+
 
 }
