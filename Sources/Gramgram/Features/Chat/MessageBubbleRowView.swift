@@ -1501,5 +1501,75 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    // MARK: - 1:1 `tdesktop` Intrinsic-Width Solid iMessage Bubble Surface (`HistoryView::Message::performCountOptimalSize`)
+
+    private func styledIMessageBubble<Content: View>(
+        for message: ChatMessage,
+        inter: ChatMessage,
+        mediaFlushPadding: Bool,
+        expandsToUnifiedMarkupWidth: Bool,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let secondaryFg: Color = message.isOutgoing ? .white.opacity(0.80) : GramgramPalette.secondaryLabel
+        let showsChannelFooter = message.isChannelPost
+        let showsStandardInlineMeta = !message.isChannelPost && (store.showCompactTimestamps || inter.editedAt != nil || inter.isPinned)
+        let horizontalPad: CGFloat = mediaFlushPadding ? 7 : 12
+        let verticalPad: CGFloat = mediaFlushPadding ? 7 : 8
+        let bottomPad: CGFloat = hasChannelCommentsRow ? 8 : verticalPad
+        let maxAllowedWidth: CGFloat = message.isChannelPost ? 412 : 392
+
+        return TDesktopBubbleEnvelopeLayout(
+            horizontalPad: horizontalPad,
+            topPad: verticalPad,
+            bottomPad: bottomPad,
+            maxWidth: maxAllowedWidth,
+            hasMetaRow: showsChannelFooter || showsStandardInlineMeta,
+            hasCommentsFooter: hasChannelCommentsRow,
+            expandsToProposal: expandsToUnifiedMarkupWidth
+        ) {
+            BubbleInnerColumnLayout(spacing: 5) {
+                if showsInsideBubbleSenderHeader(for: message) {
+                    senderHeaderLine(for: message)
+                }
+
+                if let viaBot = message.viaBotUsername, !viaBot.isEmpty {
+                    viaBotHeaderLine(viaBot, isOutgoing: message.isOutgoing)
+                }
+
+                if let forwardInfo = message.forwardInfo {
+                    forwardedHeaderLine(forwardInfo, isOutgoing: message.isOutgoing)
+                }
+
+                if let reply = message.replyPreview {
+                    replyHeaderButton(reply, isOutgoing: message.isOutgoing)
+                }
+
+                content()
+            }
+
+            if showsChannelFooter {
+                channelInlineReactionsAndViewsRow(for: inter, secondaryFg: secondaryFg)
+            } else if showsStandardInlineMeta {
+                HStack(spacing: 5) {
+                    Spacer(minLength: 4)
+                    inlineBubbleMetadata(for: inter, secondaryFg: secondaryFg)
+                }
+            }
+
+            if hasChannelCommentsRow {
+                integratedChannelCommentsFooterRow(for: inter)
+            }
+        }
+        .clipShape(.rect(cornerRadius: 18))
+        .iMessageBubbleBackground(
+            isOutgoing: message.isOutgoing,
+            hasTail: isLastInGroup && !message.isChannelPost && !expandsToUnifiedMarkupWidth,
+            mergesWithPrevious: !isFirstInGroup,
+            mergesWithNext: !isLastInGroup || expandsToUnifiedMarkupWidth,
+            colorScheme: colorScheme,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
