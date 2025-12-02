@@ -100,5 +100,77 @@ public struct PreSendMediaEditorSheet: View {
         )
     }
 
+    private var hasAnyRasterImage: Bool {
+        items.contains(where: \.isRasterImage)
+    }
+
+    private var allItemsAreRasterImages: Bool {
+        items.isEmpty == false && items.allSatisfy(\.isRasterImage)
+    }
+
+    private var allRasterItemsHaveSpoiler: Bool {
+        let rasters = items.filter(\.isRasterImage)
+        return rasters.isEmpty == false && rasters.allSatisfy(\.hasSpoiler)
+    }
+
+    private var headerTitle: String {
+        let count = items.count
+        if sendAsDocument || !allItemsAreRasterImages {
+            return count <= 1 ? "Send File" : "Send \(count) Files"
+        }
+        return count <= 1 ? "Send Photo" : "Send \(count) Photos"
+    }
+
+    public var body: some View {
+        Group {
+            if let editIndex = editingItemIndex, items.indices.contains(editIndex) {
+                cropAndRotateEditorView(for: editIndex)
+                    .frame(minWidth: 580, idealWidth: 640, minHeight: 540, idealHeight: 600)
+            } else {
+                compactSendCardView
+                    .frame(minWidth: 420, idealWidth: 452, minHeight: 440)
+            }
+        }
+        .onAppear {
+            stageInitialItemsIfNeeded()
+        }
+    }
+
+    // MARK: - 1. Default Compact Send Card Mode (Images 3, 4, 5)
+
+    private var compactSendCardView: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.md) {
+            compactHeaderBar
+
+            mediaPreviewSection
+
+            if hasAnyRasterImage {
+                Toggle("Send as a document", isOn: $sendAsDocument)
+                    .toggleStyle(.checkbox)
+                    .font(GramgramTypography.bodyMessage)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
+                    .padding(.horizontal, GramgramSpacing.lg)
+            }
+
+            if isScheduling {
+                scheduleRow
+                    .padding(.horizontal, GramgramSpacing.lg)
+            }
+
+            captionSection
+                .padding(.horizontal, GramgramSpacing.lg)
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.destructive)
+                    .padding(.horizontal, GramgramSpacing.lg)
+            }
+
+            bottomActionBar
+        }
+        .padding(.vertical, GramgramSpacing.md)
+    }
+
 
 }
