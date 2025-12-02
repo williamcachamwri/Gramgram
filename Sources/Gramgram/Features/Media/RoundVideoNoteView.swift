@@ -277,5 +277,35 @@ private struct RoundActivePlayerLayerRepresentable: NSViewRepresentable {
         }
     }
 
+    static func dismantleNSView(_ nsView: RoundPlayerHostNSView, coordinator: ()) {
+        nsView.playerLayer.player?.pause()
+        nsView.playerLayer.player?.replaceCurrentItem(with: nil)
+        nsView.playerLayer.player = nil
+    }
+}
 
+@MainActor
+private final class RoundPlayerHostNSView: NSView {
+    let playerLayer = AVPlayerLayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        playerLayer.videoGravity = .resizeAspectFill
+        playerLayer.backgroundColor = NSColor.clear.cgColor
+        layer?.addSublayer(playerLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playerLayer.frame = bounds
+        CATransaction.commit()
+    }
 }
