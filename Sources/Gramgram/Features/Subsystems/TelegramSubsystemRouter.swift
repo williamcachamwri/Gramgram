@@ -48,3 +48,41 @@ public enum TelegramSubsystemSheet: Identifiable, Hashable, Sendable {
 }
 
 /// Dispatcher view rendering the matching native macOS 26 subsystem sheet for `TelegramSubsystemSheet`.
+public struct TelegramSubsystemSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let sheet: TelegramSubsystemSheet
+
+    public init(store: GramgramStore, sheet: TelegramSubsystemSheet) {
+        self.store = store
+        self.sheet = sheet
+    }
+
+    public var body: some View {
+        switch sheet {
+        case .contactsDirectory:
+            ContactsDirectorySheet(store: store)
+        case .createGroupOrChannel(let mode):
+            CreateGroupOrChannelSheet(store: store, initialMode: mode)
+        case .chatFolderEditor(let editingFolderId):
+            ChatFolderEditorSheet(store: store, editingFolderId: editingFolderId)
+        case .forwardDestination(let messages):
+            ForwardDestinationSheet(store: store, messagesToForward: messages)
+        case .createPoll(let chatId):
+            CreatePollSheet(store: store, chatId: chatId)
+        case .blockAndPrivacy:
+            BlockAndPrivacyBoxSheet(store: store)
+        case .callsHistory:
+            CallsHistoryPanelView(store: store)
+        case .preSendMediaEditor(let payload):
+            PreSendMediaEditorSheet(store: store, payload: payload)
+        case .channelStatistics(let chatId):
+            ChannelStatisticsSheet(store: store, chatId: chatId)
+        case .chatHistoryExport(let chatId):
+            ChatHistoryExportSheet(store: store, chatId: chatId)
+        case .instantViewReader(let url):
+            InstantViewReaderSheet(store: store, url: url)
+        case .paymentsAndPassport(let tab):
+            PaymentsAndPassportSheet(store: store, initialTab: tab)
+        }
+    }
+}
