@@ -782,5 +782,58 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
         """
     }
 
+    func loadSessionIfNeeded(_ session: ActiveWebAppSession) {
+        guard loadedSessionID != session.id, let webView else { return }
+        loadedSessionID = session.id
+        botUserId = session.botUserId
+        loadErrorMessage = nil
+        hasRenderedInitialDocument = false
+        isMiniAppBackButtonVisible = false
+        isSettingsButtonVisible = false
+        needsClosingConfirmation = false
+        mainButton = WebAppActionButtonState()
+        secondaryButton = WebAppActionButtonState()
+
+        let cleanStr = GramgramStore.sanitizeBotWebAppURLString(session.url.absoluteString)
+        let targetURL = URL(string: cleanStr) ?? session.url
+        currentURL = targetURL
+
+        let contentController = webView.configuration.userContentController
+        contentController.removeAllUserScripts()
+        contentController.addUserScript(
+            WKUserScript(
+                source: Self.proxyBootstrapScript,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false
+            )
+        )
+        let initParamsJS = Self.makeSessionInitParamsScript(for: targetURL)
+        if !initParamsJS.isEmpty {
+            contentController.addUserScript(
+                WKUserScript(
+                    source: initParamsJS,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: false
+                )
+            )
+        }
+
+        webView.load(URLRequest(url: targetURL))
+    }
+
+    func reload() {
+        loadErrorMessage = nil
+        if let webView {
+            if let existing = webView.url, ["https", "http"].contains(existing.scheme?.lowercased() ?? "") {
+                webView.reload()
+            } else if let fallback = currentURL {
+                let clean = GramgramStore.sanitizeBotWebAppURLString(fallback.absoluteString)
+                if let valid = URL(string: clean) {
+                    webView.load(URLRequest(url: valid))
+                }
+            }
+        }
+    }
+
 
 }
