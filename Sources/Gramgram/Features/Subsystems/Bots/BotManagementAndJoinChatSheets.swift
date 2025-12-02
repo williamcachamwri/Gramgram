@@ -718,5 +718,96 @@ public struct ReportPeerSheetView: View {
         self.chatId = chatId
     }
 
+    public var body: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+
+                Spacer()
+
+                Text("Report")
+                    .font(.system(size: 15, weight: .semibold))
+
+                Spacer()
+
+                Button {
+                    submitReport()
+                } label: {
+                    Text(didSubmit ? "Sent" : (isSubmitting ? "Sending…" : "Submit"))
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(didSubmit ? Color.green : GramgramPalette.destructive)
+                .disabled(isSubmitting || didSubmit)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(reasons) { item in
+                    Button {
+                        selectedReasonIndex = item.id
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: item.icon)
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(selectedReasonIndex == item.id ? GramgramPalette.destructive : GramgramPalette.secondaryLabel)
+                                .frame(width: 20)
+
+                            Text(item.title)
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+
+                            Spacer()
+
+                            if selectedReasonIndex == item.id {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(GramgramPalette.destructive)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if item.id != reasons.last?.id {
+                        Divider().opacity(0.35).padding(.leading, 44)
+                    }
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 14)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("additional details (optional)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Describe what happened…", text: $additionalComment, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .lineLimit(2...4)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .messagesInspectorGroupCard(cornerRadius: 14)
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.destructive)
+            }
+        }
+        .padding(18)
+        .frame(width: 410)
+    }
+
 
 }
