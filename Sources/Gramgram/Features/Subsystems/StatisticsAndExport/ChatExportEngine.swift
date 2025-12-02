@@ -229,5 +229,49 @@ public enum ChatExportEngine {
         }
     }
 
+    private static func serializeJSON(
+        chatId: Int64,
+        chatTitle: String,
+        chatKindLabel: String,
+        messages: [ExportableMessageItem],
+        options: ChatExportOptions,
+        exportedAt: Date
+    ) throws -> Data {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime]
+
+        let items = messages.map { item in
+            JSONExportMessage(
+                id: item.id,
+                type: "message",
+                date: iso.string(from: item.timestamp),
+                dateUnixtime: Int64(item.timestamp.timeIntervalSince1970),
+                edited: item.editedAt.map { iso.string(from: $0) },
+                from: item.senderName,
+                fromId: item.senderIdentifier,
+                replyToMessageId: options.includeReplyReferences ? item.replyToMessageId : nil,
+                forwardedFrom: item.forwardedFrom,
+                mediaSummary: options.includeMediaDescriptions ? item.mediaSummary : nil,
+                file: options.includeMediaDescriptions ? item.localMediaPath : nil,
+                text: options.includeTextMessages ? item.text : "",
+                reactions: options.includeReactions && !item.reactions.isEmpty ? item.reactions : nil,
+                views: item.viewsCount
+            )
+        }
+
+        let envelope = JSONExportEnvelope(
+            name: chatTitle,
+            type: chatKindLabel,
+            id: chatId,
+            exportedAtISO8601: iso.string(from: exportedAt),
+            messageCount: items.count,
+            messages: items
+        )
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(envelope)
+    }
+
 
 }
