@@ -809,5 +809,48 @@ public struct ReportPeerSheetView: View {
         .frame(width: 410)
     }
 
+    private func submitReport() {
+        guard !isSubmitting else { return }
+        isSubmitting = true
+        errorMessage = nil
+        let picked = reasons[min(max(0, selectedReasonIndex), reasons.count - 1)]
+        Task {
+            do {
+                try await store.submitChatReport(
+                    chatId: chatId,
+                    reasonKeywords: picked.keywords,
+                    comment: additionalComment.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+                isSubmitting = false
+                didSubmit = true
+                try? await Task.sleep(for: .milliseconds(450))
+                dismiss()
+            } catch {
+                errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                isSubmitting = false
+            }
+        }
+    }
+}
+
+// MARK: - 4. `tdesktop` Group / Supergroup / Channel Preview & Join Sheet (1:1 Image 4 Profile Liquid Glass)
+
+public struct JoinGroupOrChannelPreviewSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let preview: PendingJoinChatPreviewInfo
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var isJoining: Bool = false
+    @State private var joinCompletedMessage: String?
+    @State private var errorMessage: String?
+
+    public init(store: GramgramStore, preview: PendingJoinChatPreviewInfo) {
+        self.store = store
+        self.preview = preview
+    }
+
 
 }
