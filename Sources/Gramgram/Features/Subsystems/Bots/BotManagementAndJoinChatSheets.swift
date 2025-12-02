@@ -46,5 +46,76 @@ public struct ManageOwnedBotSheetView: View {
         return store.fileURL(for: store.usersById[botUserId]?.avatarFileId)
     }
 
+    private var publicBotLink: String {
+        let clean = botUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
+        return clean.isEmpty ? "https://telegram.org" : "https://t.me/\(clean)"
+    }
+
+    public var body: some View {
+        ZStack(alignment: .top) {
+            ScrollView(.vertical, showsIndicators: false) {
+                ZStack(alignment: .top) {
+                    AvatarAtmosphericBackdropView(
+                        avatarURL: botAvatarURL,
+                        fallbackPeerID: botUserId,
+                        fallbackColorSlot: botDialog?.colorSlot ?? .from(peerId: botUserId),
+                        height: 350,
+                        intensity: 1.0
+                    )
+                    .allowsHitTesting(false)
+
+                    VStack(spacing: GramgramSpacing.md) {
+                        Spacer()
+                            .frame(height: 44)
+
+                        heroBotHeader
+
+                        if isQRCodeVisible && !botUsername.isEmpty {
+                            PeerLinkQRCodePopoverView(
+                                title: draftName.isEmpty ? "Bot" : draftName,
+                                linkURL: publicBotLink
+                            )
+                            .messagesInspectorGroupCard(cornerRadius: 16)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                        }
+
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.destructive)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, GramgramSpacing.lg)
+                        }
+
+                        editableIdentityAndBioCard
+
+                        botManagementActionsCard
+
+                        botFatherCaptionRow
+
+                        communityAddCard
+                    }
+                    .padding(.horizontal, GramgramSpacing.lg)
+                    .padding(.bottom, GramgramSpacing.xl)
+                }
+            }
+
+            floatingTopPillBar
+        }
+        .frame(minWidth: 460, idealWidth: 492, minHeight: 590, idealHeight: 650)
+        .task(id: botUserId) {
+            let snap = await store.loadOwnedBotEditableSnapshot(botUserId: botUserId)
+            draftName = snap.name
+            botUsername = snap.username
+            draftShortDescription = snap.shortDescription
+            draftDescription = snap.description
+            affiliateActive = snap.affiliateActive
+            commands = snap.commands
+            editCommandsLink = snap.editCommandsLink
+            editSettingsLink = snap.editSettingsLink
+            isLoading = false
+        }
+    }
+
 
 }
