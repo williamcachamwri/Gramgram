@@ -619,5 +619,63 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
     var needsClosingConfirmation: Bool = false
     var isExpandedFullscreen: Bool = false
     var pageTitle: String = ""
+    var currentURL: URL?
+    var loadErrorMessage: String?
+
+    var customHeaderColor: Color?
+    var customBackgroundColor: Color?
+    var customBottomBarColor: Color?
+
+    var mainButton = WebAppActionButtonState()
+    var secondaryButton = WebAppActionButtonState()
+
+    @ObservationIgnored weak var webView: WKWebView?
+    @ObservationIgnored var loadedSessionID: UUID?
+    @ObservationIgnored var botUserId: Int64 = 0
+    @ObservationIgnored var onCloseRequested: (() -> Void)?
+    @ObservationIgnored var onSendWebAppData: ((String, String) -> Void)?
+    @ObservationIgnored var onOpenTelegramLink: ((String) -> Void)?
+    @ObservationIgnored var onSwitchInlineQuery: ((String) -> Void)?
+    @ObservationIgnored var onInvokeCustomMethod: ((String, String, String) -> Void)?
+    @ObservationIgnored var onRequestWriteAccess: (() -> Void)?
+
+    @ObservationIgnored private var observations: [NSKeyValueObservation] = []
+
+    static let proxyBootstrapScript: String = """
+    (function() {
+      if (!window.TelegramWebviewProxy) {
+        window.TelegramWebviewProxy = {
+          postEvent: function(eventType, eventData) {
+            try {
+              var serialized = "";
+              if (typeof eventData === "string") {
+                serialized = eventData;
+              } else if (eventData !== undefined && eventData !== null) {
+                serialized = JSON.stringify(eventData);
+              }
+              window.webkit.messageHandlers.TelegramWebviewProxy.postMessage({
+                eventType: String(eventType || ""),
+                eventData: serialized
+              });
+            } catch (err) {}
+          }
+        };
+      }
+      if (!window.external) {
+        window.external = {};
+      }
+      if (!window.external.invoke) {
+        window.external.invoke = function(raw) {
+          try {
+            var parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+            if (parsed && parsed.eventType) {
+              window.TelegramWebviewProxy.postEvent(parsed.eventType, parsed.eventData);
+            }
+          } catch (e) {}
+        };
+      }
+    })();
+    """
+
 
 }
