@@ -225,5 +225,278 @@ public struct LiquidGlassStoryViewerOverlay: View {
         }
     }
 
+    private func storyStageCard(ring: StoryPeerRingSummary, story: TelegramStoryItem) -> some View {
+        let mediaSlot = (story.videoFileId ?? story.photoFileId).map { store.fileSlot(for: $0) }
+        let thumbSlot = story.thumbnailFileId.map { store.fileSlot(for: $0) }
+        let mediaURL = mediaSlot?.localURL ?? store.fileURL(for: story.videoFileId ?? story.photoFileId)
+        let thumbURL = thumbSlot?.localURL ?? store.fileURL(for: story.thumbnailFileId)
+
+        return HStack(spacing: 18) {
+            Button {
+                stepStory(forward: false)
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .messagesCircularActionGlass()
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color(white: 0.08))
+
+                // Media canvas
+                if story.isVideo, let videoURL = mediaURL {
+                    StoryInlineAVPlayerRepresentable(url: videoURL)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                } else if let imgURL = mediaURL ?? thumbURL,
+                          let img = MinithumbnailImageDecoder.cachedImage(at: imgURL, maxPixelSize: 1200)
+                              ?? NSImage(contentsOf: imgURL)
+                {
+                    Image(nsImage: img)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                } else {
+                    ProgressView()
+                        .controlSize(.regular)
+                        .tint(.white)
+                }
+
+                // Top & bottom Liquid Glass HUD
+                VStack(spacing: 0) {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 4) {
+                            ForEach(Array(ring.stories.enumerated()), id: \.element.id) { idx, _ in
+                                Capsule()
+                                    .fill(idx <= currentStoryIndex ? Color.white : Color.white.opacity(0.32))
+                                    .frame(height: 2.5)
+                            }
+                        }
+
+                        HStack(spacing: 9) {
+                            PeerAvatarView(
+                                peerID: ring.peerChatId,
+                                title: ring.title,
+                                avatarURL: store.fileURL(for: ring.avatarFileId),
+                                size: 32,
+                                overridePalette: TelegramPeerColor(slot: ring.colorSlot),
+                                isDecorative: true
+                            )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(ring.title)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                Text(FastTimeFormatter.shortTime(for: story.date))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.white.opacity(0.75))
+                            }
+
+                            Spacer()
+
+                            if ring.isMyStories {
+                                Button {
+                                    store.activeStoryViewerPeerId = nil
+                                    DispatchQueue.main.async {
+                                        store.isPostStorySheetPresented = true
+                                    }
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 28, height: 28)
+                                }
+                                .buttonStyle(TactilePressButtonStyle())
+                                .messagesCircularActionGlass()
+                                .help("Post Another Story")
+
+                                Button {
+                                    let pid = ring.peerChatId
+                                    let sid = story.id
+                                    Task {
+                                        await store.deleteMyStory(posterChatId: pid, storyId: sid)
+                                        if store.storyRings.first(where: { $0.peerChatId == pid }) == nil {
+                                            dismissViewer()
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(0.92))
+                                        .frame(width: 28, height: 28)
+                                }
+                                .buttonStyle(TactilePressButtonStyle())
+                                .messagesCircularActionGlass()
+                                .help("Delete Story")
+                            }
+
+                            if ring.isMyStories || story.viewCount > 0 {
+                                Button {
+                                    openViewersDrawer(ring: ring, story: story)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "eye.fill")
+                                            .font(.system(size: 11, weight: .semibold))
+                                        Text("\(max(story.viewCount, storyViewers.count))")
+                                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                    }
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 28)
+                                }
+                                .buttonStyle(TactilePressButtonStyle())
+                                .adaptiveFunctionalGlass(
+                                    in: Capsule(),
+                                    interactive: true,
+                                    reduceTransparency: reduceTransparency,
+                                    highContrast: contrast == .increased
+                                )
+                                .help("See who viewed this story")
+                            }
+
+                            Button {
+                                dismissViewer()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 28, height: 28)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .messagesCircularActionGlass()
+                        }
+                    }
+                    .padding(14)
+
+                    Spacer()
+
+                    if !story.caption.isEmpty {
+                        Text(story.caption)
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Color.black.opacity(0.45))
+                            )
+                            .padding(.horizontal, 14)
+                            .padding(.bottom, 8)
+                    }
+
+                    if ring.isMyStories {
+                        HStack {
+                            Button {
+                                openViewersDrawer(ring: ring, story: story)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "eye.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(story.viewCount == 1 ? "1 Viewer" : "\(story.viewCount) Viewers")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                    Image(systemName: "chevron.up")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .opacity(0.8)
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 34)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .adaptiveFunctionalGlass(
+                                in: Capsule(),
+                                interactive: true,
+                                reduceTransparency: reduceTransparency,
+                                highContrast: contrast == .increased
+                            )
+                            Spacer()
+                        }
+                        .padding(14)
+                    } else {
+                        HStack(spacing: 8) {
+                            HStack(spacing: 6) {
+                                TextField("Reply to story…", text: $replyText)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.white)
+                                    .onSubmit {
+                                        submitReply(ring: ring, story: story)
+                                    }
+
+                                if !replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Button {
+                                        submitReply(ring: ring, story: story)
+                                    } label: {
+                                        Image(systemName: "arrow.up.circle.fill")
+                                            .symbolRenderingMode(.palette)
+                                            .foregroundStyle(.white, GramgramPalette.iMessageBlue)
+                                            .font(.system(size: 21, weight: .semibold))
+                                    }
+                                    .buttonStyle(TactilePressButtonStyle())
+                                }
+                            }
+                            .padding(.leading, 13)
+                            .padding(.trailing, 6)
+                            .frame(height: 34)
+                            .adaptiveFunctionalGlass(
+                                in: Capsule(),
+                                interactive: true,
+                                reduceTransparency: reduceTransparency,
+                                highContrast: contrast == .increased
+                            )
+
+                            Button {
+                                heartPopTrigger &+= 1
+                                Task {
+                                    await store.toggleStoryLike(posterChatId: ring.peerChatId, storyId: story.id)
+                                }
+                            } label: {
+                                Image(systemName: story.isLikedByMe ? "heart.fill" : "heart")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(story.isLikedByMe ? Color(red: 1.0, green: 0.23, blue: 0.32) : .white)
+                                    .symbolEffect(.bounce, value: heartPopTrigger)
+                                    .frame(width: 34, height: 34)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .messagesCircularActionGlass()
+                        }
+                        .padding(14)
+                    }
+                }
+
+                if isViewersDrawerOpen {
+                    storyViewersLiquidGlassDrawer(ring: ring, story: story)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .zIndex(20)
+                }
+            }
+            .frame(width: 372, height: 644)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .onChange(of: story.id) { _, _ in
+                isViewersDrawerOpen = false
+                storyViewers = []
+            }
+            .task(id: "\(ring.peerChatId)-\(story.id)") {
+                store.markStoryViewed(posterChatId: ring.peerChatId, storyId: story.id)
+            }
+
+            Button {
+                stepStory(forward: true)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .messagesCircularActionGlass()
+        }
+    }
+
 
 }
