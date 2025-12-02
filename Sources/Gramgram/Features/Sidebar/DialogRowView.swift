@@ -317,5 +317,73 @@ public struct DialogRowView: View, Equatable {
     }
 
     @ViewBuilder
+    private var trailingBadgesCluster: some View {
+        HStack(spacing: GramgramSpacing.xxs) {
+            if dialog.hasMainWebApp, let onOpenWebApp {
+                Button {
+                    onOpenWebApp()
+                } label: {
+                    Text("Open")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isSelected ? GramgramPalette.iMessageBlue : .white)
+                        .padding(.horizontal, 9)
+                        .frame(height: 21)
+                        .background(
+                            Capsule()
+                                .fill(isSelected ? Color.white : GramgramPalette.iMessageBlue)
+                        )
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .help("Open \(dialog.title) Mini App")
+            }
+
+            if dialog.unreadReactionCount > 0 {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(isSelected ? GramgramPalette.iMessageBlue : .white)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(isSelected ? Color.white : Color.pink))
+            }
+
+            if dialog.unreadMentionCount > 0 {
+                Text("@")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(isSelected ? GramgramPalette.iMessageBlue : .white)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(isSelected ? Color.white : GramgramPalette.iMessageBlue))
+            }
+
+            if dialog.unreadCount > 1, !dialog.formattedUnreadCount.isEmpty {
+                Text(dialog.formattedUnreadCount)
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(isSelected ? GramgramPalette.iMessageBlue : .white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule().fill(
+                            isSelected
+                                ? Color.white
+                                : (dialog.isMuted ? GramgramPalette.secondaryLabel.opacity(0.55) : GramgramPalette.iMessageBlue)
+                        )
+                    )
+            } else if isPinned && !hasUnreadIndicator && !dialog.hasMainWebApp {
+                AnimatedSymbolIcon(
+                    systemName: "pin.fill",
+                    preset: .pinTiltDrop,
+                    trigger: isPinned,
+                    size: 10,
+                    weight: .medium,
+                    foreground: isSelected ? GramgramPalette.sidebarSelectionSecondaryText : GramgramPalette.tertiaryLabel
+                )
+                .rotationEffect(.degrees(45))
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    @ViewBuilder
 
 }
