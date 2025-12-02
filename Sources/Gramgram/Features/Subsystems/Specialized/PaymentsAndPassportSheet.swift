@@ -277,5 +277,86 @@ public struct PaymentsAndPassportSheet: View {
         .padding(GramgramSpacing.lg)
     }
 
+    private func loadStarLedger() async {
+        guard store.authState.isReady, let myId = store.currentUser?.id else { return }
+        isLoadingStars = true
+        starsError = nil
+        do {
+            let resp = try await store.engine.send([
+                "@type": "getStarTransactions",
+                "owner_id": [
+                    "@type": "messageSenderUser",
+                    "user_id": .int(myId)
+                ],
+                "subscription_id": "",
+                "direction": .null,
+                "offset": "",
+                "limit": 50
+            ])
+            starBalance = resp["star_amount"]["star_count"].int64Value ?? resp["star_count"].int64Value ?? 0
+            var parsed: [StarTransactionRecord] = []
+            for item in resp["transactions"].arrayValue ?? [] {
+                let id = item["id"].stringValue ?? UUID().uuidString
+                let count = item["star_amount"]["star_count"].int64Value ?? item["star_count"].int64Value ?? 0
+                let ts = Date(timeIntervalSince1970: TimeInterval(item["date"].int64Value ?? 0))
+                let sourceType = item["type"]["@type"].stringValue ?? item["partner"]["@type"].stringValue ?? "Telegram Stars"
+                parsed.append(StarTransactionRecord(id: id, starCount: count, date: ts, partnerDescription: sourceType))
+            }
+            starTransactions = parsed
+        } catch {
+            starsError = error.localizedDescription
+        }
+        isLoadingStars = false
+    }
 
+    private func unlockPassport() {
+        guard !twoFactorPassword.isEmpty else { return }
+        isLoadingPassport = true
+        passportError = nil
+        let password = twoFactorPassword
+        Task {
+            do {
+                let resp = try await store.engine.send([
+                    "@type": "getAllPassportElements",
+                    "password": .string(password)
+                ])
+                var items: [PassportElementRecord] = []
+                for el in resp["elements"].arrayValue ?? [] {
+                    let rawType = el.typeName ?? "passportElement"
+                    let cleanLabel = rawType.replacing("passportElement", with: "")
+                    let summary = el["value"].stringValue
+                        ?? el["email_address"].stringValue
+                        ?? el["phone_number"].stringValue
+                        ?? "Encrypted document stored in Telegram Passport"
+                    items.append(
+                        PassportElementRecord(
+                            typeName: rawType.replacing("passportElement", with: "passportElementType"),
+                            label: cleanLabel.isEmpty ? "Identity Element" : cleanLabel,
+                            summary: summary
+                        )
+                    )
+                }
+                passportElements = items
+                hasUnlockedPassport = true
+                twoFactorPassword = ""
+            } catch {
+                passportError = error.localizedDescription
+            }
+            isLoadingPassport = false
+        }
+    }
+
+    private func deletePassportElement(typeName: String) {
+        Task {
+            do {
+                _ = try await store.engine.send([
+                    "@type": "deletePassportElement",
+                    "type": ["@type": .string(typeName)]
+                ])
+                passportElements.removeAll { $0.typeName == typeName }
+            } catch {
+                passportError = error.localizedDescription
+            }
+        }
+    }
 }
