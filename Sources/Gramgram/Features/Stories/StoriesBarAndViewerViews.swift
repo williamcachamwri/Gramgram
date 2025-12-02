@@ -731,5 +731,418 @@ public struct PostStorySheetView: View {
     @State private var pinToProfile: Bool = false
 
     @State private var senderOptions: [StoryPostSenderOption] = []
+    @State private var selectedSenderChatId: Int64 = 0
+    @State private var eligibilityBlockReason: String?
+    @State private var remainingQuotaCount: Int?
+    @State private var isCheckingEligibility: Bool = true
+
+    @State private var isFileImporterPresented: Bool = false
+    @State private var isDropTargeted: Bool = false
+    @State private var isPosting: Bool = false
+    @State private var didPublishSuccess: Bool = false
+    @State private var errorMessage: String?
+
+    public init(store: GramgramStore) {
+        self.store = store
+    }
+
+    private var selectedSenderIsChannel: Bool {
+        guard let opt = senderOptions.first(where: { $0.chatId == selectedSenderChatId }) else {
+            return false
+        }
+        return !opt.isPersonal
+    }
+
+    private var uploadProgressFraction: Double? {
+        guard isPosting, let fid = store.activeStoryUploadFileId, fid != 0 else { return nil }
+        let slot = store.fileSlot(for: fid)
+        guard slot.state.expectedSize > 0 else { return nil }
+        let activeBytes = slot.state.uploadedSize > 0 ? slot.state.uploadedSize : slot.state.downloadedSize
+        return min(max(Double(activeBytes) / Double(slot.state.expectedSize), 0.02), 0.99)
+    }
+
+    private var canSubmitStory: Bool {
+        selectedMediaURL != nil && !isPosting && !didPublishSuccess && eligibilityBlockReason == nil
+    }
+
+    public var body: some View {
+        VStack(spacing: 14) {
+            // Top bar
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .messagesCircularActionGlass()
+
+                Spacer()
+
+                VStack(spacing: 1) {
+                    Text("New Story")
+                        .font(.system(size: 15, weight: .semibold))
+                    if let remainingQuotaCount, eligibilityBlockReason == nil {
+                        Text("\(remainingQuotaCount) stories remaining")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    submitStory()
+                } label: {
+                    HStack(spacing: 5) {
+                        if isPosting {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(.white)
+                        } else if didPublishSuccess {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11.5, weight: .bold))
+                        }
+                        Text(
+                            didPublishSuccess
+                                ? "Posted"
+                                : (isPosting
+                                    ? (uploadProgressFraction.map { "\(Int($0 * 100))%" } ?? "Posting…")
+                                    : "Post")
+                        )
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                    }
+                    .foregroundStyle(canSubmitStory || didPublishSuccess ? Color.white : GramgramPalette.tertiaryLabel)
+                    .padding(.horizontal, 14)
+                    .frame(height: 30)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .adaptiveFunctionalGlass(
+                    in: Capsule(),
+                    interactive: canSubmitStory,
+                    tint: didPublishSuccess ? Color.green : (canSubmitStory ? GramgramPalette.iMessageBlue : nil),
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                )
+                .disabled(!canSubmitStory)
+            }
+
+            // Eligibility warning banner (e.g. Premium required or quota limit on personal account)
+            if let eligibilityBlockReason {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.orange)
+                    Text(eligibilityBlockReason)
+                        .font(.system(size: 12))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .background {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.orange.opacity(0.14))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Color.orange.opacity(0.32), lineWidth: 0.7)
+                        }
+                }
+            }
+
+            // Media dropzone + preview + Paste button
+            ZStack(alignment: .bottomTrailing) {
+                Button {
+                    guard !isPosting && !didPublishSuccess else { return }
+                    isFileImporterPresented = true
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(Color.primary.opacity(isDropTargeted ? 0.12 : 0.06))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(
+                                        isDropTargeted ? GramgramPalette.iMessageBlue : Color.primary.opacity(0.08),
+                                        style: StrokeStyle(lineWidth: isDropTargeted ? 1.8 : 0.8, dash: selectedMediaURL == nil ? [6, 4] : [])
+                                    )
+                            }
+
+                        if let previewImage {
+                            Image(nsImage: previewImage)
+                                .resizable()
+                                .scaledToFit()
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .scaleEffect(didPublishSuccess ? 0.96 : 1.0)
+                        } else if let url = selectedMediaURL {
+                            VStack(spacing: 8) {
+                                Image(systemName: isSelectedVideo ? "video.fill" : "photo.fill")
+                                    .font(.system(size: 28))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                                Text(url.lastPathComponent)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .lineLimit(1)
+                            }
+                        } else {
+                            VStack(spacing: 7) {
+                                Image(systemName: "photo.badge.plus")
+                                    .font(.system(size: 30, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                                Text("Choose Photo or Video")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                Text("Click to browse, drag & drop a file, or paste a screenshot")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                            }
+                        }
+
+                        if isSelectedVideo && selectedMediaURL != nil && !isPosting && !didPublishSuccess {
+                            VStack {
+                                HStack {
+                                    Label("VIDEO", systemImage: "film.fill")
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Capsule().fill(Color.black.opacity(0.62)))
+                                    Spacer()
+                                }
+                                Spacer()
+                            }
+                            .padding(10)
+                        }
+
+                        if isPosting {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(Color.black.opacity(0.50))
+
+                                VStack(spacing: 10) {
+                                    if let frac = uploadProgressFraction {
+                                        ProgressView(value: frac, total: 1.0)
+                                            .progressViewStyle(.circular)
+                                            .tint(.white)
+                                        Text("Uploading Story \(Int(frac * 100))%…")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .monospacedDigit()
+                                    } else {
+                                        ProgressView()
+                                            .controlSize(.regular)
+                                            .tint(.white)
+                                        Text(isSelectedVideo ? "Encoding & Uploading Video…" : "Publishing to Telegram…")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                    }
+                                }
+                            }
+                        }
+
+                        if didPublishSuccess {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(Color.black.opacity(0.48))
+
+                                VStack(spacing: 10) {
+                                    ZStack {
+                                        Circle()
+                                            .strokeBorder(
+                                                LinearGradient(
+                                                    colors: [GramgramPalette.iMessageBlue, Color.cyan, Color.green],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing
+                                                ),
+                                                lineWidth: 3
+                                            )
+                                            .frame(width: 64, height: 64)
+
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 42, weight: .semibold))
+                                            .symbolRenderingMode(.palette)
+                                            .foregroundStyle(.white, GramgramPalette.iMessageBlue)
+                                    }
+
+                                    Text("Story Published")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .transition(.scale(scale: 0.72).combined(with: .opacity))
+                            }
+                        }
+                    }
+                    .frame(height: 232)
+                }
+                .buttonStyle(.plain)
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard let first = urls.first else { return false }
+                    ingestPickedURL(first)
+                    return true
+                } isTargeted: { targeted in
+                    isDropTargeted = targeted
+                }
+
+                if !isPosting && !didPublishSuccess {
+                    HStack(spacing: 6) {
+                        if selectedMediaURL != nil {
+                            Button {
+                                isFileImporterPresented = true
+                            } label: {
+                                Label("Replace", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(Color.black.opacity(0.62)))
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                        }
+
+                        Button {
+                            pasteFromClipboard()
+                        } label: {
+                            Label("Paste", systemImage: "doc.on.clipboard")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(Color.black.opacity(0.62)))
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .keyboardShortcut("v", modifiers: [.command])
+                    }
+                    .padding(10)
+                }
+            }
+
+            // Story options card
+            VStack(spacing: 0) {
+                if senderOptions.count > 1 {
+                    HStack {
+                        Text("Post As")
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                        Picker("", selection: $selectedSenderChatId) {
+                            ForEach(senderOptions) { opt in
+                                Text(opt.title).tag(opt.chatId)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: 220)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+
+                    Divider().opacity(0.4)
+                }
+
+                TextField("Add a caption…", text: $caption, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5))
+                    .lineLimit(1...3)
+                    .padding(12)
+
+                if !selectedSenderIsChannel {
+                    Divider().opacity(0.4)
+
+                    HStack {
+                        Text("Privacy")
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                        Picker("", selection: $privacyChoice) {
+                            ForEach(StoryPrivacyChoice.allCases) { choice in
+                                Text(choice.rawValue).tag(choice)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 150)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                }
+
+                Divider().opacity(0.4)
+
+                HStack {
+                    Text("Keep Story Active")
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer()
+                    Picker("", selection: $activePeriodSeconds) {
+                        Text("6 hours").tag(21600)
+                        Text("12 hours").tag(43200)
+                        Text("24 hours").tag(86400)
+                        Text("48 hours").tag(172800)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 120)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+
+                Divider().opacity(0.4)
+
+                HStack {
+                    Text("Save to Profile")
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer()
+                    Toggle("", isOn: $pinToProfile)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .tint(GramgramPalette.iMessageBlue)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+            }
+            .messagesInspectorGroupCard(cornerRadius: 14)
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(GramgramPalette.destructive)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(18)
+        .frame(width: 424)
+        .fileImporter(
+            isPresented: $isFileImporterPresented,
+            allowedContentTypes: [.image, .movie, .mpeg4Movie, .quickTimeMovie],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    ingestPickedURL(url)
+                }
+            case .failure(let err):
+                errorMessage = err.localizedDescription
+            }
+        }
+        .task {
+            let status = await store.loadStoryPostEligibility()
+            senderOptions = status.senders
+            selectedSenderChatId = status.selectedChatId
+            eligibilityBlockReason = status.blockReason
+            remainingQuotaCount = status.remainingCount
+            isCheckingEligibility = false
+        }
+        .onChange(of: selectedSenderChatId) { oldVal, newVal in
+            guard oldVal != 0, newVal != 0, oldVal != newVal else { return }
+            Task {
+                let status = await store.loadStoryPostEligibility(for: newVal)
+                eligibilityBlockReason = status.blockReason
+                remainingQuotaCount = status.remainingCount
+            }
+        }
+    }
+
 
 }
