@@ -2505,5 +2505,56 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    private func pickFilesToSendDirectly() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.prompt = "Send"
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            let caption = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            storeSyncDebounceTask?.cancel()
+            draftInput = ""
+            store.composerText = ""
+            Task { await store.sendFiles(panel.urls, caption: caption) }
+        }
+    }
+
+    private func pickAudioFilesToSend() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.audio, .mp3, .mpeg4Audio, .wav, .aiff]
+        panel.prompt = "Send Audio"
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            let caption = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            storeSyncDebounceTask?.cancel()
+            draftInput = ""
+            store.composerText = ""
+            Task { await store.sendAudioFiles(panel.urls, caption: caption) }
+        }
+    }
+
+    private func pickMediaForPreSendEditor() {
+        guard let chatId = store.selectedChatId else { return }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.image, .movie]
+        panel.prompt = "Edit & Send"
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            let caption = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            storeSyncDebounceTask?.cancel()
+            draftInput = ""
+            store.composerText = ""
+            let stagedURLs = panel.urls.map { rawURL in
+                (try? GramgramStore.stageUploadFile(rawURL)) ?? rawURL
+            }
+            router.presentMediaEditor(chatId: chatId, urls: stagedURLs, initialCaption: caption)
+        }
+    }
+
 
 }
