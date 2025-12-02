@@ -167,5 +167,48 @@ public struct ActiveCallOverlayView: View {
         .environment(\.colorScheme, .dark)
     }
 
+    // MARK: - Top Row: 44pt Avatar + Device Badge, Bold 15pt Name + 13pt Status, Dotted Audio Meter
+
+    private func topCallerAndWaveformRow(for call: ActiveCallSession) -> some View {
+        HStack(alignment: .center, spacing: GramgramSpacing.sm) {
+            ZStack(alignment: .bottomTrailing) {
+                PeerAvatarView(
+                    peerID: call.userId,
+                    title: call.peerTitle,
+                    avatarURL: store.fileURL(for: call.avatarFileId),
+                    size: 44
+                )
+
+                Circle()
+                    .fill(Color.black)
+                    .frame(width: 18, height: 18)
+                    .overlay {
+                        Image(systemName: call.emojis.isEmpty ? "iphone" : "lock.fill")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(call.emojis.isEmpty ? Color.white : SubsystemTahoeStyle.callAcceptGreen)
+                    }
+                    .overlay {
+                        Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+                    }
+                    .offset(x: 2, y: 2)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(call.peerTitle)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+
+                callStatusSubtitle(for: call)
+            }
+
+            Spacer(minLength: GramgramSpacing.xs)
+
+            dottedAudioLevelMeter(for: call)
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
 
 }
