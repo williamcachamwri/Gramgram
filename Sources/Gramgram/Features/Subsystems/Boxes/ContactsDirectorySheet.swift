@@ -249,5 +249,142 @@ public struct ContactsDirectorySheet: View {
         }
     }
 
+    private func contactRow(for contact: TelegramUserProfile) -> some View {
+        let isHovered = hoveredUserId == contact.id
+
+        return GlassEffectContainer(spacing: GramgramSpacing.xs) {
+            HStack(spacing: GramgramSpacing.sm) {
+                PeerAvatarView(
+                    peerID: contact.id,
+                    title: contact.fullName,
+                    avatarURL: store.fileURL(for: contact.avatarFileId),
+                    size: 40,
+                    isOnline: contact.presence.isOnlineIndicatorVisible
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: GramgramSpacing.xxs) {
+                        Text(contact.fullName)
+                            .font(GramgramTypography.rowTitle)
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+
+                        if contact.isVerified {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                                .accessibilityLabel("Verified")
+                        }
+                    }
+
+                    HStack(spacing: GramgramSpacing.xs) {
+                        Text(contact.presence.subtitle)
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(
+                                contact.presence.isOnlineIndicatorVisible
+                                    ? SubsystemTahoeStyle.messagesBlue
+                                    : GramgramPalette.secondaryLabel
+                            )
+
+                        if contact.username.isEmpty == false {
+                            Text("@\(contact.username)")
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                                .lineLimit(1)
+                        } else if contact.phoneNumber.isEmpty == false {
+                            Text("+\(contact.phoneNumber.trimmingCharacters(in: CharacterSet(charactersIn: "+")))")
+                                .font(GramgramTypography.tabularMeta)
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                Spacer()
+
+                HStack(spacing: GramgramSpacing.xs) {
+                    Button {
+                        callBounceUserId = contact.id
+                        Task {
+                            try? await store.startCall(userId: contact.id, isVideo: false)
+                            dismiss()
+                        }
+                    } label: {
+                        Image(systemName: "phone.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                            .symbolEffect(.bounce, value: callBounceUserId == contact.id)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .help("Voice Call")
+                    .accessibilityLabel("Voice Call \(contact.fullName)")
+
+                    Button {
+                        messageBounceUserId = contact.id
+                        openChat(with: contact)
+                    } label: {
+                        Image(systemName: "message.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                            .symbolEffect(.bounce, value: messageBounceUserId == contact.id)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .help("Send Message")
+                    .accessibilityLabel("Message \(contact.fullName)")
+                }
+                .opacity(isHovered ? 1.0 : 0.72)
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, GramgramSpacing.xs)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isHovered ? Color.primary.opacity(0.065) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .onTapGesture {
+            openChat(with: contact)
+        }
+        .onHover { hovering in
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                hoveredUserId = hovering ? contact.id : (hoveredUserId == contact.id ? nil : hoveredUserId)
+            }
+        }
+        .task(id: contact.avatarFileId) {
+            if let fileId = contact.avatarFileId, store.fileURL(for: fileId) == nil {
+                store.downloadFile(fileId: fileId)
+            }
+        }
+        .contextMenu {
+            Button("Send Message", systemImage: "message.fill") {
+                openChat(with: contact)
+            }
+            Button("Voice Call", systemImage: "phone.fill") {
+                Task {
+                    try? await store.startCall(userId: contact.id, isVideo: false)
+                    dismiss()
+                }
+            }
+            Button("Video Call", systemImage: "video.fill") {
+                Task {
+                    try? await store.startCall(userId: contact.id, isVideo: true)
+                    dismiss()
+                }
+            }
+            if contact.username.isEmpty == false {
+                Divider()
+                Button("Copy @\(contact.username)", systemImage: "doc.on.doc") {
+                    store.copyToPasteboard("@\(contact.username)")
+                }
+            }
+            Divider()
+            Button("Remove Contact", systemImage: "trash", role: .destructive) {
+                Task { await store.removeContacts(userIds: [contact.id]) }
+            }
+        }
+    }
+
 
 }
