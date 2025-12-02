@@ -197,5 +197,62 @@ public final class VoiceRecorderController: NSObject {
         return min(max(pow(linear, 1.35), 0.08), 1.0)
     }
 
+    private static func ensureMicrophoneAuthorization() async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            return true
+        case .notDetermined:
+            return await AVCaptureDevice.requestAccess(for: .audio)
+        case .denied, .restricted:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
+    public static func resampleWaveform(_ samples: [Double], targetCount: Int) -> [Double] {
+        guard targetCount > 0 else { return [] }
+        guard !samples.isEmpty else {
+            return Array(repeating: 0.18, count: targetCount)
+        }
+        if samples.count == targetCount {
+            return samples
+        }
+
+        var result: [Double] = []
+        result.reserveCapacity(targetCount)
+        let step = Double(samples.count) / Double(targetCount)
+        for index in 0..<targetCount {
+            let start = Int(Double(index) * step)
+            let end = max(start + 1, min(samples.count, Int(Double(index + 1) * step)))
+            let slice = samples[start..<end]
+            let peak = slice.max() ?? 0.12
+            result.append(min(max(peak, 0.08), 1.0))
+        }
+        return result
+    }
+
+    /// Encodes normalized `[0.0...1.0]` samples into Telegram/TDLib's standard packed 5-bit bitstream (`0...31` per bar).
+    public static func encodeTelegram5BitWaveform(_ normalizedSamples: [Double]) -> Data {
+        guard !normalizedSamples.isEmpty else { return Data() }
+        let totalBits = normalizedSamples.count * 5
+        let byteCount = (totalBits + 7) / 8
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+
+        for (index, sample) in normalizedSamples.enumerated() {
+            let quantized = UInt16(min(max(Int((sample * 31.0).rounded()), 0), 31))
+            let bitOffset = index * 5
+            let byteIndex = bitOffset / 8
+            let shift = bitOffset % 8
+
+            bytes[byteIndex] |= UInt8((quantized << shift) & 0xFF)
+            if shift > 3, byteIndex + 1 < byteCount {
+                bytes[byteIndex + 1] |= UInt8((quantized >> (8 - shift)) & 0xFF)
+            }
+        }
+        return Data(bytes)
+    }
+
+    /// Decodes TDLib's packed 5-bit `voiceNote.waveform` `Data` into normalized `[0.08...1.0]` bar heights.
 
 }
