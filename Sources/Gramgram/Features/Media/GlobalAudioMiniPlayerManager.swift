@@ -95,5 +95,53 @@ public final class GlobalAudioPlayerController {
         syncNowPlayingInfo()
     }
 
+    public func togglePlayPause() {
+        guard let player else { return }
+        if isPlaying {
+            player.pause()
+            isPlaying = false
+        } else {
+            player.playImmediately(atRate: playbackRate)
+            isPlaying = true
+        }
+        syncNowPlayingInfo()
+    }
+
+    public func cyclePlaybackRate() {
+        let rates: [Float] = [1.0, 1.5, 2.0]
+        let nextIdx = ((rates.firstIndex(of: playbackRate) ?? 0) + 1) % rates.count
+        playbackRate = rates[nextIdx]
+        if isPlaying {
+            player?.rate = playbackRate
+        }
+        syncNowPlayingInfo()
+    }
+
+    public func seek(to fraction: Double) {
+        guard let player else { return }
+        let clamped = max(0, min(1, fraction))
+        let targetSecs = duration * clamped
+        currentTime = targetSecs
+        player.seek(to: CMTime(seconds: targetSecs, preferredTimescale: 600))
+        syncNowPlayingInfo()
+    }
+
+    public func stop() {
+        if let player, let timeObserver {
+            player.removeTimeObserver(timeObserver)
+        }
+        timeObserver = nil
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+        endObserver = nil
+        player?.pause()
+        player = nil
+        isPlaying = false
+        currentTime = 0
+        activeTrack = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
 
 }
