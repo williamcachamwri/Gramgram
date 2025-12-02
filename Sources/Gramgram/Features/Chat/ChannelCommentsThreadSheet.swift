@@ -196,5 +196,57 @@ struct ChannelCommentsThreadSheet: View {
         }
     }
 
+    private var commentComposerBar: some View {
+        let trimmed = commentDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return HStack(spacing: 8) {
+            TextField("", text: $commentDraft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(GramgramTypography.bodyMessage)
+                .lineLimit(1...4)
+                .focused($isCommentFocused)
+                .overlay(alignment: .leading) {
+                    if commentDraft.isEmpty {
+                        Text("Add a comment…")
+                            .font(GramgramTypography.bodyMessage)
+                            .foregroundStyle(GramgramPalette.composerPlaceholder(for: colorScheme))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .onKeyPress(.return, phases: .down) { press in
+                    if press.modifiers.contains(.shift) {
+                        return .ignored
+                    }
+                    submitComment()
+                    return .handled
+                }
+
+            Button {
+                submitComment()
+            } label: {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(
+                        trimmed.isEmpty || isSending
+                            ? GramgramPalette.secondaryLabel.opacity(0.45)
+                            : GramgramPalette.iMessageBlue
+                    )
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .disabled(trimmed.isEmpty || isSending)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 6)
+        .adaptiveFunctionalGlass(
+            in: RoundedRectangle(cornerRadius: 17, style: .continuous),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .padding(12)
+    }
+
 
 }
