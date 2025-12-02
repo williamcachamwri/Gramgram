@@ -193,5 +193,30 @@ public struct GramgramMenuBarView: View {
         .gramgramContentCard(cornerRadius: 8)
     }
 
+    private var footerBar: some View {
+        HStack {
+            Button("Open Gramgram") {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "main-workspace")
+            }
+            .buttonStyle(.glassProminent)
+            .tint(GramgramPalette.accent)
+            .controlSize(.small)
 
+            Spacer()
+
+            Button("Quit") {
+                NSApp.terminate(nil)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+        }
+    }
+
+    private func submitQuickReply(for chatId: Int64) {
+        let text = quickReplyDrafts[chatId, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        store.sendQuickReply(text, to: chatId)
+        quickReplyDrafts[chatId] = ""
+    }
 }
