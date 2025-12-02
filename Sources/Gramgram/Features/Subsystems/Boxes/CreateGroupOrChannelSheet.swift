@@ -158,5 +158,52 @@ public struct CreateGroupOrChannelSheet: View {
             }
     }
 
+    private var canSubmit: Bool {
+        let hasTitle = !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard hasTitle && !isCreating else { return false }
+        if mode == .basicGroup {
+            return !selectedUserIds.isEmpty
+        }
+        return true
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            floatingHeaderBar
+
+            ScrollView {
+                VStack(spacing: 16) {
+                    liquidGlassModeSwitcher
+
+                    avatarAndIdentityHeroCard
+
+                    membersSelectionSection
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(GramgramPalette.destructive)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 20)
+            }
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        }
+        .frame(width: 468, height: 590)
+        .onAppear {
+            DispatchQueue.main.async {
+                isTitleFieldFocused = true
+            }
+        }
+        .task {
+            await store.loadContacts()
+        }
+    }
+
 
 }
