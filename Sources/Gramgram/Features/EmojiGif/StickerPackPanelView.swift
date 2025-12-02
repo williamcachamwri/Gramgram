@@ -226,5 +226,48 @@ public struct StickerPackPanelView: View {
     }
 
     @ViewBuilder
+    private var trendingStickersSection: some View {
+        if isLoading && trendingSets.isEmpty {
+            HStack(spacing: GramgramSpacing.xs) {
+                ProgressView().controlSize(.small)
+                Text("Loading Trending Stickers…")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity, minHeight: 200)
+        } else if trendingSets.isEmpty {
+            ContentUnavailableView(
+                "No Sticker Packs Loaded",
+                systemImage: "sparkles.rectangle.stack",
+                description: Text("Installed and trending Telegram sticker packs appear here once connected.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 220)
+        } else {
+            ForEach(trendingSets) { set in
+                VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                    HStack {
+                        Text(set.title)
+                            .font(GramgramTypography.rowTitle)
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Spacer()
+                        Button("View Pack") {
+                            actions.openStickerSetPreview(set.id)
+                        }
+                        .font(GramgramTypography.sectionLabel)
+                        .foregroundStyle(iMessageBlue)
+                        .buttonStyle(.plain)
+                    }
+
+                    LazyVGrid(columns: stickerGridColumns, spacing: GramgramSpacing.xs) {
+                        ForEach(set.stickers.prefix(8)) { sticker in
+                            stickerCell(sticker)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
 
 }
