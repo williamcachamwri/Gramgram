@@ -119,5 +119,79 @@ public struct VoiceNoteAttachmentView: View {
         return 0
     }
 
+    private var resolvedProgress: Double? {
+        if let downloadProgress { return downloadProgress }
+        if primarySlot?.state.isDownloadingActive == true {
+            return primarySlot?.state.progress
+        }
+        return nil
+    }
+
+    private var primaryForeground: Color {
+        isOutgoing ? .white : GramgramPalette.primaryLabel
+    }
+
+    private var secondaryForeground: Color {
+        isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel
+    }
+
+    private var speedPillLabel: String {
+        switch playback.playbackSpeed {
+        case .normal: "1x"
+        case .fast: "1.5x"
+        case .double: "2x"
+        }
+    }
+
+    public var body: some View {
+        let maxW: CGFloat = isAudioTrack ? 336 : 272
+        let coreStack = VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                playOrDownloadButton
+
+                if isAudioTrack {
+                    audioTrackContentColumn
+                } else {
+                    voiceNoteContentColumn
+                }
+            }
+
+            if let speechTranscript, !speechTranscript.isEmpty {
+                Text(speechTranscript)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(primaryForeground.opacity(0.94))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+
+        Group {
+            if fillsAvailableWidth {
+                coreStack
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                IntrinsicMaxWidthBubbleLayout(maxWidth: maxW) {
+                    coreStack
+                }
+            }
+        }
+        .onChange(of: resolvedLocalURL) { _, newURL in
+            if pendingAutoPlayAfterDownload, let newURL, FileManager.default.fileExists(atPath: newURL.path) {
+                pendingAutoPlayAfterDownload = false
+                playback.togglePlayback(
+                    itemID: itemID,
+                    fileURL: newURL,
+                    fallbackDuration: TimeInterval(max(durationSeconds, 1)),
+                    title: isAudioTrack ? audioTrackHeadline : "Voice Message",
+                    artist: audioPerformer ?? "",
+                    chatId: chatId,
+                    messageId: messageId
+                )
+            }
+        }
+    }
+
 
 }
