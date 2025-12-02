@@ -147,5 +147,47 @@ public struct EmojiGridPanelView: View {
         }
     }
 
+    // MARK: - Category Bar
+
+    private var categoryJumpBar: some View {
+        HStack(spacing: GramgramSpacing.xxs) {
+            ForEach(visibleCategories) { category in
+                let isSelected = selectedCategory == category
+                Button {
+                    selectedCategory = category
+                } label: {
+                    Image(systemName: category.sfSymbol)
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? iMessageBlue : GramgramPalette.secondaryLabel)
+                        .symbolEffect(.bounce, options: reduceMotion ? .nonRepeating : .default, value: isSelected)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(isSelected ? iMessageBlue.opacity(0.14) : .clear)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(category.title)
+                .accessibilityLabel(category.title)
+            }
+
+            Spacer(minLength: 4)
+
+            Button("System Character Viewer", systemImage: "character.textbox") {
+                NSApp.orderFrontCharacterPalette(nil)
+            }
+            .labelStyle(.iconOnly)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(GramgramPalette.secondaryLabel)
+            .frame(width: 28, height: 28)
+            .buttonStyle(.plain)
+            .help("Open macOS Character Viewer (⌃⌘Space)")
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, GramgramSpacing.xxs)
+    }
+
+    // MARK: - Sections & Cells
+
 
 }
