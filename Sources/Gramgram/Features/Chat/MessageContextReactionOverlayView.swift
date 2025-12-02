@@ -651,3 +651,43 @@ public struct MessageContextReactionOverlayView: View {
 }
 
 /// Catches secondary (right) clicks on the backdrop so right-clicking outside dismisses the active context overlay cleanly.
+private struct BackdropRightClickDismissCatcher: NSViewRepresentable {
+    let onRightClick: () -> Void
+
+    func makeNSView(context: Context) -> RightClickDismissNSView {
+        let view = RightClickDismissNSView()
+        view.onRightClick = onRightClick
+        return view
+    }
+
+    func updateNSView(_ nsView: RightClickDismissNSView, context: Context) {
+        nsView.onRightClick = onRightClick
+    }
+
+    final class RightClickDismissNSView: NSView {
+        var onRightClick: (() -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent else { return nil }
+            let local = convert(point, from: superview)
+            guard bounds.contains(local) else { return nil }
+            if event.type == .rightMouseDown
+                || (event.type == .leftMouseDown && event.modifierFlags.contains(.control)) {
+                return self
+            }
+            return nil
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            onRightClick?()
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.control) {
+                onRightClick?()
+            } else {
+                super.mouseDown(with: event)
+            }
+        }
+    }
+}
