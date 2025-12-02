@@ -474,5 +474,135 @@ public struct TelegramVerificationCodeStepView: View {
         }
     }
 
+    private func submitIfValid() {
+        guard sanitizedCode.count >= 4, !isSubmitting else { return }
+        onSubmitCode(sanitizedCode)
+    }
+}
+
+// MARK: - Step 4: Two-Step Verification Cloud Password (`checkAuthenticationPassword`)
+
+public struct TelegramCloudPasswordStepView: View {
+    public let passwordHint: String
+    public let isSubmitting: Bool
+    public let errorMessage: String?
+    public let onSubmitPassword: (String) -> Void
+    public let onBackToStart: () -> Void
+
+    @State private var password = ""
+    @State private var isPasswordVisible = false
+    @FocusState private var isPasswordFieldFocused: Bool
+
+    public init(
+        passwordHint: String,
+        isSubmitting: Bool,
+        errorMessage: String?,
+        onSubmitPassword: @escaping (String) -> Void,
+        onBackToStart: @escaping () -> Void
+    ) {
+        self.passwordHint = passwordHint
+        self.isSubmitting = isSubmitting
+        self.errorMessage = errorMessage
+        self.onSubmitPassword = onSubmitPassword
+        self.onBackToStart = onBackToStart
+    }
+
+    public var body: some View {
+        VStack(spacing: GramgramSpacing.lg) {
+            VStack(spacing: GramgramSpacing.xs) {
+                AuthStepSymbolHeader(symbolName: "lock.fill")
+
+                Text("Two-Step Verification")
+                    .font(GramgramTypography.authTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Text("Your account is protected with an additional cloud password.")
+                    .font(GramgramTypography.bodyMessage)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                HStack(spacing: GramgramSpacing.xs) {
+                    Group {
+                        if isPasswordVisible {
+                            TextField("Cloud password", text: $password)
+                        } else {
+                            SecureField("Cloud password", text: $password)
+                        }
+                    }
+                    .textFieldStyle(.plain)
+                    .font(GramgramTypography.bodyMessage)
+                    .focused($isPasswordFieldFocused)
+                    .onSubmit {
+                        submitIfValid()
+                    }
+
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            isPasswordVisible.toggle()
+                        }
+                        isPasswordFieldFocused = true
+                    } label: {
+                        Image(systemName: isPasswordVisible ? "eye.slash" : "eye")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 24, height: 24)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isPasswordVisible ? "Hide password" : "Show password")
+                }
+                .padding(.horizontal, GramgramSpacing.md)
+                .padding(.vertical, GramgramSpacing.sm)
+                .gramgramContentCard(cornerRadius: 10)
+
+                if !passwordHint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("Password hint: \(passwordHint)")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .padding(.horizontal, GramgramSpacing.xxs)
+                }
+            }
+
+            if let errorMessage, !errorMessage.isEmpty {
+                AuthInlineErrorBanner(message: errorMessage)
+            }
+
+            VStack(spacing: GramgramSpacing.sm) {
+                Button {
+                    submitIfValid()
+                } label: {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        if isSubmitting {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text("Unlock Account")
+                            .font(GramgramTypography.rowTitle)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(GramgramPalette.accent)
+                .controlSize(.large)
+                .disabled(password.isEmpty || isSubmitting)
+                .keyboardShortcut(.defaultAction)
+
+                Button(action: onBackToStart) {
+                    Text("Back to Login")
+                        .font(GramgramTypography.controlLabel)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+            }
+        }
+        .onAppear {
+            isPasswordFieldFocused = true
+        }
+    }
+
 
 }
