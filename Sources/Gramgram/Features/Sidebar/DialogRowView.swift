@@ -446,5 +446,44 @@ public struct DialogRowView: View, Equatable {
         }
     }
 
+    private var peerKindPrefixSymbol: String? {
+        if dialog.isForum {
+            return "bubble.left.and.bubble.right.fill"
+        }
+        return switch dialog.kind {
+        case .channel:
+            "megaphone.fill"
+        case .basicGroup, .supergroup:
+            "person.2.fill"
+        case .bot:
+            "cpu"
+        case .secretChat:
+            "lock.fill"
+        case .savedMessages, .replies, .direct:
+            nil
+        }
+    }
 
+    private func rowBackgroundStyle(selectionFill: Color) -> AnyShapeStyle {
+        if isSelected {
+            AnyShapeStyle(selectionFill)
+        } else if isHovered {
+            AnyShapeStyle(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045))
+        } else {
+            AnyShapeStyle(.clear)
+        }
+    }
+
+    private var accessibilityDescription: String {
+        var parts = [dialog.title]
+        if dialog.unreadCount > 0 {
+            parts.append("\(dialog.unreadCount) unread")
+        }
+        if !dialog.draftText.isEmpty {
+            parts.append("Draft: \(dialog.draftText)")
+        } else if !dialog.lastMessagePreview.isEmpty {
+            parts.append(dialog.lastMessagePreview)
+        }
+        return parts.joined(separator: ", ")
+    }
 }
