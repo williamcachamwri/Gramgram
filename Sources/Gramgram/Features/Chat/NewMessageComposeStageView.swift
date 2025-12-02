@@ -351,5 +351,86 @@ struct NewMessageComposeStageView: View {
         .onHover(perform: onHoverChanged)
     }
 
+    // MARK: - Trailing `+` Popover (Telegram Group / Channel Creation + Quick Contacts Picker)
+
+    private var plusDirectoryPopover: some View {
+        let quickContacts = store.resolvedNewMessageCandidates(for: "")
+
+        return VStack(alignment: .leading, spacing: 4) {
+            Button {
+                isPlusDirectoryPopoverPresented = false
+                store.cancelComposingNewMessage()
+                router.present(.createGroupOrChannel(mode: .basicGroup))
+            } label: {
+                popoverActionLabel(title: "New Group…", symbol: "person.2.fill")
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                isPlusDirectoryPopoverPresented = false
+                store.cancelComposingNewMessage()
+                router.present(.createGroupOrChannel(mode: .channel))
+            } label: {
+                popoverActionLabel(title: "New Channel…", symbol: "megaphone.fill")
+            }
+            .buttonStyle(.plain)
+
+            if !quickContacts.isEmpty {
+                Divider()
+                    .padding(.vertical, 3)
+
+                Text("Suggested")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 2)
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(quickContacts.prefix(24)) { item in
+                            Button {
+                                isPlusDirectoryPopoverPresented = false
+                                selectCandidate(item, openInspector: false)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    PeerAvatarView(
+                                        peerID: item.avatarPeerId,
+                                        title: item.title,
+                                        avatarURL: store.fileURL(for: item.avatarFileId),
+                                        size: 28,
+                                        isOnline: item.isOnline,
+                                        overridePalette: TelegramPeerColor(slot: item.colorSlot),
+                                        isDecorative: true
+                                    )
+
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(item.title)
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(GramgramPalette.primaryLabel)
+                                            .lineLimit(1)
+                                        if !item.subtitle.isEmpty {
+                                            Text(item.subtitle)
+                                                .font(.system(size: 11))
+                                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 260)
+            }
+        }
+        .padding(8)
+        .frame(width: 268)
+    }
+
 
 }
