@@ -2616,3 +2616,53 @@ private struct FlowingReactionWrapLayout: Layout {
 }
 
 /// Overlapping `18×18pt` circular mini-avatars for up to 3 recent channel comment repliers (`#103` Item 2).
+private struct ReplierMiniAvatarsClusterView: View {
+    let store: GramgramStore
+    let peerIds: [Int64]
+    let cutoutColor: Color
+
+    var body: some View {
+        HStack(spacing: -5) {
+            ForEach(Array(peerIds.enumerated()), id: \.offset) { index, peerId in
+                ReplierSingleMiniAvatarLeafView(
+                    store: store,
+                    peerId: peerId,
+                    cutoutColor: cutoutColor
+                )
+                .zIndex(Double(peerIds.count - index))
+            }
+        }
+    }
+}
+
+private struct ReplierSingleMiniAvatarLeafView: View {
+    let peerId: Int64
+    let title: String
+    let colorSlot: PeerColorSlot
+    let slot: FileTransferSlot?
+    let fallbackLocalURL: URL?
+    let cutoutColor: Color
+
+    init(store: GramgramStore, peerId: Int64, cutoutColor: Color) {
+        self.peerId = peerId
+        self.cutoutColor = cutoutColor
+        if let user = store.usersById[peerId] {
+            self.title = user.fullName
+            self.colorSlot = user.colorSlot
+            self.slot = user.avatarFileId.map { store.fileSlot(for: $0) }
+            self.fallbackLocalURL = nil
+        } else if let chat = store.dialogsById[peerId] {
+            self.title = chat.title
+            self.colorSlot = chat.colorSlot
+            self.slot = chat.avatarFileId.map { store.fileSlot(for: $0) }
+            self.fallbackLocalURL = chat.avatarLocalURL
+        } else {
+            self.title = "User"
+            self.colorSlot = PeerColorSlot.from(peerId: peerId)
+            self.slot = nil
+            self.fallbackLocalURL = nil
+        }
+    }
+
+
+}
