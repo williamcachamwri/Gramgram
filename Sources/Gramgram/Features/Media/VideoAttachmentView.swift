@@ -246,5 +246,103 @@ public struct VideoAttachmentView: View {
         }
     }
 
+    private func posterSurface(size: CGSize, isSpoilerMasked: Bool) -> some View {
+        let thumbURL = resolvedThumbURL
+        let warmPoster = decodedPosterImage
+            ?? MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 560)
+            ?? MinithumbnailImageDecoder.cachedBlurredDataImage(minithumbnailData, radius: 12, cacheKey: "vidmini-\(itemID)")
+        let warmBlur = blurredBackdropPoster
+            ?? MinithumbnailImageDecoder.cachedBlurredImage(at: thumbURL, radius: 19)
+            ?? MinithumbnailImageDecoder.cachedBlurredDataImage(minithumbnailData, radius: 12, cacheKey: "vidmini-\(itemID)")
+
+        return ZStack {
+            if let warmPoster {
+                let naturalRatio = CGFloat(max(1, pixelWidth)) / CGFloat(max(1, pixelHeight))
+                let frameRatio = size.width / max(1, size.height)
+                if abs(naturalRatio - frameRatio) > 0.08, let warmBlur {
+                    Image(nsImage: warmBlur)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size.width, height: size.height)
+                        .scaleEffect(1.06)
+                        .overlay(Color.black.opacity(0.22))
+                        .clipped()
+                }
+                Image(nsImage: isSpoilerMasked ? (warmBlur ?? warmPoster) : warmPoster)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size.width, height: size.height)
+            } else {
+                Rectangle()
+                    .fill(GramgramPalette.controlBackground)
+                    .frame(width: size.width, height: size.height)
+            }
+
+            VStack {
+                HStack {
+                    Text(metadataBadgeString)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, GramgramSpacing.xs)
+                        .padding(.vertical, GramgramSpacing.xxs)
+                        .background(Capsule().fill(.black.opacity(0.48)))
+
+                    Spacer()
+
+                    if isHovered && canPlayImmediately {
+                        Button("Expand Video", systemImage: "arrow.up.left.and.arrow.down.right") {
+                            openInLightbox()
+                        }
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .buttonStyle(.plain)
+                        .background(Circle().fill(.black.opacity(0.48)))
+                    }
+                }
+                .padding(GramgramSpacing.sm)
+                Spacer()
+            }
+
+            Button {
+                if isSpoilerMasked {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isSpoilerRevealed = true
+                    }
+                } else if canPlayImmediately {
+                    isPlayingInline = true
+                } else {
+                    pendingPlayAfterDownload = true
+                    onRequestDownload?()
+                }
+            } label: {
+                ZStack {
+                    if !canPlayImmediately && (resolvedProgress != nil || pendingPlayAfterDownload) {
+                        let progress = min(max(resolvedProgress ?? 0.14, 0.08), 0.98)
+                        Circle()
+                            .stroke(.white.opacity(0.30), lineWidth: 2.5)
+                            .frame(width: 40, height: 40)
+                        Circle()
+                            .trim(from: 0, to: progress)
+                            .stroke(.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 40, height: 40)
+                    } else {
+                        Image(systemName: isSpoilerMasked ? "eye.slash.fill" : (canPlayImmediately ? "play.fill" : "arrow.down"))
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .contentTransition(.symbolEffect(.replace))
+                            .offset(x: (!isSpoilerMasked && canPlayImmediately) ? 1.5 : 0)
+                    }
+                }
+                .frame(width: 48, height: 48)
+                .modifier(VideoPlayClearGlassModifier(reduceTransparency: reduceTransparency))
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .accessibilityLabel(canPlayImmediately ? "Play video" : "Download and play video")
+        }
+    }
+
 
 }
