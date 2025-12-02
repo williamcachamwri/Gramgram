@@ -92,5 +92,78 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
 
     /// Toggles progressive chunk-streamed playback (`tgstream://file/<fileId>`) for MP3/M4A/AAC tracks
     /// before TDLib finishes downloading 100% of the file (`<150ms` start + arbitrary seeking).
+    public func toggleStreamingPlayback(
+        itemID: String,
+        fileId: Int32,
+        expectedSize: Int64 = 0,
+        mimeType: String = "audio/mpeg",
+        fileName: String = "audio.mp3",
+        fallbackDuration: TimeInterval = 0,
+        title: String = "Audio Track",
+        artist: String = "",
+        chatId: Int64 = 0,
+        messageId: Int64 = 0
+    ) {
+        setupRemoteMediaKeysIfNeeded()
+        if activeItemID == itemID {
+            if isPlaying {
+                pauseCurrent()
+            } else {
+                resumeCurrent()
+            }
+            syncNowPlayingCenter()
+            return
+        }
+
+        guard let streamItem = TDLibMediaStreamLoader.shared.makeStreamingPlayerItem(
+            fileId: fileId,
+            expectedSize: expectedSize,
+            mimeType: mimeType,
+            fileName: fileName
+        ) else {
+            return
+        }
+
+        stop()
+        activeItemID = itemID
+        activeTitle = title
+        activeArtist = artist
+        activeChatId = chatId
+        activeMessageId = messageId
+
+        let player = AVPlayer(playerItem: streamItem)
+        player.automaticallyWaitsToMinimizeStalling = true
+        self.fallbackAVPlayer = player
+        self.durationSeconds = max(1, fallbackDuration)
+        self.currentTimeSeconds = 0
+        self.isPlaying = true
+
+        fallbackEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: streamItem,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleFinishedPlayback()
+            }
+        }
+
+        player.playImmediately(atRate: Float(playbackSpeed.rawValue))
+        Task { [weak self] in
+            if let cmDuration = try? await streamItem.asset.load(.duration),
+               cmDuration.seconds.isFinite, cmDuration.seconds > 0
+            {
+                await MainActor.run {
+                    if self?.activeItemID == itemID {
+                        self?.durationSeconds = cmDuration.seconds
+                    }
+                }
+            }
+        }
+        startProgressLoop()
+        syncNowPlayingCenter()
+    }
+
+    /// Scrubs directly to `fraction` (`0.0 ... 1.0`) on the specified item (supports both local files and active streams).
 
 }
