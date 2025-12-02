@@ -1191,5 +1191,64 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
+    // MARK: - Staging, Add / Replace / Remove, ZIP Packaging & Send Execution
+
+    private func stageInitialItemsIfNeeded() {
+        guard !didInitializeItems else { return }
+        didInitializeItems = true
+        errorMessage = nil
+
+        var built: [EditableAttachmentItem] = []
+        for rawURL in payload.fileURLs {
+            do {
+                let entry = try buildEditableItem(from: rawURL)
+                built.append(entry)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+        items = built
+        if !hasAnyRasterImage {
+            sendAsDocument = true
+        } else if store.composerSendWithSpoiler {
+            for idx in items.indices where items[idx].isRasterImage {
+                items[idx].hasSpoiler = true
+            }
+        }
+    }
+
+    private func buildEditableItem(from rawURL: URL) throws -> EditableAttachmentItem {
+        let staged = try MediaEditorGeometry.stageReadableMediaFile(rawURL)
+        let byteSize = (try? staged.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+
+        var baseImage: NSImage?
+        var pixelSize: CGSize = .zero
+        if MediaEditorGeometry.isRasterImageFile(staged),
+           let loaded = NSImage(contentsOf: staged) {
+            baseImage = loaded
+            if let src = CGImageSourceCreateWithURL(staged as CFURL, nil),
+               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+               let w = props[kCGImagePropertyPixelWidth] as? CGFloat,
+               let h = props[kCGImagePropertyPixelHeight] as? CGFloat {
+                pixelSize = CGSize(width: w, height: h)
+            } else {
+                pixelSize = loaded.size
+            }
+        }
+
+        return EditableAttachmentItem(
+            id: UUID(),
+            originalURL: rawURL,
+            stagedURL: staged,
+            adjustments: MediaItemAdjustments(),
+            hasSpoiler: false,
+            selfDestructSeconds: nil,
+            baseImage: baseImage,
+            renderedPreviewImage: baseImage,
+            rawPixelSize: pixelSize,
+            byteSize: byteSize
+        )
+    }
+
 
 }
