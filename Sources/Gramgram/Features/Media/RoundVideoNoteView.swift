@@ -235,5 +235,47 @@ public struct RoundVideoNoteView: View {
         }
     }
 
+    private func stopActivePlayback() {
+        progressObserverTask?.cancel()
+        progressObserverTask = nil
+        if let obs = endObserver {
+            NotificationCenter.default.removeObserver(obs)
+            endObserver = nil
+        }
+        activePlayer?.pause()
+        activePlayer?.replaceCurrentItem(with: nil)
+        activePlayer = nil
+        isActiveUnmuted = false
+        activeProgress = 0
+    }
+}
+
+private struct RoundBadgeGlassModifier: ViewModifier {
+    let reduceTransparency: Bool
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.background(Color.black.opacity(0.75), in: Capsule())
+        } else {
+            content.glassEffect(.regular, in: Capsule())
+        }
+    }
+}
+
+private struct RoundActivePlayerLayerRepresentable: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> RoundPlayerHostNSView {
+        let view = RoundPlayerHostNSView()
+        view.playerLayer.player = player
+        return view
+    }
+
+    func updateNSView(_ nsView: RoundPlayerHostNSView, context: Context) {
+        if nsView.playerLayer.player !== player {
+            nsView.playerLayer.player = player
+        }
+    }
+
 
 }
