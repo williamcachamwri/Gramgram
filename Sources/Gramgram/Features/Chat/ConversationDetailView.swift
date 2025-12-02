@@ -950,5 +950,62 @@ public struct ConversationDetailView: View {
         .accessibilityLabel("\(dialog.title), show conversation inspector")
     }
 
+    private func centerHeaderSubtitle(for dialog: DialogSummary) -> String? {
+        if !store.connectionState.isOnlineAndSynced {
+            return store.connectionState.title
+        }
+        if let liveTyping = store.activeChatTypingSubtitle, !liveTyping.isEmpty {
+            return liveTyping
+        }
+        if dialog.isForum,
+           let selectedTopicId = store.selectedForumTopicId,
+           let topic = store.activeForumTopics.first(where: { $0.id == selectedTopicId }) {
+            return "# \(topic.name)"
+        }
+        if let monthlyUsers = dialog.formattedBotActiveUsers {
+            return monthlyUsers
+        }
+        if let fullInfoCount = store.activePeerFullInfo?.botActiveUserCount, fullInfoCount > 0 {
+            return "\(fullInfoCount.formatted()) monthly users"
+        }
+        if dialog.kind == .bot {
+            return "bot"
+        }
+        switch dialog.presence {
+        case .action(let desc):
+            return desc
+        case .online:
+            return "online"
+        case .members(let total, let online):
+            return online > 0
+                ? "\(GramgramStore.formatCompactCount(total)) members · \(GramgramStore.formatCompactCount(online)) online"
+                : "\(GramgramStore.formatCompactCount(total)) members"
+        case .subscribers(let count):
+            return "\(GramgramStore.formatCompactCount(count)) subscribers"
+        default:
+            return nil
+        }
+    }
+
+    // MARK: - Unread Divider
+
+    private func unreadMessagesDivider(count: Int) -> some View {
+        HStack(spacing: GramgramSpacing.xs) {
+            Rectangle()
+                .fill(GramgramPalette.separator)
+                .frame(height: 0.5)
+
+            Text(count == 1 ? "1 Unread Message" : "\(GramgramStore.formatCompactCount(count)) Unread Messages")
+                .font(GramgramTypography.sectionLabel)
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+                .fixedSize()
+
+            Rectangle()
+                .fill(GramgramPalette.separator)
+                .frame(height: 0.5)
+        }
+        .padding(.vertical, 10)
+    }
+
 
 }
