@@ -329,5 +329,86 @@ public enum MediaEditorGeometry {
     }
 
     /// Inspects whether a local file URL is a static raster image that supports interactive crop and rotation.
+    public static func isRasterImageFile(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        guard ext != "gif" else { return false }
+        if let type = UTType(filenameExtension: ext) {
+            return type.conforms(to: .image)
+        }
+        return ["jpg", "jpeg", "png", "heic", "heif", "webp", "tiff", "bmp"].contains(ext)
+    }
+
+    /// Renders a live `NSImage` reflecting `adjustments` for the Compact Card preview.
+    public static func renderPreviewCGImage(from sourceURL: URL, adjustments: MediaItemAdjustments) -> CGImage? {
+        let outputSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
+        let baseCGImage: CGImage? = {
+            if let ciImage = CIImage(contentsOf: sourceURL, options: [.applyOrientationProperty: true]) {
+                let ciContext = CIContext(options: [.workingColorSpace: outputSpace, .outputColorSpace: outputSpace])
+                if let cg = ciContext.createCGImage(ciImage, from: ciImage.extent, format: .RGBA8, colorSpace: outputSpace) {
+                    return cg
+                }
+            }
+            if let src = CGImageSourceCreateWithURL(sourceURL as CFURL, nil) {
+                return CGImageSourceCreateImageAtIndex(src, 0, nil)
+            }
+            return nil
+        }()
+
+        guard let baseImage = baseCGImage else { return nil }
+        guard adjustments.hasGeometricTransforms else { return baseImage }
+
+        let rawSize = CGSize(width: baseImage.width, height: baseImage.height)
+        let turns = ((adjustments.quarterTurnsClockwise % 4) + 4) % 4
+        let orientedSize = orientedImageSize(for: rawSize, quarterTurnsClockwise: turns)
+        let orientedWidth = max(1, Int(orientedSize.width.rounded()))
+        let orientedHeight = max(1, Int(orientedSize.height.rounded()))
+
+        guard let context = CGContext(
+            data: nil,
+            width: orientedWidth,
+            height: orientedHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: outputSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return baseImage
+        }
+
+        context.interpolationQuality = .high
+        context.translateBy(x: CGFloat(orientedWidth) * 0.5, y: CGFloat(orientedHeight) * 0.5)
+        if adjustments.isFlippedHorizontally {
+            context.scaleBy(x: -1.0, y: 1.0)
+        }
+        let radians = -CGFloat(turns) * (.pi * 0.5)
+        context.rotate(by: radians)
+        context.draw(
+            baseImage,
+            in: CGRect(
+                x: -rawSize.width * 0.5,
+                y: -rawSize.height * 0.5,
+                width: rawSize.width,
+                height: rawSize.height
+            )
+        )
+
+        guard let orientedCGImage = context.makeImage() else {
+            return baseImage
+        }
+
+        let clamped = clampedNormalizedRect(adjustments.normalizedCropRect)
+        let pixelCropRect = CGRect(
+            x: (clamped.minX * CGFloat(orientedCGImage.width)).rounded(.down),
+            y: (clamped.minY * CGFloat(orientedCGImage.height)).rounded(.down),
+            width: max(1, (clamped.width * CGFloat(orientedCGImage.width)).rounded()),
+            height: max(1, (clamped.height * CGFloat(orientedCGImage.height)).rounded())
+        ).intersection(CGRect(x: 0, y: 0, width: orientedCGImage.width, height: orientedCGImage.height))
+
+        return orientedCGImage.cropping(to: pixelCropRect) ?? orientedCGImage
+    }
+
+    /// Exports a cropped/rotated/flipped Display P3 or sRGB raster image into `~/Library/Caches/Gramgram/staged-uploads/`
+    /// via `CIContext` + `CGImageDestinationCreateWithURL` (`UTType.png`), falling back cleanly to the verified staged
+    /// original file whenever unedited or if bitmap conversion fails.
 
 }
