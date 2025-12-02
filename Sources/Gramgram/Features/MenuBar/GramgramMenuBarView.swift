@@ -69,5 +69,129 @@ public struct GramgramMenuBarView: View {
         .frame(width: 344)
     }
 
+    private var headerBar: some View {
+        HStack(spacing: GramgramSpacing.xs) {
+            Label("Gramgram", systemImage: "paperplane.fill")
+                .font(GramgramTypography.rowTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Spacer()
+
+            if !store.shouldPresentWorkspaceImmediately {
+                Text(store.connectionState.title)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            } else if store.totalUnreadCount > 0 {
+                Text("\(GramgramStore.formatCompactCount(store.totalUnreadCount)) unread")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, GramgramSpacing.xs)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(GramgramPalette.unreadBadgeFill))
+            } else {
+                HStack(spacing: GramgramSpacing.xxs) {
+                    Circle()
+                        .fill(store.connectionState.isOnlineAndSynced ? GramgramPalette.onlineIndicator : Color.orange)
+                        .frame(width: 6, height: 6)
+                    Text(store.connectionState.isOnlineAndSynced ? "All caught up" : store.connectionState.title)
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            }
+        }
+    }
+
+    private func menuBarDialogCard(_ dialog: DialogSummary) -> some View {
+        let draftBinding = Binding<String>(
+            get: { quickReplyDrafts[dialog.id, default: ""] },
+            set: { quickReplyDrafts[dialog.id] = $0 }
+        )
+
+        return VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            Button {
+                store.selectedChatList = .main
+                store.selectedChatId = dialog.id
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "main-workspace")
+            } label: {
+                HStack(spacing: GramgramSpacing.xs) {
+                    PeerAvatarView(
+                        dialog: dialog,
+                        avatarURL: store.fileURL(for: dialog.avatarFileId),
+                        size: 32
+                    )
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: GramgramSpacing.xxs) {
+                            Text(dialog.title)
+                                .font(GramgramTypography.controlLabel)
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                                .lineLimit(1)
+
+                            if dialog.isMuted {
+                                Image(systemName: "bell.slash.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+                            }
+                        }
+
+                        HStack(spacing: GramgramSpacing.xxs) {
+                            if let badge = dialog.lastMessageMediaBadge {
+                                Text(badge)
+                                    .font(GramgramTypography.captionMeta)
+                                    .foregroundStyle(GramgramPalette.accent)
+                                    .lineLimit(1)
+                            }
+                            if !dialog.lastMessagePreview.isEmpty {
+                                Text(dialog.lastMessagePreview)
+                                    .font(GramgramTypography.captionMeta)
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+
+                    Spacer()
+
+                    if dialog.unreadCount > 0, !dialog.formattedUnreadCount.isEmpty {
+                        Text(dialog.formattedUnreadCount)
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule()
+                                    .fill(dialog.isMuted ? GramgramPalette.secondaryLabel.opacity(0.60) : GramgramPalette.unreadBadgeFill)
+                            )
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if dialog.kind != .channel && (dialog.unreadCount > 0 || !draftBinding.wrappedValue.isEmpty) {
+                HStack(spacing: GramgramSpacing.xs) {
+                    TextField("Reply to \(dialog.title)…", text: draftBinding)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .onSubmit {
+                            submitQuickReply(for: dialog.id)
+                        }
+
+                    Button("Send Quick Reply", systemImage: "arrow.up.circle.fill") {
+                        submitQuickReply(for: dialog.id)
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(GramgramPalette.accent)
+                    .disabled(draftBinding.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .padding(GramgramSpacing.xs)
+        .gramgramContentCard(cornerRadius: 8)
+    }
+
 
 }
