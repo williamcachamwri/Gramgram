@@ -254,5 +254,30 @@ public final class VoiceRecorderController: NSObject {
     }
 
     /// Decodes TDLib's packed 5-bit `voiceNote.waveform` `Data` into normalized `[0.08...1.0]` bar heights.
+    public static func decodeTelegram5BitWaveform(_ data: Data?, targetCount: Int = 44) -> [Double] {
+        guard let data, !data.isEmpty else {
+            return []
+        }
+        let bytes = [UInt8](data)
+        let sampleCount = (bytes.count * 8) / 5
+        guard sampleCount > 0 else { return [] }
 
+        var decoded: [Double] = []
+        decoded.reserveCapacity(sampleCount)
+
+        for index in 0..<sampleCount {
+            let bitOffset = index * 5
+            let byteIndex = bitOffset / 8
+            let shift = bitOffset % 8
+            guard byteIndex < bytes.count else { break }
+
+            var raw = UInt16(bytes[byteIndex]) >> shift
+            if shift > 3, byteIndex + 1 < bytes.count {
+                raw |= UInt16(bytes[byteIndex + 1]) << (8 - shift)
+            }
+            let fiveBitValue = Double(raw & 0x1F) / 31.0
+            decoded.append(min(max(fiveBitValue, 0.10), 1.0))
+        }
+        return resampleWaveform(decoded, targetCount: targetCount)
+    }
 }
