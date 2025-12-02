@@ -145,5 +145,55 @@ public struct LiquidGlassComposerBar: View {
         return "Message"
     }
 
+    private var activeInlineGifBotQuery: String? {
+        let raw = draftInput
+        let lowered = raw.lowercased()
+        if lowered == "@gif" {
+            return ""
+        }
+        if lowered.hasPrefix("@gif ") {
+            return String(raw.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
+    }
+
+    private var activeGroupMentionToken: String? {
+        guard let dialog = store.selectedDialog,
+              dialog.kind.isGroupOrChannel && dialog.kind != .channel,
+              activeInlineGifBotQuery == nil else {
+            return nil
+        }
+        let raw = draftInput
+        guard !raw.isEmpty, let atIdx = raw.lastIndex(of: "@") else { return nil }
+        if atIdx > raw.startIndex {
+            let prevChar = raw[raw.index(before: atIdx)]
+            if !prevChar.isWhitespace && prevChar != "\n" {
+                return nil
+            }
+        }
+        let afterAt = String(raw[raw.index(after: atIdx)...])
+        if afterAt.contains(where: \.isWhitespace) || afterAt.count > 32 {
+            return nil
+        }
+        return afterAt
+    }
+
+    private var matchingBotCommands: [BotCommandSummary] {
+        let allCommands = store.activePeerFullInfo?.botCommands ?? []
+        guard !allCommands.isEmpty else { return [] }
+
+        let raw = draftInput
+        if raw.hasPrefix("/") && !raw.contains(" ") && !raw.contains("\n") {
+            let typed = String(raw.dropFirst()).lowercased()
+            if typed.isEmpty {
+                return allCommands
+            }
+            return allCommands.filter {
+                $0.command.lowercased().hasPrefix(typed) || $0.summary.lowercased().contains(typed)
+            }
+        }
+        return isSlashCommandsPinnedOpen ? allCommands : []
+    }
+
 
 }
