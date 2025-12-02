@@ -205,5 +205,63 @@ public struct CreateGroupOrChannelSheet: View {
         }
     }
 
+    // MARK: - Top Liquid Glass Header Bar
+
+    private var floatingHeaderBar: some View {
+        HStack(spacing: 12) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .frame(width: 30, height: 30)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .messagesCircularActionGlass()
+            .keyboardShortcut(.cancelAction)
+            .help("Cancel")
+
+            Spacer()
+
+            Text("New \(mode.title)")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .contentTransition(.interpolate)
+
+            Spacer()
+
+            Button {
+                submitCreation()
+            } label: {
+                HStack(spacing: 5) {
+                    if isCreating {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(.white)
+                    }
+                    Text("Create")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(canSubmit ? Color.white : GramgramPalette.tertiaryLabel)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 30)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                interactive: canSubmit,
+                tint: canSubmit ? GramgramPalette.iMessageBlue : nil,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+    }
+
 
 }
