@@ -486,5 +486,58 @@ public struct ActiveCallOverlayView: View {
         .frame(width: 228)
     }
 
+    private func encryptionKeyPopover(for call: ActiveCallSession) -> some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            Label("End-to-End Encrypted Call", systemImage: "lock.shield.fill")
+                .font(GramgramTypography.rowTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            if call.emojis.isEmpty {
+                Text("Encryption key emojis appear as soon as Diffie-Hellman key exchange completes.")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            } else {
+                Text(call.emojis.joined(separator: "  "))
+                    .font(.system(size: 24))
+                    .padding(.vertical, GramgramSpacing.xxs)
+
+                Text("If these four emojis match on \(call.peerTitle)’s screen, this call is 100% end-to-end encrypted.")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+        }
+        .padding(GramgramSpacing.md)
+        .frame(width: 260)
+    }
+
+    private var inlineFluidDragGesture: some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .global)
+            .onChanged { value in
+                isDraggingInline = true
+                activeDragTranslation = value.translation
+            }
+            .onEnded { value in
+                let projectedX = committedDragOffset.width + value.predictedEndTranslation.width * 0.35 + value.translation.width * 0.65
+                let projectedY = committedDragOffset.height + value.predictedEndTranslation.height * 0.35 + value.translation.height * 0.65
+                let clampedX = min(max(projectedX, -640), 120)
+                let clampedY = min(max(projectedY, -40), 520)
+
+                committedDragOffset = CGSize(
+                    width: committedDragOffset.width + value.translation.width,
+                    height: committedDragOffset.height + value.translation.height
+                )
+                activeDragTranslation = .zero
+
+                withAnimation(
+                    reduceMotion
+                        ? .easeOut(duration: 0.15)
+                        : .spring(response: 0.36, dampingFraction: 0.84)
+                ) {
+                    isDraggingInline = false
+                    committedDragOffset = CGSize(width: clampedX, height: clampedY)
+                }
+            }
+    }
+
 
 }
