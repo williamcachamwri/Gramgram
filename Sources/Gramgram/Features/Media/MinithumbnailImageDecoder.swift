@@ -333,5 +333,54 @@ public enum MinithumbnailImageDecoder {
     }
 
     @concurrent
+    private static func decodeCGImageOffMainActor(url: URL, maxPixelSize: Int) async -> CGImage? {
+        let noSourceCache = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard FileManager.default.fileExists(atPath: url.path),
+              let source = CGImageSourceCreateWithURL(url as CFURL, noSourceCache)
+        else {
+            return nil
+        }
+
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(32, maxPixelSize),
+            kCGImageSourceShouldCache: false,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        if let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            return thumb
+        }
+
+        let fullOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        return CGImageSourceCreateImageAtIndex(source, 0, fullOptions as CFDictionary)
+    }
+
+    @concurrent
+    private static func decodeCGImageFromDataOffMainActor(data: Data) async -> CGImage? {
+        let noSourceCache = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, noSourceCache) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 240,
+            kCGImageSourceShouldCache: false,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        if let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            return thumb
+        }
+        return CGImageSourceCreateImageAtIndex(
+            source,
+            0,
+            [kCGImageSourceShouldCache: false, kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        )
+    }
+
 
 }
