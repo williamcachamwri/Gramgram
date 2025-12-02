@@ -144,5 +144,79 @@ public struct TelegramAuthView: View {
         }
     }
 
+    private var errorMessage: String? {
+        switch source {
+        case .store(let store): store.authErrorMessage
+        case .explicit(let cfg): cfg.errorMessage
+        }
+    }
+
+    private var canResendAuthCode: Bool {
+        switch source {
+        case .store(let store): store.canResendAuthCode
+        case .explicit(let cfg): cfg.canResendAuthCode
+        }
+    }
+
+    private var nextAuthCodeTypeSummary: String? {
+        switch source {
+        case .store(let store): store.nextAuthCodeTypeSummary
+        case .explicit(let cfg): cfg.nextAuthCodeTypeSummary
+        }
+    }
+
+    private var isShowingPhoneMode: Bool {
+        switch source {
+        case .store(let store):
+            localPrefersPhoneMode || !store.prefersQrLoginOnWaitPhone
+        case .explicit:
+            localPrefersPhoneMode
+        }
+    }
+
+    private var isCaptureAuthPreview: Bool {
+        ProcessInfo.processInfo.environment["GRAMGRAM_CAPTURE_AUTH"] == "1"
+    }
+
+    // MARK: - Body
+
+    public var body: some View {
+        let highContrast = contrast == .increased
+
+        ZStack(alignment: .topTrailing) {
+            GramgramPalette.conversationCanvas(colorScheme: colorScheme, highContrast: highContrast)
+                .ignoresSafeArea()
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: GramgramSpacing.xl) {
+                    Spacer(minLength: GramgramSpacing.lg)
+
+                    activeStepContent
+                        .frame(maxWidth: 384)
+                        .animation(
+                            GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion),
+                            value: stepTransitionIdentity
+                        )
+
+                    Spacer(minLength: GramgramSpacing.lg)
+                }
+                .padding(.horizontal, GramgramSpacing.xl)
+                .padding(.vertical, GramgramSpacing.xl)
+                .frame(maxWidth: .infinity, minHeight: 540)
+            }
+
+            connectionToolbarButton
+                .padding(.top, GramgramSpacing.md)
+                .padding(.trailing, GramgramSpacing.lg)
+        }
+        .frame(minWidth: 520, minHeight: 560)
+        .onAppear {
+            requestQRCodeStrictlyIfAwaitingPhone()
+        }
+        .onChange(of: authState) { _, _ in
+            requestQRCodeStrictlyIfAwaitingPhone()
+        }
+    }
+
 
 }
