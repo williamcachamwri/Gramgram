@@ -368,5 +368,79 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    // MARK: - Leading Bot `Menu` Pill (`#100` Item 3 — Image 1 & Image 5)
+
+    private func showsBotMenuCapsule(for dialog: DialogSummary) -> Bool {
+        guard dialog.kind == .bot else { return false }
+        let fullInfo = store.activePeerFullInfo
+        return dialog.botMenuButton != nil
+            || fullInfo?.botMenuButton != nil
+            || dialog.hasMainWebApp
+            || (fullInfo?.hasMainWebApp == true)
+            || !(fullInfo?.botCommands ?? []).isEmpty
+    }
+
+    private func botLeadingMenuCapsuleButton(for dialog: DialogSummary) -> some View {
+        let fullInfo = store.activePeerFullInfo
+        let menuInfo = dialog.botMenuButton ?? fullInfo?.botMenuButton
+        let menuURL = menuInfo?.url?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasWebAppURL = (menuURL != nil && !(menuURL ?? "").isEmpty)
+        let hasCommands = !(fullInfo?.botCommands ?? []).isEmpty
+        let opensMainWebApp = !hasWebAppURL && !hasCommands && (dialog.hasMainWebApp || fullInfo?.hasMainWebApp == true)
+        let rawTitle = (menuInfo?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let buttonTitle = rawTitle.isEmpty ? (opensMainWebApp ? "Open" : "Menu") : rawTitle
+        let iconName = (hasWebAppURL || opensMainWebApp) ? "macwindow" : (isSlashCommandsPinnedOpen ? "xmark" : "line.3.horizontal")
+
+        return Button {
+            if let menuURL, !menuURL.isEmpty {
+                let isDark = (colorScheme == .dark)
+                Task {
+                    await store.launchBotWebApp(
+                        chatId: dialog.id,
+                        botUserId: dialog.peerId,
+                        rawURL: menuURL,
+                        isDark: isDark
+                    )
+                }
+            } else if opensMainWebApp {
+                let isDark = (colorScheme == .dark)
+                Task {
+                    await store.launchBotWebApp(
+                        chatId: dialog.id,
+                        botUserId: dialog.peerId,
+                        isDark: isDark
+                    )
+                }
+            } else {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    isSlashCommandsPinnedOpen.toggle()
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: iconName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                Text(buttonTitle)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            tint: GramgramPalette.iMessageBlue,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .glassEffectID("composer-bot-menu-pill", in: composerGlassNamespace)
+        .help((hasWebAppURL || opensMainWebApp) ? "Open \(dialog.title) Mini App" : "Bot Commands Menu")
+    }
+
 
 }
