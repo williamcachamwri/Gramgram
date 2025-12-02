@@ -42,5 +42,48 @@ public struct ChatInspectorColumnView: View {
         self._isForumTopicsColumnVisible = isForumTopicsColumnVisible
     }
 
+    public var body: some View {
+        ZStack(alignment: .topLeading) {
+            if AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        inspectorInnerContent
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                    .clipped()
+                }
+            } else {
+                ScrollView {
+                    inspectorInnerContent
+                }
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+
+            // Top-left circular Liquid Glass `✕` close button
+            Button {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.isInspectorVisible = false
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .frame(width: 30, height: 30)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .messagesCircularActionGlass()
+            .padding(.leading, 12)
+            .padding(.top, 12)
+            .help("Close Conversation Info (⌥⌘I)")
+            .accessibilityLabel("Close Inspector")
+        }
+        .frame(width: 304)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .messagesFloatingSidebarGlass(cornerRadius: 18)
+    }
+
+    @ViewBuilder
 
 }
