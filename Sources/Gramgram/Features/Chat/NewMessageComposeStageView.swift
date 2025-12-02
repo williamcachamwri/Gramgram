@@ -195,5 +195,65 @@ struct NewMessageComposeStageView: View {
         }
     }
 
+    private func lockedRecipientChip(_ recipient: NewMessageRecipientCandidate) -> some View {
+        HStack(spacing: 5) {
+            PeerAvatarView(
+                peerID: recipient.avatarPeerId,
+                title: recipient.title,
+                avatarURL: store.fileURL(for: recipient.avatarFileId),
+                size: 18,
+                overridePalette: TelegramPeerColor(slot: recipient.colorSlot),
+                isDecorative: true
+            )
+
+            Text(recipient.title)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+
+            Button {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                    store.newMessageLockedRecipient = nil
+                    isToFieldFocused = true
+                }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.white.opacity(0.82))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.leading, 4)
+        .padding(.trailing, 6)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(GramgramPalette.iMessageBlue))
+    }
+
+    // MARK: - Floating Autocomplete Dropdown Card (1:1 Apple Messages Image 3)
+
+    private var recipientAutocompleteDropdown: some View {
+        let list = candidates
+
+        return ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(list.enumerated()), id: \.element.id) { index, candidate in
+                    recipientDropdownRow(
+                        candidate: candidate,
+                        isHighlighted: index == highlightedIndex,
+                        onHoverChanged: { hovering in
+                            if hovering && highlightedIndex != index {
+                                highlightedIndex = index
+                            }
+                        }
+                    )
+                }
+            }
+            .padding(6)
+        }
+        .frame(width: 344)
+        .frame(maxHeight: min(416, CGFloat(list.count) * 52 + 16))
+        .messagesFloatingSidebarGlass(cornerRadius: 16)
+    }
+
 
 }
