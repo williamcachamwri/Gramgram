@@ -186,5 +186,51 @@ public struct GifStudioPanelView: View {
         }
     }
 
+    // MARK: - Live `@gif` Search Masonry Section
+
+    @ViewBuilder
+    private func liveInlineSearchSection(query: String) -> some View {
+        HStack {
+            Text("Live @gif Results for “\(query)”")
+                .font(GramgramTypography.sectionLabel)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+            Spacer()
+            if isLoading {
+                ProgressView().controlSize(.mini)
+            }
+        }
+
+        if isLoading && inlineResults.isEmpty {
+            HStack(spacing: GramgramSpacing.xs) {
+                ProgressView().controlSize(.small)
+                Text("Querying @gif inline engine…")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity, minHeight: 180)
+        } else if inlineResults.isEmpty {
+            ContentUnavailableView(
+                "No GIFs Found",
+                systemImage: "magnifyingglass",
+                description: Text("Try searching another emoji or keyword in @gif.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 200)
+        } else {
+            let columns = splitInlineResultsMasonry(inlineResults)
+            HStack(alignment: .top, spacing: GramgramSpacing.xs) {
+                LazyVStack(spacing: GramgramSpacing.xs) {
+                    ForEach(columns.left) { item in
+                        inlineGifCell(item)
+                    }
+                }
+                LazyVStack(spacing: GramgramSpacing.xs) {
+                    ForEach(columns.right) { item in
+                        inlineGifCell(item)
+                    }
+                }
+            }
+        }
+    }
+
 
 }
