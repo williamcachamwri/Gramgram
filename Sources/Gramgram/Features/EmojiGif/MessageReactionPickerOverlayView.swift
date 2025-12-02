@@ -47,3 +47,65 @@ public enum ReactionQuickMoodFilter: String, CaseIterable, Identifiable, Sendabl
 }
 
 /// Top category tabs inside `ExpandedReactionEmojiGridView`.
+public enum ReactionPackSectionTab: String, CaseIterable, Identifiable, Sendable {
+    case allRecent
+    case vipCustom
+    case popular
+    case cute
+    case laughs
+    case party
+    case cool
+    case spooky
+
+    public var id: String { rawValue }
+
+    public var badgeEmojiOrSymbol: (symbol: String?, emoji: String?) {
+        switch self {
+        case .allRecent: ("clock", nil)
+        case .vipCustom: ("star.fill", nil)
+        case .popular: (nil, "❤️")
+        case .cute: (nil, "🐥")
+        case .laughs: (nil, "😂")
+        case .party: (nil, "🎉")
+        case .cool: (nil, "😎")
+        case .spooky: (nil, "👻")
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .allRecent: "Recent & All"
+        case .vipCustom: "Premium & Custom Emojis"
+        case .popular: "Top Reactions"
+        case .cute: "Cute & Animals"
+        case .laughs: "Laughs"
+        case .party: "Celebrations"
+        case .cool: "Vibes & Gestures"
+        case .spooky: "Playful"
+        }
+    }
+}
+
+/// Curated Telegram reaction emoji catalog ordered to match Telegram Desktop's reaction palette.
+public enum TelegramReactionCatalog {
+    /// Default 7 quick-reaction emojis displayed in the collapsed right-click capsule (`❤️ 😢 👍 👎 🔥 🥰 👏`).
+    public static let defaultQuickStrip: [String] = [
+        "❤️", "😢", "👍", "👎", "🔥", "🥰", "👏"
+    ]
+
+    /// Full ~84+ rich Telegram reaction grid ordered row-by-row for `ExpandedReactionEmojiGridView`.
+    public static let allStandardReactions: [String] = [
+        "❤️", "😒", "👍", "👎", "🔥", "🥰", "👏", "😁",
+        "🤔", "🤯", "😱", "🤬", "🎉", "🤩", "🤮", "💩",
+        "🙏", "👌", "🕊️", "🤡", "🥱", "🥴", "😍", "🐳",
+        "❤️‍🔥", "🌚", "🌭", "💯", "🤣", "⚡️", "🍌", "🏆",
+        "💔", "🤨", "😐", "🍓", "🍾", "💋", "🖕", "😈",
+        "😴", "😭", "🤓", "👻", "👨‍💻", "👀", "🎃", "🙈",
+        "😇", "😨", "🤝", "✍️", "🤗", "🫡", "🎅", "🎄",
+        "⛄️", "💅", "🤪", "🗿", "🆒", "💘", "🙉", "🦄",
+        "😘", "💊", "🙊", "😎", "👾", "🤷‍♂️", "🤷", "🤷‍♀️",
+        "😡", "😢", "😂", "🥳", "🥺", "🫠", "🙌", "✨"
+    ]
+
+
+}
