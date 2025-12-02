@@ -304,5 +304,69 @@ public struct SendGiftCatalogSheetView: View {
         }
     }
 
+    private func giftCatalogTile(_ gift: CatalogStarGiftOption) -> some View {
+        let stickerSlot = gift.sticker.map { store.fileSlot(for: $0.fileId) }
+        let thumbSlot = gift.sticker?.thumbnailFileId.map { store.fileSlot(for: $0) }
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                selectedGiftForConfirm = gift
+            }
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 8) {
+                    Group {
+                        if let st = gift.sticker, st.format == .tgs, let tgsURL = stickerSlot?.localURL {
+                            TgsAnimatedStickerView(
+                                tgsFileURL: tgsURL,
+                                fallbackThumbnailURL: thumbSlot?.localURL,
+                                minithumbnailData: st.minithumbnail?.jpegData,
+                                emoji: st.emoji
+                            )
+                        } else if let url = thumbSlot?.localURL ?? stickerSlot?.localURL,
+                                  let img = MinithumbnailImageDecoder.cachedImage(at: url, maxPixelSize: 160) ?? NSImage(contentsOf: url)
+                        {
+                            Image(nsImage: img)
+                                .resizable()
+                                .scaledToFit()
+                        } else {
+                            Text(gift.sticker?.emoji ?? "🎁")
+                                .font(.system(size: 38))
+                        }
+                    }
+                    .frame(width: 64, height: 64)
+                    .allowsHitTesting(false)
+
+                    HStack(spacing: 3) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color(red: 1.0, green: 0.76, blue: 0.14))
+                        Text("\(gift.starCount)")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(Color(red: 0.96, green: 0.68, blue: 0.10))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3.5)
+                    .background(Capsule().fill(Color(red: 1.0, green: 0.76, blue: 0.14).opacity(0.15)))
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .messagesInspectorGroupCard(cornerRadius: 14)
+
+                if gift.isLimited {
+                    Text("Limited")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(GramgramPalette.iMessageBlue))
+                        .padding(6)
+                }
+            }
+        }
+        .buttonStyle(TactilePressButtonStyle())
+    }
+
 
 }
