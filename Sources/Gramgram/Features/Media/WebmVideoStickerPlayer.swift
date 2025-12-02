@@ -537,6 +537,67 @@ public enum WebmStickerDecoder {
             return v
         }
 
+        func parseBlockHeader(_ start: Int, _ elemEnd: Int) -> (track: Int, relTs: Int16, flags: UInt8, payloadOffset: Int)? {
+            var p = start
+            guard let track = readVintSize(&p, end: elemEnd), p + 3 <= elemEnd else { return nil }
+            let rel = Int16(bitPattern: (UInt16(bytes[p]) << 8) | UInt16(bytes[p + 1]))
+            let flags = bytes[p + 2]
+            p += 3
+            return (track, rel, flags, p)
+        }
+
+        func parseBlockGroup(_ start: Int, _ end: Int) {
+            var pos = start
+            var mainPayload: Data?
+            var relTs: Int16 = 0
+            var alphaPayload: Data?
+
+            while pos < end {
+                guard let eid = readVintID(&pos, end: end),
+                      let sz = readVintSize(&pos, end: end) else { break }
+                let elemEnd = sz < 0 ? end : min(end, pos + sz)
+                if eid == 0xA1 {
+                    if let hdr = parseBlockHeader(pos, elemEnd), hdr.track == 1, hdr.payloadOffset < elemEnd {
+                        relTs = hdr.relTs
+                        mainPayload = Data(bytes[hdr.payloadOffset..<elemEnd])
+                    }
+                } else if eid == 0x75A1 {
+                    var bp = pos
+                    while bp < elemEnd {
+                        guard let beid = readVintID(&bp, end: elemEnd),
+                              let bsz = readVintSize(&bp, end: elemEnd) else { break }
+                        let bend = bsz < 0 ? elemEnd : min(elemEnd, bp + bsz)
+                        if beid == 0xA6 {
+                            var mp = bp
+                            var addID: UInt64 = 1
+                            var addData: Data?
+                            while mp < bend {
+                                guard let meid = readVintID(&mp, end: bend),
+                                      let msz = readVintSize(&mp, end: bend) else { break }
+                                let mend = msz < 0 ? bend : min(bend, mp + msz)
+                                if meid == 0xEE {
+                                    addID = readUInt(mp, len: mend - mp)
+                                } else if meid == 0xA5 {
+                                    addData = Data(bytes[mp..<mend])
+                                }
+                                mp = mend
+                            }
+                            if addID == 1, let addData {
+                                alphaPayload = addData
+                            }
+                        }
+                        bp = bend
+                    }
+                }
+                pos = elemEnd
+            }
+
+            if let mainPayload {
+                let pts = (clusterTimecode + Int64(relTs)) * Int64(timecodeScaleNs) / 1_000_000
+                packets.append(RawWebmPacket(ptsMs: max(0, pts), vp9Payload: mainPayload, alphaPayload: alphaPayload))
+            }
+        }
+
 
 }
 }
