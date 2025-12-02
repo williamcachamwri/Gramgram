@@ -368,5 +368,120 @@ public struct SendGiftCatalogSheetView: View {
         .buttonStyle(TactilePressButtonStyle())
     }
 
+    private func giftSendConfirmationBody(for gift: CatalogStarGiftOption) -> some View {
+        let stickerSlot = gift.sticker.map { store.fileSlot(for: $0.fileId) }
+        let thumbSlot = gift.sticker?.thumbnailFileId.map { store.fileSlot(for: $0) }
+        let totalStars = gift.starCount + (payForCollectibleUpgrade ? gift.upgradeStarCount : 0)
 
+        return VStack(spacing: 16) {
+            Spacer(minLength: 4)
+
+            Group {
+                if let st = gift.sticker, st.format == .tgs, let tgsURL = stickerSlot?.localURL {
+                    TgsAnimatedStickerView(
+                        tgsFileURL: tgsURL,
+                        fallbackThumbnailURL: thumbSlot?.localURL,
+                        minithumbnailData: st.minithumbnail?.jpegData,
+                        emoji: st.emoji
+                    )
+                } else {
+                    Text(gift.sticker?.emoji ?? "🎁")
+                        .font(.system(size: 64))
+                }
+            }
+            .frame(width: 104, height: 104)
+
+            Text("Gift for \(recipientName)")
+                .font(.system(size: 16, weight: .bold))
+
+            VStack(spacing: 0) {
+                TextField("Add a personal message (Optional)…", text: $giftPersonalNote, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5))
+                    .lineLimit(1...3)
+                    .padding(12)
+
+                Divider().opacity(0.4)
+
+                HStack {
+                    Text("Hide My Name")
+                        .font(.system(size: 13.5, weight: .medium))
+                    Spacer()
+                    Toggle("", isOn: $hideSenderName)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .tint(GramgramPalette.iMessageBlue)
+                }
+                .padding(12)
+
+                if gift.upgradeStarCount > 0 {
+                    Divider().opacity(0.4)
+                    HStack {
+                        Text("Upgrade to Collectible (+⭐ \(gift.upgradeStarCount))")
+                            .font(.system(size: 13.5, weight: .medium))
+                        Spacer()
+                        Toggle("", isOn: $payForCollectibleUpgrade)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .tint(GramgramPalette.iMessageBlue)
+                    }
+                    .padding(12)
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 14)
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.destructive)
+            }
+
+            Spacer()
+
+            Button {
+                guard !isSending else { return }
+                isSending = true
+                errorMessage = nil
+                Task {
+                    do {
+                        try await store.sendStarGiftToPeer(
+                            giftId: gift.id,
+                            recipientUserId: recipientUserId,
+                            message: giftPersonalNote,
+                            isPrivate: hideSenderName,
+                            payForUpgrade: payForCollectibleUpgrade
+                        )
+                        isSending = false
+                        dismiss()
+                    } catch {
+                        errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                        isSending = false
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    if isSending {
+                        ProgressView().controlSize(.small).tint(.white)
+                    }
+                    Text("Send Gift for ⭐ \(totalStars)")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 38)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                interactive: true,
+                tint: GramgramPalette.iMessageBlue,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+        }
+        .padding(20)
+    }
 }
+
