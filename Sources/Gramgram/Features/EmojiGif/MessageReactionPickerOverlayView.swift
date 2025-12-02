@@ -739,5 +739,69 @@ public struct ExpandedReactionEmojiGridView: View {
         }
     }
 
+    // MARK: - Search Capsule + Inline Quick-Mood Filter Icons (Image 3)
+
+    private var searchAndMoodFilterCapsule: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            TextField("Search", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            } else {
+                HStack(spacing: 5) {
+                    ForEach(ReactionQuickMoodFilter.allCases) { filter in
+                        let isActive = (activeMoodFilter == filter)
+                        Button {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                activeMoodFilter = isActive ? nil : filter
+                            }
+                        } label: {
+                            Image(systemName: isActive ? "\(filter.sfSymbol).fill" : filter.sfSymbol)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(
+                                    isActive
+                                        ? GramgramPalette.iMessageBlue
+                                        : GramgramPalette.secondaryLabel.opacity(0.85)
+                                )
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(filter.accessibilityTitle)
+                        .accessibilityLabel(filter.accessibilityTitle)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(
+            Capsule()
+                .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
+                .overlay {
+                    Capsule()
+                        .strokeBorder(
+                            colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                            lineWidth: 0.5
+                        )
+                }
+        )
+    }
+
 
 }
