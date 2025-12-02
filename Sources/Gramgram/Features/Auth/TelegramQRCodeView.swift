@@ -195,5 +195,48 @@ private struct GramgramQRCenterBadge: View {
         .accessibilityHidden(true)
     }
 
-
+    private static func loadBundledAppIcon() -> NSImage? {
+        if Bundle.main.bundleURL.pathExtension == "app",
+           let appIcon = NSApp?.applicationIconImage {
+            return appIcon
+        }
+        if let icnsURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let image = NSImage(contentsOf: icnsURL) {
+            return image
+        }
+        return nil
+    }
 }
+
+/// CoreImage QR code generator producing crisp, unblurred integer-scaled `CGImage` bitmaps.
+public enum HighDPIQRCodeGenerator {
+    private static let ciContext = CIContext(options: [
+        .useSoftwareRenderer: false,
+        .highQualityDownsample: false
+    ])
+
+    /// Generates a sharp high-DPI monochrome QR code `CGImage` for `payload`.
+    public static func makeCGImage(from payload: String, moduleScale: CGFloat = 12) -> CGImage? {
+        let trimmed = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let qrFilter = CIFilter.qrCodeGenerator()
+        qrFilter.message = Data(trimmed.utf8)
+        // Quartile ("Q", ~25% recovery) matches tdesktop's `Qr::Redundancy::Quartile` for center badge safety
+        qrFilter.correctionLevel = "Q"
+
+        guard let rawOutput = qrFilter.outputImage else { return nil }
+
+        let falseColor = CIFilter.falseColor()
+        falseColor.inputImage = rawOutput
+        falseColor.color0 = CIColor(red: 0.06, green: 0.07, blue: 0.09, alpha: 1.0)
+        falseColor.color1 = CIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+
+        guard let coloredOutput = falseColor.outputImage else { return nil }
+
+        let scaled = coloredOutput.transformed(by: CGAffineTransform(scaleX: moduleScale, y: moduleScale))
+        return ciContext.createCGImage(scaled, from: scaled.extent)
+    }
+}
+
+/// Calm inline validation/transport error callout avoiding modal alerts, with subtle attention micro-wiggle.
