@@ -157,5 +157,102 @@ public struct DialogRowView: View, Equatable {
         .accessibilityAddTraits(.isButton)
     }
 
+    // MARK: - Leading Unread Dot Column (Exact iMessage Placement)
+
+    private var unreadLeadingDotColumn: some View {
+        Circle()
+            .fill(
+                isSelected
+                    ? Color.white
+                    : (dialog.isMuted ? GramgramPalette.secondaryLabel.opacity(0.55) : GramgramPalette.iMessageBlue)
+            )
+            .frame(width: 8, height: 8)
+            .opacity(hasUnreadIndicator ? 1 : 0)
+            .frame(width: 10)
+    }
+
+    // MARK: - Top Row: Peer Icon + Bold 13.5pt Title + VIP / Custom Emoji Badges + Short Date
+
+    private var topTitleAndDateRow: some View {
+        let primaryFg: Color = isSelected ? GramgramPalette.sidebarSelectionPrimaryText : GramgramPalette.primaryLabel
+        let secondaryFg: Color = isSelected ? GramgramPalette.sidebarSelectionSecondaryText : GramgramPalette.secondaryLabel
+
+        return HStack(alignment: .center, spacing: 4) {
+            if let kindSymbol = peerKindPrefixSymbol {
+                Image(systemName: kindSymbol)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(
+                        isSelected
+                            ? GramgramPalette.sidebarSelectionSecondaryText
+                            : (dialog.kind == .secretChat ? GramgramPalette.onlineIndicator : GramgramPalette.secondaryLabel)
+                    )
+            }
+
+            Text(dialog.title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(primaryFg)
+                .lineLimit(1)
+
+            if dialog.isVerified {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(isSelected ? .white : GramgramPalette.iMessageBlue)
+            }
+
+            if let customEmojiId = dialog.emojiStatusCustomEmojiId, let store {
+                CustomEmojiInlineIconView(
+                    store: store,
+                    customEmojiId: customEmojiId,
+                    size: 14,
+                    allowsAnimation: false
+                )
+            } else if dialog.isPremium {
+                TelegramPremiumStarBadge(
+                    size: 12,
+                    monochromeTint: isSelected ? .white : nil
+                )
+            }
+
+            if dialog.isScam || dialog.isFake {
+                Text(dialog.isScam ? "SCAM" : "FAKE")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(isSelected ? .white : GramgramPalette.destructive)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .strokeBorder(isSelected ? .white : GramgramPalette.destructive, lineWidth: 1)
+                    )
+            }
+
+            if dialog.isMuted {
+                AnimatedSymbolIcon(
+                    systemName: "bell.slash.fill",
+                    preset: .muteBellSlash,
+                    trigger: dialog.isMuted,
+                    size: 10,
+                    weight: .medium,
+                    foreground: isSelected ? GramgramPalette.sidebarSelectionSecondaryText : GramgramPalette.tertiaryLabel
+                )
+            }
+
+            Spacer(minLength: GramgramSpacing.xs)
+
+            if dialog.lastMessageIsOutgoing, dialog.draftText.isEmpty, let status = dialog.lastMessageDeliveryStatus {
+                TelegramReadCheckmarksView(
+                    status: status,
+                    size: 10,
+                    tint: isSelected ? GramgramPalette.sidebarSelectionSecondaryText : GramgramPalette.iMessageBlue
+                )
+            }
+
+            if !dialog.formattedLastActivity.isEmpty {
+                Text(dialog.formattedLastActivity)
+                    .font(.system(size: 12, weight: .regular).monospacedDigit())
+                    .foregroundStyle(secondaryFg)
+            }
+        }
+    }
+
 
 }
