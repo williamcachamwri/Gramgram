@@ -2360,5 +2360,70 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    private func submitComposerText() {
+        guard hasTextToSend else { return }
+        if store.editingMessageId == nil,
+           let chatId = store.selectedChatId,
+           store.activeSlowModeExpiresAt(for: chatId) != nil,
+           case .standard = armedDeliveryOption
+        {
+            slowModeShakeTrigger &+= 1
+            return
+        }
+        storeSyncDebounceTask?.cancel()
+        sendPulseTrigger &+= 1
+        isSlashCommandsPinnedOpen = false
+        mentionResults = []
+
+        let usesSpecialSend = (armedDeliveryOption != .standard || store.composerSendWithSpoiler)
+            && store.editingMessageId == nil
+
+        if usesSpecialSend, let chatId = store.selectedChatId {
+            let trimmed = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            let replyId = store.activeReplyTarget?.messageId
+            let replyQuote = store.activeReplyTarget?.quoteText
+            let spoiler = store.composerSendWithSpoiler
+            let delivery = armedDeliveryOption
+
+            draftInput = ""
+            store.composerText = ""
+            store.composerSendWithSpoiler = false
+            armedDeliveryOption = .standard
+            store.cancelTransientInteraction()
+            store.saveDraft(for: chatId, text: "", replyToMessageId: nil)
+
+            let isSilent: Bool
+            let scheduledDate: Date?
+            switch delivery {
+            case .standard:
+                isSilent = false
+                scheduledDate = nil
+            case .silent:
+                isSilent = true
+                scheduledDate = nil
+            case .scheduled(let date):
+                isSilent = false
+                scheduledDate = date
+            }
+
+            Task {
+                await store.sendTextScheduledOrSilent(
+                    trimmed,
+                    chatId: chatId,
+                    disableNotification: isSilent,
+                    scheduleDate: scheduledDate,
+                    hasSpoiler: spoiler,
+                    replyToMessageId: replyId,
+                    replyQuoteText: replyQuote
+                )
+            }
+        } else {
+            storeSyncDebounceTask?.cancel()
+            store.composerText = draftInput
+            draftInput = ""
+            store.commitComposerSubmission()
+        }
+    }
+
 
 }
