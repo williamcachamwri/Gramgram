@@ -340,5 +340,235 @@ public struct MessageBubbleRowView: View, Equatable {
             .frame(maxWidth: .infinity)
     }
 
+    // MARK: - Primary Outgoing / Incoming / Channel Post Row
+
+    private var messageClusterRow: some View {
+        let message = primaryMessage
+        let tail = tailMessage
+        let inter = interactionMessage
+        let isOutgoing = message.isOutgoing
+        let isFailed = isOutgoing && tail.deliveryStatus == .failed
+        let showGroupAvatarColumn = !isOutgoing && isGroupOrChannel && !message.isChannelPost
+        let maxBubbleWidth: CGFloat = message.isChannelPost ? 412 : 392
+        let topClusterGap: CGFloat = (showsDateHeader != nil) ? 2 : (isFirstInGroup ? 8 : 2)
+        let tapbackTopReserve: CGFloat = (usesCornerTapbackOverlay && !isFramelessPayload) ? 8 : 0
+
+        return HStack(alignment: .center, spacing: 10) {
+            if isSelectionMode {
+                selectionCheckmarkButton()
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+
+            VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 2) {
+                if isForumChat,
+                   selectedForumTopicId == nil,
+                   isFirstInGroup,
+                   let topicId = message.forumTopicId,
+                   let topicName = message.forumTopicName,
+                   !topicName.isEmpty {
+                    forumTopicJumpPill(topicId: topicId, topicName: topicName)
+                        .padding(.leading, showGroupAvatarColumn ? 40 : 4)
+                        .padding(.bottom, 2)
+                }
+
+                HStack(alignment: .bottom, spacing: 6) {
+                    if isOutgoing {
+                        Spacer(minLength: 48)
+                    } else if showGroupAvatarColumn {
+                        if isLastInGroup {
+                            SenderAvatarLeafView(
+                                store: store,
+                                peerID: message.senderUserId ?? message.senderChatId ?? message.chatId,
+                                title: message.senderName,
+                                avatarFileId: message.senderAvatarFileId,
+                                colorSlot: message.senderColorSlot,
+                                onTap: {
+                                    if !isSelectionMode, let uid = message.senderUserId {
+                                        Task { _ = await store.openPrivateChat(userId: uid) }
+                                    }
+                                }
+                            )
+                        } else {
+                            Color.clear.frame(width: 28, height: 28)
+                        }
+                    }
+
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if isOutgoing && isHovered && !isSelectionMode {
+                            sideHoverAccessoryCluster(for: inter, isOutgoing: true)
+                                .padding(.bottom, 4)
+                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                        }
+
+                        bubbleAndMarkupStack(
+                            message: message,
+                            inter: inter,
+                            isOutgoing: isOutgoing,
+                            maxBubbleWidth: maxBubbleWidth,
+                            tapbackTopReserve: tapbackTopReserve
+                        )
+                        .onDisappear {
+                            if rightClickRegistry?.hoveredMessages?.first?.id == message.id {
+                                rightClickRegistry?.hoveredMessages = nil
+                            }
+                        }
+
+                        if !isOutgoing && isHovered && !isSelectionMode {
+                            sideHoverAccessoryCluster(for: inter, isOutgoing: false)
+                                .padding(.bottom, 4)
+                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onHover { hovering in
+                        if store.isUserLiveScrolling || isSelectionMode {
+                            if isHovered { isHovered = false }
+                            if rightClickRegistry?.hoveredMessages?.first?.id == message.id {
+                                rightClickRegistry?.hoveredMessages = nil
+                            }
+                            return
+                        }
+                        if hovering {
+                            rightClickRegistry?.hoveredMessages = messages
+                        } else if rightClickRegistry?.hoveredMessages?.first?.id == message.id {
+                            rightClickRegistry?.hoveredMessages = nil
+                        }
+                        if isHovered != hovering {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                isHovered = hovering
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        fallbackContextMenuItems(for: inter)
+                    }
+
+                    if isFailed {
+                        Button {
+                            isFailedRetryPopoverPresented.toggle()
+                        } label: {
+                            AnimatedSymbolIcon(
+                                systemName: "exclamationmark.circle.fill",
+                                preset: .attentionWiggle,
+                                trigger: tail.id,
+                                size: 19,
+                                weight: .semibold,
+                                foreground: GramgramPalette.destructive
+                            )
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .focusEffectDisabled()
+                        .padding(.bottom, 5)
+                        .help("Message failed to send — Click to retry or delete")
+                        .popover(isPresented: $isFailedRetryPopoverPresented, arrowEdge: .bottom) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Button {
+                                    isFailedRetryPopoverPresented = false
+                                    let ids = messages.filter { $0.deliveryStatus == .failed }.map(\.id)
+                                    let retryIds = ids.isEmpty ? [tail.id] : ids
+                                    Task { await store.resendFailedMessages(chatId: tail.chatId, messageIds: retryIds) }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "arrow.clockwise")
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                                            .frame(width: 16)
+                                        Text("Try Again")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(GramgramPalette.primaryLabel)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+
+                                Divider().padding(.vertical, 2)
+
+                                Button {
+                                    isFailedRetryPopoverPresented = false
+                                    let ids = messages.map(\.id)
+                                    Task { await store.deleteMessages(chatId: tail.chatId, messageIds: ids, revoke: false) }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .foregroundStyle(GramgramPalette.destructive)
+                                            .frame(width: 16)
+                                        Text("Delete Message")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(GramgramPalette.destructive)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(6)
+                            .frame(width: 176)
+                        }
+                    }
+
+                    if !isOutgoing {
+                        Spacer(minLength: 48)
+                    }
+                }
+
+                if showsExteriorReactionStripBelowBubble {
+                    reactionStrip(for: inter)
+                        .padding(.leading, showGroupAvatarColumn ? 34 : 0)
+                        .padding(.top, 2)
+                }
+
+                if isFailed {
+                    Text("Not Delivered")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(GramgramPalette.destructive)
+                        .padding(.trailing, 4)
+                        .padding(.top, 1)
+                } else if isOutgoing && isLatestOutgoingInChat {
+                    latestOutgoingStatusLabel(for: tail.deliveryStatus)
+                        .padding(.trailing, 4)
+                        .padding(.top, 2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
+            .allowsHitTesting(!isSelectionMode)
+        }
+        .padding(.top, topClusterGap)
+        .padding(.vertical, (isHighlighted || isSelectedForBatch) ? 4 : 0)
+        .padding(.horizontal, (isHighlighted || isSelectedForBatch) ? 6 : 0)
+        .background {
+            if isHighlighted || isSelectedForBatch {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(GramgramPalette.iMessageBlue.opacity(isSelectedForBatch ? 0.14 : 0.12))
+                    .overlay {
+                        if isHighlighted {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(GramgramPalette.iMessageBlue.opacity(0.42), lineWidth: 1)
+                        }
+                    }
+            }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            isSelectionMode
+                ? TapGesture().onEnded { toggleClusterSelection() }
+                : nil
+        )
+        .telegramOutgoingSendEntrance(
+            isActive: isRecentlySentEntrance,
+            isOutgoing: isOutgoing
+        )
+        .telegramParticleDisintegration(
+            isDisintegrating: isDisintegrating,
+            isOutgoing: isOutgoing,
+            seedId: message.stableRenderIdentity
+        )
+    }
+
 
 }
