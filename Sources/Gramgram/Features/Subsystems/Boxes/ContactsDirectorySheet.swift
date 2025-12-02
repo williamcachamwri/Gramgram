@@ -144,5 +144,48 @@ public struct ContactsDirectorySheet: View {
         }
     }
 
+    private var addContactFormSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            Text("New Contact")
+                .font(GramgramTypography.sectionTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            HStack(spacing: GramgramSpacing.sm) {
+                TextField("First Name", text: $newFirstName)
+                    .textFieldStyle(.roundedBorder)
+                    .font(GramgramTypography.bodyMessage)
+
+                TextField("Last Name", text: $newLastName)
+                    .textFieldStyle(.roundedBorder)
+                    .font(GramgramTypography.bodyMessage)
+            }
+
+            HStack(spacing: GramgramSpacing.sm) {
+                TextField("Phone (+1 415 555 0199)", text: $newPhoneNumber)
+                    .textFieldStyle(.roundedBorder)
+                    .font(GramgramTypography.bodyMessage)
+                    .onSubmit {
+                        submitNewContact()
+                    }
+
+                Button("Add") {
+                    submitNewContact()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .disabled(!canSubmitNewContact)
+            }
+
+            if let inlineErrorMessage {
+                Text(inlineErrorMessage)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.destructive)
+            }
+        }
+        .padding(GramgramSpacing.md)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
 
 }
