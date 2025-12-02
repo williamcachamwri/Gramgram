@@ -269,5 +269,63 @@ public struct StickerPackPanelView: View {
     }
 
     @ViewBuilder
+    private func emojiOrKeywordSearchSection(query: String) -> some View {
+        let matchingPacks = (installedSets + trendingSets).filter {
+            $0.title.localizedCaseInsensitiveContains(query) || $0.name.localizedCaseInsensitiveContains(query)
+        }
+
+        if !emojiMatchedStickers.isEmpty {
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                Text("Stickers for “\(query)”")
+                    .font(GramgramTypography.sectionLabel)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                LazyVGrid(columns: stickerGridColumns, spacing: GramgramSpacing.xs) {
+                    ForEach(emojiMatchedStickers) { sticker in
+                        stickerCell(sticker)
+                    }
+                }
+            }
+        }
+
+        ForEach(matchingPacks) { pack in
+            singleStickerSetSection(pack)
+        }
+
+        if emojiMatchedStickers.isEmpty && matchingPacks.isEmpty {
+            ContentUnavailableView(
+                "No Stickers Found",
+                systemImage: "sparkles.rectangle.stack",
+                description: Text("Try searching an emoji like 🔥, 😂, or ❤️ to find matching stickers.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 200)
+        }
+    }
+
+    private func stickerCell(_ sticker: StickerItem) -> some View {
+        AsyncStickerGridCellView(
+            sticker: sticker,
+            mainSlot: actions.resolveFileSlot(sticker.fileId),
+            thumbSlot: sticker.thumbnailFileId.map { actions.resolveFileSlot($0) },
+            onRequestDownload: { fileId, priority in
+                actions.requestDownloadFile(fileId, priority)
+            },
+            onSend: {
+                onAfterSendSticker()
+                Task {
+                    await actions.sendSticker(sticker)
+                }
+            },
+            onShowLoupe: {
+                loupeSticker = sticker
+            },
+            onOpenPack: {
+                if sticker.setId != 0 {
+                    actions.openStickerSetPreview(sticker.setId)
+                }
+            }
+        )
+    }
+
 
 }
