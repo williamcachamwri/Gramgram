@@ -485,3 +485,193 @@ public struct SendGiftCatalogSheetView: View {
     }
 }
 
+// MARK: - 2. Collectible / Received Gift Detail Sheet (Image 6 — 1:1 Apple Contacts + Liquid Glass)
+
+public struct ReceivedGiftDetailSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let gift: ReceivedPeerGiftItem
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    public init(store: GramgramStore, gift: ReceivedPeerGiftItem) {
+        self.store = store
+        self.gift = gift
+    }
+
+    private func colorFromRGB(_ rgb: Int?, fallback: Color) -> Color {
+        guard let rgb else { return fallback }
+        let r = Double((rgb >> 16) & 0xFF) / 255.0
+        let g = Double((rgb >> 8) & 0xFF) / 255.0
+        let b = Double(rgb & 0xFF) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
+
+    private func formatRarity(_ permille: Int?) -> String? {
+        guard let permille, permille > 0 else { return nil }
+        let pct = Double(permille) / 10.0
+        return pct < 1.0 ? String(format: "%.1f%%", pct) : String(format: "%.0f%%", pct)
+    }
+
+    public var body: some View {
+        let stickerSlot = gift.sticker.map { store.fileSlot(for: $0.fileId) }
+        let thumbSlot = gift.sticker?.thumbnailFileId.map { store.fileSlot(for: $0) }
+        let centerColor = colorFromRGB(gift.backdropCenterRGB, fallback: Color(red: 0.78, green: 0.46, blue: 0.24))
+        let edgeColor = colorFromRGB(gift.backdropEdgeRGB, fallback: Color(red: 0.52, green: 0.28, blue: 0.14))
+
+        VStack(spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                LinearGradient(
+                    colors: [centerColor, edgeColor],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                VStack(spacing: 8) {
+                    Group {
+                        if let st = gift.sticker, st.format == .tgs, let tgsURL = stickerSlot?.localURL {
+                            TgsAnimatedStickerView(
+                                tgsFileURL: tgsURL,
+                                fallbackThumbnailURL: thumbSlot?.localURL,
+                                minithumbnailData: st.minithumbnail?.jpegData,
+                                emoji: st.emoji
+                            )
+                        } else if let url = thumbSlot?.localURL ?? stickerSlot?.localURL,
+                                  let img = MinithumbnailImageDecoder.cachedImage(at: url, maxPixelSize: 220) ?? NSImage(contentsOf: url)
+                        {
+                            Image(nsImage: img)
+                                .resizable()
+                                .scaledToFit()
+                        } else {
+                            Text(gift.sticker?.emoji ?? "🎁")
+                                .font(.system(size: 64))
+                        }
+                    }
+                    .frame(width: 104, height: 104)
+                    .padding(.top, 22)
+
+                    Text(
+                        gift.collectibleNumber != nil
+                            ? "\(gift.title) #\((gift.collectibleNumber ?? 0).formatted(.number))"
+                            : gift.title
+                    )
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+
+                    Text(gift.isCollectible ? "Collectible Gift" : "Telegram Star Gift")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.84))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.white.opacity(0.18)))
+                        .padding(.bottom, 16)
+                }
+                .frame(maxWidth: .infinity)
+
+                HStack(spacing: 8) {
+                    if let exportUrl = gift.exportUrl {
+                        Menu {
+                            Button("Copy Collectible Link", systemImage: "link") {
+                                store.copyToPasteboard(exportUrl)
+                            }
+                            Button("Open in Browser", systemImage: "safari") {
+                                if let u = URL(string: exportUrl) { NSWorkspace.shared.open(u) }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Circle())
+                        }
+                        .menuStyle(.button)
+                        .menuIndicator(.hidden)
+                        .buttonStyle(.plain)
+                        .frame(width: 28, height: 28)
+                        .messagesCircularActionGlass()
+                    }
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .frame(width: 28, height: 28)
+                    .messagesCircularActionGlass()
+                }
+                .padding(12)
+            }
+
+            VStack(spacing: 14) {
+                VStack(spacing: 0) {
+                    attributeRow(label: "Owner", value: gift.ownerName, badge: nil)
+
+                    if let model = gift.modelName {
+                        Divider().opacity(0.35).padding(.leading, 14)
+                        attributeRow(label: "Model", value: model, badge: formatRarity(gift.modelRarityPermille))
+                    }
+
+                    if let symbol = gift.symbolName {
+                        Divider().opacity(0.35).padding(.leading, 14)
+                        attributeRow(label: "Symbol", value: symbol, badge: formatRarity(gift.symbolRarityPermille))
+                    }
+
+                    if let backdrop = gift.backdropName {
+                        Divider().opacity(0.35).padding(.leading, 14)
+                        attributeRow(label: "Backdrop", value: backdrop, badge: formatRarity(gift.backdropRarityPermille))
+                    }
+
+                    if let issued = gift.issuedCount, let total = gift.totalIssuedCount, total > 0 {
+                        Divider().opacity(0.35).padding(.leading, 14)
+                        attributeRow(
+                            label: "Availability",
+                            value: "\(issued.formatted(.number)) of \(total.formatted(.number)) issued",
+                            badge: nil
+                        )
+                    }
+
+                    if gift.starCount > 0 {
+                        Divider().opacity(0.35).padding(.leading, 14)
+                        attributeRow(label: "Value", value: "⭐ \(gift.starCount.formatted(.number)) Stars", badge: nil)
+                    }
+                }
+                .messagesInspectorGroupCard(cornerRadius: 14)
+
+                if !gift.messageText.isEmpty {
+                    Text("\"\(gift.messageText)\"")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .multilineTextAlignment(.center)
+                }
+
+                Button {
+                    dismiss()
+                } label: {
+                    Text("OK")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .adaptiveFunctionalGlass(
+                    in: Capsule(),
+                    interactive: true,
+                    tint: GramgramPalette.iMessageBlue,
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                )
+            }
+            .padding(18)
+        }
+        .frame(width: 356)
+    }
+
+
+}
