@@ -382,5 +382,75 @@ public enum MinithumbnailImageDecoder {
         )
     }
 
+    // MARK: - Synchronous Helpers (Pasteboard / Lightbox Export / AppKit Layer Fallback)
+
+    /// Decodes raw `Data` synchronously when already on an action handler (e.g. Copy Image) or warm in `NSCache`.
+    public static func decode(data: Data?, cacheKey customKey: String? = nil) -> NSImage? {
+        guard let data, !data.isEmpty else { return nil }
+        let key = customKey ?? "data-\(data.hashValue)-\(data.count)"
+        if let cached = pinnedThumbCache.object(forKey: key) {
+            return cached
+        }
+        let noSourceCache = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, noSourceCache),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, noSourceCache)
+        else {
+            if let fallback = NSImage(data: data) {
+                let estBytes = max(Int(fallback.size.width * fallback.size.height * 4), data.count, 1024)
+                pinnedThumbCache.setObject(fallback, forKey: key, cost: estBytes)
+                return fallback
+            }
+            return nil
+        }
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        pinnedThumbCache.setObject(image, forKey: key, cost: max(uncompressedByteCost(of: cgImage), data.count))
+        return image
+    }
+
+    /// Decodes a Base64-encoded TDLib `minithumbnail` payload into an `NSImage`.
+    public static func decode(base64String: String?) -> NSImage? {
+        guard let base64String, !base64String.isEmpty else { return nil }
+        let key = "b64-\(base64String.hashValue)"
+        if let cached = pinnedThumbCache.object(forKey: key) {
+            return cached
+        }
+        guard let data = Data(base64Encoded: base64String, options: .ignoreUnknownCharacters) else {
+            return nil
+        }
+        return decode(data: data, cacheKey: key)
+    }
+
+    /// Loads a static or first-frame `NSImage` synchronously when needed by Copy/Save actions.
+    public static func loadStaticImage(at url: URL?, maxPixelSize: Int? = nil) -> NSImage? {
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let resolvedMax = effectivePixelCap(maxPixelSize)
+        let tier = tierCache(forMaxPixels: resolvedMax)
+        let key = cacheKey(for: url, maxPixelSize: resolvedMax)
+        if let cached = tier.object(forKey: key) {
+            return cached
+        }
+
+        let noSourceCache = [kCGImageSourceShouldCache: false] as CFDictionary
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: resolvedMax,
+            kCGImageSourceShouldCache: false,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+
+        if let source = CGImageSourceCreateWithURL(url as CFURL, noSourceCache),
+           let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+               ?? CGImageSourceCreateImageAtIndex(source, 0, noSourceCache)
+        {
+            let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+            tier.setObject(image, forKey: key, cost: uncompressedByteCost(of: cgImage))
+            return image
+        }
+        return nil
+    }
+
+    /// Inspects frame count off `@MainActor` when checking animated GIF/WebP files.
+    @concurrent
 
 }
