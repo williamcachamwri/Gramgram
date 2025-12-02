@@ -159,5 +159,96 @@ public struct ChatFolderEditorSheet: View {
         }
     }
 
+    private var headerBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                Button("Cancel") {
+                    dismiss()
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .keyboardShortcut(.cancelAction)
+
+                Spacer()
+
+                Text(editingFolderId == nil ? "New Folder" : "Edit Folder")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                if isSaving {
+                    ProgressView().controlSize(.small)
+                }
+
+                Button("Save") {
+                    saveFolder()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSave)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.vertical, GramgramSpacing.md)
+        }
+    }
+
+    private var nameAndIconSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.md) {
+            HStack(spacing: GramgramSpacing.sm) {
+                TextField("Folder Name (up to 12 characters)", text: $detail.title)
+                    .textFieldStyle(.roundedBorder)
+                    .font(GramgramTypography.bodyMessage)
+
+                Text("\(detail.title.trimmingCharacters(in: .whitespacesAndNewlines).count)/12")
+                    .font(GramgramTypography.tabularMeta)
+                    .foregroundStyle(
+                        detail.title.trimmingCharacters(in: .whitespacesAndNewlines).count > 12
+                            ? GramgramPalette.destructive
+                            : GramgramPalette.secondaryLabel
+                    )
+            }
+
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: GramgramSpacing.xs), count: 5),
+                spacing: GramgramSpacing.xs
+            ) {
+                ForEach(Self.supportedIconNames, id: \.name) { entry in
+                    let isSelected = detail.iconName == entry.name
+                    Button {
+                        detail.iconName = entry.name
+                    } label: {
+                        HStack(spacing: GramgramSpacing.xxs) {
+                            Image(systemName: entry.symbol)
+                                .font(GramgramTypography.controlLabel)
+                            Text(entry.name)
+                                .font(GramgramTypography.captionMeta)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, GramgramSpacing.xs)
+                        .padding(.horizontal, GramgramSpacing.xs)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isSelected ? SubsystemTahoeStyle.messagesBlue.opacity(0.18) : Color.clear)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? SubsystemTahoeStyle.messagesBlue : Color.primary.opacity(0.08),
+                                    lineWidth: 0.75
+                                )
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(GramgramSpacing.md)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
 
 }
