@@ -1439,5 +1439,49 @@ public struct ChatInspectorColumnView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func groupMessagesByDateHeader(_ messages: [ChatMessage]) -> [InspectorDateSection] {
+        guard !messages.isEmpty else { return [] }
+        let calendar = Calendar.current
+        let currentYear = calendar.component(.year, from: Date())
+        var sections: [InspectorDateSection] = []
+
+        for msg in messages {
+            let comps = calendar.dateComponents([.year, .month, .day], from: msg.timestamp)
+            let key = "\(comps.year ?? 0)-\(comps.month ?? 0)-\(comps.day ?? 0)"
+            if let lastIdx = sections.indices.last, sections[lastIdx].id == key {
+                sections[lastIdx].messages.append(msg)
+            } else {
+                let msgYear = comps.year ?? currentYear
+                let title: String
+                if msgYear == currentYear {
+                    title = msg.timestamp.formatted(.dateTime.month(.wide).day())
+                } else {
+                    title = msg.timestamp.formatted(.dateTime.month(.wide).day().year())
+                }
+                sections.append(InspectorDateSection(id: key, title: title, messages: [msg]))
+            }
+        }
+        return sections
+    }
+
+    private func extractURLString(from msg: ChatMessage) -> String? {
+        if case .text(_, let webPage?) = msg.content, !webPage.url.isEmpty {
+            return webPage.url
+        }
+        for span in msg.formattedText.entities {
+            switch span.kind {
+            case .textUrl(let raw):
+                return raw
+            case .url:
+                if let sub = span.substring(in: msg.formattedText.text) {
+                    return sub.hasPrefix("http") ? sub : "https://\(sub)"
+                }
+            default:
+                break
+            }
+        }
+        return nil
+    }
+
 
 }
