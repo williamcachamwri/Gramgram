@@ -655,3 +655,73 @@ extension VoiceRecordingComposerBarView {
     }
 }
 
+extension MediaLightboxController {
+    public static func makeLightboxItem(
+        from message: ChatMessage,
+        store: GramgramStore
+    ) -> (item: MediaLightboxItem, slot: FileTransferSlot?)? {
+        guard message.selfDestructSeconds == nil, message.isExpiredSelfDestruct != true else { return nil }
+        switch message.content {
+        case .photo(let photo, let caption):
+            let best = photo.bestDisplayVariant
+            let slot = best.map { store.fileSlot(for: $0.fileId) }
+            let item = MediaLightboxItem(
+                id: "msg-\(message.id)",
+                fileID: best?.fileId,
+                thumbnailFileID: photo.previewVariant?.fileId,
+                kind: .photo,
+                localFileURL: slot?.localURL ?? store.fileURL(for: photo.previewVariant?.fileId),
+                minithumbnailData: photo.minithumbnail?.jpegData,
+                pixelWidth: best?.width ?? 1280,
+                pixelHeight: best?.height ?? 960,
+                caption: caption.text,
+                senderName: message.senderName,
+                timestamp: message.timestamp
+            )
+            return (item, slot)
+
+        case .video(let video, let caption):
+            let slot = store.fileSlot(for: video.fileId)
+            let item = MediaLightboxItem(
+                id: "msg-\(message.id)",
+                fileID: video.fileId,
+                thumbnailFileID: video.thumbnailFileId,
+                kind: .video,
+                localFileURL: slot.localURL,
+                minithumbnailData: video.minithumbnail?.jpegData,
+                pixelWidth: video.width,
+                pixelHeight: video.height,
+                durationSeconds: video.durationSeconds,
+                caption: caption.text,
+                senderName: message.senderName,
+                timestamp: message.timestamp
+            )
+            return (item, slot)
+
+        case .animation(let anim, let caption):
+            let slot = store.fileSlot(for: anim.fileId)
+            let item = MediaLightboxItem(
+                id: "msg-\(message.id)",
+                fileID: anim.fileId,
+                thumbnailFileID: anim.thumbnailFileId,
+                kind: .animation,
+                localFileURL: slot.localURL,
+                minithumbnailData: anim.minithumbnail?.jpegData,
+                pixelWidth: anim.width,
+                pixelHeight: anim.height,
+                durationSeconds: anim.durationSeconds,
+                caption: caption.text,
+                senderName: message.senderName,
+                timestamp: message.timestamp
+            )
+            return (item, slot)
+
+        default:
+            return nil
+        }
+    }
+
+    /// Presents a `ChatMessage` (photo, animation, or video) inside `MediaLightboxWindowView` with full-conversation
+    /// `←` / `→` gallery navigation (`P0.4`: pre-populates surrounding chat media immediately + hydrates TDLib history).
+
+}
