@@ -177,5 +177,63 @@ public struct RoundVideoNoteView: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    private var timeBadgeText: String {
+        let displaySeconds: Int = if isActiveUnmuted {
+            max(0, durationSeconds - Int((Double(durationSeconds) * activeProgress).rounded(.down)))
+        } else {
+            durationSeconds
+        }
+        return String(format: "%d:%02d", displaySeconds / 60, displaySeconds % 60)
+    }
+
+    private func handleTap() {
+        if isActiveUnmuted {
+            stopActivePlayback()
+        } else if let url = resolvedVideoURL, isReadyOnDisk {
+            startActiveUnmutedPlayback(url: url)
+        } else {
+            pendingUnmuteAfterDownload = true
+            onRequestDownload?()
+        }
+    }
+
+    private func startActiveUnmutedPlayback(url: URL) {
+        AudioPlaybackController.shared.stop()
+        stopActivePlayback()
+
+        let item = AVPlayerItem(url: url)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = false
+        self.activePlayer = player
+        self.activeProgress = 0
+        self.isActiveUnmuted = true
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                stopActivePlayback()
+            }
+        }
+
+        player.playImmediately(atRate: Float(activeSpeed.rawValue))
+        let fallbackTotal = Double(max(durationSeconds, 1))
+        progressObserverTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { break }
+                let current = player.currentTime().seconds
+                let total = (item.duration.seconds.isFinite && item.duration.seconds > 0)
+                    ? item.duration.seconds
+                    : fallbackTotal
+                if current.isFinite && total > 0 {
+                    activeProgress = min(max(current / total, 0), 1)
+                }
+            }
+        }
+    }
+
 
 }
