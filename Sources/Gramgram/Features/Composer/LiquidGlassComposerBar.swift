@@ -442,5 +442,87 @@ public struct LiquidGlassComposerBar: View {
         .help((hasWebAppURL || opensMainWebApp) ? "Open \(dialog.title) Mini App" : "Bot Commands Menu")
     }
 
+    // MARK: - Symmetrical 2-Button Broadcast Channel `Mute` & `Discussion` Liquid Glass Bar
+
+    @ViewBuilder
+    private func broadcastChannelSubscriberBar(for dialog: DialogSummary) -> some View {
+        let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
+        let hasDiscussion = dialog.hasLinkedDiscussion
+            || (dialog.linkedDiscussionChatId ?? 0) != 0
+            || (store.activePeerFullInfo?.linkedChatId ?? 0) != 0
+
+        if !dialog.isMember {
+            Button {
+                Task { await store.joinActiveChat() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("Join Channel")
+                        .font(.system(size: 13.5, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(GramgramPalette.iMessageBlue)
+            .focusEffectDisabled()
+        } else {
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await store.toggleMuteDialog(dialog.id) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: dialog.isMuted ? "bell.fill" : "bell.slash.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(dialog.isMuted ? "Unmute" : "Mute")
+                                .font(.system(size: 13.5, weight: .semibold))
+                        }
+                        .foregroundStyle(chromeFg)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .focusEffectDisabled()
+                    .adaptiveFunctionalGlass(
+                        in: Capsule(),
+                        variant: .regular,
+                        interactive: true,
+                        reduceTransparency: reduceTransparency,
+                        highContrast: contrast == .increased
+                    )
+
+                    Button {
+                        Task { await store.openChannelDiscussion(for: dialog.id) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(hasDiscussion ? GramgramPalette.iMessageBlue : chromeFg)
+                            Text("Discussion")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(chromeFg)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .focusEffectDisabled()
+                    .adaptiveFunctionalGlass(
+                        in: Capsule(),
+                        variant: .regular,
+                        interactive: true,
+                        tint: hasDiscussion ? GramgramPalette.iMessageBlue.opacity(0.18) : nil,
+                        reduceTransparency: reduceTransparency,
+                        highContrast: contrast == .increased
+                    )
+                }
+            }
+        }
+    }
+
 
 }
