@@ -458,5 +458,56 @@ public struct MyProfileContactsSheetView: View {
         .subsystemGroupCard(cornerRadius: 14)
     }
 
+    // MARK: - Card 1 (`Profile Photo & Story` — matching `"Shared Name and Photo ›"` in `Contacts.app`)
+
+    private var profilePhotoAndStoryCard: some View {
+        Menu {
+            Button {
+                pickAndUpdateProfilePhoto()
+            } label: {
+                Label("Change Profile Photo…", systemImage: "camera")
+            }
+
+            Button {
+                pickStoryMediaFile()
+            } label: {
+                Label("Post Photo or Video Story…", systemImage: "plus.circle")
+            }
+        } label: {
+            HStack(spacing: GramgramSpacing.sm) {
+                PeerAvatarView(
+                    peerID: user?.id ?? 0,
+                    title: user?.fullName ?? "Me",
+                    avatarURL: store.currentUserAvatarURL,
+                    size: 32,
+                    overridePalette: user.map { TelegramPeerColor(slot: $0.colorSlot) }
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Profile Photo & Story")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    Text("Click to change photo or post a story")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
 
 }
