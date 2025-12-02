@@ -570,5 +570,69 @@ public struct MessageBubbleRowView: View, Equatable {
         )
     }
 
+    // MARK: - Unified Pixel-Aligned Bubble + Bot Liquid Glass Markup Stack
+
+    @ViewBuilder
+    private func bubbleAndMarkupStack(
+        message: ChatMessage,
+        inter: ChatMessage,
+        isOutgoing: Bool,
+        maxBubbleWidth: CGFloat,
+        tapbackTopReserve: CGFloat
+    ) -> some View {
+        let markupMessage = !tailMessage.inlineKeyboardRows.isEmpty ? tailMessage : inter
+        let decoratedBubble = bubbleOrMediaContent(
+            for: message,
+            inter: inter,
+            expandsToUnifiedMarkupWidth: hasAttachedMarkupRows
+        )
+        .padding(.top, tapbackTopReserve)
+        .offset(x: dragOffsetX)
+        .overlay(alignment: .trailing) {
+            Image(systemName: "arrowshape.turn.up.left.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .offset(x: 26)
+                .scaleEffect(min(1.0, abs(dragOffsetX) / 36.0))
+                .opacity(abs(dragOffsetX) > 8 ? min(1.0, abs(dragOffsetX) / 32.0) : 0)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: isOutgoing ? .topLeading : .topTrailing) {
+            if usesCornerTapbackOverlay {
+                cornerTapbackOverlay(for: inter)
+                    .offset(
+                        x: isFramelessPayload ? (isOutgoing ? 6 : -6) : (isOutgoing ? -4 : 4),
+                        y: isFramelessPayload ? 6 : 0
+                    )
+            }
+        }
+        .onTapGesture(count: 2) {
+            if !isSelectionMode && store.effectivePermissions(for: message.chatId).canSendBasicMessages {
+                onReply(inter)
+            }
+        }
+        .gesture(
+            (isSelectionMode
+                || messages.contains(where: { !$0.text.isEmpty })
+                || !store.effectivePermissions(for: message.chatId).canSendBasicMessages)
+                ? nil
+                : replyDragGesture
+        )
+
+        if hasAttachedMarkupRows {
+            UnifiedBubbleAndMarkupStackLayout(maxWidth: maxBubbleWidth, spacing: 4) {
+                decoratedBubble
+
+                ForEach(Array(activeInlineKeyboardRows.enumerated()), id: \.offset) { _, row in
+                    inlineKeyboardRowView(row: row, message: markupMessage)
+                }
+            }
+        } else {
+            MaxWidthIntrinsicLayout(maxWidth: maxBubbleWidth) {
+                decoratedBubble
+            }
+        }
+    }
+
 
 }
