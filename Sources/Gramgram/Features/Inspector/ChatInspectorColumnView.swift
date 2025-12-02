@@ -459,5 +459,91 @@ public struct ChatInspectorColumnView: View {
         .help("Launch \(dialog.title) Mini Web App")
     }
 
+    private func circular44IconButton(
+        systemImage: String,
+        helpText: String,
+        isEnabled: Bool,
+        isHighlighted: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(
+                    !isEnabled
+                        ? GramgramPalette.tertiaryLabel
+                        : (isHighlighted ? GramgramPalette.iMessageBlue : GramgramPalette.primaryLabel)
+                )
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .disabled(!isEnabled)
+        .messagesCircularActionGlass(interactive: isEnabled)
+        .help(helpText)
+        .accessibilityLabel(helpText)
+    }
+
+    private func more44CircularMenuButton(for dialog: DialogSummary, fullInfo: PeerFullInfo?) -> some View {
+        Menu {
+            if dialog.kind.isGroupOrChannel && store.canManageGroupOrChannel(dialog) {
+                Button {
+                    store.managePeerChatTarget = ManagePeerChatTarget(chatId: dialog.id, initialSection: .overview)
+                } label: {
+                    Label(dialog.kind == .channel ? "Manage Channel…" : "Manage Group…", systemImage: "slider.horizontal.3")
+                }
+            }
+
+            if dialog.kind.isGroupOrChannel && fullInfo?.canGetStatistics == true {
+                Button {
+                    router.present(.channelStatistics(chatId: dialog.id))
+                } label: {
+                    Label("Statistics…", systemImage: "chart.xyaxis.line")
+                }
+            }
+
+            Button {
+                router.present(.exportChatHistory(chatId: dialog.id))
+            } label: {
+                Label("Export Chat History…", systemImage: "square.and.arrow.up")
+            }
+
+            if !dialog.handle.isEmpty {
+                let clean = dialog.handle.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                Button {
+                    store.copyToPasteboard("https://t.me/\(clean)")
+                } label: {
+                    Label("Copy Profile Link", systemImage: "link")
+                }
+            }
+
+            Divider()
+
+            if dialog.kind != .savedMessages {
+                Button(role: .destructive) {
+                    store.reportTargetChatId = dialog.id
+                } label: {
+                    Label("Report…", systemImage: "exclamationmark.circle")
+                }
+            }
+
+            Button(role: .destructive) {
+                isConfirmingClearHistory = true
+            } label: {
+                Label("Clear History…", systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .frame(width: 44, height: 44)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .messagesCircularActionGlass()
+        .help("More Actions")
+        .accessibilityLabel("More Actions")
+    }
+
 
 }
