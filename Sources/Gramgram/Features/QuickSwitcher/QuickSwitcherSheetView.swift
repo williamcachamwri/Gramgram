@@ -211,5 +211,31 @@ public struct QuickSwitcherSheetView: View {
         .buttonStyle(.plain)
     }
 
+    private func commitSelection() {
+        let targets = matchingTargets
+        guard targets.indices.contains(highlightedIndex) else { return }
+        activate(targets[highlightedIndex])
+    }
 
+    private func activate(_ target: SwitcherTarget) {
+        switch target {
+        case .dialog(let dialog):
+            if dialog.isArchived {
+                store.selectedChatList = .archive
+            } else if dialog.sortOrder(in: store.selectedChatList) == 0 {
+                store.selectedChatList = .main
+            }
+            store.selectedChatId = dialog.id
+            dismiss()
+
+        case .contact(let contact):
+            Task {
+                if let chatId = await store.openPrivateChat(userId: contact.id) {
+                    store.selectedChatList = .main
+                    store.selectedChatId = chatId
+                    dismiss()
+                }
+            }
+        }
+    }
 }
