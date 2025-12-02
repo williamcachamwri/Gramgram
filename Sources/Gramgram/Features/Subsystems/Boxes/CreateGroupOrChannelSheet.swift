@@ -305,5 +305,117 @@ public struct CreateGroupOrChannelSheet: View {
 
     // MARK: - Clean Apple Contacts-Style Avatar + Flush Title/Description Card
 
+    private var avatarAndIdentityHeroCard: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 6) {
+                Button {
+                    chooseAvatarImage()
+                } label: {
+                    ZStack(alignment: .bottomTrailing) {
+                        if let preview = selectedAvatarPreview {
+                            Image(nsImage: preview)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 72, height: 72)
+                                .clipShape(Circle())
+                        } else if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            PeerAvatarView(
+                                peerID: Int64(abs(title.hashValue % 10_000) + 1),
+                                title: title,
+                                avatarURL: nil,
+                                size: 72,
+                                overridePalette: TelegramPeerColor(slot: .blue),
+                                isDecorative: true
+                            )
+                        } else {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                GramgramPalette.iMessageBlue.opacity(0.24),
+                                                GramgramPalette.iMessageBlue.opacity(0.10)
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                Image(systemName: mode.symbolName)
+                                    .font(.system(size: 26, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                            }
+                            .frame(width: 72, height: 72)
+                        }
+
+                        ZStack {
+                            Circle()
+                                .fill(GramgramPalette.iMessageBlue)
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(width: 24, height: 24)
+                    }
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .help("Choose Photo")
+
+                Text(mode.subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.top, 4)
+
+            VStack(alignment: .leading, spacing: 0) {
+                TextField(mode.namePlaceholder, text: $title)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14, weight: .medium))
+                    .focused($isTitleFieldFocused)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+
+                if mode != .basicGroup {
+                    Divider()
+                        .opacity(0.45)
+                        .padding(.leading, 14)
+
+                    TextField("Description (Optional)", text: $aboutDescription, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13.5))
+                        .lineLimit(1...3)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                }
+
+                if mode == .supergroup {
+                    Divider()
+                        .opacity(0.45)
+                        .padding(.leading, 14)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Forum Topics")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Text("Split discussions into dedicated topic threads")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $enableForumTopics)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .tint(GramgramPalette.iMessageBlue)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 14)
+        }
+    }
+
 
 }
