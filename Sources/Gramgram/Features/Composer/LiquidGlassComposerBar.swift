@@ -1011,5 +1011,56 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
+    // MARK: - Live `@gif` Inline Bot Strip
+
+    private func inlineGifBotStrip(query: String) -> some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            HStack(spacing: GramgramSpacing.xs) {
+                Image(systemName: "photo.badge.play")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                Text(query.isEmpty ? "Live @gif — type an emoji or keyword…" : "Live @gif results for \"\(query)\"")
+                    .font(GramgramTypography.sectionLabel)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                if store.isSearchingInlineGifs {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
+            }
+
+            if !store.inlineGifResults.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        ForEach(store.inlineGifResults.prefix(16)) { result in
+                            InlineGifStripCellView(
+                                store: store,
+                                result: result,
+                                onSelect: {
+                                    storeSyncDebounceTask?.cancel()
+                                    draftInput = ""
+                                    store.composerText = ""
+                                    if let chatId = store.selectedChatId {
+                                        store.saveDraft(for: chatId, text: "", replyToMessageId: nil)
+                                    }
+                                    Task { await store.sendInlineGif(result) }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        .padding(GramgramSpacing.sm)
+        .adaptiveFunctionalGlass(
+            in: .rect(cornerRadius: 14),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
