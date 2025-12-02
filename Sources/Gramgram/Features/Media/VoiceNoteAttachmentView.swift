@@ -75,5 +75,49 @@ public struct VoiceNoteAttachmentView: View {
         self.onRequestDownload = onRequestDownload
     }
 
+    private var iMessageBlue: Color {
+        GramgramPalette.iMessageBlue
+    }
+
+    private var isAudioTrack: Bool {
+        if let audioTitle, !audioTitle.isEmpty {
+            return true
+        }
+        return false
+    }
+
+    private var isActiveItem: Bool {
+        playback.activeItemID == itemID
+    }
+
+    private var isCurrentlyPlaying: Bool {
+        isActiveItem && playback.isPlaying
+    }
+
+    private var displayFraction: Double {
+        if let scrubOverrideFraction {
+            return scrubOverrideFraction
+        }
+        return isActiveItem ? playback.normalizedProgress : 0
+    }
+
+    private var resolvedLocalURL: URL? {
+        localFileURL ?? primarySlot?.localURL
+    }
+
+    private var resolvedTotalBytes: Int64 {
+        if let slot = primarySlot, slot.state.expectedSize > 0 {
+            return slot.state.expectedSize
+        }
+        return audioByteSize ?? 0
+    }
+
+    private var resolvedDownloadedBytes: Int64 {
+        if let slot = primarySlot, slot.state.downloadedSize > 0 {
+            return slot.state.downloadedSize
+        }
+        return 0
+    }
+
 
 }
