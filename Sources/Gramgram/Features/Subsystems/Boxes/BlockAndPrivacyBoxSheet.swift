@@ -171,5 +171,52 @@ public struct BlockAndPrivacyBoxSheet: View {
         }
     }
 
+    private func privacyRuleRow(for spec: PrivacySettingSpec) -> some View {
+        let currentMode = rulesByKey[spec.key]?.mode ?? .allowContacts
+
+        return HStack(spacing: GramgramSpacing.sm) {
+            Image(systemName: spec.symbolName)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spec.title)
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                Text(spec.subtitle)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+
+            Spacer()
+
+            Picker(
+                spec.title,
+                selection: Binding(
+                    get: { currentMode },
+                    set: { newMode in
+                        rulesByKey[spec.key] = PrivacyRuleSummary(settingKey: spec.key, mode: newMode)
+                        Task {
+                            do {
+                                try await store.updatePrivacyRule(settingKey: spec.key, mode: newMode)
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                        }
+                    }
+                )
+            ) {
+                ForEach(PrivacyRuleMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 146)
+        }
+        .padding(.horizontal, GramgramSpacing.md)
+        .padding(.vertical, GramgramSpacing.sm)
+    }
+
 
 }
