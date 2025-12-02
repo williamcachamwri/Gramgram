@@ -42,3 +42,89 @@ public enum ChatExportFormat: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Media and metadata filter flags mirroring `Export::MediaSettings` in `tdesktop/Telegram/SourceFiles/export/export_settings.h`.
+public struct ChatExportOptions: Hashable, Sendable {
+    public var format: ChatExportFormat
+    public var includeTextMessages: Bool
+    public var includeMediaDescriptions: Bool
+    public var includeReactions: Bool
+    public var includeReplyReferences: Bool
+    public var fromDate: Date?
+    public var toDate: Date?
+
+    public init(
+        format: ChatExportFormat = .html,
+        includeTextMessages: Bool = true,
+        includeMediaDescriptions: Bool = true,
+        includeReactions: Bool = true,
+        includeReplyReferences: Bool = true,
+        fromDate: Date? = nil,
+        toDate: Date? = nil
+    ) {
+        self.format = format
+        self.includeTextMessages = includeTextMessages
+        self.includeMediaDescriptions = includeMediaDescriptions
+        self.includeReactions = includeReactions
+        self.includeReplyReferences = includeReplyReferences
+        self.fromDate = fromDate
+        self.toDate = toDate
+    }
+}
+
+/// Normalized, `Sendable` snapshot of a real TDLib message serialized by `ChatExportEngine`.
+public struct ExportableMessageItem: Identifiable, Codable, Hashable, Sendable {
+    public struct ReactionEntry: Codable, Hashable, Sendable {
+        public let emoji: String
+        public let count: Int
+
+        public init(emoji: String, count: Int) {
+            self.emoji = emoji
+            self.count = count
+        }
+    }
+
+    public let id: Int64
+    public let timestamp: Date
+    public let editedAt: Date?
+    public let senderName: String
+    public let senderIdentifier: String
+    public let isOutgoing: Bool
+    public let text: String
+    public let mediaSummary: String?
+    public let localMediaPath: String?
+    public let replyToMessageId: Int64?
+    public let forwardedFrom: String?
+    public let reactions: [ReactionEntry]
+    public let viewsCount: Int?
+
+    public init(
+        id: Int64,
+        timestamp: Date,
+        editedAt: Date? = nil,
+        senderName: String,
+        senderIdentifier: String,
+        isOutgoing: Bool,
+        text: String,
+        mediaSummary: String? = nil,
+        localMediaPath: String? = nil,
+        replyToMessageId: Int64? = nil,
+        forwardedFrom: String? = nil,
+        reactions: [ReactionEntry] = [],
+        viewsCount: Int? = nil
+    ) {
+        self.id = id
+        self.timestamp = timestamp
+        self.editedAt = editedAt
+        self.senderName = senderName
+        self.senderIdentifier = senderIdentifier
+        self.isOutgoing = isOutgoing
+        self.text = text
+        self.mediaSummary = mediaSummary
+        self.localMediaPath = localMediaPath
+        self.replyToMessageId = replyToMessageId
+        self.forwardedFrom = forwardedFrom
+        self.reactions = reactions
+        self.viewsCount = viewsCount
+    }
+}
+
+/// Real chat history serializer porting `tdesktop/Telegram/SourceFiles/export/output/` to native Swift 6.
