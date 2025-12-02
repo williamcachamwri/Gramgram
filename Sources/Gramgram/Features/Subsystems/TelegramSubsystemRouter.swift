@@ -1,0 +1,50 @@
+import Foundation
+import SwiftUI
+
+/// Unified payload enum allowing `@desktop-shell` to present any ported `tdesktop` subsystem modal
+/// through a single `.sheet(item:)` modifier without stacking competing boolean sheet modifiers.
+public enum TelegramSubsystemSheet: Identifiable, Hashable, Sendable {
+    case contactsDirectory
+    case createGroupOrChannel(mode: GroupOrChannelCreationMode = .basicGroup)
+    case chatFolderEditor(editingFolderId: Int32? = nil)
+    case forwardDestination(messages: [ChatMessage]? = nil)
+    case createPoll(chatId: Int64? = nil)
+    case blockAndPrivacy
+    case callsHistory
+    case preSendMediaEditor(payload: MediaEditPayload)
+    case channelStatistics(chatId: Int64? = nil)
+    case chatHistoryExport(chatId: Int64? = nil)
+    case instantViewReader(url: String = "")
+    case paymentsAndPassport(initialTab: PaymentsAndPassportSheet.Tab = .starsAndPayments)
+
+    public var id: String {
+        switch self {
+        case .contactsDirectory:
+            "contacts-directory"
+        case .createGroupOrChannel(let mode):
+            "create-peer-\(mode.rawValue)"
+        case .chatFolderEditor(let folderId):
+            "folder-editor-\(folderId.map(String.init) ?? "new")"
+        case .forwardDestination:
+            "forward-destination"
+        case .createPoll(let chatId):
+            "create-poll-\(chatId.map(String.init) ?? "active")"
+        case .blockAndPrivacy:
+            "block-and-privacy"
+        case .callsHistory:
+            "calls-history"
+        case .preSendMediaEditor(let payload):
+            "media-editor-\(payload.id.uuidString)"
+        case .channelStatistics(let chatId):
+            "channel-statistics-\(chatId.map(String.init) ?? "active")"
+        case .chatHistoryExport(let chatId):
+            "chat-export-\(chatId.map(String.init) ?? "active")"
+        case .instantViewReader(let url):
+            "instant-view-\(url)"
+        case .paymentsAndPassport(let tab):
+            "payments-passport-\(tab.rawValue)"
+        }
+    }
+}
+
+/// Dispatcher view rendering the matching native macOS 26 subsystem sheet for `TelegramSubsystemSheet`.
