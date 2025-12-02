@@ -1099,5 +1099,126 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
+    private func memberRowView(
+        _ member: ManagedChatMemberRow,
+        section: ManagePeerChatSection,
+        canPromote: Bool,
+        canRestrict: Bool
+    ) -> some View {
+        let avURL = member.avatarFileId.flatMap { store.fileURL(for: $0) }
+        let isSelf = (member.userId == store.currentUser?.id)
+
+        return HStack(spacing: 10) {
+            PeerAvatarView(
+                peerID: member.userId,
+                title: member.fullName,
+                avatarURL: avURL,
+                size: 34,
+                isOnline: member.isOnline,
+                overridePalette: TelegramPeerColor(slot: member.colorSlot)
+            )
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(member.fullName)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+
+                    if let badge = member.roleBadge {
+                        Text(badge)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(GramgramPalette.iMessageBlue.opacity(0.14)))
+                    }
+                }
+
+                let sub = !member.username.isEmpty ? "@\(member.username) · \(member.presenceSubtitle)" : member.presenceSubtitle
+                Text(sub)
+                    .font(.system(size: 11))
+                    .foregroundStyle(member.isOnline ? GramgramPalette.iMessageBlue : GramgramPalette.secondaryLabel)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            if section == .removedUsers {
+                Button("Unban") {
+                    Task {
+                        try? await store.unbanChatMember(chatId: currentChatId, userId: member.userId)
+                        await reloadMembers(for: .removedUsers)
+                    }
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+            } else if !isSelf {
+                Menu {
+                    Button("Send Message", systemImage: "message") {
+                        let uid = member.userId
+                        store.managePeerChatTarget = nil
+                        Task {
+                            if let cid = await store.openPrivateChat(userId: uid) {
+                                store.selectedChatId = cid
+                            }
+                        }
+                    }
+
+                    if canPromote {
+                        if case .administrator(let existingRights) = member.role {
+                            Button("Edit Admin Rights…", systemImage: "crown") {
+                                editingAdminTarget = (member.userId, member.fullName, existingRights, true)
+                            }
+                            Button("Dismiss Admin", systemImage: "person.badge.minus") {
+                                Task {
+                                    try? await store.demoteChatAdminToMember(chatId: currentChatId, userId: member.userId)
+                                    await reloadMembers(for: section)
+                                }
+                            }
+                        } else if case .creator = member.role {
+                            // Owner cannot be demoted
+                        } else {
+                            Button("Promote to Admin…", systemImage: "crown") {
+                                editingAdminTarget = (member.userId, member.fullName, EditableAdminRightsState(), false)
+                            }
+                        }
+                    }
+
+                    if canRestrict, !member.isAdminOrCreator {
+                        Divider()
+                        Button("Remove from \(snapshot?.kind == .channel ? "Channel" : "Group")", systemImage: "person.crop.circle.badge.minus", role: .destructive) {
+                            Task {
+                                try? await store.removeOrBanChatMember(chatId: currentChatId, userId: member.userId, banPermanently: false)
+                                await reloadMembers(for: section)
+                                await reloadSnapshot(preserveSection: true)
+                            }
+                        }
+                        if snapshot?.isBasicGroup == false {
+                            Button("Ban Permanently", systemImage: "hand.raised.fill", role: .destructive) {
+                                Task {
+                                    try? await store.removeOrBanChatMember(chatId: currentChatId, userId: member.userId, banPermanently: true)
+                                    await reloadMembers(for: section)
+                                    await reloadSnapshot(preserveSection: true)
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 15))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .frame(width: 28, height: 28)
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
 
 }
