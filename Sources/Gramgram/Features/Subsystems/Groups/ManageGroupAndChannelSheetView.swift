@@ -1220,5 +1220,108 @@ public struct ManageGroupAndChannelSheetView: View {
         .padding(.vertical, 8)
     }
 
+    // MARK: - Inline Add Members Picker Card
+
+    private var inlineAddMembersCard: some View {
+        let existingIds = Set(loadedMembers.map(\.userId))
+        let candidates: [TelegramUserProfile] = {
+            var map: [Int64: TelegramUserProfile] = [:]
+            for c in store.contacts where !existingIds.contains(c.id) {
+                map[c.id] = c
+            }
+            for u in store.usersById.values where !u.isBot && !existingIds.contains(u.id) && u.id != store.currentUser?.id {
+                if map[u.id] == nil { map[u.id] = u }
+            }
+            let all = Array(map.values).sorted { $0.fullName.localizedCaseInsensitiveCompare($1.fullName) == .orderedAscending }
+            let q = addMemberFilterText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !q.isEmpty else { return all }
+            return all.filter {
+                $0.fullName.localizedCaseInsensitiveContains(q) || $0.username.localizedCaseInsensitiveContains(q)
+            }
+        }()
+
+        return VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Search contacts to add…", text: $addMemberFilterText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .messagesInspectorGroupCard(cornerRadius: 10)
+
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(candidates.prefix(50).enumerated()), id: \.element.id) { idx, user in
+                    if idx > 0 { Divider().opacity(0.35).padding(.leading, 50) }
+                    let isChosen = selectedNewMemberIds.contains(user.id)
+                    Button {
+                        if isChosen {
+                            selectedNewMemberIds.remove(user.id)
+                        } else {
+                            selectedNewMemberIds.insert(user.id)
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 16))
+                                .foregroundStyle(isChosen ? GramgramPalette.iMessageBlue : GramgramPalette.tertiaryLabel)
+
+                            PeerAvatarView(
+                                peerID: user.id,
+                                title: user.fullName,
+                                avatarURL: user.avatarFileId.flatMap { store.fileURL(for: $0) },
+                                size: 32,
+                                overridePalette: TelegramPeerColor(slot: user.colorSlot)
+                            )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(user.fullName)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                if !user.username.isEmpty {
+                                    Text("@\(user.username)")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                }
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+
+            Button {
+                let ids = Array(selectedNewMemberIds)
+                Task {
+                    do {
+                        try await store.addMembersToGroupOrChannel(chatId: currentChatId, userIds: ids)
+                        isAddingMembersInline = false
+                        await reloadMembers(for: .members)
+                        await reloadSnapshot(preserveSection: true)
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+            } label: {
+                Text("Add \(selectedNewMemberIds.count) \(selectedNewMemberIds.count == 1 ? "Member" : "Members")")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(GramgramPalette.iMessageBlue))
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .disabled(selectedNewMemberIds.isEmpty)
+        }
+    }
+
 
 }
