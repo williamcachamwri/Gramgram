@@ -721,5 +721,129 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
+    private var captionEmojiPopoverContent: some View {
+        let columns = Array(repeating: GridItem(.fixed(32), spacing: 4), count: 8)
+        return VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            Text("Emoji")
+                .font(GramgramTypography.captionMeta)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .padding(.horizontal, 4)
+
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(Self.quickCaptionEmojis, id: \.self) { emoji in
+                    Button {
+                        captionText += emoji
+                    } label: {
+                        Text(emoji)
+                            .font(.system(size: 20))
+                            .frame(width: 32, height: 32)
+                            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(GramgramSpacing.sm)
+    }
+
+    private var isPrivateDirectHumanChat: Bool {
+        store.dialogsById[payload.chatId]?.kind == .direct
+    }
+
+    private var activeBatchSelfDestructSeconds: Int? {
+        items.first?.selfDestructSeconds
+    }
+
+    private func applyBatchSelfDestruct(_ seconds: Int?) {
+        for i in items.indices where items[i].isRasterImage {
+            items[i].selfDestructSeconds = seconds
+        }
+    }
+
+    private var bottomActionBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                Button("Add") {
+                    openAddAttachmentsPanel()
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .disabled(isUploading || isPackingZip)
+
+                if isPrivateDirectHumanChat && hasAnyRasterImage && !sendAsDocument {
+                    Menu {
+                        Button {
+                            applyBatchSelfDestruct(nil)
+                        } label: {
+                            Label("Do Not Auto-Delete", systemImage: activeBatchSelfDestructSeconds == nil ? "checkmark" : "photo")
+                        }
+                        Divider()
+                        Button {
+                            applyBatchSelfDestruct(0)
+                        } label: {
+                            Label("View Once", systemImage: activeBatchSelfDestructSeconds == 0 ? "checkmark" : "1.circle")
+                        }
+                        Button {
+                            applyBatchSelfDestruct(3)
+                        } label: {
+                            Label("3 Seconds", systemImage: activeBatchSelfDestructSeconds == 3 ? "checkmark" : "timer")
+                        }
+                        Button {
+                            applyBatchSelfDestruct(10)
+                        } label: {
+                            Label("10 Seconds", systemImage: activeBatchSelfDestructSeconds == 10 ? "checkmark" : "timer")
+                        }
+                        Button {
+                            applyBatchSelfDestruct(30)
+                        } label: {
+                            Label("30 Seconds", systemImage: activeBatchSelfDestructSeconds == 30 ? "checkmark" : "timer")
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: activeBatchSelfDestructSeconds == nil ? "timer" : "flame.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(selfDestructLabel(for: activeBatchSelfDestructSeconds) ?? "Timer")
+                                .font(.system(size: 12.5, weight: .medium))
+                        }
+                        .foregroundStyle(activeBatchSelfDestructSeconds != nil ? SubsystemTahoeStyle.messagesBlue : GramgramPalette.primaryLabel)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .help("Self-Destruct Timer")
+                }
+
+                Spacer()
+
+                if isUploading {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
+                Button("Cancel") {
+                    dismiss()
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isUploading)
+
+                Button(isScheduling ? "Schedule" : "Send") {
+                    commitSend()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isUploading || isPackingZip || items.isEmpty || captionText.count > 1024)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.top, 2)
+        }
+    }
+
 
 }
