@@ -216,5 +216,91 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
+    // MARK: - Top Chrome Bar
+
+    private var topBar: some View {
+        HStack {
+            Button {
+                if editingAdminTarget != nil {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        editingAdminTarget = nil
+                    }
+                } else if isAddingMembersInline {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isAddingMembersInline = false
+                    }
+                } else {
+                    store.managePeerChatTarget = nil
+                }
+            } label: {
+                Image(systemName: (editingAdminTarget != nil || isAddingMembersInline) ? "chevron.left" : "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .frame(width: 30, height: 30)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .messagesCircularActionGlass()
+
+            Spacer()
+
+            Text("Manage \(peerKindLabel)")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Spacer()
+
+            if activeSection == .overview && hasUnsavedOverviewChanges {
+                Button {
+                    Task { await commitOverviewSave() }
+                } label: {
+                    if isSaving {
+                        ProgressView().controlSize(.small).frame(width: 48, height: 28)
+                    } else {
+                        Text("Save")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 28)
+                    }
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .functionalGlass(in: Capsule(), interactive: true, tint: GramgramPalette.iMessageBlue)
+                .disabled(isSaving)
+            } else if activeSection == .permissions && hasUnsavedPermissionChanges {
+                Button {
+                    Task { await commitPermissionsSave() }
+                } label: {
+                    if isSaving {
+                        ProgressView().controlSize(.small).frame(width: 48, height: 28)
+                    } else {
+                        Text("Save")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 28)
+                    }
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .functionalGlass(in: Capsule(), interactive: true, tint: GramgramPalette.iMessageBlue)
+                .disabled(isSaving)
+            } else {
+                Button {
+                    store.managePeerChatTarget = nil
+                } label: {
+                    Text("Done")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .padding(.horizontal, 12)
+                        .frame(height: 28)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .functionalGlass(in: Capsule(), interactive: true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+    }
+
 
 }
