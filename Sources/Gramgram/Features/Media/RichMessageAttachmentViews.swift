@@ -118,3 +118,60 @@ public struct GiveawayAttachmentView: View {
     }
 }
 
+private struct FlowingPeerPillsView: View {
+    let store: GramgramStore
+    let userIds: [Int64]
+    let chatIds: [Int64]
+    let isOutgoing: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(chatIds, id: \.self) { cid in
+                let title = store.dialogsById[cid]?.title ?? "Channel"
+                Button {
+                    store.selectedChatId = cid
+                } label: {
+                    peerChipLabel(title: title, symbol: "megaphone.fill")
+                }
+                .buttonStyle(.plain)
+            }
+
+            ForEach(userIds, id: \.self) { uid in
+                let name = store.usersById[uid]?.fullName ?? "User #\(uid)"
+                Button {
+                    Task { _ = await store.openPrivateChat(userId: uid) }
+                } label: {
+                    peerChipLabel(title: name, symbol: "person.fill")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func peerChipLabel(title: String, symbol: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .bold))
+                .opacity(0.65)
+        }
+        .foregroundStyle(isOutgoing ? Color.white : GramgramPalette.iMessageBlue)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4.5)
+        .background(
+            Capsule()
+                .fill(
+                    isOutgoing
+                        ? Color.white.opacity(0.16)
+                        : GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.14 : 0.09)
+                )
+        )
+    }
+}
+
