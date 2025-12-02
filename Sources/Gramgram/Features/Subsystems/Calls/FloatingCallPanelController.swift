@@ -46,5 +46,92 @@ public final class FloatingCallPanelController {
     public private(set) var isPanelVisible: Bool = false
 
     /// Tracks call IDs explicitly hung up or dismissed locally so stale `.error` / `.discarded` states never reopen the panel.
+    private var dismissedCallIds: Set<Int32> = []
+    private var panel: FloatingCallNSPanel?
+    private var hasPositionedOnce: Bool = false
+
+    public init() {}
+
+    /// Returns whether `callId` was already hung up or dismissed by the user.
+    public func isCallDismissed(_ callId: Int32) -> Bool {
+        dismissedCallIds.contains(callId)
+    }
+
+    /// Synchronizes the floating call panel lifecycle with `store.activeCall`.
+    public func sync(with store: GramgramStore) {
+        guard let call = store.activeCall else {
+            hide()
+            return
+        }
+        if dismissedCallIds.contains(call.id) {
+            hide()
+            return
+        }
+        present(store: store)
+    }
+
+    /// Presents (or updates) the borderless draggable Liquid Glass call window for `store`.
+    public func present(store: GramgramStore) {
+        guard let activeCall = store.activeCall, !dismissedCallIds.contains(activeCall.id) else {
+            hide()
+            return
+        }
+
+        let panelSize = NSSize(
+            width: 348 + Self.shadowMargin * 2,
+            height: 124 + Self.shadowMargin * 2
+        )
+
+        if let existing = panel {
+            if !existing.isVisible {
+                existing.orderFrontRegardless()
+            }
+            isPanelVisible = true
+            return
+        }
+
+        let newPanel = FloatingCallNSPanel(
+            contentRect: NSRect(origin: .zero, size: panelSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        newPanel.level = .floating
+        newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        newPanel.isOpaque = false
+        newPanel.backgroundColor = .clear
+        newPanel.hasShadow = false
+        newPanel.isMovableByWindowBackground = false
+        newPanel.hidesOnDeactivate = false
+        newPanel.titleVisibility = .hidden
+        newPanel.titlebarAppearsTransparent = true
+        newPanel.setFrameAutosaveName("GramgramFloatingCallPillPanelV2")
+
+        newPanel.onEscapePressed = { [weak self, weak store] in
+            guard let self else { return }
+            let callId = store?.activeCall?.id
+            self.hide(dismissingCallId: callId)
+            if let store, let callId {
+                Task { await store.discardCall(callId: callId) }
+            }
+        }
+
+        let hostingView = FirstMouseHostingView(
+            rootView: ActiveCallOverlayView(store: store, hostedInFloatingPanel: true)
+        )
+        hostingView.frame = NSRect(origin: .zero, size: panelSize)
+        newPanel.contentView = hostingView
+
+        if !hasPositionedOnce {
+            positionTopTrailing(panel: newPanel, size: panelSize)
+            hasPositionedOnce = true
+        }
+
+        newPanel.orderFrontRegardless()
+        self.panel = newPanel
+        self.isPanelVisible = true
+    }
+
+    /// Immediately hides and closes the floating call panel, optionally marking `dismissingCallId` as dismissed.
 
 }
