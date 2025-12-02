@@ -357,5 +357,80 @@ public struct CreatePollSheet: View {
         }
     }
 
+    private func flushOptionRow(index: Int, option: EditableOption) -> some View {
+        let isCorrect = correctOptionID == option.id
+
+        return HStack(spacing: 10) {
+            if pollKind == .quiz {
+                Button {
+                    withAnimation(GramgramMotion.resolved(.spring(duration: 0.22, bounce: 0.12), reduceMotion: reduceMotion)) {
+                        correctOptionID = option.id
+                    }
+                } label: {
+                    ZStack {
+                        if isCorrect {
+                            Circle()
+                                .fill(GramgramPalette.onlineIndicator)
+                                .frame(width: 18, height: 18)
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(.white)
+                        } else {
+                            Circle()
+                                .strokeBorder(GramgramPalette.tertiaryLabel.opacity(0.65), lineWidth: 1.5)
+                                .frame(width: 18, height: 18)
+                        }
+                    }
+                    .frame(width: 18, height: 18)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Mark Option \(index + 1) as Correct Answer")
+            } else {
+                Circle()
+                    .strokeBorder(GramgramPalette.tertiaryLabel.opacity(0.55), lineWidth: 1.5)
+                    .frame(width: 16, height: 16)
+                    .frame(width: 18, height: 18)
+            }
+
+            TextField(
+                "Option \(index + 1)",
+                text: Binding(
+                    get: { options.first(where: { $0.id == option.id })?.text ?? "" },
+                    set: { updated in
+                        if let i = options.firstIndex(where: { $0.id == option.id }) {
+                            options[i].text = updated
+                        }
+                    }
+                )
+            )
+            .textFieldStyle(.plain)
+            .font(.system(size: 13.5))
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if options.count > 2 {
+                Button {
+                    withAnimation(GramgramMotion.resolved(.spring(duration: 0.22, bounce: 0.06), reduceMotion: reduceMotion)) {
+                        options.removeAll { $0.id == option.id }
+                        if correctOptionID == option.id {
+                            correctOptionID = options.first?.id
+                        }
+                    }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Remove Option \(index + 1)")
+                .accessibilityLabel("Remove Option \(index + 1)")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9.5)
+    }
+
 
 }
