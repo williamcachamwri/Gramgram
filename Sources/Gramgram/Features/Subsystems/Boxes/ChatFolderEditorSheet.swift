@@ -250,5 +250,85 @@ public struct ChatFolderEditorSheet: View {
         .subsystemGroupCard(cornerRadius: 14)
     }
 
+    private var chatTypesSection: some View {
+        HStack(alignment: .top, spacing: GramgramSpacing.md) {
+            VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+                Text("Included Types")
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Toggle("Contacts", isOn: $detail.includeContacts)
+                Toggle("Non-Contacts", isOn: $detail.includeNonContacts)
+                Toggle("Groups", isOn: $detail.includeGroups)
+                Toggle("Channels", isOn: $detail.includeChannels)
+                Toggle("Bots", isOn: $detail.includeBots)
+            }
+            .font(GramgramTypography.bodyMessage)
+            .tint(SubsystemTahoeStyle.messagesBlue)
+            .padding(GramgramSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .subsystemGroupCard(cornerRadius: 14)
+
+            VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+                Text("Excluded States")
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Toggle("Muted Chats", isOn: $detail.excludeMuted)
+                Toggle("Read Chats", isOn: $detail.excludeRead)
+                Toggle("Archived Chats", isOn: $detail.excludeArchived)
+            }
+            .font(GramgramTypography.bodyMessage)
+            .tint(SubsystemTahoeStyle.messagesBlue)
+            .padding(GramgramSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .subsystemGroupCard(cornerRadius: 14)
+        }
+    }
+
+    private var explicitChatsSection: some View {
+        let dialogs = filteredDialogs
+        return VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                SubsystemSearchPill(prompt: "Search Chats", text: $chatFilterSearch)
+
+                Picker("List Mode", selection: $explicitPickerTab) {
+                    ForEach(ExplicitChatPickerTab.allCases) { tab in
+                        Text(tab.title).tag(tab)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 156)
+            }
+
+            VStack(spacing: 0) {
+                if dialogs.isEmpty {
+                    Text("No conversations match your filter.")
+                        .font(GramgramTypography.sidebarSecondary)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .frame(maxWidth: .infinity)
+                        .padding(GramgramSpacing.xl)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(dialogs.enumerated()), id: \.element.id) { index, dialog in
+                                explicitDialogRow(dialog)
+                                if index < dialogs.count - 1 {
+                                    Divider()
+                                        .opacity(0.40)
+                                        .padding(.leading, SubsystemTahoeStyle.avatarRowDividerInset + 20)
+                                }
+                            }
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 160, maxHeight: 220)
+                }
+            }
+            .subsystemGroupCard(cornerRadius: 14)
+        }
+    }
+
 
 }
