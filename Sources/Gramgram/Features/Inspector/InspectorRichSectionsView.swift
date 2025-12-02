@@ -163,5 +163,95 @@ struct InspectorRichSectionsView: View {
 
     // MARK: - 3. Business Hours, Location & `Add to Contacts` Card (Image 4)
 
+    private var businessAndAddContactCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            var hasRow = false
+
+            if let hours = extras.businessOpeningHoursSummary {
+                let _ = { hasRow = true }()
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text("business hours")
+                            .font(.system(size: 11))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                        Spacer()
+                        Text("local time")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(GramgramPalette.iMessageBlue.opacity(0.14)))
+                    }
+                    HStack(spacing: 6) {
+                        Text(extras.businessIsOpenNow ? "Open" : "Closed")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(extras.businessIsOpenNow ? Color(red: 0.19, green: 0.82, blue: 0.35) : GramgramPalette.destructive)
+                        Text("· \(hours)")
+                            .font(.system(size: 13))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+
+            if let address = extras.businessLocationAddress {
+                if hasRow { Divider().opacity(0.35).padding(.leading, 14) }
+                let _ = { hasRow = true }()
+                Button {
+                    if let lat = extras.businessLatitude, let lon = extras.businessLongitude,
+                       let mapURL = URL(string: "http://maps.apple.com/?ll=\(lat),\(lon)&q=\(address.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")")
+                    {
+                        NSWorkspace.shared.open(mapURL)
+                    } else {
+                        store.copyToPasteboard(address)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("location")
+                            .font(.system(size: 11))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                        Text(address)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if !extras.isContact && dialog.kind == .direct && dialog.peerId != 0 {
+                if hasRow { Divider().opacity(0.35).padding(.leading, 14) }
+                Button {
+                    let phone = store.activePeerFullInfo?.phoneNumber ?? ""
+                    Task {
+                        await store.addPeerUserToContacts(
+                            userId: dialog.peerId,
+                            fullName: dialog.title,
+                            phone: phone
+                        )
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: "person.badge.plus")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text("Add to Contacts")
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                    }
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
 
 }
