@@ -363,3 +363,69 @@ public struct DiceAttachmentView: View {
     }
 }
 
+// MARK: - 4. Shared Telegram Story Card (`messageStory`)
+
+/// Compact iMessage-style card for forwarded/replied Telegram Stories (`messageStory`).
+public struct SharedStoryAttachmentView: View {
+    public let senderTitle: String
+    public let storyId: Int32
+    public let caption: String
+    public let isOutgoing: Bool
+    public let onOpenSenderChat: (() -> Void)?
+
+    public init(
+        senderTitle: String,
+        storyId: Int32,
+        caption: String,
+        isOutgoing: Bool = false,
+        onOpenSenderChat: (() -> Void)? = nil
+    ) {
+        self.senderTitle = senderTitle.isEmpty ? "Telegram Story" : senderTitle
+        self.storyId = storyId
+        self.caption = caption
+        self.isOutgoing = isOutgoing
+        self.onOpenSenderChat = onOpenSenderChat
+    }
+
+    public var body: some View {
+        HStack(spacing: GramgramSpacing.sm) {
+            ZStack {
+                Circle()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [GramgramPalette.iMessageBlue, Color.purple],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 2
+                    )
+                    .frame(width: 38, height: 38)
+
+                Image(systemName: "circle.dashed.inset.filled")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(isOutgoing ? .white : GramgramPalette.iMessageBlue)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(senderTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isOutgoing ? .white : GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                Text(caption.isEmpty ? "Shared Story #\(storyId)" : caption)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(isOutgoing ? .white.opacity(0.80) : GramgramPalette.secondaryLabel)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 4)
+        }
+        .padding(.vertical, 2)
+        .frame(minWidth: 204, maxWidth: 276)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onOpenSenderChat?()
+        }
+    }
+}
+
