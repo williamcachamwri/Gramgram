@@ -766,6 +766,43 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
         }
 
+        private func reportNearBottomIfNeeded(_ nearBottom: Bool) {
+            guard isNearBottomReported != nearBottom else { return }
+            isNearBottomReported = nearBottom
+            // Defer SwiftUI `@State` / `@Observable` mutations outside AppKit's current `NSDisplayCycleFlush`
+            // so `UpdatedHostingScrollView` is NEVER dirtied mid-cycle right before `UpdateStructuralRegions`.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.parent.onNearBottomChanged(self.isNearBottomReported)
+            }
+        }
 
-}
+        private func reportLiveScrollState(_ liveScrolling: Bool) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.parent.onLiveScrollStateChanged(self.isUserLiveScrolling)
+            }
+        }
+
+        private func scheduleTwoPassImmediateBottomSnap() {
+            DispatchQueue.main.async { [weak self] in
+                self?.scrollToBottomImmediate()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+                    guard let self, self.keepPinnedDuringInitialHydration || self.isNearBottomReported else { return }
+                    if !self.isUserLiveScrolling && !self.isProgrammaticAnimating {
+                        self.scrollToBottomImmediate()
+                    }
+                }
+            }
+        }
+
+        func scrollToBottomImmediate() {
+            guard let sv = scrollView, let doc = sv.documentView else { return }
+            cancelScrollAnimation()
+            let g = computeGeometry(sv: sv, doc: doc)
+            lockedDistFromBottom = 0
+            applyImmediateBoundsOriginY(g.maxBottomOriginY, in: sv, doc: doc, updateLockedDist: false)
+            reportNearBottomIfNeeded(true)
+        }
+    }
 }
