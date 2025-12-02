@@ -410,6 +410,54 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
         }
 
+        // MARK: - `tdesktop` `HistoryWidget::animatedScrollToY` Port (`history_widget.cpp:1923-1971`)
+
+        func animatedScrollToBottomTDesktop() {
+            guard let sv = scrollView, let doc = sv.documentView else { return }
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                scrollToBottomImmediate()
+                return
+            }
+
+            var g = computeGeometry(sv: sv, doc: doc)
+            lockedDistFromBottom = 0
+            reportNearBottomIfNeeded(true)
+
+            // Already within 1.5pt of bottom: snap cleanly without spinning up CADisplayLink
+            if g.distFromBottom <= 1.5 {
+                cancelScrollAnimation()
+                applyImmediateBoundsOriginY(g.maxBottomOriginY, in: sv, doc: doc, updateLockedDist: false)
+                return
+            }
+
+            // Exact `tdesktop` viewport cap (`const auto max = _scroll->height()`):
+            // Never animate across thousands of pixels of offscreen LazyVStack rows on x86_64!
+            let maxAnimatedDistance = max(260, g.clipHeight * 0.90)
+            if g.distFromBottom > maxAnimatedDistance {
+                let preJumpY = originYForDistFromBottom(
+                    maxAnimatedDistance,
+                    sv: sv,
+                    doc: doc,
+                    maxBottomOriginY: g.maxBottomOriginY
+                )
+                applyImmediateBoundsOriginY(preJumpY, in: sv, doc: doc, updateLockedDist: false)
+                g = computeGeometry(sv: sv, doc: doc)
+            }
+
+            animInitialDistFromBottom = max(2, g.distFromBottom)
+            // Critically-damped spring duration synchronized with outgoing bubble spring (0.34s)
+            animDuration = g.distFromBottom < 140 ? 0.32 : 0.36
+            animStartTime = CACurrentMediaTime()
+            isProgrammaticAnimating = true
+
+            if displayLink == nil {
+                let link = sv.displayLink(target: self, selector: #selector(stepScrollAnimation(_:)))
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            }
+            displayLink?.isPaused = false
+        }
+
 
 }
 }
