@@ -423,5 +423,63 @@ public struct PreSendMediaEditorSheet: View {
     }
 
     @ViewBuilder
+    private func attachmentPreviewCard(for index: Int, maxCardHeight: CGFloat) -> some View {
+        let item = items[index]
+        ZStack(alignment: .topTrailing) {
+            if item.isRasterImage && !sendAsDocument,
+               let preview = item.renderedPreviewImage ?? item.baseImage {
+                ZStack(alignment: .topLeading) {
+                    Button {
+                        openEditor(for: index)
+                    } label: {
+                        ZStack {
+                            Color.black.opacity(colorScheme == .dark ? 0.28 : 0.08)
+
+                            Image(nsImage: preview)
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: maxCardHeight)
+                                .blur(radius: item.hasSpoiler ? 20 : 0)
+
+                            if item.hasSpoiler {
+                                spoilerShimmerOverlay
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 148, maxHeight: maxCardHeight)
+                        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Click to crop or rotate")
+
+                    if let destructLabel = selfDestructLabel(for: item.selfDestructSeconds) {
+                        Label(destructLabel, systemImage: item.selfDestructSeconds == 0 ? "1.circle.fill" : "timer")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(.black.opacity(0.56), in: Capsule())
+                            .padding(10)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(
+                            colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08),
+                            lineWidth: 0.75
+                        )
+                }
+            } else {
+                documentPreviewRowCard(for: item)
+            }
+
+            floatingAttachmentControlsPill(for: index)
+                .padding(10)
+        }
+    }
+
 
 }
