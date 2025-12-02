@@ -677,5 +677,53 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
     })();
     """
 
+    func attach(to webView: WKWebView) {
+        self.webView = webView
+        observations.forEach { $0.invalidate() }
+        observations.removeAll()
+        syncFromWebView()
+
+        observations.append(
+            webView.observe(\.estimatedProgress, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.syncFromWebView() }
+            }
+        )
+        observations.append(
+            webView.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.syncFromWebView() }
+            }
+        )
+        observations.append(
+            webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.syncFromWebView() }
+            }
+        )
+        observations.append(
+            webView.observe(\.url, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.syncFromWebView() }
+            }
+        )
+        observations.append(
+            webView.observe(\.title, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.syncFromWebView() }
+            }
+        )
+    }
+
+    private func syncFromWebView() {
+        guard let webView else { return }
+        estimatedProgress = webView.estimatedProgress
+        isLoading = webView.isLoading
+        canGoBack = webView.canGoBack
+        currentURL = webView.url ?? currentURL
+        let rawTitle = (webView.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rawTitle.isEmpty {
+            pageTitle = rawTitle
+        }
+        if estimatedProgress >= 0.65 && !hasRenderedInitialDocument {
+            hasRenderedInitialDocument = true
+        }
+    }
+
 
 }
