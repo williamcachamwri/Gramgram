@@ -52,3 +52,47 @@ private struct MapSearchPlaceItem: Identifiable {
 /// - **Bot `Menu` Pill (`#100` Item 3)**: leading `.glassProminent` `Menu` capsule launching Bot Mini Web Apps or `/` commands.
 /// - **Complete `+` Attachment Popover (`#100` Item 5)**: Photos & Videos, Document / File, Music / Audio, Poll,
 ///   Location (`MapKit` preview + Venue), Contact, Stickers, `#images`, Send Later, and Message Effects.
+public struct LiquidGlassComposerBar: View {
+    @Bindable public var store: GramgramStore
+    public var router: WorkspaceSheetRouter
+    public var focusRequestTick: Int
+
+    @FocusState private var isTextFieldFocused: Bool
+    @State private var draftInput: String = ""
+    @State private var voiceRecorder = VoiceRecorderController()
+    @State private var isPlusPopoverPresented = false
+    @State private var plusPopoverPage: PlusPopoverSubpage = .root
+    @State private var customScheduleDate: Date = Date().addingTimeInterval(3600)
+    @State private var armedDeliveryOption: ArmedSendDeliveryOption = .standard
+    @State private var isEmojiPopoverPresented = false
+    @State private var initialEmojiTab: EmojiGifTabMode = .emoji
+    @State private var isSlashCommandsPinnedOpen = false
+    @State private var mentionResults: [ContactUserItem] = []
+    @State private var sendPulseTrigger = 0
+    @State private var emojiWinkTrigger = 0
+    @State private var storeSyncDebounceTask: Task<Void, Never>?
+    @State private var draftSaveTask: Task<Void, Never>?
+    @State private var inlineGifDebounceTask: Task<Void, Never>?
+    @State private var mentionSearchTask: Task<Void, Never>?
+    @State private var lastTypingSentAt: Date = .distantPast
+
+    // Location Subpage State
+    @State private var locationSearchQuery: String = ""
+    @State private var locationSearchResults: [MapSearchPlaceItem] = []
+    @State private var locationSearchTask: Task<Void, Never>?
+    @State private var locationLatitudeText: String = "10.7769"
+    @State private var locationLongitudeText: String = "106.7009"
+    @State private var locationVenueTitle: String = ""
+    @State private var locationVenueAddress: String = ""
+    @State private var locationCameraPosition: MapCameraPosition = .region(
+        MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 10.7769, longitude: 106.7009),
+            span: MKCoordinateSpan(latitudeDelta: 0.018, longitudeDelta: 0.018)
+        )
+    )
+    @State private var locationHelper = OneShotMacLocationFetcher()
+
+    // Contact Subpage State
+    @State private var contactSearchQuery: String = ""
+
+}
