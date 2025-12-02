@@ -306,5 +306,104 @@ public struct FloatingGlobalAudioMiniPlayerBar: View {
         )
     }
 
+    private var inlineActiveURL: URL? {
+        guard let itemID = inlinePlayback.activeItemID else { return nil }
+        if let lastDash = itemID.lastIndex(of: "-"),
+           let fid = Int32(itemID[itemID.index(after: lastDash)...])
+        {
+            return store.fileURL(for: fid)
+        }
+        return nil
+    }
 
+    private func standaloneTrackBar(_ track: GlobalAudioPlayerController.ActiveTrack) -> some View {
+            HStack(spacing: 10) {
+                Button {
+                    controller.togglePlayPause()
+                } label: {
+                    Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+
+                Button {
+                    if track.messageId != 0 {
+                        Task { await store.jumpToMessage(track.messageId, in: track.chatId) }
+                    } else if track.chatId != 0 {
+                        store.selectedChatId = track.chatId
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Text(track.title)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                                .lineLimit(1)
+
+                            if !track.artist.isEmpty {
+                                Text("· \(track.artist)")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        GeometryReader { geo in
+                            let pct = max(0, min(1, controller.currentTime / max(1, controller.duration)))
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.primary.opacity(0.12))
+                                Capsule()
+                                    .fill(GramgramPalette.iMessageBlue)
+                                    .frame(width: geo.size.width * pct)
+                            }
+                        }
+                        .frame(height: 3)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Text(formatTime(controller.currentTime))
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Button {
+                    controller.cyclePlaybackRate()
+                } label: {
+                    Text(String(format: "%.1gx", controller.playbackRate))
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(GramgramPalette.iMessageBlue.opacity(0.14)))
+                }
+                .buttonStyle(TactilePressButtonStyle())
+
+                Button {
+                    controller.stop()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                interactive: true,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds.rounded(.down)))
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
 }
