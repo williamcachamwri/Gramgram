@@ -1267,5 +1267,88 @@ public struct ChatInspectorColumnView: View {
     }
 
     /// Strict 2-column clipped GIF grid.
+    private func sharedGifsGrid(_ messages: [ChatMessage], chatId: Int64) -> some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 2)
+
+        return LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(messages) { msg in
+                InspectorMediaTileView(
+                    store: store,
+                    message: msg,
+                    galleryMessages: messages,
+                    tileAspectRatio: 1.0,
+                    cornerRadius: 6,
+                    autoPlayGif: true
+                )
+                .contextMenu {
+                    if case .animation(let anim, _) = msg.content {
+                        Button("Send GIF Again", systemImage: "paperplane") {
+                            Task {
+                                await store.sendAnimation(
+                                    fileId: anim.fileId,
+                                    remoteFileId: anim.remoteFileId,
+                                    width: anim.width,
+                                    height: anim.height,
+                                    duration: anim.durationSeconds
+                                )
+                            }
+                        }
+                        Button("Save to GIFs", systemImage: "star") {
+                            Task { await store.addSavedAnimation(fileId: anim.fileId) }
+                        }
+                    }
+                    Button("Show in Conversation", systemImage: "arrow.forward.circle") {
+                        Task { await store.jumpToMessage(msg.id, in: chatId) }
+                    }
+                }
+            }
+        }
+        .clipShape(.rect(cornerRadius: 12))
+    }
+
+    // MARK: - 100% Leading-Aligned Date-Grouped Shared Files List (`#106` Image 1 Fix)
+
+    private func sharedFilesList(_ messages: [ChatMessage]) -> some View {
+        let docMessages = messages.filter {
+            if case .document = $0.content { return true }
+            return false
+        }
+        let sections = groupMessagesByDateHeader(docMessages)
+
+        return LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(sections) { section in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(section.title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .padding(.horizontal, 4)
+
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(section.messages.enumerated()), id: \.element.id) { idx, msg in
+                            if case .document(let doc, _) = msg.content {
+                                InspectorSharedFileRowView(
+                                    store: store,
+                                    message: msg,
+                                    document: doc
+                                )
+
+                                if idx + 1 < section.messages.count {
+                                    Rectangle()
+                                        .fill(GramgramPalette.separator.opacity(0.55))
+                                        .frame(height: 0.5)
+                                        .padding(.leading, 62)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .messagesInspectorGroupCard(cornerRadius: 14)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
 
 }
