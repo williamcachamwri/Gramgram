@@ -171,3 +171,143 @@ public enum TelegramReactionCatalog {
     }
 }
 
+// MARK: - 1. Collapsed Floating Quick Reaction Strip (`❤️ 😢 👍 👎 🔥 🥰 👏 [⌄]`)
+
+/// Sleek Apple Messages + Telegram Desktop floating Liquid Glass reaction capsule (`cornerRadius: 22`)
+/// supporting both standard Unicode reactions and Custom/VIP Emoji reactions (`AvailableReactionItem`),
+/// tactile hover magnification (`1.26×`), and a trailing circular `⌄` expand button.
+public struct QuickReactionStripBarView: View {
+    public let reactionItems: [AvailableReactionItem]
+    public let selectedReactions: Set<String>
+    public let selectedCustomEmojiIds: Set<Int64>
+    public let store: GramgramStore?
+    public let onSelectReaction: (String) -> Void
+    public let onSelectCustomEmojiReaction: ((Int64) -> Void)?
+    public let onExpand: () -> Void
+
+    @State private var hoveredID: String?
+    @State private var isExpandHovered = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        availableReactions: [String] = [],
+        recentlyUsedEmojis: [String] = [],
+        selectedReactions: Set<String> = [],
+        maxReactionCount: Int = 7,
+        onSelectReaction: @escaping (String) -> Void,
+        onExpand: @escaping () -> Void
+    ) {
+        let strings = TelegramReactionCatalog.mergedQuickStrip(
+            availableReactions: availableReactions,
+            recentlyUsedEmojis: recentlyUsedEmojis,
+            selectedReactions: selectedReactions,
+            maxCount: maxReactionCount
+        )
+        self.reactionItems = strings.map { AvailableReactionItem(emoji: $0) }
+        self.selectedReactions = selectedReactions
+        self.selectedCustomEmojiIds = []
+        self.store = nil
+        self.onSelectReaction = onSelectReaction
+        self.onSelectCustomEmojiReaction = nil
+        self.onExpand = onExpand
+    }
+
+    public init(
+        reactions: [String],
+        selectedReactions: Set<String> = [],
+        onSelectReaction: @escaping (String) -> Void,
+        onExpand: @escaping () -> Void
+    ) {
+        let base = reactions.isEmpty ? TelegramReactionCatalog.defaultQuickStrip : reactions
+        self.reactionItems = base.map { AvailableReactionItem(emoji: $0) }
+        self.selectedReactions = selectedReactions
+        self.selectedCustomEmojiIds = []
+        self.store = nil
+        self.onSelectReaction = onSelectReaction
+        self.onSelectCustomEmojiReaction = nil
+        self.onExpand = onExpand
+    }
+
+    public init(
+        availableItems: [AvailableReactionItem],
+        recentlyUsedEmojis: [String] = [],
+        selectedReactions: Set<String> = [],
+        selectedCustomEmojiIds: Set<Int64> = [],
+        maxReactionCount: Int = 7,
+        store: GramgramStore? = nil,
+        onSelectReaction: @escaping (String) -> Void,
+        onSelectCustomEmojiReaction: ((Int64) -> Void)? = nil,
+        onExpand: @escaping () -> Void
+    ) {
+        if !availableItems.isEmpty {
+            var deduped: [AvailableReactionItem] = []
+            var seen = Set<String>()
+            for item in availableItems where seen.insert(item.id).inserted {
+                deduped.append(item)
+                if deduped.count >= max(1, maxReactionCount) { break }
+            }
+            self.reactionItems = deduped
+        } else {
+            let strings = TelegramReactionCatalog.mergedQuickStrip(
+                availableReactions: [],
+                recentlyUsedEmojis: recentlyUsedEmojis,
+                selectedReactions: selectedReactions,
+                maxCount: maxReactionCount
+            )
+            self.reactionItems = strings.map { AvailableReactionItem(emoji: $0) }
+        }
+        self.selectedReactions = selectedReactions
+        self.selectedCustomEmojiIds = selectedCustomEmojiIds
+        self.store = store
+        self.onSelectReaction = onSelectReaction
+        self.onSelectCustomEmojiReaction = onSelectCustomEmojiReaction
+        self.onExpand = onExpand
+    }
+
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        availableReactions: [String] = [],
+        availableReactionItems: [AvailableReactionItem] = [],
+        onSelectReaction: ((String) -> Void)? = nil,
+        onSelectCustomEmojiReaction: ((Int64) -> Void)? = nil,
+        onExpand: @escaping () -> Void
+    ) {
+        let chosenEmojis = Set(message.reactions.filter { $0.isSelectedByMe && ($0.customEmojiId == nil || $0.customEmojiId == 0) }.map(\.emoji))
+        let chosenCustom = Set(message.reactions.compactMap { $0.isSelectedByMe ? $0.customEmojiId : nil }.filter { $0 != 0 })
+        let items: [AvailableReactionItem] = if !availableReactionItems.isEmpty {
+            availableReactionItems
+        } else {
+            availableReactions.map { AvailableReactionItem(emoji: $0) }
+        }
+        self.init(
+            availableItems: items,
+            recentlyUsedEmojis: store.recentlyUsedEmojis,
+            selectedReactions: chosenEmojis,
+            selectedCustomEmojiIds: chosenCustom,
+            maxReactionCount: 7,
+            store: store,
+            onSelectReaction: { emoji in
+                AppleEmojiCatalog.recordEmojiUse(emoji)
+                store.recordEmojiUsage(emoji)
+                if let onSelectReaction {
+                    onSelectReaction(emoji)
+                } else {
+                    store.toggleReaction(emoji, on: message)
+                }
+            },
+            onSelectCustomEmojiReaction: { customId in
+                if let onSelectCustomEmojiReaction {
+                    onSelectCustomEmojiReaction(customId)
+                } else {
+                    store.toggleCustomEmojiReaction(customId, on: message)
+                }
+            },
+            onExpand: onExpand
+        )
+    }
+
+
+}
