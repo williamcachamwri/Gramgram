@@ -332,3 +332,46 @@ private enum RemoteGifDiskCache {
     }
 }
 
+// MARK: - AppKit Hardware-Accelerated Layer Host (Bounded by `MediaPlayerPool`)
+
+private struct LoopingAnimationRepresentable: NSViewRepresentable {
+    let mediaURL: URL?
+    let fallbackThumbnailURL: URL?
+    let minithumbnailData: Data?
+    let contentMode: ContentMode
+    let isTransparentSticker: Bool
+    let isPlaying: Bool
+    let isHovered: Bool
+
+    func makeNSView(context: Context) -> LoopingAnimationHostNSView {
+        let view = LoopingAnimationHostNSView()
+        view.configure(
+            url: mediaURL,
+            fallbackThumbnailURL: fallbackThumbnailURL,
+            minithumbnailData: minithumbnailData,
+            contentMode: contentMode,
+            isTransparentSticker: isTransparentSticker,
+            isPlaying: isPlaying,
+            isHovered: isHovered
+        )
+        return view
+    }
+
+    func updateNSView(_ nsView: LoopingAnimationHostNSView, context: Context) {
+        nsView.configure(
+            url: mediaURL,
+            fallbackThumbnailURL: fallbackThumbnailURL,
+            minithumbnailData: minithumbnailData,
+            contentMode: contentMode,
+            isTransparentSticker: isTransparentSticker,
+            isPlaying: isPlaying,
+            isHovered: isHovered
+        )
+    }
+
+    static func dismantleNSView(_ nsView: LoopingAnimationHostNSView, coordinator: ()) {
+        nsView.tearDownAllPlayback()
+    }
+}
+
+@MainActor
