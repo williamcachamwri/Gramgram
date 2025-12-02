@@ -263,5 +263,47 @@ public struct CreateGroupOrChannelSheet: View {
         .padding(.bottom, 10)
     }
 
+    // MARK: - Sliding Liquid Glass Segmented Switcher (`Group` | `Supergroup` | `Channel`)
+
+    private var liquidGlassModeSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(GroupOrChannelCreationMode.allCases) { item in
+                let isActive = (mode == item)
+                Button {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                        mode = item
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: item.symbolName)
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text(item.title)
+                            .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
+                    }
+                    .foregroundStyle(isActive ? Color.white : GramgramPalette.primaryLabel)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .background {
+                        if isActive {
+                            Capsule()
+                                .fill(GramgramPalette.iMessageBlue)
+                                .matchedGeometryEffect(id: "activeCreationModeCapsule", in: modePillNamespace)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
+    // MARK: - Clean Apple Contacts-Style Avatar + Flush Title/Description Card
+
 
 }
