@@ -90,6 +90,73 @@ public struct CreateGroupOrChannelSheet: View {
         if let meId = store.currentUser?.id {
             seen.insert(meId)
         }
+        var items: [CandidateMember] = []
 
-}
+        // 1. Direct message conversations (always have rich hydrated names & avatars!)
+        let dmByPeerId: [Int64: DialogSummary] = Dictionary(
+            store.dialogs
+                .filter { $0.kind == .direct && $0.peerId > 0 }
+                .map { ($0.peerId, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        for contact in store.contacts where !contact.isBot {
+            guard seen.insert(contact.id).inserted else { continue }
+            let dm = dmByPeerId[contact.id]
+            let rawName = contact.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fallbackTitle = dm?.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                ?? (!contact.username.isEmpty ? "@\(contact.username)" : (!contact.phoneNumber.isEmpty ? "+\(contact.phoneNumber)" : ""))
+            let resolvedTitle = !rawName.isEmpty ? rawName : fallbackTitle
+            guard !resolvedTitle.isEmpty else { continue }
+
+            let sub: String = if !contact.username.isEmpty {
+                "@\(contact.username)"
+            } else if !contact.phoneNumber.isEmpty {
+                contact.phoneNumber.hasPrefix("+") ? contact.phoneNumber : "+\(contact.phoneNumber)"
+            } else {
+                contact.presence.subtitle
+            }
+
+            items.append(
+                CandidateMember(
+                    userId: contact.id,
+                    title: resolvedTitle,
+                    subtitle: sub,
+                    avatarFileId: contact.avatarFileId ?? dm?.avatarFileId,
+                    colorSlot: contact.colorSlot,
+                    isOnline: contact.presence.isOnlineIndicatorVisible || dm?.presence == .online
+                )
+            )
+        }
+
+        for dialog in store.dialogs where dialog.kind == .direct && dialog.peerId > 0 {
+            guard seen.insert(dialog.peerId).inserted else { continue }
+            let cleanTitle = dialog.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanTitle.isEmpty else { continue }
+            items.append(
+                CandidateMember(
+                    userId: dialog.peerId,
+                    title: cleanTitle,
+                    subtitle: dialog.handle.isEmpty ? dialog.presence.subtitle : dialog.handle,
+                    avatarFileId: dialog.avatarFileId,
+                    colorSlot: dialog.colorSlot,
+                    isOnline: dialog.presence == .online
+                )
+            )
+        }
+
+        let needle = memberSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return items
+            .filter { member in
+                guard !needle.isEmpty else { return true }
+                return member.title.localizedStandardContains(needle)
+                    || member.subtitle.localizedStandardContains(needle)
+            }
+            .sorted { lhs, rhs in
+                if lhs.isOnline != rhs.isOnline { return lhs.isOnline && !rhs.isOnline }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+    }
+
+
 }
