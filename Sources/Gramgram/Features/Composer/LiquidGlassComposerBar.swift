@@ -748,5 +748,119 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
+    // MARK: - Multi-Select Batch Action Bar
+
+    private var multiSelectBatchToolbar: some View {
+        let selectedIds = store.selectedMessageIds
+        let selectedMessages = store.activeMessages.filter { selectedIds.contains($0.id) }
+
+        return HStack(spacing: 12) {
+            Text("\(selectedIds.count) Selected")
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+
+            Spacer()
+
+            Button {
+                let combinedText = selectedMessages
+                    .map(\.text)
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "\n\n")
+                if !combinedText.isEmpty {
+                    store.copyToPasteboard(combinedText)
+                }
+                store.endSelectingMessages()
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+                    .font(.system(size: 12.5, weight: .medium))
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .focusEffectDisabled()
+            .disabled(selectedMessages.allSatisfy { $0.text.isEmpty })
+
+            Button {
+                let toForward = selectedMessages
+                store.endSelectingMessages()
+                store.beginForwarding(toForward)
+            } label: {
+                Label("Forward", systemImage: "arrowshape.turn.up.right")
+                    .font(.system(size: 12.5, weight: .medium))
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .focusEffectDisabled()
+            .disabled(selectedMessages.isEmpty)
+
+            let canRevokeSelected = !selectedMessages.isEmpty && selectedMessages.allSatisfy(\.canBeDeletedForAllUsers)
+            if canRevokeSelected {
+                Menu {
+                    Button(role: .destructive) {
+                        if let chatId = store.selectedChatId {
+                            let ids = Array(selectedIds)
+                            store.endSelectingMessages()
+                            Task { await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: true) }
+                        }
+                    } label: {
+                        Label("Unsend for Everyone", systemImage: "arrow.uturn.backward.circle")
+                    }
+
+                    Button(role: .destructive) {
+                        if let chatId = store.selectedChatId {
+                            let ids = Array(selectedIds)
+                            store.endSelectingMessages()
+                            Task { await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: false) }
+                        }
+                    } label: {
+                        Label("Delete Only for Me", systemImage: "trash")
+                    }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.glass)
+                .tint(GramgramPalette.destructive)
+                .controlSize(.small)
+                .focusEffectDisabled()
+                .disabled(selectedIds.isEmpty)
+            } else {
+                Button(role: .destructive) {
+                    if let chatId = store.selectedChatId {
+                        let ids = Array(selectedIds)
+                        store.endSelectingMessages()
+                        Task { await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: false) }
+                    }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .buttonStyle(.glass)
+                .tint(GramgramPalette.destructive)
+                .controlSize(.small)
+                .focusEffectDisabled()
+                .disabled(selectedIds.isEmpty)
+            }
+
+            Button("Done") {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.endSelectingMessages()
+                }
+            }
+            .buttonStyle(.glassProminent)
+            .tint(GramgramPalette.iMessageBlue)
+            .controlSize(.small)
+            .focusEffectDisabled()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
