@@ -1905,5 +1905,62 @@ public struct MessageBubbleRowView: View, Equatable {
     }
 
     @ViewBuilder
+    private func formattedMessageText(
+        _ content: FormattedTextContent,
+        message: ChatMessage,
+        isOutgoing: Bool
+    ) -> some View {
+        let editStamp = Int64(message.editedAt?.timeIntervalSince1970 ?? 0)
+        let translated = (message.id == primaryMessage.id) ? translatedText : nil
+
+        if message.isExpiredSelfDestruct == true {
+            HStack(spacing: 6) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isOutgoing ? Color.white.opacity(0.92) : Color.orange)
+                Text(content.text.isEmpty ? "Media has expired" : content.text)
+                    .font(.system(size: 13, weight: .medium).italic())
+                    .foregroundStyle(isOutgoing ? Color.white.opacity(0.92) : GramgramPalette.secondaryLabel)
+            }
+            .padding(.vertical, 2)
+        } else {
+        VStack(alignment: .leading, spacing: 6) {
+            FormattedTextView(
+                content: content,
+                isOutgoingBubble: isOutgoing,
+                baseFont: GramgramTypography.bodyMessage,
+                baseFontSize: 13,
+                lineSpacing: 2,
+                cacheKey: "\(message.stableRenderIdentity)-\(editStamp)",
+                enablesTextSelection: !isSelectionMode,
+                onEntityAction: { action in
+                    handleEntityAction(action)
+                }
+            )
+
+            if let translated, !translated.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Divider()
+                        .opacity(isOutgoing ? 0.35 : 0.25)
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "character.bubble.fill")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text("Translated")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(isOutgoing ? Color.white.opacity(0.82) : GramgramPalette.iMessageBlue)
+
+                    Text(translated)
+                        .font(.system(size: 13))
+                        .foregroundStyle(isOutgoing ? Color.white.opacity(0.95) : GramgramPalette.primaryLabel)
+                        .textSelection(.enabled)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        }
+    }
+
 
 }
