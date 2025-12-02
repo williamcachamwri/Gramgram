@@ -498,5 +498,48 @@ public struct LiquidGlassStoryViewerOverlay: View {
         }
     }
 
+    private func syncInitialUnreadIndex() {
+        guard let ring = activeRing else { return }
+        if let firstUnread = ring.stories.firstIndex(where: { $0.id > ring.maxReadStoryId }) {
+            currentStoryIndex = firstUnread
+        } else {
+            currentStoryIndex = 0
+        }
+    }
+
+    private func stepStory(forward: Bool) {
+        guard let rIdx = activeRingIndex else { return }
+        let ring = store.storyRings[rIdx]
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+            if forward {
+                if currentStoryIndex + 1 < ring.stories.count {
+                    currentStoryIndex += 1
+                } else if rIdx + 1 < store.storyRings.count {
+                    store.activeStoryViewerPeerId = store.storyRings[rIdx + 1].peerChatId
+                    currentStoryIndex = 0
+                } else {
+                    dismissViewer()
+                }
+            } else {
+                if currentStoryIndex > 0 {
+                    currentStoryIndex -= 1
+                } else if rIdx > 0 {
+                    let prevRing = store.storyRings[rIdx - 1]
+                    store.activeStoryViewerPeerId = prevRing.peerChatId
+                    currentStoryIndex = max(0, prevRing.stories.count - 1)
+                }
+            }
+        }
+    }
+
+    private func submitReply(ring: StoryPeerRingSummary, story: TelegramStoryItem) {
+        let text = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        replyText = ""
+        Task {
+            await store.sendReplyToStory(posterChatId: ring.peerChatId, storyId: story.id, text: text)
+        }
+    }
+
 
 }
