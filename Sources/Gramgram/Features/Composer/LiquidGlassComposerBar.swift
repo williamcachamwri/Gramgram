@@ -1963,5 +1963,103 @@ public struct LiquidGlassComposerBar: View {
         .padding(.bottom, 4)
     }
 
+    private func subpageBackHeader(title: String) -> some View {
+        HStack {
+            Button {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    plusPopoverPage = .root
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+        }
+        .padding(.horizontal, 2)
+        .padding(.bottom, 2)
+    }
+
+    private var sendLaterSubpageContent: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            subpageBackHeader(title: "Send Later")
+
+            PlusSubmenuOptionRow(
+                title: "Send Without Sound",
+                subtitle: "Silent notification",
+                symbolName: "bell.slash.fill",
+                tint: Color(red: 0.20, green: 0.68, blue: 0.90)
+            ) {
+                applyOrSendWithDeliveryOption(.silent)
+            }
+
+            PlusSubmenuOptionRow(
+                title: "In 10 Minutes",
+                subtitle: Date().addingTimeInterval(600).formatted(date: .omitted, time: .shortened),
+                symbolName: "clock",
+                tint: Color(red: 0.20, green: 0.68, blue: 0.90)
+            ) {
+                applyOrSendWithDeliveryOption(.scheduled(Date().addingTimeInterval(600)))
+            }
+
+            PlusSubmenuOptionRow(
+                title: "In 1 Hour",
+                subtitle: Date().addingTimeInterval(3600).formatted(date: .omitted, time: .shortened),
+                symbolName: "clock.badge",
+                tint: Color(red: 0.20, green: 0.68, blue: 0.90)
+            ) {
+                applyOrSendWithDeliveryOption(.scheduled(Date().addingTimeInterval(3600)))
+            }
+
+            let tomorrowMorning = Calendar.current.nextDate(
+                after: Date(),
+                matching: DateComponents(hour: 9, minute: 0),
+                matchingPolicy: .nextTime
+            ) ?? Date().addingTimeInterval(3600 * 18)
+
+            PlusSubmenuOptionRow(
+                title: "Tomorrow Morning",
+                subtitle: tomorrowMorning.formatted(date: .abbreviated, time: .shortened),
+                symbolName: "sunrise.fill",
+                tint: .orange
+            ) {
+                applyOrSendWithDeliveryOption(.scheduled(tomorrowMorning))
+            }
+
+            Divider().padding(.vertical, 2)
+
+            VStack(alignment: .leading, spacing: 6) {
+                DatePicker(
+                    "Custom",
+                    selection: $customScheduleDate,
+                    in: Date().addingTimeInterval(60)...,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
+                .labelsHidden()
+                .datePickerStyle(.compact)
+                .controlSize(.small)
+
+                Button {
+                    applyOrSendWithDeliveryOption(.scheduled(customScheduleDate))
+                } label: {
+                    Text(hasTextToSend ? "Send at Scheduled Time" : "Arm Schedule")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(GramgramPalette.iMessageBlue)
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 6)
+            .padding(.bottom, 4)
+        }
+    }
+
 
 }
