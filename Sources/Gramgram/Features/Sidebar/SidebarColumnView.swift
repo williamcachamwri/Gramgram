@@ -491,5 +491,47 @@ public struct SidebarColumnView: View {
         )
     }
 
+    // MARK: - Compact Dismissible Active Filter Chip (Shown Only When Filtered)
+
+    private var compactActiveFilterBanner: some View {
+        HStack(spacing: GramgramSpacing.xs) {
+            Image(systemName: store.selectedChatList == .archive ? "archivebox.fill" : "line.3.horizontal.decrease.circle.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+
+            Text(activeFilterChipTitle)
+                .font(GramgramTypography.controlLabel)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .lineLimit(1)
+
+            Spacer()
+
+            if case .folder(let folderId) = store.selectedChatList {
+                Button("Edit") {
+                    router.present(.chatFolderEditor(folderId: folderId))
+                }
+                .font(GramgramTypography.sectionLabel)
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+                .buttonStyle(.plain)
+            }
+
+            Button("Show All Messages", systemImage: "xmark.circle.fill") {
+                applyFilter(list: .main, quick: .all)
+            }
+            .labelStyle(.iconOnly)
+            .font(.system(size: 12))
+            .foregroundStyle(GramgramPalette.secondaryLabel)
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(GramgramPalette.iMessageBlue.opacity(0.10))
+        )
+    }
+
+    // MARK: - 120fps Conversation Source List
+
 
 }
