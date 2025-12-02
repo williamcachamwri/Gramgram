@@ -229,5 +229,52 @@ public struct MessageBubbleRowView: View, Equatable {
     /// Minimum natural width demanded by `activeInlineKeyboardRows` (`tdesktop` `HistoryLayout::ReplyMarkup`),
     /// so short emoji rows (`[❤️] [🔥] [😂] [😮] [👍]`) stay compact inside `cardWidth` while wide multi-column
     /// bot menus expand both the bubble and its edge-to-edge visual media symmetrically (`0pt` side gap).
+    private var estimatedInlineMarkupMinWidth: CGFloat {
+        guard !activeInlineKeyboardRows.isEmpty else { return 0 }
+        var widestRow: CGFloat = 0
+        for row in activeInlineKeyboardRows where !row.isEmpty {
+            var rowW: CGFloat = CGFloat(max(0, row.count - 1)) * 4
+            for btn in row {
+                let glyphCount = max(1, btn.text.count)
+                let textWidth = CGFloat(glyphCount) * (glyphCount <= 2 ? 12.0 : 6.9)
+                let iconExtra: CGFloat = (btn.iconCustomEmojiId != nil ? 20 : 0)
+                    + ((btn.isWebAppAction || btn.opensExternalURL || btn.isCopyAction) ? 15 : 0)
+                let btnMin = max(44, 24 + textWidth + iconExtra)
+                rowW += btnMin
+            }
+            if rowW > widestRow {
+                widestRow = rowW
+            }
+        }
+        return ceil(widestRow)
+    }
+
+    /// Channel posts render comments as an integrated full-width footer row INSIDE the card (`#103` Item 2),
+    /// while Bot inline keyboards render below the bubble inside `UnifiedBubbleAndMarkupStackLayout`.
+    private var hasAttachedMarkupRows: Bool {
+        !activeInlineKeyboardRows.isEmpty
+    }
+
+    private var hasChannelCommentsRow: Bool {
+        let inter = interactionMessage
+        return primaryMessage.isChannelPost && (inter.replyCommentCount > 0 || inter.canGetMessageThread)
+    }
+
+    /// Whether reactions render as tucked corner iMessage Tapbacks (`true`) or an inline/below strip (`false`).
+    private var usesCornerTapbackOverlay: Bool {
+        let reactions = interactionMessage.reactions
+        guard !reactions.isEmpty else { return false }
+        return !primaryMessage.isChannelPost && reactions.count <= 3
+    }
+
+    /// Whether reactions render OUTSIDE below the bubble (non-channel posts with >3 reactions).
+    /// Channel posts render reactions INLINE inside the bottom of the card (`#103` Item 2).
+    private var showsExteriorReactionStripBelowBubble: Bool {
+        let reactions = interactionMessage.reactions
+        guard !reactions.isEmpty else { return false }
+        return !primaryMessage.isChannelPost && !usesCornerTapbackOverlay
+    }
+
+    /// Indicates whether a `tdesktop`-style circular Quick Forward button should appear beside the bubble on hover.
 
 }
