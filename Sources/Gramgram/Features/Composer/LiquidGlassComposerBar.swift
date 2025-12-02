@@ -195,5 +195,81 @@ public struct LiquidGlassComposerBar: View {
         return isSlashCommandsPinnedOpen ? allCommands : []
     }
 
+    public var body: some View {
+        GlassEffectContainer(spacing: 8) {
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                if store.isSelectingMessages {
+                    multiSelectBatchToolbar
+                        .glassEffectID("composer-multiselect-bar", in: composerGlassNamespace)
+                        .glassEffectTransition(.matchedGeometry)
+                } else if let dialog = store.selectedDialog, dialog.kind == .channel && !dialog.canSendMessages {
+                    broadcastChannelSubscriberBar(for: dialog)
+                        .glassEffectID("composer-channel-subscriber-bar", in: composerGlassNamespace)
+                        .glassEffectTransition(.matchedGeometry)
+                } else if let dialog = store.selectedDialog, !dialog.isMember && !dialog.canSendMessages {
+                    unjoinedGroupBottomBar(for: dialog)
+                        .glassEffectID("composer-join-group-bar", in: composerGlassNamespace)
+                        .glassEffectTransition(.matchedGeometry)
+                } else if let dialog = store.selectedDialog, !dialog.canSendMessages {
+                    restrictedGroupNoticeBar
+                        .glassEffectID("composer-restricted-bar", in: composerGlassNamespace)
+                        .glassEffectTransition(.matchedGeometry)
+                } else if let closedTopic = activeClosedForumTopicLockedForUser {
+                    closedForumTopicNoticeBar(topicName: closedTopic.name)
+                        .glassEffectID("composer-closed-topic-bar", in: composerGlassNamespace)
+                        .glassEffectTransition(.matchedGeometry)
+                } else {
+                    interactiveComposerStack
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.top, 4)
+            .padding(.bottom, 10)
+        }
+        .onAppear {
+            if draftInput != store.composerText {
+                draftInput = store.composerText
+            }
+            installClipboardPasteMonitorIfNeeded()
+            if !AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
+                DispatchQueue.main.async {
+                    isTextFieldFocused = true
+                }
+            }
+        }
+        .onDisappear {
+            if let monitor = pasteKeyMonitor {
+                NSEvent.removeMonitor(monitor)
+                pasteKeyMonitor = nil
+            }
+        }
+        .onChange(of: focusRequestTick) { _, _ in
+            if !AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
+                isTextFieldFocused = true
+            }
+        }
+        .onChange(of: store.composerText) { _, externalText in
+            if draftInput != externalText {
+                storeSyncDebounceTask?.cancel()
+                draftInput = externalText
+            }
+        }
+        .onChange(of: draftInput) { _, newValue in
+            handleLocalDraftChanged(newValue)
+        }
+        .onChange(of: store.selectedChatId) { _, newChatId in
+            storeSyncDebounceTask?.cancel()
+            draftInput = store.composerText
+            armedDeliveryOption = .standard
+            isSlashCommandsPinnedOpen = false
+            mentionResults = []
+            if newChatId != nil && !AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
+                DispatchQueue.main.async {
+                    isTextFieldFocused = true
+                }
+            }
+        }
+    }
+
 
 }
