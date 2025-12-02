@@ -150,5 +150,52 @@ public final class VoiceRecorderController: NSObject {
         state = .idle
     }
 
+    public func clearError() {
+        if case .failed = state {
+            state = .idle
+        }
+    }
+
+    // MARK: - Live Metering & Waveform Encoding
+
+    private func startMeteringLoop() {
+        meteringTask?.cancel()
+        meteringTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { break }
+                guard let self, self.state == .recording, let recorder = self.audioRecorder else { break }
+
+                recorder.updateMeters()
+                let powerDB = recorder.averagePower(forChannel: 0)
+                let normalized = Self.normalizedLevel(fromDecibels: powerDB)
+                self.allCapturedSamples.append(normalized)
+
+                var bars = self.liveWaveformBars
+                if bars.count >= 40 {
+                    bars.removeFirst()
+                }
+                bars.append(normalized)
+                self.liveWaveformBars = bars
+
+                if let started = self.recordingStartedAt {
+                    self.elapsedSeconds = Date().timeIntervalSince(started)
+                } else {
+                    self.elapsedSeconds = recorder.currentTime
+                }
+            }
+        }
+    }
+
+    private static func normalizedLevel(fromDecibels db: Float) -> Double {
+        let minDb: Float = -55.0
+        if db <= minDb || !db.isFinite {
+            return 0.08
+        }
+        let clamped = min(max(db, minDb), 0.0)
+        let linear = Double((clamped - minDb) / abs(minDb))
+        return min(max(pow(linear, 1.35), 0.08), 1.0)
+    }
+
 
 }
