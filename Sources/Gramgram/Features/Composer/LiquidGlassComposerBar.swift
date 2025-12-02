@@ -912,5 +912,104 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    // MARK: - Morphing Reply / Edit Context Banner
+
+    private var contextHeaderBanner: some View {
+        let isEditing = store.editingMessageId != nil
+        let editingMessage: ChatMessage? = if let editId = store.editingMessageId {
+            store.activeMessages.first(where: { $0.id == editId })
+        } else {
+            nil
+        }
+        let canReplaceEditedMedia: Bool = if let editingMessage {
+            switch editingMessage.content {
+            case .photo, .video, .document, .audio, .animation:
+                true
+            default:
+                false
+            }
+        } else {
+            false
+        }
+        let title = isEditing
+            ? "Editing Message"
+            : "Replying to \(store.activeReplyTarget?.senderName ?? "Message")"
+        let subtitle = isEditing
+            ? "Return to save · Esc to cancel"
+            : (store.activeReplyTarget?.excerpt ?? "")
+
+        return HStack(spacing: GramgramSpacing.xs) {
+            Button {
+                if let reply = store.activeReplyTarget {
+                    Task { await store.jumpToMessage(reply.messageId, in: reply.chatId) }
+                } else if let editId = store.editingMessageId {
+                    Task { await store.jumpToMessage(editId, in: store.selectedChatId) }
+                }
+            } label: {
+                HStack(spacing: GramgramSpacing.xs) {
+                    Capsule()
+                        .fill(GramgramPalette.iMessageBlue)
+                        .frame(width: 2.5, height: 24)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(GramgramTypography.sectionLabel)
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                            .lineLimit(1)
+
+                        Text(subtitle)
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+
+            if canReplaceEditedMedia, let editId = store.editingMessageId, let chatId = store.selectedChatId {
+                Button {
+                    pickReplacementMediaForEditing(chatId: chatId, messageId: editId)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "photo.badge.arrow.down")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("Replace Media")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(GramgramPalette.iMessageBlue.opacity(0.14)))
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .help("Replace photo, video, or file in this message")
+            }
+
+            Button("Cancel", systemImage: "xmark.circle.fill") {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.cancelTransientInteraction()
+                }
+            }
+            .labelStyle(.iconOnly)
+            .font(.system(size: 13))
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, 6)
+        .adaptiveFunctionalGlass(
+            in: .rect(cornerRadius: 14),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
