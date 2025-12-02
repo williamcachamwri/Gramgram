@@ -2795,5 +2795,49 @@ private struct TDesktopBubbleEnvelopeLayout: Layout {
         return CGSize(width: ceil(resolvedOuterW), height: ceil(totalH))
     }
 
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let outerW = bounds.width
+        let innerW = max(40, outerW - horizontalPad * 2)
+        let innerX = bounds.minX + horizontalPad
+        var cursorY = bounds.minY + topPad
 
+        let mainH = subviews[0].sizeThatFits(ProposedViewSize(width: innerW, height: nil)).height
+        subviews[0].place(
+            at: CGPoint(x: innerX, y: cursorY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: innerW, height: mainH)
+        )
+        cursorY += mainH
+
+        var nextIdx = 1
+        if hasMetaRow && subviews.count > nextIdx {
+            cursorY += 5
+            let metaH = subviews[nextIdx].sizeThatFits(ProposedViewSize(width: innerW, height: nil)).height
+            subviews[nextIdx].place(
+                at: CGPoint(x: innerX, y: cursorY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: innerW, height: metaH)
+            )
+            cursorY += metaH
+            nextIdx += 1
+        }
+
+        cursorY += bottomPad
+
+        if hasCommentsFooter && subviews.count > nextIdx {
+            let commentsH = subviews[nextIdx].sizeThatFits(ProposedViewSize(width: outerW, height: nil)).height
+            subviews[nextIdx].place(
+                at: CGPoint(x: bounds.minX, y: cursorY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: outerW, height: commentsH)
+            )
+        }
+    }
 }
+
+/// Synchronizes 1..N audio/document cards and an optional text caption to the exact same inner width (`1:1 tdesktop` `Document::countOptimalSize`).
+/// Attachment rows (which set `fillsAvailableWidth = true` so their pill background stretches to `targetW` during placement)
+/// are measured with `.unspecified` so they demand only their intrinsic filename/title width (capped at `320pt`), while
+/// text captions are measured with `ProposedViewSize(width: cappedMax, height: nil)` so wrapped multi-line text determines
+/// the exact snug bubble width (`0pt` excess right-side void!).
