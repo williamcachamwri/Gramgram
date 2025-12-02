@@ -2841,3 +2841,54 @@ private struct TDesktopBubbleEnvelopeLayout: Layout {
 /// are measured with `.unspecified` so they demand only their intrinsic filename/title width (capped at `320pt`), while
 /// text captions are measured with `ProposedViewSize(width: cappedMax, height: nil)` so wrapped multi-line text determines
 /// the exact snug bubble width (`0pt` excess right-side void!).
+private struct TDesktopUnifiedAttachmentAndCaptionLayout: Layout {
+    let maxWidth: CGFloat
+    let minWidth: CGFloat
+    let attachmentCount: Int
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let cappedMax = min(proposal.width ?? maxWidth, maxWidth)
+        var widestNatural: CGFloat = min(minWidth, cappedMax)
+
+        for (idx, sub) in subviews.enumerated() {
+            if idx < attachmentCount {
+                let ideal = sub.sizeThatFits(.unspecified)
+                if ideal.width.isFinite {
+                    let attachmentCap = min(cappedMax, 320)
+                    widestNatural = max(widestNatural, min(attachmentCap, ideal.width))
+                }
+            } else {
+                let natural = sub.sizeThatFits(ProposedViewSize(width: cappedMax, height: nil))
+                widestNatural = max(widestNatural, min(cappedMax, natural.width))
+            }
+        }
+
+        var totalH: CGFloat = 0
+        for (idx, sub) in subviews.enumerated() {
+            let sz = sub.sizeThatFits(ProposedViewSize(width: widestNatural, height: nil))
+            totalH += sz.height
+            if idx > 0 {
+                totalH += spacing
+            }
+        }
+        return CGSize(width: ceil(widestNatural), height: ceil(totalH))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let targetW = bounds.width
+        var cursorY = bounds.minY
+        for (idx, sub) in subviews.enumerated() {
+            let h = sub.sizeThatFits(ProposedViewSize(width: targetW, height: nil)).height
+            sub.place(
+                at: CGPoint(x: bounds.minX, y: cursorY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: targetW, height: h)
+            )
+            cursorY += h + (idx + 1 < subviews.count ? spacing : 0)
+        }
+    }
+}
+
+/// Proposes at most `maxWidth` to its child while returning the child's exact intrinsic fitted size.
