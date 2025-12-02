@@ -550,5 +550,66 @@ public struct ScheduledMessagesSheetView: View {
         }
     }
 
+    private func scheduledRow(_ msg: ChatMessage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(
+                    msg.timestamp.formatted(date: .abbreviated, time: .shortened),
+                    systemImage: "clock.fill"
+                )
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                Spacer()
+
+                Button("Send Now") {
+                    Task {
+                        await store.sendScheduledMessageNow(chatId: chatId, messageId: msg.id)
+                        await reloadQueue()
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .tint(GramgramPalette.iMessageBlue)
+                .controlSize(.small)
+
+                Button {
+                    rescheduleDate = max(Date().addingTimeInterval(300), msg.timestamp)
+                    reschedulingMessage = msg
+                } label: {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help("Reschedule…")
+
+                Button(role: .destructive) {
+                    Task {
+                        await store.deleteMessages(chatId: chatId, messageIds: [msg.id], revoke: true)
+                        await reloadQueue()
+                    }
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.destructive)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help("Delete Scheduled Message")
+            }
+
+            Text(msg.text.isEmpty ? (msg.content.sidebarMediaBadge ?? "Attachment") : msg.text)
+                .font(.system(size: 13))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .lineLimit(4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.04))
+        )
+    }
+
 
 }
