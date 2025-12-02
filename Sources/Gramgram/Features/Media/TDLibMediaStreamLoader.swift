@@ -96,5 +96,47 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         return true
     }
 
+    public func resourceLoader(
+        _ resourceLoader: AVAssetResourceLoader,
+        didCancel loadingRequest: AVAssetResourceLoadingRequest
+    ) {
+        for (fid, var list) in pendingRequestsByFileId {
+            list.removeAll { $0 === loadingRequest }
+            if list.isEmpty {
+                pendingRequestsByFileId.removeValue(forKey: fid)
+            } else {
+                pendingRequestsByFileId[fid] = list
+            }
+        }
+        stopPollTimerIfIdle()
+    }
+
+    // MARK: - Byte-Range Servicing
+
+    private func ensurePollTimerRunning() {
+        guard pollTimer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: loaderQueue)
+        timer.schedule(deadline: .now() + .milliseconds(45), repeating: .milliseconds(55))
+        timer.setEventHandler { [weak self] in
+            self?.serviceAllPendingRequests()
+        }
+        pollTimer = timer
+        timer.resume()
+    }
+
+    private func stopPollTimerIfIdle() {
+        guard pendingRequestsByFileId.isEmpty, let timer = pollTimer else { return }
+        timer.cancel()
+        pollTimer = nil
+    }
+
+    private func serviceAllPendingRequests() {
+        let keys = Array(pendingRequestsByFileId.keys)
+        for fid in keys {
+            servicePendingRequests(for: fid)
+        }
+        stopPollTimerIfIdle()
+    }
+
 
 }
