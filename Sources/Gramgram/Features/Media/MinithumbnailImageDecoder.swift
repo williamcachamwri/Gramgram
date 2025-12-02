@@ -268,5 +268,70 @@ public enum MinithumbnailImageDecoder {
         return fastBoxTentBlur(raw, kernelRadius: radius) ?? raw
     }
 
+    private nonisolated static func fastBoxTentBlur(_ cgImage: CGImage, kernelRadius: Int) -> CGImage? {
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 1, height > 1 else { return cgImage }
+
+        let bytesPerRow = width * 4
+        let byteCount = bytesPerRow * height
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+
+        var srcBytes = [UInt8](repeating: 0, count: byteCount)
+        var dstBytes = [UInt8](repeating: 0, count: byteCount)
+
+        let drew = srcBytes.withUnsafeMutableBytes { ptr -> Bool in
+            guard let base = ptr.baseAddress,
+                  let ctx = CGContext(
+                      data: base,
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: colorSpace,
+                      bitmapInfo: bitmapInfo
+                  )
+            else {
+                return false
+            }
+            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drew else { return nil }
+
+        let kSize = UInt32(max(3, (kernelRadius | 1)))
+        let convolved = srcBytes.withUnsafeMutableBytes { srcPtr -> Bool in
+            dstBytes.withUnsafeMutableBytes { dstPtr -> Bool in
+                guard let srcBase = srcPtr.baseAddress, let dstBase = dstPtr.baseAddress else { return false }
+                var inBuf = vImage_Buffer(data: srcBase, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
+                var outBuf = vImage_Buffer(data: dstBase, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
+                let err1 = vImageTentConvolve_ARGB8888(&inBuf, &outBuf, nil, 0, 0, kSize, kSize, nil, vImage_Flags(kvImageEdgeExtend))
+                guard err1 == kvImageNoError else { return false }
+                let err2 = vImageTentConvolve_ARGB8888(&outBuf, &inBuf, nil, 0, 0, kSize, kSize, nil, vImage_Flags(kvImageEdgeExtend))
+                return err2 == kvImageNoError
+            }
+        }
+        guard convolved else { return nil }
+
+        return srcBytes.withUnsafeMutableBytes { ptr -> CGImage? in
+            guard let base = ptr.baseAddress,
+                  let ctx = CGContext(
+                      data: base,
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: colorSpace,
+                      bitmapInfo: bitmapInfo
+                  )
+            else {
+                return nil
+            }
+            return ctx.makeImage()
+        }
+    }
+
+    @concurrent
 
 }
