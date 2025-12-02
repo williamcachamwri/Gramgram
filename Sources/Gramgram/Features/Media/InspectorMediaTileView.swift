@@ -131,5 +131,71 @@ public struct InspectorMediaTileView: View {
         )
     }
 
+    private var bestStaticURL: URL? {
+        if kind == .animation {
+            return secondarySlot?.localURL ?? primarySlot?.localURL
+        }
+        return primarySlot?.localURL ?? secondarySlot?.localURL
+    }
+
+    public var body: some View {
+        Color.clear
+            .aspectRatio(tileAspectRatio, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    ZStack(alignment: .bottomLeading) {
+                        tileVisualLayer(size: geo.size)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+
+                        badgeOverlay
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay {
+                if isHovered {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+            .onHover { hovering in
+                if isHovered != hovering { isHovered = hovering }
+            }
+            .onTapGesture {
+                onSelectTile?()
+            }
+            .onDisappear {
+                if isHovered { isHovered = false }
+            }
+            .task(id: bestStaticURL ?? URL(fileURLWithPath: "/insp-pending-\(itemID)")) {
+                if bestStaticURL == nil {
+                    onRequestDownload?()
+                }
+                if let url = bestStaticURL, !(kind == .animation && autoPlayGif) {
+                    guard MinithumbnailImageDecoder.cachedImage(at: url, maxPixelSize: 240) == nil else { return }
+                    let decoded = await MinithumbnailImageDecoder.decodeAsync(at: url, maxPixelSize: 240)
+                    guard !Task.isCancelled, decoded != nil else { return }
+                    decodeTick &+= 1
+                } else if let minithumbnailData,
+                          MinithumbnailImageDecoder.cachedDataImage(minithumbnailData, cacheKey: "insp-mini-\(itemID)") == nil
+                {
+                    let mini = await MinithumbnailImageDecoder.decodeDataAsync(
+                        minithumbnailData,
+                        cacheKey: "insp-mini-\(itemID)"
+                    )
+                    guard !Task.isCancelled, mini != nil else { return }
+                    decodeTick &+= 1
+                }
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(accessibilityTileLabel)
+    }
+
+    @ViewBuilder
 
 }
