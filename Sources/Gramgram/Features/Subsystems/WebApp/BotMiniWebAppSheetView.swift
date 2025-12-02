@@ -879,5 +879,55 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
         )
     }
 
+    func notifyThemeChanged(isDark: Bool) {
+        let payload = isDark
+            ? "{\"theme_params\":{\"bg_color\":\"#1c1c1e\",\"secondary_bg_color\":\"#2c2c2e\",\"header_bg_color\":\"#1c1c1e\",\"bottom_bar_bg_color\":\"#1c1c1e\",\"section_bg_color\":\"#242426\",\"section_header_text_color\":\"#8e8e93\",\"text_color\":\"#f5f5f7\",\"accent_text_color\":\"#0a84ff\",\"subtitle_text_color\":\"#8e8e93\",\"destructive_text_color\":\"#ff453a\",\"hint_color\":\"#8e8e93\",\"link_color\":\"#0a84ff\",\"button_color\":\"#0a84ff\",\"button_text_color\":\"#ffffff\"}}"
+            : "{\"theme_params\":{\"bg_color\":\"#ffffff\",\"secondary_bg_color\":\"#f2f2f7\",\"header_bg_color\":\"#ffffff\",\"bottom_bar_bg_color\":\"#f2f2f7\",\"section_bg_color\":\"#ffffff\",\"section_header_text_color\":\"#6d6d72\",\"text_color\":\"#1c1c1e\",\"accent_text_color\":\"#007aff\",\"subtitle_text_color\":\"#8e8e93\",\"destructive_text_color\":\"#ff3b30\",\"hint_color\":\"#8e8e93\",\"link_color\":\"#007aff\",\"button_color\":\"#007aff\",\"button_text_color\":\"#ffffff\"}}"
+        dispatchWebAppEvent(type: "theme_changed", dataJSON: payload)
+    }
+
+    func deliverCustomMethodResult(reqId: String, resultJSON: String?, errorText: String?) {
+        let escReq = Self.escapeJSString(reqId)
+        if let resultJSON {
+            // `resultJSON` returned by TDLib `customRequestResult` is already valid JSON text
+            let trimmed = resultJSON.trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeResult = trimmed.isEmpty ? "{}" : trimmed
+            dispatchWebAppEvent(
+                type: "custom_method_invoked",
+                dataJSON: "{\"req_id\":\"\(escReq)\",\"result\":\(safeResult)}"
+            )
+        } else {
+            let escErr = Self.escapeJSString(errorText ?? "UNKNOWN_ERROR")
+            dispatchWebAppEvent(
+                type: "custom_method_invoked",
+                dataJSON: "{\"req_id\":\"\(escReq)\",\"error\":\"\(escErr)\"}"
+            )
+        }
+    }
+
+    func deliverWriteAccessResult(allowed: Bool) {
+        dispatchWebAppEvent(
+            type: "write_access_requested",
+            dataJSON: "{\"status\":\"\(allowed ? "allowed" : "cancelled")\"}"
+        )
+    }
+
+    private func dispatchWebAppEvent(type: String, dataJSON: String) {
+        guard let webView else { return }
+        let js = """
+        (function() {
+          try {
+            var parsed = \(dataJSON);
+            if (window.Telegram && window.Telegram.WebView && typeof window.Telegram.WebView.receiveEvent === "function") {
+              window.Telegram.WebView.receiveEvent("\(type)", parsed);
+            } else if (window.TelegramGameProxy && typeof window.TelegramGameProxy.receiveEvent === "function") {
+              window.TelegramGameProxy.receiveEvent("\(type)", parsed);
+            }
+          } catch (e) {}
+        })();
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
 
 }
