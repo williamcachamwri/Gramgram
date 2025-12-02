@@ -652,5 +652,56 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
+    private func groupMentionAutocompleteCard(members: [ContactUserItem]) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(members.prefix(7)) { member in
+                    let avatarURL = member.avatarFileId.flatMap { store.fileURL(for: $0) }
+                    Button {
+                        applySelectedMention(member)
+                    } label: {
+                        HStack(spacing: 8) {
+                            PeerAvatarView(
+                                peerID: member.id,
+                                title: member.fullName,
+                                avatarURL: avatarURL,
+                                size: 24,
+                                overridePalette: TelegramPeerColor(slot: member.colorSlot),
+                                isDecorative: true
+                            )
+
+                            Text(member.fullName)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                                .lineLimit(1)
+
+                            if !member.username.isEmpty {
+                                Text("@\(member.username)")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                }
+            }
+            .padding(6)
+        }
+        .frame(maxHeight: 180)
+        .adaptiveFunctionalGlass(
+            in: .rect(cornerRadius: 14),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
