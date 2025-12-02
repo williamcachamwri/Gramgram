@@ -62,5 +62,72 @@ public final class MacNotificationManager: NSObject, @preconcurrency UNUserNotif
         }
     }
 
+    public func postIncomingMessageBannerIfNeeded(
+        message: ChatMessage,
+        dialog: DialogSummary?,
+        avatarURL: URL?
+    ) {
+        guard canUseUserNotifications else { return }
+        guard !message.isOutgoing else { return }
+        if let dialog, dialog.isMuted { return }
+
+        // Suppress banner if Gramgram is active and already displaying this exact conversation
+        if NSApplication.shared.isActive && store?.selectedChatId == message.chatId {
+            return
+        }
+        // Ignore historical messages older than 30 seconds during initial sync
+        guard abs(message.timestamp.timeIntervalSinceNow) < 30 else { return }
+
+        let dedupKey = "\(message.chatId):\(message.id)"
+        guard !deliveredMessageKeys.contains(dedupKey) else { return }
+        deliveredMessageKeys.insert(dedupKey)
+        if deliveredMessageKeys.count > 400 {
+            deliveredMessageKeys.removeAll(keepingCapacity: true)
+        }
+
+        let content = UNMutableNotificationContent()
+        let chatTitle = dialog?.title ?? message.senderName
+        content.title = chatTitle
+        if let dialog, dialog.kind.isGroupOrChannel, dialog.kind != .channel, !message.senderName.isEmpty, message.senderName != chatTitle {
+            content.subtitle = message.senderName
+        }
+
+        let previewBody: String = if message.selfDestructSeconds != nil {
+            "🔥 Self-destructing media"
+        } else if !message.text.isEmpty {
+            message.text
+        } else if let badge = message.content.sidebarMediaBadge {
+            badge
+        } else {
+            "New message"
+        }
+        content.body = previewBody
+        content.sound = .default
+        content.threadIdentifier = "chat-\(message.chatId)"
+        content.categoryIdentifier = Self.messageCategoryId
+        content.userInfo = [
+            "chatId": message.chatId,
+            "messageId": message.id
+        ]
+
+        if let avatarURL, FileManager.default.fileExists(atPath: avatarURL.path) {
+            let ext = avatarURL.pathExtension.isEmpty ? "jpg" : avatarURL.pathExtension
+            let tempCopy = URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent("gramgram-notif-\(abs(message.chatId))-\(UUID().uuidString.prefix(6)).\(ext)")
+            if (try? FileManager.default.copyItem(at: avatarURL, to: tempCopy)) != nil,
+               let attachment = try? UNNotificationAttachment(identifier: "avatar", url: tempCopy)
+            {
+                content.attachments = [attachment]
+            }
+        }
+
+        let req = UNNotificationRequest(
+            identifier: "msg-\(message.chatId)-\(message.id)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(req)
+    }
+
 
 }
