@@ -458,6 +458,55 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             displayLink?.isPaused = false
         }
 
+        @objc private func stepScrollAnimation(_ link: CADisplayLink) {
+            guard isProgrammaticAnimating,
+                  !isUserLiveScrolling,
+                  let sv = scrollView,
+                  let doc = sv.documentView
+            else {
+                cancelScrollAnimation()
+                return
+            }
+
+            let elapsed = CACurrentMediaTime() - animStartTime
+            let rawT = min(1.0, max(0.0, elapsed / max(0.05, animDuration)))
+            // Analytical critically-damped spring `1 - (1 + w*t) * e^(-w*t)` (`w = 8.2` normalized)
+            let w = 8.2
+            let springProgress = rawT >= 1.0 ? 1.0 : (1.0 - (1.0 + w * rawT) * exp(-w * rawT))
+
+            let g = computeGeometry(sv: sv, doc: doc)
+            let remainingDist = rawT >= 1.0 ? 0.0 : (animInitialDistFromBottom * CGFloat(max(0.0, 1.0 - springProgress)))
+            let nextY = originYForDistFromBottom(
+                remainingDist,
+                sv: sv,
+                doc: doc,
+                maxBottomOriginY: g.maxBottomOriginY
+            )
+            applyImmediateBoundsOriginY(nextY, in: sv, doc: doc, updateLockedDist: false)
+
+            if rawT >= 1.0 {
+                lockedDistFromBottom = 0
+                cancelScrollAnimation()
+            }
+        }
+
+        private func cancelScrollAnimation() {
+            isProgrammaticAnimating = false
+            displayLink?.isPaused = true
+        }
+
+        // MARK: - Notification Handlers
+
+        private func willStartLiveScrollImpl() {
+            // Instant interruptibility (`_scrollAnimation.stop()` in `tdesktop`)
+            cancelScrollAnimation()
+            keepPinnedDuringInitialHydration = false
+            if !isUserLiveScrolling {
+                isUserLiveScrolling = true
+                reportLiveScrollState(true)
+            }
+        }
+
 
 }
 }
