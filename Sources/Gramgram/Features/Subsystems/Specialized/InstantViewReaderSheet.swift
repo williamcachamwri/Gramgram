@@ -51,5 +51,73 @@ public struct InstantViewReaderSheet: View {
         }
     }
 
+    private var readerHeaderToolbar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Instant View")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    if let document, document.viewCount > 0 {
+                        Text("\(document.viewCount.formatted()) views")
+                            .font(GramgramTypography.tabularMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                }
+
+                Spacer()
+
+                HStack(spacing: GramgramSpacing.xxs) {
+                    Button {
+                        bodyFontSize = max(12, bodyFontSize - 1)
+                    } label: {
+                        Image(systemName: "textformat.size.smaller")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("Decrease Font Size")
+
+                    Button {
+                        bodyFontSize = min(20, bodyFontSize + 1)
+                    } label: {
+                        Image(systemName: "textformat.size.larger")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("Increase Font Size")
+                }
+
+                if let parsedURL = URL(string: urlInput.trimmingCharacters(in: .whitespacesAndNewlines)),
+                   parsedURL.scheme != nil {
+                    Button {
+                        NSWorkspace.shared.open(parsedURL)
+                    } label: {
+                        Image(systemName: "safari")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .help("Open in Browser")
+                }
+
+                Button("Done") {
+                    dismiss()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.top, GramgramSpacing.md)
+            .padding(.bottom, GramgramSpacing.sm)
+        }
+    }
+
 
 }
