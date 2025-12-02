@@ -610,3 +610,48 @@ extension DocumentAttachmentView {
     }
 }
 
+extension PollAttachmentView {
+    /// Creates a live interactive Telegram poll bound directly to `GramgramStore.setPollAnswer`.
+    public init(
+        store: GramgramStore,
+        chatId: Int64,
+        messageId: Int64,
+        poll: PollAttachment,
+        isOutgoing: Bool = false
+    ) {
+        self.init(
+            poll: poll,
+            isOutgoing: isOutgoing,
+            onSubmitVote: { optionIds in
+                Task {
+                    await store.setPollAnswer(chatId: chatId, messageId: messageId, optionIds: optionIds)
+                }
+            }
+        )
+    }
+}
+
+extension VoiceRecordingComposerBarView {
+    /// Convenience initializer sending recorded `.m4a` voice notes directly via `store.sendVoiceNote`.
+    public init(
+        store: GramgramStore,
+        recorder: VoiceRecorderController,
+        onCancel: @escaping () -> Void
+    ) {
+        self.init(
+            recorder: recorder,
+            onSendVoice: { payload in
+                Task {
+                    await store.sendVoiceNote(
+                        url: payload.fileURL,
+                        duration: payload.durationSeconds,
+                        waveform: payload.normalizedWaveform
+                    )
+                }
+                onCancel()
+            },
+            onCancel: onCancel
+        )
+    }
+}
+
