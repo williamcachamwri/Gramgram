@@ -399,3 +399,87 @@ extension SharedStoryAttachmentView {
     }
 }
 
+extension VoiceNoteAttachmentView {
+    /// Creates a scrubbable voice-note player directly from TDLib `VoiceNoteAttachment`.
+    public init(
+        messageID: Int64,
+        voiceNote: VoiceNoteAttachment,
+        transferState: TDFileTransferState? = nil,
+        isOutgoing: Bool = false,
+        onRequestDownload: (() -> Void)? = nil
+    ) {
+        self.init(
+            itemID: "voice-\(messageID)-\(voiceNote.fileId)",
+            fileID: voiceNote.fileId,
+            localFileURL: transferState?.localURL,
+            durationSeconds: voiceNote.durationSeconds,
+            waveformSamples: voiceNote.waveform,
+            downloadProgress: (transferState?.isDownloadingActive == true) ? transferState?.progress : nil,
+            isOutgoing: isOutgoing,
+            isUnlistened: !voiceNote.isListened,
+            onRequestDownload: onRequestDownload
+        )
+    }
+
+    /// Creates a scrubbable voice-note player bound to leaf-observed `FileTransferSlot`.
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        voiceNote: VoiceNoteAttachment
+    ) {
+        let slot = store.fileSlot(for: voiceNote.fileId)
+        self.init(
+            itemID: "voice-\(message.id)-\(voiceNote.fileId)",
+            fileID: voiceNote.fileId,
+            localFileURL: nil,
+            durationSeconds: voiceNote.durationSeconds,
+            waveformSamples: voiceNote.waveform,
+            downloadProgress: nil,
+            isOutgoing: message.isOutgoing,
+            isUnlistened: !voiceNote.isListened,
+            onRequestDownload: {
+                store.downloadFile(fileId: voiceNote.fileId, priority: 28)
+            }
+        )
+        self.primarySlot = slot
+        self.chatId = message.chatId
+        self.messageId = message.id
+        self.speechTranscript = store.speechTranscriptByMessageId[message.id]
+        self.isTranscribing = store.transcribingMessageIds.contains(message.id)
+        self.onToggleTranscribe = {
+            Task { await store.transcribeVoiceOrVideoMessage(chatId: message.chatId, messageId: message.id) }
+        }
+    }
+
+    /// Creates a scrubbable music/audio player bound to leaf-observed `FileTransferSlot`.
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        audio: AudioAttachment,
+        fillsAvailableWidth: Bool = false
+    ) {
+        let slot = store.fileSlot(for: audio.fileId)
+        self.init(
+            itemID: "audio-\(message.id)-\(audio.fileId)",
+            fileID: audio.fileId,
+            localFileURL: nil,
+            durationSeconds: audio.durationSeconds,
+            waveformSamples: [],
+            downloadProgress: nil,
+            isOutgoing: message.isOutgoing,
+            isUnlistened: false,
+            audioTitle: audio.title.isEmpty ? audio.fileName : audio.title,
+            audioPerformer: audio.performer,
+            audioByteSize: audio.byteSize,
+            onRequestDownload: {
+                store.downloadFile(fileId: audio.fileId, priority: 28)
+            }
+        )
+        self.audioMimeType = audio.mimeType
+        self.fillsAvailableWidth = fillsAvailableWidth
+        self.primarySlot = slot
+        self.chatId = message.chatId
+        self.messageId = message.id
+    }
+}
+
