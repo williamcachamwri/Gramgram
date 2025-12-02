@@ -40,5 +40,52 @@ public struct ChatFolderEditorSheet: View {
     @Bindable public var store: GramgramStore
     public let editingFolderId: Int32?
 
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var detail = ChatFolderDetail(
+        title: "",
+        iconName: "Custom",
+        excludeArchived: true,
+        includeContacts: true,
+        includeNonContacts: false,
+        includeBots: false,
+        includeGroups: true,
+        includeChannels: false
+    )
+    @State private var explicitPickerTab: ExplicitChatPickerTab = .included
+    @State private var chatFilterSearch: String = ""
+    @State private var isLoadingExisting: Bool = false
+    @State private var isSaving: Bool = false
+    @State private var isConfirmingDelete: Bool = false
+    @State private var errorMessage: String?
+
+    public init(store: GramgramStore, editingFolderId: Int32? = nil) {
+        self.store = store
+        self.editingFolderId = editingFolderId
+    }
+
+    private var hasAnyIncludedCriteria: Bool {
+        detail.includeContacts
+            || detail.includeNonContacts
+            || detail.includeGroups
+            || detail.includeChannels
+            || detail.includeBots
+            || !detail.includedChatIds.isEmpty
+    }
+
+    private var canSave: Bool {
+        let trimmed = detail.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty == false && trimmed.count <= 12 && hasAnyIncludedCriteria && !isSaving
+    }
+
+    private var filteredDialogs: [DialogSummary] {
+        let needle = chatFilterSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        return store.dialogs.filter { dialog in
+            guard needle.isEmpty == false else { return true }
+            return dialog.title.localizedStandardContains(needle)
+                || dialog.handle.localizedStandardContains(needle)
+        }
+    }
+
 
 }
