@@ -697,5 +697,128 @@ public struct WebmVideoStickerPlayerView: View {
         webmFileURL ?? primarySlot?.localURL
     }
 
+    private var resolvedThumbURL: URL? {
+        fallbackThumbnailURL ?? secondarySlot?.localURL
+    }
 
+    private var activeAnimatedFileURL: URL? {
+        if let cachedAnimatedURL {
+            return cachedAnimatedURL
+        }
+        if let memHit = WebmStickerDecoder.cachedAnimatedURL(for: resolvedWebmURL) {
+            return memHit
+        }
+        if isThumbAnimatedWebP, let thumb = resolvedThumbURL {
+            return thumb
+        }
+        return nil
+    }
+
+    private var shouldPlayAnimation: Bool {
+        guard isVisible, isBudgetAllowed, !evictionRelay.isEvicted else { return false }
+        if reduceMotion {
+            return isHovered
+        }
+        return true
+    }
+
+    public var body: some View {
+        let _ = decodeTick
+        let warmPoster = MinithumbnailImageDecoder.cachedImage(at: resolvedThumbURL, maxPixelSize: 220)
+            ?? MinithumbnailImageDecoder.cachedDataImage(minithumbnailData)
+
+        ZStack {
+            if let animURL = activeAnimatedFileURL, shouldPlayAnimation {
+                NativeLoopingGifView(
+                    localFileURL: animURL,
+                    fallbackThumbnailURL: resolvedThumbURL,
+                    contentMode: .fit,
+                    isTransparentSticker: true,
+                    isPaused: !shouldPlayAnimation,
+                    maxBubbleWidth: 220,
+                    maxBubbleHeight: 220
+                )
+                .allowsHitTesting(false)
+            } else if let warmPoster {
+                Image(nsImage: warmPoster)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .scaleEffect(isHovered && !reduceMotion ? 1.04 : 1.0)
+                    .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isHovered)
+            } else if !emoji.isEmpty {
+                Text(emoji)
+                    .font(.system(size: 56))
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+            }
+        }
+        .onHover { hovering in
+            isHovered = hovering
+            if hovering && isVisible && (!isBudgetAllowed || evictionRelay.isEvicted) {
+                claimAnimationSlot()
+            }
+        }
+        .onAppear {
+            isVisible = true
+            claimAnimationSlot()
+            if resolvedWebmURL == nil {
+                onRequestDownload?()
+            }
+        }
+        .onDisappear {
+            isVisible = false
+            isBudgetAllowed = false
+            if isHovered { isHovered = false }
+            StickerAnimationBudget.shared.releaseSlot(tokenID: budgetToken)
+        }
+        .task(id: resolvedThumbURL) {
+            if let thumb = resolvedThumbURL {
+                let needsDecode = MinithumbnailImageDecoder.cachedImage(at: thumb, maxPixelSize: 220) == nil
+                if needsDecode {
+                    let decoded = await MinithumbnailImageDecoder.decodeAsync(at: thumb, maxPixelSize: 220)
+                    guard !Task.isCancelled else { return }
+                    if decoded != nil { decodeTick &+= 1 }
+                }
+                let animated = await MinithumbnailImageDecoder.isMultiFrameAnimatedImageAsync(at: thumb)
+                guard !Task.isCancelled else { return }
+                if isThumbAnimatedWebP != animated {
+                    isThumbAnimatedWebP = animated
+                }
+            } else if let minithumbnailData,
+                      MinithumbnailImageDecoder.cachedDataImage(minithumbnailData) == nil
+            {
+                let mini = await MinithumbnailImageDecoder.decodeDataAsync(minithumbnailData)
+                guard !Task.isCancelled, mini != nil else { return }
+                decodeTick &+= 1
+            }
+        }
+        .task(id: resolvedWebmURL) {
+            guard let webm = resolvedWebmURL else { return }
+            if let memHit = WebmStickerDecoder.cachedAnimatedURL(for: webm) {
+                if cachedAnimatedURL != memHit { cachedAnimatedURL = memHit }
+                return
+            }
+            let result = await WebmStickerDecoder.resolvePlayableAnimatedAssetAsync(webmURL: webm)
+            guard !Task.isCancelled, let url = result?.cachedAnimatedImageURL else { return }
+            cachedAnimatedURL = url
+        }
+    }
+
+    private func claimAnimationSlot() {
+        isBudgetAllowed = true
+        let relay = evictionRelay
+        relay.isEvicted = false
+        StickerAnimationBudget.shared.requestSlot(tokenID: budgetToken) { [weak relay] in
+            relay?.isEvicted = true
+        }
+    }
+}
+
+@MainActor
+@Observable
+public final class StickerEvictionRelay {
+    public var isEvicted: Bool = false
+    public init() {}
 }
