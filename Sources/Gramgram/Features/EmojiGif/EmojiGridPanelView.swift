@@ -45,5 +45,107 @@ public struct EmojiGridPanelView: View {
         self.onAfterSendMedia = onAfterSendMedia
     }
 
+    private var iMessageBlue: Color {
+        colorScheme == .dark
+            ? Color(red: 10.0 / 255.0, green: 132.0 / 255.0, blue: 1.0)
+            : Color(red: 0.0, green: 122.0 / 255.0, blue: 1.0)
+    }
+
+    private var visibleCategories: [AppleEmojiCategory] {
+        AppleEmojiCategory.allCases.filter { cat in
+            cat != .frequentlyUsed || !recentEmojis.isEmpty
+        }
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                categoryJumpBar
+                Divider().opacity(0.5)
+            }
+
+            if let activeGifEmoji {
+                EmojiToGifStripView(
+                    emoji: activeGifEmoji,
+                    emojiName: activeGifEmojiName,
+                    inlineResults: emojiGifInlineResults,
+                    savedMatches: emojiGifSavedMatches,
+                    isLoading: isLoadingEmojiGifs,
+                    resolveTransferState: actions.resolveTransferState,
+                    onRequestDownload: { fileId in actions.requestDownloadFile(fileId, 16) },
+                    onSendInlineGif: { gif in
+                        Task {
+                            await actions.sendInlineGif(gif)
+                            onAfterSendMedia()
+                        }
+                    },
+                    onSendSavedAnimation: { anim in
+                        Task {
+                            await actions.sendSavedAnimation(anim)
+                            onAfterSendMedia()
+                        }
+                    },
+                    onSendOversizedAnimatedEmoji: { emoji in
+                        Task {
+                            await actions.sendAnimatedEmoji(emoji)
+                            onAfterSendMedia()
+                        }
+                    },
+                    onExpandFullGifTab: { emoji in
+                        onSwitchToGifTabWithQuery(emoji)
+                    },
+                    onClose: {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            self.activeGifEmoji = nil
+                        }
+                    }
+                )
+                .padding(.horizontal, GramgramSpacing.sm)
+                .padding(.top, GramgramSpacing.xs)
+                .transition(.opacity)
+            }
+
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: GramgramSpacing.md) {
+                        let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmedQuery.isEmpty {
+                            searchResultsSection(for: trimmedQuery)
+                        } else {
+                            ForEach(visibleCategories) { category in
+                                categorySection(category)
+                                    .id(category.id)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, GramgramSpacing.sm)
+                    .padding(.vertical, GramgramSpacing.sm)
+                }
+                .onChange(of: selectedCategory) { _, target in
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        scrollProxy.scrollTo(target.id, anchor: .top)
+                    }
+                }
+            }
+
+            Divider().opacity(0.5)
+            bottomInspectorFooter
+        }
+        .task(id: searchQuery) {
+            let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                remoteEmojiMatches = []
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(160))
+            guard !Task.isCancelled else { return }
+            remoteEmojiMatches = await actions.searchEmojisInTDLib(trimmed)
+        }
+        .task(id: activeGifEmoji) {
+            guard let emoji = activeGifEmoji else { return }
+            await runEmojiToGifLookup(for: emoji)
+        }
+    }
+
 
 }
