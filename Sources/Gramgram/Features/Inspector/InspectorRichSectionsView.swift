@@ -120,5 +120,48 @@ struct InspectorRichSectionsView: View {
         }
     }
 
+    // MARK: - 2. Personal Channel Card (Image 4)
+
+    private func personalChannelCard(_ channel: DialogSummary) -> some View {
+        Button {
+            store.selectedChatId = channel.id
+        } label: {
+            HStack(spacing: 10) {
+                PeerAvatarView(
+                    dialog: channel,
+                    avatarURL: channel.avatarLocalURL,
+                    size: 38,
+                    isDecorative: true
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(channel.title)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+                        Spacer()
+                        Text("Channel")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+
+                    if !channel.lastMessagePreview.isEmpty {
+                        Text(channel.lastMessagePreview)
+                            .font(.system(size: 12))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .messagesInspectorGroupCard(cornerRadius: 14)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+    }
+
+    // MARK: - 3. Business Hours, Location & `Add to Contacts` Card (Image 4)
+
 
 }
