@@ -218,5 +218,150 @@ public struct TelegramAuthView: View {
         }
     }
 
+    // MARK: - Step Routing
+
+    private var stepTransitionIdentity: String {
+        if isCaptureAuthPreview {
+            return "capture-qr"
+        }
+        switch authState {
+        case .connecting, .waitTdlibParameters:
+            return "connecting"
+        case .waitPhoneNumber, .waitOtherDeviceConfirmation:
+            return isShowingPhoneMode ? "phone" : "qr"
+        case .waitCode:
+            return "code"
+        case .waitPassword:
+            return "password"
+        case .waitRegistration:
+            return "registration"
+        case .loggingOut:
+            return "loggingOut"
+        case .closed:
+            return "closed"
+        case .ready:
+            return "ready"
+        }
+    }
+
+    @ViewBuilder
+    private var activeStepContent: some View {
+        if isCaptureAuthPreview {
+            TelegramQRCodeLoginView(
+                qrLink: authState.activeQrCodeLink ?? "tg://login?token=GramgramMacOSTahoe26Auth",
+                isRefreshing: false,
+                errorMessage: nil,
+                onSwitchToPhone: {},
+                onRetryQR: {}
+            )
+        } else {
+            switch authState {
+            case .connecting, .waitTdlibParameters:
+                // Never show QR login or call requestQrCodeLogin while TDLib is still booting/reading td.binlog
+                connectingStageView(
+                    title: "Connecting to Telegram…",
+                    subtitle: connectionState.title
+                )
+
+            case .waitPhoneNumber(let qrCodeLink):
+            if isShowingPhoneMode {
+                TelegramPhoneLoginStepView(
+                    countries: countries,
+                    isSubmitting: isBusy,
+                    errorMessage: errorMessage,
+                    onSubmitPhone: triggerSubmitPhone,
+                    onSwitchToQR: triggerSwitchToQR
+                )
+            } else {
+                TelegramQRCodeLoginView(
+                    qrLink: qrCodeLink,
+                    isRefreshing: isBusy || qrCodeLink == nil,
+                    errorMessage: errorMessage,
+                    onSwitchToPhone: triggerSwitchToPhone,
+                    onRetryQR: triggerRequestQRCode
+                )
+            }
+
+        case .waitOtherDeviceConfirmation(let link):
+            if isShowingPhoneMode {
+                TelegramPhoneLoginStepView(
+                    countries: countries,
+                    isSubmitting: isBusy,
+                    errorMessage: errorMessage,
+                    onSubmitPhone: triggerSubmitPhone,
+                    onSwitchToQR: triggerSwitchToQR
+                )
+            } else {
+                TelegramQRCodeLoginView(
+                    qrLink: link,
+                    isRefreshing: isBusy,
+                    errorMessage: errorMessage,
+                    onSwitchToPhone: triggerSwitchToPhone,
+                    onRetryQR: triggerRequestQRCode
+                )
+            }
+
+        case .waitCode(let codeInfo):
+            TelegramVerificationCodeStepView(
+                phoneNumberDisplay: lastSubmittedPhone,
+                deliveryDescription: codeInfo,
+                canResendCode: canResendAuthCode,
+                nextCodeTypeSummary: nextAuthCodeTypeSummary,
+                isSubmitting: isBusy,
+                errorMessage: errorMessage,
+                onClearError: triggerClearError,
+                onSubmitCode: triggerSubmitCode,
+                onResendCode: triggerResendCode,
+                onBackToPhone: triggerSwitchToPhone
+            )
+
+        case .waitPassword(let hint):
+            TelegramCloudPasswordStepView(
+                passwordHint: hint,
+                isSubmitting: isBusy,
+                errorMessage: errorMessage,
+                onSubmitPassword: triggerSubmitPassword,
+                onBackToStart: triggerResetToStart
+            )
+
+        case .waitRegistration:
+            TelegramRegistrationStepView(
+                isSubmitting: isBusy,
+                errorMessage: errorMessage,
+                onSubmitRegistration: triggerSubmitRegistration,
+                onCancelRegistration: triggerResetToStart
+            )
+
+        case .loggingOut:
+            connectingStageView(
+                title: "Signing Out…",
+                subtitle: "Closing active Telegram session cleanly."
+            )
+
+        case .closed:
+            VStack(spacing: GramgramSpacing.md) {
+                ProgressView()
+                    .controlSize(.regular)
+
+                Text("Session Closed")
+                    .font(GramgramTypography.sectionTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Button("Reconnect") {
+                    triggerResetToStart()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(GramgramPalette.accent)
+            }
+
+            case .ready:
+                connectingStageView(
+                    title: "Signed In",
+                    subtitle: "Opening workspace…"
+                )
+            }
+        }
+    }
+
 
 }
