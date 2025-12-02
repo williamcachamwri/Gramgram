@@ -258,5 +258,120 @@ public struct ActiveCallOverlayView: View {
     }
 
     @ViewBuilder
+    private func dottedAudioLevelMeter(for call: ActiveCallSession) -> some View {
+        let dotColor = Color(red: 0.93, green: 0.96, blue: 0.44)
+        let isHeadless = ProcessInfo.processInfo.environment["GRAMGRAM_HEADLESS_CAPTURE"] == "1"
+        let shouldAnimate = !call.isMuted && !reduceMotion && !isHeadless && isLiveOrDialing(call.state)
+
+        if shouldAnimate {
+            TimelineView(.periodic(from: .now, by: 0.16)) { context in
+                let phase = context.date.timeIntervalSinceReferenceDate * 6.0
+                HStack(spacing: 2.2) {
+                    ForEach(0..<18, id: \.self) { idx in
+                        let wave = 0.48 + 0.52 * abs(sin(phase + Double(idx) * 0.42))
+                        Circle()
+                            .fill(dotColor.opacity(wave))
+                            .frame(width: 2.6, height: 2.6)
+                    }
+                }
+            }
+            .accessibilityHidden(true)
+        } else {
+            HStack(spacing: 2.2) {
+                ForEach(0..<18, id: \.self) { _ in
+                    Circle()
+                        .fill(dotColor.opacity(call.isMuted ? 0.32 : 0.85))
+                        .frame(width: 2.6, height: 2.6)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: - Bottom Row: 5 Evenly Spaced `40pt` Circular Buttons (All 4 Left Buttons Share Identical 40x40 Circles!)
+
+    private func bottomFiveCircularButtonsRow(for call: ActiveCallSession) -> some View {
+        let isIncomingPending = !call.isOutgoing && isPendingState(call.state)
+
+        return HStack(spacing: 0) {
+            // 1. Keypad / E2EE Key Verification (`circle.grid.3x3.fill`)
+            circularCallGlassButton(
+                symbol: "circle.grid.3x3.fill",
+                accessibilityTitle: "Encryption Key & Keypad",
+                isProminentWhite: isEncryptionPopoverPresented
+            ) {
+                isEncryptionPopoverPresented.toggle()
+            }
+            .popover(isPresented: $isEncryptionPopoverPresented, arrowEdge: .bottom) {
+                encryptionKeyPopover(for: call)
+            }
+
+            Spacer(minLength: 0)
+
+            // 2. Video (`video.fill`)
+            circularCallGlassButton(
+                symbol: "video.fill",
+                accessibilityTitle: call.isVideo ? "Video Call Active" : "Video",
+                symbolOpacity: call.isVideo ? 1.0 : 0.72,
+                bounceTrigger: videoBounceTrigger
+            ) {
+                videoBounceTrigger += 1
+            }
+
+            Spacer(minLength: 0)
+
+            // 3. Mute (`mic.slash.fill` / `mic.fill` — crisp white fill when muted)
+            circularCallGlassButton(
+                symbol: call.isMuted ? "mic.slash.fill" : "mic.fill",
+                accessibilityTitle: call.isMuted ? "Unmute Microphone" : "Mute Microphone",
+                isProminentWhite: call.isMuted,
+                bounceTrigger: muteBounceTrigger
+            ) {
+                muteBounceTrigger += 1
+                store.toggleCallMute()
+            }
+
+            Spacer(minLength: 0)
+
+            // 4. More (`ellipsis`) — True `Button` with identical `40×40pt` translucent circle!
+            circularCallGlassButton(
+                symbol: "ellipsis",
+                accessibilityTitle: "More Call Options",
+                isProminentWhite: isMorePopoverPresented
+            ) {
+                isMorePopoverPresented.toggle()
+            }
+            .popover(isPresented: $isMorePopoverPresented, arrowEdge: .bottom) {
+                moreCallOptionsPopover(for: call)
+            }
+
+            Spacer(minLength: 0)
+
+            // 5. Accept (if incoming ringing) + End Call (`#FF3B30` vibrant circular button)
+            if isIncomingPending {
+                HStack(spacing: GramgramSpacing.xs) {
+                    Button {
+                        Task { try? await store.acceptCall(callId: call.id) }
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(SubsystemTahoeStyle.callAcceptGreen)
+                                .frame(width: 40, height: 40)
+                            Image(systemName: "phone.fill")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(Color.white)
+                        }
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .accessibilityLabel("Accept Incoming Call")
+
+                    endCallButton(callId: call.id)
+                }
+            } else {
+                endCallButton(callId: call.id)
+            }
+        }
+    }
+
 
 }
