@@ -254,5 +254,68 @@ public struct DialogRowView: View, Equatable {
         }
     }
 
+    // MARK: - Bottom Row: 2-Line Preview + WebApp `Open` Pill / Mention / Unread Pill / Pin
+
+    private var bottomTwoLinePreviewRow: some View {
+        HStack(alignment: .top, spacing: GramgramSpacing.xs) {
+            previewAttributedLine
+                .font(.system(size: 12.5, weight: .regular))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            trailingBadgesCluster
+        }
+        .frame(minHeight: 30, alignment: .top)
+    }
+
+    private var previewAttributedLine: Text {
+        let selectedSecondary = GramgramPalette.sidebarSelectionSecondaryText
+
+        if dialog.presence.isActiveChatAction {
+            return Text(dialog.presence.subtitle)
+                .foregroundStyle(isSelected ? .white : GramgramPalette.iMessageBlue)
+                .fontWeight(.medium)
+        }
+
+        if !dialog.draftText.isEmpty {
+            let tag = Text("Draft: ")
+                .foregroundStyle(isSelected ? .white : GramgramPalette.destructive)
+                .fontWeight(.medium)
+            let body = Text(dialog.draftText)
+                .foregroundStyle(isSelected ? selectedSecondary : GramgramPalette.secondaryLabel)
+            return Text("\(tag)\(body)")
+        }
+
+        var composed = Text("")
+        if let prefix = dialog.lastSenderPrefix, !prefix.isEmpty {
+            let author = Text("\(prefix): ")
+                .foregroundStyle(isSelected ? .white.opacity(0.92) : GramgramPalette.primaryLabel.opacity(0.84))
+                .fontWeight(.medium)
+            composed = Text("\(composed)\(author)")
+        }
+
+        if let badge = dialog.lastMessageMediaBadge, !badge.isEmpty {
+            let mediaTag = Text(dialog.lastMessagePreview.isEmpty ? badge : "\(badge) · ")
+                .foregroundStyle(isSelected ? .white.opacity(0.92) : GramgramPalette.secondaryLabel)
+                .fontWeight(.medium)
+            composed = Text("\(composed)\(mediaTag)")
+        }
+
+        if !dialog.lastMessagePreview.isEmpty {
+            let preview = Text(dialog.lastMessagePreview)
+                .foregroundStyle(isSelected ? selectedSecondary : GramgramPalette.secondaryLabel)
+            composed = Text("\(composed)\(preview)")
+        } else if dialog.lastMessageMediaBadge == nil {
+            let fallbackText = dialog.formattedBotActiveUsers ?? dialog.presence.subtitle
+            let fallback = Text(fallbackText)
+                .foregroundStyle(isSelected ? selectedSecondary : GramgramPalette.tertiaryLabel)
+            composed = Text("\(composed)\(fallback)")
+        }
+
+        return composed
+    }
+
+    @ViewBuilder
 
 }
