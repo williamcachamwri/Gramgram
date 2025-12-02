@@ -755,5 +755,227 @@ public struct ChatInspectorColumnView: View {
         .help("Click to copy \(caption)")
     }
 
+    // MARK: - Card 2: iMessage Blue (`#0A84FF`) Action Rows Card
+
+    @ViewBuilder
+    private func blueActionRowsCard(for dialog: DialogSummary) -> some View {
+        let info = store.activePeerFullInfo
+        let botCommands = info?.botCommands ?? []
+
+        VStack(alignment: .leading, spacing: 0) {
+            var needsDivider = false
+
+            if dialog.kind == .bot {
+                if store.activeRichPeerExtras?.botCanBeEdited == true && dialog.peerId != 0 {
+                    let _ = { needsDivider = true }()
+                    botInspectorIconRow(
+                        title: "Manage Bot",
+                        systemImage: "slider.horizontal.3",
+                        tint: GramgramPalette.iMessageBlue
+                    ) {
+                        store.manageBotTargetUserId = dialog.peerId
+                    }
+                }
+
+                let bareHandle = (info?.username ?? dialog.handle).trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
+                if !bareHandle.isEmpty {
+                    if needsDivider { insetCardDivider }
+                    let _ = { needsDivider = true }()
+                    botInspectorIconRow(
+                        title: "Invite to Bot",
+                        systemImage: "person.badge.plus",
+                        tint: GramgramPalette.iMessageBlue
+                    ) {
+                        store.shareBotLinkTarget = ShareBotLinkTarget(
+                            botTitle: dialog.title,
+                            botLinkURL: "https://t.me/\(bareHandle)"
+                        )
+                    }
+                }
+
+                if dialog.peerId != 0 && (store.activeRichPeerExtras?.botCanJoinGroups ?? true) {
+                    if needsDivider { insetCardDivider }
+                    let _ = { needsDivider = true }()
+                    botInspectorIconRow(
+                        title: "Add to Group",
+                        systemImage: "person.2.badge.plus",
+                        tint: GramgramPalette.primaryLabel
+                    ) {
+                        store.addBotToGroupTargetUserId = dialog.peerId
+                    }
+                }
+
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                botInspectorIconRow(
+                    title: "Bot Privacy Policy",
+                    systemImage: "checkmark.shield",
+                    tint: GramgramPalette.primaryLabel
+                ) {
+                    let rawURL = store.activeRichPeerExtras?.botPrivacyPolicyUrl ?? "https://telegram.org/privacy-tpa"
+                    if let url = URL(string: rawURL) {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
+
+            if dialog.kind.isGroupOrChannel && store.canManageGroupOrChannel(dialog) {
+                let manageTitle: String = switch dialog.kind {
+                case .channel: "Manage Channel"
+                case .supergroup: "Manage Supergroup"
+                default: "Manage Group"
+                }
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                botInspectorIconRow(
+                    title: manageTitle,
+                    systemImage: "slider.horizontal.3",
+                    tint: GramgramPalette.iMessageBlue
+                ) {
+                    store.managePeerChatTarget = ManagePeerChatTarget(chatId: dialog.id, initialSection: .overview)
+                }
+
+                if dialog.kind != .channel {
+                    insetCardDivider
+                    botInspectorIconRow(
+                        title: "Permissions & Slow Mode",
+                        systemImage: "lock.shield",
+                        tint: GramgramPalette.primaryLabel
+                    ) {
+                        store.managePeerChatTarget = ManagePeerChatTarget(chatId: dialog.id, initialSection: .permissions)
+                    }
+                }
+
+                insetCardDivider
+                botInspectorIconRow(
+                    title: "Administrators",
+                    systemImage: "crown",
+                    tint: GramgramPalette.primaryLabel
+                ) {
+                    store.managePeerChatTarget = ManagePeerChatTarget(chatId: dialog.id, initialSection: .administrators)
+                }
+
+                insetCardDivider
+                botInspectorIconRow(
+                    title: dialog.kind == .channel ? "Subscribers & Invite Links" : "Members & Invite Links",
+                    systemImage: "person.badge.plus",
+                    tint: GramgramPalette.primaryLabel
+                ) {
+                    store.managePeerChatTarget = ManagePeerChatTarget(chatId: dialog.id, initialSection: .members)
+                }
+            }
+
+            if dialog.isForum {
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                blueActionRow(
+                    title: isForumTopicsColumnVisible ? "Hide Forum Topics" : "Show Forum Topics"
+                ) {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isForumTopicsColumnVisible.toggle()
+                    }
+                }
+            }
+
+            if dialog.kind.isGroupOrChannel && info?.canGetStatistics == true {
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                blueActionRow(title: dialog.kind == .channel ? "Channel Statistics" : "Group Statistics") {
+                    router.present(.channelStatistics(chatId: dialog.id))
+                }
+            }
+
+            if let linkedChatId = info?.linkedChatId, linkedChatId != 0 {
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                blueActionRow(title: "Open Discussion Group") {
+                    store.selectedChatId = linkedChatId
+                }
+            }
+
+            if dialog.kind.isGroupOrChannel
+                && ((dialog.activeGroupCallId ?? 0) != 0 || store.effectivePermissions(for: dialog.id).canManageVideoChats)
+            {
+                let isLive = (dialog.activeGroupCallId ?? 0) != 0
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                botInspectorIconRow(
+                    title: isLive ? "Join Live Voice Chat" : "Start Voice Chat",
+                    systemImage: "waveform.circle.fill",
+                    tint: isLive ? Color.green : GramgramPalette.iMessageBlue
+                ) {
+                    store.activeGroupVoiceChatId = dialog.id
+                }
+            }
+
+            if dialog.kind == .direct && dialog.peerId != 0 {
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                botInspectorIconRow(
+                    title: "Start Secret Chat",
+                    systemImage: "lock.fill",
+                    tint: Color.green
+                ) {
+                    Task { await store.startSecretChat(withUserId: dialog.peerId) }
+                }
+            } else if dialog.kind == .secretChat, let scId = dialog.secretChatId {
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                botInspectorIconRow(
+                    title: "End-to-End Encryption Key",
+                    systemImage: "lock.shield.fill",
+                    tint: Color.green
+                ) {
+                    Task {
+                        if let hex = await store.fetchSecretChatKeyHashHex(secretChatId: scId) {
+                            store.presentNativeAlert(title: "Secret Chat Encryption Key", message: hex)
+                        }
+                    }
+                }
+            }
+
+            if !store.effectivePermissions(for: dialog.id).hasProtectedContent {
+                if needsDivider { insetCardDivider }
+                let _ = { needsDivider = true }()
+                blueActionRow(title: "Export Chat History") {
+                    router.present(.exportChatHistory(chatId: dialog.id))
+                }
+            }
+
+            if !botCommands.isEmpty {
+                if needsDivider { insetCardDivider }
+                DisclosureGroup("Bot Commands (\(botCommands.count))") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(botCommands.prefix(12)) { cmd in
+                            Button {
+                                Task { await store.sendText("/\(cmd.command)", chatId: dialog.id) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("/\(cmd.command)")
+                                        .font(GramgramTypography.inlineCode)
+                                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                                    if !cmd.summary.isEmpty {
+                                        Text(cmd.summary)
+                                            .font(GramgramTypography.captionMeta)
+                                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                                            .lineLimit(2)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+        }
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
 
 }
