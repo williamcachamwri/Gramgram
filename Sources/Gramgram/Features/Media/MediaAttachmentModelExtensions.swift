@@ -541,3 +541,72 @@ extension VideoAttachmentView {
     }
 }
 
+extension RoundVideoNoteView {
+    /// Creates a frameless circular video-note player bound to leaf-observed `FileTransferSlot`.
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        videoNote: VideoNoteAttachment
+    ) {
+        let videoSlot = store.fileSlot(for: videoNote.fileId)
+        let thumbSlot = videoNote.thumbnailFileId.map { store.fileSlot(for: $0) }
+        self.init(
+            itemID: "videonote-\(message.id)-\(videoNote.fileId)",
+            fileID: videoNote.fileId,
+            localVideoURL: nil,
+            thumbnailURL: nil,
+            minithumbnailData: videoNote.minithumbnail?.jpegData,
+            durationSeconds: videoNote.durationSeconds,
+            downloadProgress: nil,
+            isUnviewed: !videoNote.isViewed,
+            onRequestDownload: {
+                if let thumbId = videoNote.thumbnailFileId {
+                    store.downloadFile(fileId: thumbId, priority: 18)
+                }
+                store.downloadFile(fileId: videoNote.fileId, priority: 24)
+            }
+        )
+        self.primarySlot = videoSlot
+        self.secondarySlot = thumbSlot
+        if let thumbId = videoNote.thumbnailFileId {
+            store.downloadFile(fileId: thumbId, priority: 18)
+        }
+    }
+}
+
+extension DocumentAttachmentView {
+    /// Creates a file document row with determinate download progress and Quick Look bound to leaf-observed `FileTransferSlot`.
+    public init(
+        store: GramgramStore,
+        document: DocumentAttachment,
+        isOutgoing: Bool = false,
+        fillsAvailableWidth: Bool = false
+    ) {
+        let slot = store.fileSlot(for: document.fileId)
+        let thumbSlot = document.thumbnailFileId.map { store.fileSlot(for: $0) }
+        self.init(
+            fileID: document.fileId,
+            fileName: document.fileName,
+            mimeType: document.mimeType,
+            totalBytes: document.byteSize,
+            downloadedBytes: 0,
+            isDownloading: false,
+            localFileURL: nil,
+            minithumbnailData: document.minithumbnail?.jpegData,
+            isOutgoing: isOutgoing,
+            onRequestDownload: {
+                if let thumbId = document.thumbnailFileId {
+                    store.downloadFile(fileId: thumbId, priority: 18)
+                }
+                store.downloadFile(fileId: document.fileId, priority: 28)
+            },
+            onCancelDownload: {
+                store.cancelDownloadFile(fileId: document.fileId)
+            }
+        )
+        self.fillsAvailableWidth = fillsAvailableWidth
+        self.primarySlot = slot
+        self.secondarySlot = thumbSlot
+    }
+}
+
