@@ -2313,5 +2313,52 @@ public struct LiquidGlassComposerBar: View {
         .glassEffectID("composer-input-field", in: composerGlassNamespace)
     }
 
+    // MARK: - Trailing Crisp Circular `face.smiling` Emoji / GIF / Sticker Trigger
+
+    private var emojiPickerTriggerButton: some View {
+        let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
+
+        return Button {
+            storeSyncDebounceTask?.cancel()
+            if store.composerText != draftInput {
+                store.composerText = draftInput
+            }
+            emojiWinkTrigger &+= 1
+            initialEmojiTab = .emoji
+            isEmojiPopoverPresented.toggle()
+        } label: {
+            AnimatedSymbolIcon(
+                systemName: "face.smiling",
+                preset: .emojiWink,
+                trigger: emojiWinkTrigger,
+                size: 16.5,
+                weight: .medium,
+                foreground: isEmojiPopoverPresented ? GramgramPalette.iMessageBlue : chromeFg
+            )
+            .frame(width: 32, height: 32)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .adaptiveFunctionalGlass(
+            in: Circle(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .glassEffectID("composer-emoji-trigger", in: composerGlassNamespace)
+        .help("Emoji, Emoji → GIF, and Stickers")
+        .accessibilityLabel("Open Emoji, GIF, and Sticker Picker")
+        .popover(isPresented: $isEmojiPopoverPresented, arrowEdge: .bottom) {
+            EmojiGifStickerPopoverView(
+                store: store,
+                initialTab: initialEmojiTab,
+                closesAfterSendingMedia: true,
+                onDismiss: {
+                    isEmojiPopoverPresented = false
+                }
+            )
+        }
+    }
+
 
 }
