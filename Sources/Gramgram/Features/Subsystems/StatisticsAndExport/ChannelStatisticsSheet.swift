@@ -151,5 +151,59 @@ public struct ChannelStatisticsSheet: View {
         }
     }
 
+    private func overviewMetricsGrid(for data: ChatStatisticsData) -> some View {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: GramgramSpacing.md),
+                GridItem(.flexible(), spacing: GramgramSpacing.md),
+                GridItem(.flexible(), spacing: GramgramSpacing.md)
+            ],
+            spacing: GramgramSpacing.md
+        ) {
+            metricCard(
+                title: data.isChannel ? "Subscribers" : "Members",
+                metric: data.memberCount
+            )
+
+            if let meanViews = data.meanViewCount {
+                metricCard(title: "Views per Post", metric: meanViews)
+            }
+
+            if let meanShares = data.meanShareCount {
+                metricCard(title: "Shares per Post", metric: meanShares)
+            }
+
+            if let messages = data.messageCount {
+                metricCard(title: "Messages", metric: messages)
+            }
+
+            if let viewers = data.viewerCount {
+                metricCard(title: "Viewing Members", metric: viewers)
+            }
+
+            if let senders = data.senderCount {
+                metricCard(title: "Posting Members", metric: senders)
+            }
+
+            if data.enabledNotificationsPercentage > 0 {
+                VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                    Text("Notifications Enabled")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                    Text(String(format: "%.1f%%", data.enabledNotificationsPercentage))
+                        .font(GramgramTypography.authTitle.monospacedDigit())
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    ProgressView(value: min(max(data.enabledNotificationsPercentage / 100.0, 0.0), 1.0))
+                        .tint(SubsystemTahoeStyle.messagesBlue)
+                }
+                .padding(GramgramSpacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .subsystemGroupCard(cornerRadius: 14)
+            }
+        }
+    }
+
 
 }
