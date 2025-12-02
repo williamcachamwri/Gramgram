@@ -1235,5 +1235,94 @@ public struct MessageBubbleRowView: View, Equatable {
         )
     }
 
+    // MARK: - Case 4: Media Album + Text (`100%` Full-Bleed `PhotoAlbumGridView`, `0pt` Side Void — Image 7 & 8)
+
+    private func unifiedVisualAlbumCard(
+        message: ChatMessage,
+        inter: ChatMessage,
+        expandsToUnifiedMarkupWidth: Bool
+    ) -> some View {
+        let maxAllowedAlbumW: CGFloat = message.isChannelPost ? 412 : 392
+        let baseAlbumWidth: CGFloat = message.isChannelPost ? 396 : 360
+        let albumWidth: CGFloat = expandsToUnifiedMarkupWidth
+            ? min(maxAllowedAlbumW, max(baseAlbumWidth, estimatedInlineMarkupMinWidth))
+            : baseAlbumWidth
+        let hasTopHeader = showsInsideBubbleSenderHeader(for: message) || message.forwardInfo != nil || message.replyPreview != nil
+        let firstCaptionMessage = messages.first { !$0.formattedText.text.isEmpty }
+        let hasCaption = (firstCaptionMessage != nil)
+        let showsFooterMeta = message.isChannelPost || store.showCompactTimestamps || inter.editedAt != nil || inter.isPinned || !inter.reactions.isEmpty
+        let hasBottomSection = hasCaption || showsFooterMeta || hasChannelCommentsRow
+        let secondaryFg: Color = message.isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if hasTopHeader {
+                BubbleInnerColumnLayout(spacing: 4) {
+                    if showsInsideBubbleSenderHeader(for: message) {
+                        senderHeaderLine(for: message)
+                    }
+                    if let forwardInfo = message.forwardInfo {
+                        forwardedHeaderLine(forwardInfo, isOutgoing: message.isOutgoing)
+                    }
+                    if let reply = message.replyPreview {
+                        replyHeaderButton(reply, isOutgoing: message.isOutgoing)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 7)
+            }
+
+            // 100.0% Full-Bleed `TDesktopGroupedMediaLayouter` Mosaic (`0pt` side margin!)
+            PhotoAlbumGridView(
+                store: store,
+                messages: messages,
+                maxWidth: albumWidth,
+                fillsMaxWidth: true,
+                topCorners: hasTopHeader ? 0 : 18,
+                bottomCorners: hasBottomSection ? 0 : 18
+            )
+
+            if hasCaption || showsFooterMeta {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let captioned = firstCaptionMessage {
+                        formattedMessageText(
+                            captioned.formattedText,
+                            message: captioned,
+                            isOutgoing: message.isOutgoing
+                        )
+                    }
+
+                    if message.isChannelPost {
+                        channelInlineReactionsAndViewsRow(for: inter, secondaryFg: secondaryFg)
+                    } else if store.showCompactTimestamps || inter.editedAt != nil || inter.isPinned {
+                        HStack(spacing: 4) {
+                            Spacer(minLength: 4)
+                            inlineBubbleMetadata(for: inter, secondaryFg: secondaryFg)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, hasChannelCommentsRow ? 8 : 9)
+                .frame(width: albumWidth, alignment: .leading)
+            }
+
+            if hasChannelCommentsRow {
+                integratedChannelCommentsFooterRow(for: inter)
+            }
+        }
+        .frame(width: albumWidth, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .clipShape(.rect(cornerRadius: 18))
+        .iMessageBubbleBackground(
+            isOutgoing: message.isOutgoing,
+            hasTail: isLastInGroup && !message.isChannelPost && !expandsToUnifiedMarkupWidth,
+            mergesWithPrevious: !isFirstInGroup,
+            mergesWithNext: !isLastInGroup || expandsToUnifiedMarkupWidth,
+            colorScheme: colorScheme,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
