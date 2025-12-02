@@ -73,5 +73,89 @@ public struct DialogRowView: View, Equatable {
         self.onLeaveChat = onLeaveChat
     }
 
+    private var hasUnreadIndicator: Bool {
+        dialog.unreadCount > 0 || dialog.isMarkedAsUnread
+    }
+
+    public var body: some View {
+        let highContrast = contrast == .increased
+        let selectionFill = GramgramPalette.sidebarSelectionFill(colorScheme: colorScheme, highContrast: highContrast)
+        let cutoutColor: Color = isSelected
+            ? selectionFill
+            : (colorScheme == .dark ? Color(red: 0.12, green: 0.12, blue: 0.14) : GramgramPalette.windowBackground)
+
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: GramgramSpacing.xs) {
+                unreadLeadingDotColumn
+
+                PeerAvatarView(
+                    dialog: dialog,
+                    avatarURL: dialog.avatarLocalURL,
+                    size: 44,
+                    badgeCutoutColor: cutoutColor,
+                    isDecorative: true
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    topTitleAndDateRow
+                    bottomTwoLinePreviewRow
+                }
+                .padding(.leading, 2)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, GramgramSpacing.sm)
+            .padding(.vertical, 9)
+            .background {
+                RoundedRectangle(
+                    cornerRadius: GramgramPalette.sidebarSelectionCornerRadius,
+                    style: .continuous
+                )
+                .fill(rowBackgroundStyle(selectionFill: selectionFill))
+            }
+            .contentShape(
+                .rect(cornerRadius: GramgramPalette.sidebarSelectionCornerRadius)
+            )
+            .onTapGesture(perform: onSelect)
+            .onHover { hovering in
+                if isHovered != hovering {
+                    isHovered = hovering
+                }
+            }
+
+            Rectangle()
+                .fill(GramgramPalette.separator.opacity(0.55))
+                .frame(height: 0.5)
+                .padding(.leading, 68)
+                .padding(.trailing, GramgramSpacing.sm)
+                .opacity(showsBottomSeparator && !isSelected ? 1 : 0)
+        }
+        .contextMenu {
+            contextMenuItems
+        }
+        .confirmationDialog(
+            "Clear chat history in \"\(dialog.title)\"?",
+            isPresented: $isConfirmingClearHistory,
+            titleVisibility: .visible
+        ) {
+            Button("Clear History", role: .destructive, action: onClearHistory)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes messages in this conversation for your account.")
+        }
+        .confirmationDialog(
+            dialog.kind == .channel ? "Leave \"\(dialog.title)\"?" : "Leave group \"\(dialog.title)\"?",
+            isPresented: $isConfirmingLeave,
+            titleVisibility: .visible
+        ) {
+            Button(dialog.kind == .channel ? "Leave Channel" : "Leave Group", role: .destructive, action: onLeaveChat)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You can rejoin later only if the conversation is public or you have an invite link.")
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityDescription)
+        .accessibilityAddTraits(.isButton)
+    }
+
 
 }
