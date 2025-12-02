@@ -675,5 +675,51 @@ public struct PreSendMediaEditorSheet: View {
         .subsystemGroupCard(cornerRadius: 12)
     }
 
+    private var captionSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Caption")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isCaptionFocused ? SubsystemTahoeStyle.messagesBlue : GramgramPalette.secondaryLabel)
+
+            HStack(alignment: .bottom, spacing: GramgramSpacing.xs) {
+                TextField("Add a caption…", text: $captionText, axis: .vertical)
+                    .lineLimit(1...4)
+                    .textFieldStyle(.plain)
+                    .font(GramgramTypography.bodyMessage)
+                    .focused($isCaptionFocused)
+
+                Button {
+                    isEmojiPopoverPresented.toggle()
+                } label: {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(
+                            isEmojiPopoverPresented
+                                ? SubsystemTahoeStyle.messagesBlue
+                                : GramgramPalette.secondaryLabel
+                        )
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .help("Insert Emoji")
+                .accessibilityLabel("Insert Emoji")
+                .popover(isPresented: $isEmojiPopoverPresented, arrowEdge: .top) {
+                    captionEmojiPopoverContent
+                }
+            }
+            .padding(.bottom, 6)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(
+                        isCaptionFocused
+                            ? SubsystemTahoeStyle.messagesBlue
+                            : (colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.14))
+                    )
+                    .frame(height: isCaptionFocused ? 1.5 : 1.0)
+            }
+        }
+    }
+
 
 }
