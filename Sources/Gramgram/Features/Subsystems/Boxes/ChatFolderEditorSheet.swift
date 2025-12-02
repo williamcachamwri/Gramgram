@@ -330,5 +330,56 @@ public struct ChatFolderEditorSheet: View {
         }
     }
 
+    private func explicitDialogRow(_ dialog: DialogSummary) -> some View {
+        let activeSet: [Int64] = explicitPickerTab == .included ? detail.includedChatIds : detail.excludedChatIds
+        let isSelected = activeSet.contains(dialog.id)
+
+        return Button {
+            toggleDialogSelection(dialog.id)
+        } label: {
+            HStack(spacing: GramgramSpacing.sm) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(isSelected ? SubsystemTahoeStyle.messagesBlue : GramgramPalette.tertiaryLabel)
+
+                PeerAvatarView(
+                    dialog: dialog,
+                    avatarURL: store.fileURL(for: dialog.avatarFileId),
+                    size: 36
+                )
+
+                Text(dialog.title)
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                Spacer()
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.vertical, GramgramSpacing.xs)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func toggleDialogSelection(_ chatId: Int64) {
+        switch explicitPickerTab {
+        case .included:
+            if let idx = detail.includedChatIds.firstIndex(of: chatId) {
+                detail.includedChatIds.remove(at: idx)
+            } else {
+                detail.includedChatIds.append(chatId)
+                detail.excludedChatIds.removeAll { $0 == chatId }
+            }
+        case .excluded:
+            if let idx = detail.excludedChatIds.firstIndex(of: chatId) {
+                detail.excludedChatIds.remove(at: idx)
+            } else {
+                detail.excludedChatIds.append(chatId)
+                detail.includedChatIds.removeAll { $0 == chatId }
+            }
+        }
+    }
+
 
 }
