@@ -776,5 +776,51 @@ public struct MyProfileContactsSheetView: View {
         }
     }
 
+    private func pickAndUpdateProfilePhoto() {
+        guard !isUpdatingPhoto else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Choose Profile Photo"
+        panel.prompt = "Set Photo"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+
+        guard panel.runModal() == .OK, let pickedURL = panel.url else { return }
+        inlineErrorMessage = nil
+        isUpdatingPhoto = true
+        Task {
+            do {
+                try await store.updateMyProfilePhoto(pickedURL)
+                isUpdatingPhoto = false
+            } catch {
+                inlineErrorMessage = error.localizedDescription
+                isUpdatingPhoto = false
+            }
+        }
+    }
+
+    private func pickStoryMediaFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Photo or Video for Story"
+        panel.prompt = "Continue"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image, .movie]
+
+        guard panel.runModal() == .OK, let pickedURL = panel.url else { return }
+        inlineErrorMessage = nil
+        do {
+            let staged = try GramgramStore.stageUploadFile(pickedURL)
+            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                pendingStoryURL = staged
+                pendingStoryCaption = ""
+            }
+        } catch {
+            inlineErrorMessage = error.localizedDescription
+        }
+    }
+
 
 }
