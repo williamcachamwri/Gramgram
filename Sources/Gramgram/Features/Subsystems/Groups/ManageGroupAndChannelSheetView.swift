@@ -417,5 +417,407 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
+    // MARK: - 1. Overview Section (`Name`, `About`, `Public/Private`, `History`, `Topics`, `Linked Group`, `Reactions`, `Delete`)
+
+    @ViewBuilder
+    private var overviewSectionContent: some View {
+        let canEdit = snapshot?.canChangeInfo ?? false
+        let isChannel = (snapshot?.kind == .channel)
+
+        VStack(spacing: 12) {
+            // Identity Fields Card
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(isChannel ? "Channel Name" : "Group Name")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    TextField(isChannel ? "Channel Name" : "Group Name", text: $draftTitle)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .disabled(!canEdit)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+
+                Divider().opacity(0.35).padding(.leading, 14)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Description")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    TextField("Optional description for members…", text: $draftDescription, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(2...5)
+                        .font(.system(size: 13))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .disabled(!canEdit)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+
+            // Type (`Private` vs `Public` + `@username` / Invite Link + Join Requests + Content Protection)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(isChannel ? "Channel Type" : "Group Type")
+                        .font(.system(size: 13))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Spacer()
+                    Menu {
+                        Button("Private") {
+                            draftIsPublic = false
+                        }
+                        Button("Public") {
+                            draftIsPublic = true
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(draftIsPublic ? "Public" : "Private")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        }
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .disabled(!canEdit)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+
+                Divider().opacity(0.35).padding(.leading, 14)
+
+                if draftIsPublic {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 4) {
+                            Text("t.me/")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                            TextField("public_username", text: $draftUsername)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                                .disabled(!canEdit)
+                                .onChange(of: draftUsername) { _, nextVal in
+                                    scheduleUsernameCheck(nextVal)
+                                }
+                        }
+
+                        usernameStatusCaption
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                } else {
+                    if let link = snapshot?.primaryInviteLink, !link.isEmpty {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Primary Invite Link")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                Text(link)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button {
+                                store.copyToPasteboard(link)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                                    .frame(width: 28, height: 28)
+                                    .background(Circle().fill(GramgramPalette.iMessageBlue.opacity(0.12)))
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .help("Copy Invite Link")
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+
+                        Divider().opacity(0.35).padding(.leading, 14)
+                    }
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Approve New Members")
+                                .font(.system(size: 13))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Text("Require admin approval before users can join via invite link")
+                                .font(.system(size: 11))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $draftJoinByRequest)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .disabled(!canEdit)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+
+                Divider().opacity(0.35).padding(.leading, 14)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Restrict Saving Content")
+                            .font(.system(size: 13))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Text("Members won't be able to copy, save, or forward messages")
+                            .font(.system(size: 11))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    Spacer()
+                    Toggle("", isOn: $draftProtectedContent)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .disabled(!canEdit)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+
+            // Group / Supergroup / Channel Capabilities Card
+            VStack(alignment: .leading, spacing: 0) {
+                if !isChannel {
+                    if !draftIsPublic {
+                        HStack {
+                            Text("Chat History for New Members")
+                                .font(.system(size: 13))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Spacer()
+                            Menu {
+                                Button("Visible") { draftHistoryAvailable = true }
+                                Button("Hidden") { draftHistoryAvailable = false }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(draftHistoryAvailable ? "Visible" : "Hidden")
+                                        .font(.system(size: 12.5))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                                }
+                            }
+                            .menuStyle(.button)
+                            .menuIndicator(.hidden)
+                            .buttonStyle(.plain)
+                            .fixedSize()
+                            .disabled(!canEdit)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+
+                        Divider().opacity(0.35).padding(.leading, 14)
+                    }
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Topics (Forum Mode)")
+                                .font(.system(size: 13))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Text("Organize group discussions into separate topic threads")
+                                .font(.system(size: 11))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $draftIsForum)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .disabled(!canEdit)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+
+                    Divider().opacity(0.35).padding(.leading, 14)
+                } else {
+                    // Channel-specific settings: Linked Discussion Group + Sign Messages
+                    HStack {
+                        Text("Discussion Group")
+                            .font(.system(size: 13))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Spacer()
+                        let linkedTitle = draftLinkedChatId.flatMap { store.dialogsById[$0]?.title } ?? "Unlinked"
+                        Menu {
+                            Button("Unlinked (Disable Comments)") {
+                                draftLinkedChatId = nil
+                            }
+                            if !suitableDiscussionChats.isEmpty {
+                                Divider()
+                                ForEach(suitableDiscussionChats) { grp in
+                                    Button(grp.title) {
+                                        draftLinkedChatId = grp.id
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(linkedTitle)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+                            }
+                        }
+                        .menuStyle(.button)
+                        .menuIndicator(.hidden)
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                        .disabled(!canEdit)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+
+                    Divider().opacity(0.35).padding(.leading, 14)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sign Messages")
+                                .font(.system(size: 13))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Text("Add admin signatures under channel posts")
+                                .font(.system(size: 11))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $draftSignMessages)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .disabled(!canEdit)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+
+                    if draftSignMessages {
+                        Divider().opacity(0.35).padding(.leading, 14)
+                        HStack {
+                            Text("Show Author Profiles")
+                                .font(.system(size: 13))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Spacer()
+                            Toggle("", isOn: $draftShowMessageSender)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .disabled(!canEdit)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                    }
+
+                    Divider().opacity(0.35).padding(.leading, 14)
+                }
+
+                // Reactions Availability
+                HStack {
+                    Text("Reactions")
+                        .font(.system(size: 13))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Spacer()
+                    Menu {
+                        ForEach(ChatReactionsAvailabilityMode.allCases) { mode in
+                            Button(mode.rawValue) {
+                                draftReactionsMode = mode
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(draftReactionsMode.rawValue)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        }
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .disabled(!canEdit)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+
+            if snapshot?.isBasicGroup == true && (draftIsPublic || draftIsForum || draftJoinByRequest || !draftHistoryAvailable) {
+                Text("Saving these advanced settings will seamlessly upgrade this group to a Supergroup.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+            }
+
+            // Recent Admin Actions & Creator Delete
+            VStack(alignment: .leading, spacing: 0) {
+                if snapshot?.isBasicGroup == false {
+                    Button {
+                        let cid = currentChatId
+                        store.managePeerChatTarget = nil
+                        DispatchQueue.main.async {
+                            store.adminEventLogChatId = cid
+                        }
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                            Text("Recent Admin Actions")
+                                .font(.system(size: 13))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if snapshot?.canDeleteChat == true {
+                    if snapshot?.isBasicGroup == false {
+                        Divider().opacity(0.35).padding(.leading, 14)
+                    }
+                    Button(role: .destructive) {
+                        isConfirmingDeleteChat = true
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 13, weight: .medium))
+                            Text(isChannel ? "Delete Channel" : "Delete Group for Everyone")
+                                .font(.system(size: 13, weight: .medium))
+                            Spacer()
+                        }
+                        .foregroundStyle(GramgramPalette.destructive)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+        }
+    }
+
+    @ViewBuilder
 
 }
