@@ -119,5 +119,74 @@ public struct InstantViewReaderSheet: View {
         }
     }
 
+    private var urlAndSearchBar: some View {
+        HStack(spacing: GramgramSpacing.sm) {
+            SubsystemSearchPill(prompt: "Article URL (https://…)", text: $urlInput)
+                .onSubmit {
+                    Task { await loadArticle(for: urlInput) }
+                }
+
+            Button("Open") {
+                Task { await loadArticle(for: urlInput) }
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .disabled(urlInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
+
+            if document != nil {
+                SubsystemSearchPill(prompt: "Find in Page", text: $searchQuery)
+                    .frame(width: 176)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var articleBodyArea: some View {
+        if isLoading {
+            VStack(spacing: GramgramSpacing.sm) {
+                ProgressView()
+                Text("Loading article…")
+                    .font(GramgramTypography.sidebarSecondary)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let document {
+            ScrollView {
+                VStack(alignment: .leading, spacing: GramgramSpacing.md) {
+                    ForEach(visibleBlocks) { block in
+                        renderBlock(block)
+                    }
+                }
+                .frame(maxWidth: 620, alignment: .leading)
+                .padding(GramgramSpacing.xl)
+                .frame(maxWidth: .infinity)
+            }
+            .environment(\.layoutDirection, document.isRTL ? .rightToLeft : .leftToRight)
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        } else {
+            ContentUnavailableView {
+                Label("No Instant View Loaded", systemImage: "doc.richtext")
+            } description: {
+                Text(
+                    errorMessage
+                        ?? "Paste an article link supported by Telegram Instant View or open directly from a link preview."
+                )
+            } actions: {
+                if let parsedURL = URL(string: urlInput.trimmingCharacters(in: .whitespacesAndNewlines)),
+                   parsedURL.scheme != nil {
+                    Button("Open in Browser") {
+                        NSWorkspace.shared.open(parsedURL)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder
 
 }
