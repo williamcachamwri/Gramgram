@@ -236,5 +236,73 @@ public struct SendGiftCatalogSheetView: View {
         }
     }
 
+    private var starGiftsGridSection: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 4) {
+                Text("Send a Gift")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                Text("Gifts can be displayed on \(recipientName)'s profile or converted to Stars.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .multilineTextAlignment(.center)
+            }
+
+            HStack(spacing: 4) {
+                ForEach([false, true], id: \.self) { limitedTab in
+                    let active = (showLimitedOnly == limitedTab)
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            showLimitedOnly = limitedTab
+                        }
+                    } label: {
+                        Text(limitedTab ? "Limited & Collectible" : "All Gifts")
+                            .font(.system(size: 12, weight: active ? .semibold : .medium))
+                            .foregroundStyle(active ? Color.white : GramgramPalette.primaryLabel)
+                            .padding(.horizontal, 14)
+                            .frame(height: 28)
+                            .background {
+                                if active {
+                                    Capsule()
+                                        .fill(GramgramPalette.iMessageBlue)
+                                        .matchedGeometryEffect(id: "giftTabCapsule", in: filterPillNamespace)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+
+            if isLoading {
+                ProgressView()
+                    .padding(.vertical, 32)
+            } else if visibleGifts.isEmpty {
+                Text("No gifts in this category right now.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .padding(.vertical, 28)
+            } else {
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 10),
+                        GridItem(.flexible(), spacing: 10),
+                        GridItem(.flexible(), spacing: 10)
+                    ],
+                    spacing: 10
+                ) {
+                    ForEach(visibleGifts) { gift in
+                        giftCatalogTile(gift)
+                    }
+                }
+            }
+        }
+    }
+
 
 }
