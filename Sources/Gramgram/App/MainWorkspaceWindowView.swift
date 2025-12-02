@@ -542,6 +542,58 @@ private struct SidebarResizeDividerRepresentable: NSViewRepresentable {
             addCursorRect(bounds, cursor: .resizeLeftRight)
         }
 
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let existing = trackingAreaRef {
+                removeTrackingArea(existing)
+            }
+            let area = NSTrackingArea(
+                rect: bounds,
+                options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingAreaRef = area
+        }
 
-}
+        override func cursorUpdate(with event: NSEvent) {
+            NSCursor.resizeLeftRight.set()
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            NSCursor.resizeLeftRight.set()
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            if !isDraggingDivider {
+                NSCursor.arrow.set()
+            }
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount >= 2 {
+                onDoubleClick?()
+                return
+            }
+            isDraggingDivider = true
+            let handleCenterInWindow = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil).x
+            grabOffsetFromRightEdge = event.locationInWindow.x - handleCenterInWindow
+            NSCursor.resizeLeftRight.push()
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard isDraggingDivider else { return }
+            let adjustedRightEdgeX = event.locationInWindow.x - grabOffsetFromRightEdge
+            let proposedWidth = adjustedRightEdgeX - sidebarLeadingInset
+            onDragWindowX?(proposedWidth)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            if isDraggingDivider {
+                isDraggingDivider = false
+                NSCursor.pop()
+            }
+        }
+    }
 }
