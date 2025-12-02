@@ -804,3 +804,89 @@ public struct PhotoAlbumGridView: View {
 }
 
 /// Compact video tile inside `PhotoAlbumGridView` rendering thumbnail + centered `play.fill` badge + `MM:SS` pill.
+private struct AlbumVideoCellView: View {
+    let item: MediaLightboxItem
+    let width: CGFloat
+    let height: CGFloat
+    let primarySlot: FileTransferSlot?
+    let secondarySlot: FileTransferSlot?
+    let onRequestDownload: () -> Void
+    let onOpenLightbox: () -> Void
+
+    @State private var decodeTick: Int = 0
+
+    private var thumbURL: URL? {
+        secondarySlot?.localURL
+    }
+
+    var body: some View {
+        let _ = decodeTick
+        let targetPx = max(width, height) <= 190 ? 280 : 520
+        let poster = MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: targetPx)
+            ?? MinithumbnailImageDecoder.cachedDataImage(item.minithumbnailData, cacheKey: "albvid-\(item.id)")
+
+        ZStack {
+            if let poster {
+                Image(nsImage: poster)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width, height: height)
+                    .blur(radius: thumbURL == nil ? 10 : 0)
+                    .clipped()
+            } else {
+                GramgramPalette.controlBackground
+                    .frame(width: width, height: height)
+            }
+
+            Circle()
+                .fill(.black.opacity(0.46))
+                .frame(width: 38, height: 38)
+                .overlay {
+                    Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.8)
+                }
+                .overlay {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .offset(x: 1.2)
+                }
+
+            if let secs = item.durationSeconds, secs > 0 {
+                VStack {
+                    HStack {
+                        Text(String(format: "%d:%02d", secs / 60, secs % 60))
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(.black.opacity(0.52)))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(6)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .clipped()
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpenLightbox)
+        .task(id: thumbURL ?? URL(fileURLWithPath: "/albvid-pending-\(item.id)")) {
+            if thumbURL == nil {
+                onRequestDownload()
+            }
+            if let thumbURL {
+                guard MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: targetPx) == nil else { return }
+                let img = await MinithumbnailImageDecoder.decodeAsync(at: thumbURL, maxPixelSize: targetPx)
+                guard !Task.isCancelled, img != nil else { return }
+                decodeTick &+= 1
+            } else if let miniData = item.minithumbnailData,
+                      MinithumbnailImageDecoder.cachedDataImage(miniData, cacheKey: "albvid-\(item.id)") == nil
+            {
+                let mini = await MinithumbnailImageDecoder.decodeDataAsync(miniData, cacheKey: "albvid-\(item.id)")
+                guard !Task.isCancelled, mini != nil else { return }
+                decodeTick &+= 1
+            }
+        }
+    }
+}
