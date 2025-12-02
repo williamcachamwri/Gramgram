@@ -2802,3 +2802,67 @@ public struct LiquidGlassComposerBar: View {
 }
 
 /// Sleek inline circular Slow Mode countdown button rendered inside the composer capsule (`1:1 tdesktop` + Tahoe Liquid Glass).
+private struct SlowModeInlineCountdownRingView: View {
+    let expiresAt: Date
+    let totalDelaySeconds: Int
+    let shakeTrigger: Int
+    let onTapLocked: () -> Void
+    let onExpired: () -> Void
+
+    @State private var shakePhase: CGFloat = 0
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let remRaw = expiresAt.timeIntervalSince(context.date)
+            let remSec = max(0, Int(ceil(remRaw)))
+            let progress = max(0.0, min(1.0, remRaw / Double(max(1, totalDelaySeconds))))
+
+            Button(action: onTapLocked) {
+                ZStack {
+                    Circle()
+                        .fill(GramgramPalette.iMessageBlue.opacity(0.14))
+                        .frame(width: 26, height: 26)
+
+                    Circle()
+                        .stroke(GramgramPalette.iMessageBlue.opacity(0.22), lineWidth: 2.2)
+                        .frame(width: 24, height: 24)
+
+                    Circle()
+                        .trim(from: 0, to: progress)
+                        .stroke(
+                            GramgramPalette.iMessageBlue,
+                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 24, height: 24)
+                        .animation(.linear(duration: 0.25), value: progress)
+
+                    Text(remSec >= 60 ? "\(remSec / 60)m" : "\(remSec)")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded).monospacedDigit())
+                        .contentTransition(.numericText(countsDown: true))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                }
+                .offset(x: shakePhase)
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .help("Slow Mode: wait \(remSec)s before sending your next message")
+            .onChange(of: remSec) { _, nextVal in
+                if nextVal <= 0 {
+                    onExpired()
+                }
+            }
+            .onChange(of: shakeTrigger) { _, _ in
+                withAnimation(.spring(duration: 0.12, bounce: 0.6)) {
+                    shakePhase = -4
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                    withAnimation(.spring(duration: 0.22, bounce: 0.4)) {
+                        shakePhase = 0
+                    }
+                }
+            }
+        }
+    }
+}
+
