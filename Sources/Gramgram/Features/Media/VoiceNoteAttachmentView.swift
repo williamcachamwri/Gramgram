@@ -431,5 +431,52 @@ public struct VoiceNoteAttachmentView: View {
         )
     }
 
+    // MARK: - 34-Bar Scrubbable Voice Waveform Canvas
+
+    private var scrubbableWaveformCanvas: some View {
+        let bars = resolvedBars
+        let currentFrac = displayFraction
+        let activeTint = iMessageBlue
+
+        return GeometryReader { proxy in
+            Canvas { context, size in
+                let count = max(bars.count, 1)
+                let barWidth: CGFloat = 2.5
+                let gap = max(1.5, (size.width - CGFloat(count) * barWidth) / CGFloat(max(count - 1, 1)))
+
+                for (index, amplitude) in bars.enumerated() {
+                    let x = CGFloat(index) * (barWidth + gap)
+                    guard x + barWidth <= size.width + 1 else { break }
+                    let barHeight = max(3.5, size.height * CGFloat(amplitude))
+                    let y = (size.height - barHeight) * 0.5
+                    let rect = CGRect(x: x, y: y, width: barWidth, height: barHeight)
+
+                    let barPosition = Double(index) / Double(max(count - 1, 1))
+                    let isPlayed = (isActiveItem || scrubOverrideFraction != nil) && barPosition <= currentFrac
+                    let color: Color = if isOutgoing {
+                        isPlayed ? .white : .white.opacity(0.42)
+                    } else {
+                        isPlayed ? activeTint : Color.primary.opacity(0.28)
+                    }
+                    context.fill(Path(roundedRect: rect, cornerRadius: 1.25), with: .color(color))
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let width = max(proxy.size.width, 1)
+                        scrubOverrideFraction = min(max(Double(value.location.x / width), 0), 1)
+                    }
+                    .onEnded { value in
+                        let width = max(proxy.size.width, 1)
+                        let frac = min(max(Double(value.location.x / width), 0), 1)
+                        scrubOverrideFraction = nil
+                        commitScrub(fraction: frac)
+                    }
+            )
+        }
+    }
+
 
 }
