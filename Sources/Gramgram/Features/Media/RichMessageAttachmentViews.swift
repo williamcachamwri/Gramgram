@@ -175,3 +175,145 @@ private struct FlowingPeerPillsView: View {
     }
 }
 
+// MARK: - 2. Telegram Gift / Collectible Gift / Gifted Premium / Stars Card (`history_view_gift.cpp`)
+
+public struct TelegramGiftAttachmentView: View {
+    public let store: GramgramStore
+    public let gift: TelegramGiftAttachment
+    public let isOutgoing: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var primaryFg: Color {
+        isOutgoing ? .white : GramgramPalette.primaryLabel
+    }
+
+    private var secondaryFg: Color {
+        isOutgoing ? .white.opacity(0.78) : GramgramPalette.secondaryLabel
+    }
+
+    public var body: some View {
+        VStack(alignment: .center, spacing: 8) {
+            if let sticker = gift.sticker {
+                StickerBubbleView(
+                    store: store,
+                    sticker: sticker,
+                    isAnimatedEmojiOverride: true,
+                    timestampText: nil
+                )
+                .frame(width: 96, height: 96)
+            } else {
+                ZStack {
+                    Circle()
+                        .fill(
+                            isOutgoing
+                                ? Color.white.opacity(0.18)
+                                : GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.16 : 0.10)
+                        )
+                        .frame(width: 56, height: 56)
+
+                    Image(systemName: gift.starCount > 0 ? "star.fill" : "gift.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? Color.white : GramgramPalette.iMessageBlue)
+                }
+                .padding(.top, 2)
+            }
+
+            VStack(spacing: 2) {
+                Text(gift.kindTitle)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(primaryFg)
+                    .multilineTextAlignment(.center)
+
+                if !gift.subtitle.isEmpty {
+                    Text(gift.subtitle)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(secondaryFg)
+                        .multilineTextAlignment(.center)
+                }
+            }
+
+            if !gift.caption.text.isEmpty {
+                FormattedTextView(
+                    content: gift.caption,
+                    isOutgoingBubble: isOutgoing,
+                    baseFont: .system(size: 12.5, weight: .regular),
+                    baseFontSize: 12.5,
+                    lineSpacing: 1.5
+                )
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 4)
+            }
+
+            if let codeSlug = gift.giftCodeSlug, !codeSlug.isEmpty {
+                Button {
+                    if let url = URL(string: "https://t.me/giftcode/\(codeSlug)") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    Text("Open Gift Link")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? GramgramPalette.iMessageBlue : .white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(isOutgoing ? Color.white : GramgramPalette.iMessageBlue)
+                        )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .padding(.top, 2)
+            } else {
+                Button {
+                    let parsedCollectibleNumber: Int? = {
+                        let source = "\(gift.kindTitle) \(gift.subtitle)"
+                        guard let hashIdx = source.firstIndex(of: "#") else { return nil }
+                        let digits = source[source.index(after: hashIdx)...].prefix { $0.isNumber }
+                        return Int(digits)
+                    }()
+                    store.inspectedReceivedGift = ReceivedPeerGiftItem(
+                        id: "bubble-gift-\(gift.kindTitle.hashValue)-\(gift.starCount)",
+                        receivedGiftId: "",
+                        giftId: 0,
+                        title: gift.kindTitle,
+                        collectibleNumber: parsedCollectibleNumber,
+                        isCollectible: gift.isUpgradedCollectible,
+                        ownerName: store.selectedDialog?.title ?? "Recipient",
+                        senderName: "",
+                        date: .now,
+                        messageText: gift.caption.text,
+                        starCount: gift.starCount,
+                        convertStarCount: gift.starCount,
+                        modelName: gift.isUpgradedCollectible ? gift.subtitle : nil,
+                        modelRarityPermille: nil,
+                        symbolName: nil,
+                        symbolRarityPermille: nil,
+                        backdropName: nil,
+                        backdropRarityPermille: nil,
+                        backdropCenterRGB: nil,
+                        backdropEdgeRGB: nil,
+                        issuedCount: nil,
+                        totalIssuedCount: nil,
+                        exportUrl: nil,
+                        sticker: gift.sticker
+                    )
+                } label: {
+                    Text("View Gift")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? GramgramPalette.iMessageBlue : .white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(isOutgoing ? Color.white : GramgramPalette.iMessageBlue)
+                        )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .padding(.top, 2)
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(minWidth: 216, maxWidth: 272)
+    }
+}
+
