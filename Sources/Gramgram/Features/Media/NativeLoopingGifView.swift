@@ -129,6 +129,166 @@ public struct NativeLoopingGifView: View {
     private var fittedIntrinsicSize: CGSize? {
         guard let px = intrinsicPixelSize, px.width > 0, px.height > 0 else { return nil }
         let ratio = min(max(px.width / px.height, 0.48), 2.35)
+        var width = min(maxBubbleWidth, max(168, px.width))
+        var height = width / ratio
+        if height > maxBubbleHeight {
+            height = maxBubbleHeight
+            width = max(144, height * ratio)
+        }
+        return CGSize(width: round(width), height: round(height))
+    }
 
-}
+    private var resolvedLocalFileURL: URL? {
+        localFileURL ?? primarySlot?.localURL
+    }
+
+    private var resolvedFallbackThumbnailURL: URL? {
+        fallbackThumbnailURL ?? secondarySlot?.localURL
+    }
+
+    private var effectiveMediaURL: URL? {
+        if let url = resolvedLocalFileURL {
+            return url
+        }
+        if let cachedRemoteGifURL {
+            return cachedRemoteGifURL
+        }
+        if let remoteStreamURL, remoteStreamURL.pathExtension.lowercased() != "gif" {
+            return remoteStreamURL
+        }
+        return nil
+    }
+
+    private var shouldAnimateNow: Bool {
+        guard isVisibleOnScreen, !isPaused else { return false }
+        if hasSpoiler && !isSpoilerRevealed {
+            return false
+        }
+        if reduceMotion {
+            return isHovered
+        }
+        return true
+    }
+
+    public var body: some View {
+        let baseContent = ZStack(alignment: .topLeading) {
+            if !isTransparentSticker {
+                placeholderBackdrop
+            }
+
+            LoopingAnimationRepresentable(
+                mediaURL: effectiveMediaURL,
+                fallbackThumbnailURL: resolvedFallbackThumbnailURL,
+                minithumbnailData: minithumbnailData,
+                contentMode: contentMode,
+                isTransparentSticker: isTransparentSticker,
+                isPlaying: shouldAnimateNow,
+                isHovered: isHovered
+            )
+            .blur(radius: (hasSpoiler && !isSpoilerRevealed) ? 18 : 0)
+
+            if effectiveMediaURL == nil {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            if hasSpoiler && !isSpoilerRevealed {
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isSpoilerRevealed = true
+                    }
+                } label: {
+                    Label("Spoiler", systemImage: "eye.slash.fill")
+                        .font(GramgramTypography.sectionLabel)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, GramgramSpacing.sm)
+                        .padding(.vertical, GramgramSpacing.xs)
+                        .background(Capsule().fill(.black.opacity(0.55)))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reveal spoiler animation")
+            } else if showsGifBadge || (reduceMotion && !isHovered && !isTransparentSticker) {
+                Text("GIF")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, GramgramSpacing.xs)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(.black.opacity(0.46)))
+                    .padding(GramgramSpacing.xs)
+                    .allowsHitTesting(false)
+            }
+        }
+        .onHover { hovering in
+            if isHovered != hovering {
+                isHovered = hovering
+            }
+        }
+        .onAppear {
+            isVisibleOnScreen = true
+            if resolvedLocalFileURL == nil {
+                onRequestDownload?()
+            }
+        }
+        .onDisappear {
+            isVisibleOnScreen = false
+            if isHovered { isHovered = false }
+            asyncBackdropImage = nil
+        }
+        .task(id: resolvedFallbackThumbnailURL) {
+            guard !isTransparentSticker else { return }
+            if let thumbURL = resolvedFallbackThumbnailURL {
+                guard MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 320) == nil else { return }
+                let img = await MinithumbnailImageDecoder.decodeAsync(at: thumbURL, maxPixelSize: 320)
+                guard !Task.isCancelled else { return }
+                asyncBackdropImage = img
+            } else if asyncBackdropImage == nil,
+                      MinithumbnailImageDecoder.cachedDataImage(minithumbnailData) == nil
+            {
+                let mini = await MinithumbnailImageDecoder.decodeDataAsync(minithumbnailData)
+                guard !Task.isCancelled else { return }
+                asyncBackdropImage = mini
+            }
+        }
+        .task(id: remoteStreamURL) {
+            guard resolvedLocalFileURL == nil,
+                  let remoteStreamURL,
+                  !remoteStreamURL.isFileURL,
+                  remoteStreamURL.pathExtension.lowercased() == "gif"
+            else {
+                return
+            }
+            let downloaded = await RemoteGifDiskCache.fetchIfNeeded(remoteURL: remoteStreamURL)
+            guard !Task.isCancelled, let downloaded else { return }
+            cachedRemoteGifURL = downloaded
+        }
+        .onChange(of: resolvedLocalFileURL) { _, newValue in
+            if newValue == nil, isVisibleOnScreen {
+                onRequestDownload?()
+            }
+        }
+
+        if let fitted = fittedIntrinsicSize {
+            let clipRadius = cornerRadius > 0 ? cornerRadius : 18
+            baseContent
+                .frame(width: fitted.width, height: fitted.height)
+                .clipShape(RoundedRectangle(cornerRadius: clipRadius, style: .continuous))
+                .overlay {
+                    if contrast == .increased {
+                        RoundedRectangle(cornerRadius: clipRadius, style: .continuous)
+                            .strokeBorder(GramgramPalette.primaryLabel.opacity(0.35), lineWidth: 1)
+                    }
+                }
+        } else if cornerRadius > 0 {
+            baseContent
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            baseContent
+        }
+    }
+
+    @ViewBuilder
+
 }
