@@ -375,3 +375,71 @@ private struct LoopingAnimationRepresentable: NSViewRepresentable {
 }
 
 @MainActor
+fileprivate final class LoopingAnimationHostNSView: NSView {
+    private final class StopToken: @unchecked Sendable {
+        var isCancelled = false
+    }
+
+    private let imageLayer = CALayer()
+    private let playerLayer = AVPlayerLayer()
+    private let legacyGifImageView = NSImageView()
+
+    private var queuePlayer: AVQueuePlayer?
+    private var playerLooper: AVPlayerLooper?
+    private var assetLoadTask: Task<Void, Never>?
+    private var activeGifStopToken: StopToken?
+
+    private var currentURL: URL?
+    private var currentFallbackURL: URL?
+    private var currentMiniData: Data?
+    private var currentIsTransparentSticker = false
+    private var wantsPlaying: Bool = false
+    private var wasHovered: Bool = false
+    private var evictedByPool: Bool = false
+    private var activeBackend: PlaybackBackend = .none
+    private var windowOcclusionObserver: (any NSObjectProtocol)?
+
+    private enum PlaybackBackend {
+        case none
+        case avVideoCandidate
+        case cgImageAnimation
+        case nsImageFallback
+        case staticFrame
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+
+        imageLayer.contentsGravity = .resizeAspectFill
+        imageLayer.backgroundColor = NSColor.clear.cgColor
+        imageLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        layer?.addSublayer(imageLayer)
+
+        playerLayer.videoGravity = .resizeAspectFill
+        playerLayer.backgroundColor = NSColor.clear.cgColor
+        playerLayer.actions = ["bounds": NSNull(), "position": NSNull()]
+        layer?.addSublayer(playerLayer)
+
+        legacyGifImageView.imageScaling = .scaleProportionallyUpOrDown
+        legacyGifImageView.animates = false
+        legacyGifImageView.isHidden = true
+        legacyGifImageView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(legacyGifImageView)
+        NSLayoutConstraint.activate([
+            legacyGifImageView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            legacyGifImageView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            legacyGifImageView.topAnchor.constraint(equalTo: topAnchor),
+            legacyGifImageView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+
+}
