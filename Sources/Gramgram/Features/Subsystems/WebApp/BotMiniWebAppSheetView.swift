@@ -929,5 +929,229 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    // MARK: - Complete `TelegramWebviewProxy` Event Dispatch (`attach_bot_webview.cpp:2405-2525`)
+
+    func handleScriptMessage(_ message: WKScriptMessage) {
+        guard message.name == WeakScriptMessageRelay.handlerName,
+              let dict = message.body as? [String: Any],
+              let eventType = dict["eventType"] as? String
+        else {
+            return
+        }
+
+        let rawData = (dict["eventData"] as? String) ?? ""
+        let parsedJSON: [String: Any] = {
+            guard !rawData.isEmpty,
+                  let data = rawData.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                return [:]
+            }
+            return obj
+        }()
+
+        switch eventType {
+        case "web_app_ready", "iframe_ready":
+            hasRenderedInitialDocument = true
+            notifyViewportChanged()
+            notifySafeAreaChanged()
+
+        case "web_app_close":
+            onCloseRequested?()
+
+        case "web_app_data_send":
+            let payload = (parsedJSON["data"] as? String) ?? rawData
+            let buttonLabel = (parsedJSON["button_text"] as? String)
+                ?? (mainButton.text.isEmpty ? "Mini App" : mainButton.text)
+            onSendWebAppData?(buttonLabel, payload)
+
+        case "web_app_switch_inline_query":
+            let query = (parsedJSON["query"] as? String) ?? ""
+            onSwitchInlineQuery?(query)
+
+        case "web_app_open_link":
+            if let rawStr = parsedJSON["url"] as? String {
+                let clean = GramgramStore.sanitizeBotWebAppURLString(rawStr)
+                if let url = URL(string: clean),
+                   let scheme = url.scheme?.lowercased(),
+                   (scheme == "http" || scheme == "https") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+
+        case "web_app_open_tg_link":
+            if let pathFull = parsedJSON["path_full"] as? String, !pathFull.isEmpty {
+                onOpenTelegramLink?(pathFull)
+            } else if let urlStr = parsedJSON["url"] as? String, !urlStr.isEmpty {
+                onOpenTelegramLink?(urlStr)
+            }
+
+        case "web_app_open_invoice":
+            if let slug = parsedJSON["slug"] as? String, !slug.isEmpty {
+                onOpenTelegramLink?("https://t.me/$\(slug)")
+            }
+
+        case "web_app_setup_back_button":
+            isMiniAppBackButtonVisible = (parsedJSON["is_visible"] as? Bool) ?? false
+
+        case "web_app_setup_settings_button":
+            isSettingsButtonVisible = (parsedJSON["is_visible"] as? Bool) ?? false
+
+        case "web_app_setup_closing_behavior":
+            needsClosingConfirmation = (parsedJSON["need_confirmation"] as? Bool) ?? false
+
+        case "web_app_setup_main_button":
+            applyButtonSetup(parsedJSON, to: &mainButton)
+
+        case "web_app_setup_secondary_button":
+            applyButtonSetup(parsedJSON, to: &secondaryButton)
+
+        case "web_app_set_header_color":
+            if let colorKey = parsedJSON["color_key"] as? String {
+                if colorKey == "secondary_bg_color" {
+                    let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    customHeaderColor = isDark ? Color(red: 0.17, green: 0.17, blue: 0.18) : Color(red: 0.95, green: 0.95, blue: 0.97)
+                } else {
+                    customHeaderColor = nil
+                }
+            } else if let hex = parsedJSON["color"] as? String {
+                customHeaderColor = Self.parseHexColor(hex)
+            }
+
+        case "web_app_set_background_color":
+            if let hex = parsedJSON["color"] as? String {
+                customBackgroundColor = Self.parseHexColor(hex)
+            }
+
+        case "web_app_set_bottom_bar_color":
+            if let hex = parsedJSON["color"] as? String {
+                customBottomBarColor = Self.parseHexColor(hex)
+            }
+
+        case "web_app_request_viewport", "web_app_expand":
+            notifyViewportChanged()
+
+        case "web_app_request_safe_area", "web_app_request_content_safe_area":
+            notifySafeAreaChanged()
+
+        case "web_app_request_fullscreen":
+            isExpandedFullscreen = true
+            notifyFullscreenChanged()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                self?.notifyViewportChanged()
+            }
+
+        case "web_app_exit_fullscreen":
+            isExpandedFullscreen = false
+            notifyFullscreenChanged()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                self?.notifyViewportChanged()
+            }
+
+        case "web_app_request_theme":
+            let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            notifyThemeChanged(isDark: isDark)
+
+        case "web_app_trigger_haptic_feedback":
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+
+        case "web_app_read_text_from_clipboard":
+            let reqId = Self.escapeJSString((parsedJSON["req_id"] as? String) ?? "")
+            let clipText = Self.escapeJSString(NSPasteboard.general.string(forType: .string) ?? "")
+            dispatchWebAppEvent(
+                type: "clipboard_text_received",
+                dataJSON: "{\"req_id\":\"\(reqId)\",\"data\":\"\(clipText)\"}"
+            )
+
+        case "web_app_invoke_custom_method":
+            let reqId = (parsedJSON["req_id"] as? String) ?? ""
+            let method = (parsedJSON["method"] as? String) ?? ""
+            let paramsStr: String
+            if let pString = parsedJSON["params"] as? String {
+                paramsStr = pString
+            } else if let pObj = parsedJSON["params"],
+                      let pData = try? JSONSerialization.data(withJSONObject: pObj),
+                      let encoded = String(data: pData, encoding: .utf8) {
+                paramsStr = encoded
+            } else {
+                paramsStr = "{}"
+            }
+            if !method.isEmpty {
+                onInvokeCustomMethod?(reqId, method, paramsStr)
+            }
+
+        case "web_app_request_write_access":
+            onRequestWriteAccess?()
+
+        case "web_app_device_storage_save_key", "web_app_secure_storage_save_key":
+            let isSecure = eventType.contains("secure")
+            let reqId = Self.escapeJSString((parsedJSON["req_id"] as? String) ?? "")
+            let key = (parsedJSON["key"] as? String) ?? ""
+            let storageKey = "gramgram.webapp.\(isSecure ? "sec" : "dev").\(botUserId).\(key)"
+            if let val = parsedJSON["value"] as? String {
+                UserDefaults.standard.set(val, forKey: storageKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: storageKey)
+            }
+            dispatchWebAppEvent(
+                type: isSecure ? "secure_storage_key_saved" : "device_storage_key_saved",
+                dataJSON: "{\"req_id\":\"\(reqId)\"}"
+            )
+
+        case "web_app_device_storage_get_key", "web_app_secure_storage_get_key":
+            let isSecure = eventType.contains("secure")
+            let reqId = Self.escapeJSString((parsedJSON["req_id"] as? String) ?? "")
+            let key = (parsedJSON["key"] as? String) ?? ""
+            let storageKey = "gramgram.webapp.\(isSecure ? "sec" : "dev").\(botUserId).\(key)"
+            if let val = UserDefaults.standard.string(forKey: storageKey) {
+                let escVal = Self.escapeJSString(val)
+                dispatchWebAppEvent(
+                    type: isSecure ? "secure_storage_key_received" : "device_storage_key_received",
+                    dataJSON: "{\"req_id\":\"\(reqId)\",\"value\":\"\(escVal)\"}"
+                )
+            } else {
+                dispatchWebAppEvent(
+                    type: isSecure ? "secure_storage_key_received" : "device_storage_key_received",
+                    dataJSON: "{\"req_id\":\"\(reqId)\",\"value\":null}"
+                )
+            }
+
+        case "web_app_device_storage_clear", "web_app_secure_storage_clear":
+            let isSecure = eventType.contains("secure")
+            let reqId = Self.escapeJSString((parsedJSON["req_id"] as? String) ?? "")
+            let prefix = "gramgram.webapp.\(isSecure ? "sec" : "dev").\(botUserId)."
+            for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix(prefix) {
+                UserDefaults.standard.removeObject(forKey: k)
+            }
+            dispatchWebAppEvent(
+                type: isSecure ? "secure_storage_cleared" : "device_storage_cleared",
+                dataJSON: "{\"req_id\":\"\(reqId)\"}"
+            )
+
+        case "web_app_check_home_screen":
+            dispatchWebAppEvent(type: "home_screen_checked", dataJSON: "{\"status\":\"unsupported\"}")
+
+        case "web_app_biometry_get_info":
+            dispatchWebAppEvent(type: "biometry_info_received", dataJSON: "{\"available\":false}")
+
+        case "web_app_request_file_download":
+            if let rawURL = parsedJSON["url"] as? String,
+               let url = URL(string: GramgramStore.sanitizeBotWebAppURLString(rawURL)),
+               let sc = url.scheme?.lowercased(),
+               (sc == "https" || sc == "http") {
+                NSWorkspace.shared.open(url)
+                dispatchWebAppEvent(type: "file_download_requested", dataJSON: "{\"status\":\"downloading\"}")
+            } else {
+                dispatchWebAppEvent(type: "file_download_requested", dataJSON: "{\"status\":\"cancelled\"}")
+            }
+
+        case "web_app_open_popup":
+            presentNativePopup(from: parsedJSON)
+
+        default:
+            break
+        }
+    }
+
 
 }
