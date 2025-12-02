@@ -805,5 +805,60 @@ public struct ConversationDetailView: View {
         }
     }
 
+    private var composeFloatingCircleButton: some View {
+        let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
+
+        return Button {
+            composeTapTrigger &+= 1
+            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                if !isSidebarVisible {
+                    isSidebarVisible = true
+                }
+                store.beginComposingNewMessage()
+            }
+        } label: {
+            AnimatedSymbolIcon(
+                systemName: "square.and.pencil",
+                preset: .composePencilTap,
+                trigger: composeTapTrigger,
+                size: 14,
+                weight: .medium,
+                foreground: store.isComposingNewMessage ? GramgramPalette.iMessageBlue : chromeFg
+            )
+            .frame(width: 32, height: 32)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .adaptiveFunctionalGlass(
+            in: Circle(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .contextMenu {
+            Button("New Message", systemImage: "square.and.pencil") {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    if !isSidebarVisible { isSidebarVisible = true }
+                    store.beginComposingNewMessage()
+                }
+            }
+            Button("New Group…", systemImage: "person.2") {
+                router.present(.createGroupOrChannel(mode: .basicGroup))
+            }
+            Button("New Channel…", systemImage: "megaphone") {
+                router.present(.createGroupOrChannel(mode: .channel))
+            }
+            Divider()
+            Button("Contacts…", systemImage: "person.crop.circle") {
+                router.present(.contacts)
+            }
+            Button("Quick Switcher…", systemImage: "command") {
+                store.isQuickSwitcherPresented = true
+            }
+        }
+        .help("New Message (⌘N)")
+        .accessibilityLabel("New Message")
+    }
+
 
 }
