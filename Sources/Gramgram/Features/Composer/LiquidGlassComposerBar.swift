@@ -2707,5 +2707,98 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    private func wrapSelectedComposerText(with marker: String) -> Bool {
+        guard let textView = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
+        let range = textView.selectedRange()
+        guard range.length > 0,
+              let swiftRange = Range(range, in: textView.string)
+        else {
+            return false
+        }
+        let selected = String(textView.string[swiftRange])
+        let wrapped = "\(marker)\(selected)\(marker)"
+        if textView.shouldChangeText(in: range, replacementString: wrapped) {
+            textView.replaceCharacters(in: range, with: wrapped)
+            textView.didChangeText()
+            draftInput = textView.string
+            return true
+        }
+        return false
+    }
 
+    private func handlePasteboardImageOrFileIfPresent(for chatId: Int64) -> Bool {
+        let pb = NSPasteboard.general
+        let perms = store.effectivePermissions(for: chatId)
+
+        // 1. Copied file URLs from Finder (`NSURL`)
+        if let fileURLs = pb.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL], !fileURLs.isEmpty {
+            let validFiles = fileURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
+            if !validFiles.isEmpty {
+                let imageOrVideoExts: Set<String> = ["jpg", "jpeg", "png", "heic", "webp", "gif", "tiff", "mp4", "mov", "m4v"]
+                let allVisual = validFiles.allSatisfy { imageOrVideoExts.contains($0.pathExtension.lowercased()) }
+                let caption = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                if allVisual && (perms.canSendPhotos || perms.canSendVideos) {
+                    let staged = validFiles.map { (try? GramgramStore.stageUploadFile($0)) ?? $0 }
+                    storeSyncDebounceTask?.cancel()
+                    draftInput = ""
+                    store.composerText = ""
+                    router.presentMediaEditor(
+                        chatId: chatId,
+                        urls: staged,
+                        initialCaption: caption,
+                        replyToMessageId: store.activeReplyTarget?.messageId
+                    )
+                    return true
+                } else if perms.canSendDocuments {
+                    storeSyncDebounceTask?.cancel()
+                    draftInput = ""
+                    store.composerText = ""
+                    Task { await store.sendFiles(validFiles, chatId: chatId, caption: caption) }
+                    return true
+                }
+            }
+        }
+
+        // 2. Direct screenshot (`⌃⌘⇧4`) or browser-copied image (`NSPasteboard.PasteboardType.png` / `.tiff` / `NSImage`)
+        let hasPlainString = (pb.string(forType: .string)?.isEmpty == false)
+        let pngData = pb.data(forType: .png)
+        let tiffData = pb.data(forType: .tiff)
+        // If clipboard contains image bitmap data (and is not a rich-text snippet whose primary representation is plain text unless PNG/TIFF is present without URL/text)
+        if pngData != nil || tiffData != nil, (!hasPlainString || pb.types?.first == .png || pb.types?.first == .tiff) {
+            guard perms.canSendPhotos else { return false }
+            let encodedPNG: Data? = if let pngData {
+                pngData
+            } else if let tiffData, let rep = NSBitmapImageRep(data: tiffData) {
+                rep.representation(using: .png, properties: [:])
+            } else {
+                nil
+            }
+            if let encodedPNG, !encodedPNG.isEmpty {
+                let stamp = Int(Date().timeIntervalSince1970 * 1000)
+                let tempURL = URL(fileURLWithPath: NSTemporaryDirectory())
+                    .appendingPathComponent("gramgram-paste-\(stamp).png")
+                if (try? encodedPNG.write(to: tempURL, options: .atomic)) != nil {
+                    let staged = (try? GramgramStore.stageUploadFile(tempURL)) ?? tempURL
+                    let caption = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    storeSyncDebounceTask?.cancel()
+                    draftInput = ""
+                    store.composerText = ""
+                    router.presentMediaEditor(
+                        chatId: chatId,
+                        urls: [staged],
+                        initialCaption: caption,
+                        replyToMessageId: store.activeReplyTarget?.messageId
+                    )
+                    return true
+                }
+            }
+        }
+
+        return false
+    }
 }
+
+/// Sleek inline circular Slow Mode countdown button rendered inside the composer capsule (`1:1 tdesktop` + Tahoe Liquid Glass).
