@@ -141,5 +141,109 @@ public struct CallsHistoryPanelView: View {
         }
     }
 
+    private func callHistoryRow(_ entry: CallHistoryEntry) -> some View {
+        let isHovered = hoveredEntryId == entry.id
+        let directionSymbol = entry.isOutgoing ? "phone.arrow.up.right.fill" : "phone.arrow.down.left.fill"
+
+        return GlassEffectContainer(spacing: GramgramSpacing.xs) {
+            HStack(spacing: GramgramSpacing.sm) {
+                PeerAvatarView(
+                    peerID: entry.peerId,
+                    title: entry.peerTitle,
+                    avatarURL: store.fileURL(for: entry.avatarFileId),
+                    size: 40
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.peerTitle)
+                        .font(GramgramTypography.rowTitle)
+                        .foregroundStyle(entry.isMissed ? SubsystemTahoeStyle.callHangupRed : GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+
+                    HStack(spacing: GramgramSpacing.xxs) {
+                        Image(systemName: entry.isVideo ? "video.fill" : directionSymbol)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(entry.isMissed ? SubsystemTahoeStyle.callHangupRed : GramgramPalette.secondaryLabel)
+
+                        Text(callSubtitle(for: entry))
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                Text(entry.timestamp.formatted(date: .abbreviated, time: .shortened))
+                    .font(GramgramTypography.tabularMeta)
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+
+                HStack(spacing: GramgramSpacing.xs) {
+                    Button {
+                        redialBounceId = entry.id
+                        initiateRedial(userId: entry.peerId, isVideo: false)
+                    } label: {
+                        Image(systemName: "phone.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                            .symbolEffect(.bounce, value: redialBounceId == entry.id)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .help("Voice Call")
+
+                    Button {
+                        initiateRedial(userId: entry.peerId, isVideo: true)
+                    } label: {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .help("Video Call")
+                }
+                .opacity(isHovered ? 1.0 : 0.75)
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, GramgramSpacing.xs)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isHovered ? Color.primary.opacity(0.065) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .onTapGesture {
+            store.selectedChatId = entry.chatId
+            if showsDoneButton {
+                dismiss()
+            }
+        }
+        .onHover { hovering in
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                hoveredEntryId = hovering ? entry.id : (hoveredEntryId == entry.id ? nil : hoveredEntryId)
+            }
+        }
+        .task(id: entry.avatarFileId) {
+            if let fileId = entry.avatarFileId, store.fileURL(for: fileId) == nil {
+                store.downloadFile(fileId: fileId)
+            }
+        }
+        .contextMenu {
+            Button("Open Conversation", systemImage: "message.fill") {
+                store.selectedChatId = entry.chatId
+                if showsDoneButton {
+                    dismiss()
+                }
+            }
+            Button("Voice Call", systemImage: "phone.fill") {
+                initiateRedial(userId: entry.peerId, isVideo: false)
+            }
+            Button("Video Call", systemImage: "video.fill") {
+                initiateRedial(userId: entry.peerId, isVideo: true)
+            }
+        }
+    }
+
 
 }
