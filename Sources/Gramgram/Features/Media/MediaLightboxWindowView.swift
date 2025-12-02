@@ -436,5 +436,48 @@ private struct ClearMediaGlassCapsuleModifier: ViewModifier {
     let reduceTransparency: Bool
     let highContrast: Bool
 
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(Color(nsColor: .darkGray), in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(.white.opacity(highContrast ? 0.6 : 0.2), lineWidth: 1)
+                }
+        } else {
+            #if arch(x86_64)
+            content.glassEffect(.regular, in: Capsule())
+            #else
+            content.glassEffect(.regular.interactive(), in: Capsule())
+            #endif
+        }
+    }
+}
+
+private struct LightboxAVPlayerRepresentable: NSViewRepresentable {
+    let localURL: URL?
+    let streamFileID: Int32?
+    let expectedBytes: Int64
+
+    final class Coordinator {
+        var activeKey: String = ""
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let playerView = AVPlayerView()
+        playerView.controlsStyle = .floating
+        playerView.allowsPictureInPicturePlayback = true
+        playerView.speeds = AVPlaybackSpeed.systemDefaultSpeeds
+        bind(on: playerView, coordinator: context.coordinator)
+        return playerView
+    }
+
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {
+        bind(on: nsView, coordinator: context.coordinator)
+    }
+
 
 }
