@@ -85,5 +85,136 @@ public struct ManageGroupAndChannelSheetView: View {
         return tabs
     }
 
+    private var peerKindLabel: String {
+        guard let snap = snapshot else { return "Group" }
+        switch snap.kind {
+        case .channel: return "Channel"
+        case .supergroup: return snap.isForum ? "Forum Supergroup" : "Supergroup"
+        default: return "Group"
+        }
+    }
+
+    private var hasUnsavedOverviewChanges: Bool {
+        guard let snap = snapshot else { return false }
+        let cleanTitle = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanDesc = draftDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanUname = draftIsPublic ? draftUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ \t\n")) : ""
+        return (!cleanTitle.isEmpty && cleanTitle != snap.title)
+            || cleanDesc != snap.descriptionText
+            || cleanUname != snap.publicUsername
+            || draftHistoryAvailable != snap.isAllHistoryAvailable
+            || draftIsForum != snap.isForum
+            || draftJoinByRequest != snap.joinByRequest
+            || draftProtectedContent != snap.hasProtectedContent
+            || draftSignMessages != snap.signMessages
+            || draftShowMessageSender != snap.showMessageSender
+            || draftLinkedChatId != snap.linkedDiscussionChatId
+            || draftReactionsMode != snap.reactionsMode
+    }
+
+    private var hasUnsavedPermissionChanges: Bool {
+        guard let snap = snapshot else { return false }
+        return draftPermissions != snap.permissions || draftSlowModeSeconds != snap.slowModeSeconds
+    }
+
+    public var body: some View {
+        let dialog = store.dialogsById[currentChatId]
+        let avatarSlot = (dialog?.avatarFileId ?? snapshot?.avatarFileId).map { store.fileSlot(for: $0) }
+        let resolvedAvatarURL = dialog?.avatarLocalURL ?? avatarSlot?.localURL
+
+        ZStack(alignment: .top) {
+            GramgramPalette.windowBackground
+                .ignoresSafeArea()
+
+            AvatarAtmosphericBackdropView(
+                avatarURL: resolvedAvatarURL,
+                fallbackPeerID: currentChatId,
+                fallbackColorSlot: dialog?.colorSlot ?? snapshot?.colorSlot ?? .blue,
+                height: 248
+            )
+            .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                topBar
+
+                ScrollView {
+                    VStack(spacing: 14) {
+                        heroAvatarAndTitleHeader(dialog: dialog, avatarURL: resolvedAvatarURL)
+
+                        sectionSegmentedStrip
+
+                        if let errorMessage, !errorMessage.isEmpty {
+                            Text(errorMessage)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(GramgramPalette.destructive)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 16)
+                        }
+
+                        if isLoading && snapshot == nil {
+                            ProgressView()
+                                .controlSize(.regular)
+                                .padding(.vertical, 36)
+                        } else if let editingAdmin = editingAdminTarget {
+                            inlineAdminRightsEditorCard(editingAdmin)
+                        } else if isAddingMembersInline {
+                            inlineAddMembersCard
+                        } else {
+                            switch activeSection {
+                            case .overview:
+                                overviewSectionContent
+                            case .permissions:
+                                permissionsSectionContent
+                            case .administrators:
+                                membersOrAdminsSectionContent(for: .administrators)
+                            case .members:
+                                membersOrAdminsSectionContent(for: .members)
+                            case .inviteLinks:
+                                inviteLinksSectionContent
+                            case .removedUsers:
+                                membersOrAdminsSectionContent(for: .removedUsers)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 22)
+                }
+            }
+        }
+        .frame(width: 468, height: 640)
+        .task(id: currentChatId) {
+            await reloadSnapshot(preserveSection: true)
+        }
+        .onChange(of: activeSection) { _, nextSec in
+            editingAdminTarget = nil
+            isAddingMembersInline = false
+            memberSearchQuery = ""
+            if nextSec == .members || nextSec == .administrators || nextSec == .removedUsers {
+                Task { await reloadMembers(for: nextSec) }
+            } else if nextSec == .inviteLinks {
+                Task { await store.loadRichPeerExtras(for: currentChatId) }
+            }
+        }
+        .confirmationDialog(
+            snapshot?.kind == .channel
+                ? "Delete channel \"\(snapshot?.title ?? "")\" for all subscribers?"
+                : "Delete group \"\(snapshot?.title ?? "")\" for all members?",
+            isPresented: $isConfirmingDeleteChat,
+            titleVisibility: .visible
+        ) {
+            Button(
+                snapshot?.kind == .channel ? "Delete Channel" : "Delete Group for Everyone",
+                role: .destructive
+            ) {
+                Task {
+                    try? await store.deleteOwnedGroupOrChannelForEveryone(chatId: currentChatId)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This action permanently deletes all messages and cannot be undone.")
+        }
+    }
+
 
 }
