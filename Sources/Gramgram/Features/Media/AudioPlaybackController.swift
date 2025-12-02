@@ -43,5 +43,54 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
     public private(set) var durationSeconds: TimeInterval = 0
     public private(set) var playbackSpeed: VoicePlaybackSpeed = .normal
 
+    public var normalizedProgress: Double {
+        guard durationSeconds > 0 else { return 0 }
+        return min(max(currentTimeSeconds / durationSeconds, 0), 1)
+    }
+
+    private var avAudioPlayer: AVAudioPlayer?
+    private var fallbackAVPlayer: AVPlayer?
+    private var fallbackEndObserver: (any NSObjectProtocol)?
+    private var progressTask: Task<Void, Never>?
+    private var activeFileURL: URL?
+    private var didRegisterRemoteCommands = false
+
+    public override init() {
+        super.init()
+    }
+
+    /// Toggles playback for the given voice/audio item and local file URL.
+    public func togglePlayback(
+        itemID: String,
+        fileURL: URL,
+        fallbackDuration: TimeInterval = 0,
+        title: String = "Voice Message",
+        artist: String = "",
+        chatId: Int64 = 0,
+        messageId: Int64 = 0
+    ) {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        setupRemoteMediaKeysIfNeeded()
+
+        if activeItemID == itemID {
+            if isPlaying {
+                pauseCurrent()
+            } else {
+                resumeCurrent()
+            }
+            syncNowPlayingCenter()
+            return
+        }
+
+        activeTitle = title
+        activeArtist = artist
+        activeChatId = chatId
+        activeMessageId = messageId
+        startNewPlayback(itemID: itemID, fileURL: fileURL, fallbackDuration: fallbackDuration)
+        syncNowPlayingCenter()
+    }
+
+    /// Toggles progressive chunk-streamed playback (`tgstream://file/<fileId>`) for MP3/M4A/AAC tracks
+    /// before TDLib finishes downloading 100% of the file (`<150ms` start + arbitrary seeking).
 
 }
