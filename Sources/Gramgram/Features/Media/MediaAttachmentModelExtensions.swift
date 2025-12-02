@@ -93,3 +93,92 @@ extension NativeLoopingGifView {
     }
 }
 
+extension ProgressivePhotoMediaView {
+    /// Creates a progressive photo bubble view directly from TDLib `PhotoAttachment` and `TDFileTransferState`.
+    public init(
+        messageID: Int64,
+        photo: PhotoAttachment,
+        transferState: TDFileTransferState? = nil,
+        previewURL: URL? = nil,
+        caption: String = "",
+        senderName: String? = nil,
+        timestamp: Date? = nil,
+        maxBubbleWidth: CGFloat = 320,
+        maxBubbleHeight: CGFloat = 280,
+        onRequestDownload: (() -> Void)? = nil
+    ) {
+        let best = photo.bestDisplayVariant
+        self.init(
+            itemID: "msg-photo-\(messageID)-\(best?.fileId ?? 0)",
+            fileID: best?.fileId,
+            localFileURL: transferState?.localURL ?? previewURL,
+            minithumbnailData: photo.minithumbnail?.jpegData,
+            pixelWidth: best?.width ?? photo.minithumbnail?.width ?? 1280,
+            pixelHeight: best?.height ?? photo.minithumbnail?.height ?? 960,
+            downloadProgress: (transferState?.isDownloadingActive == true) ? transferState?.progress : nil,
+            hasSpoiler: photo.hasSpoiler,
+            caption: caption,
+            senderName: senderName,
+            timestamp: timestamp,
+            maxBubbleWidth: maxBubbleWidth,
+            maxBubbleHeight: maxBubbleHeight,
+            cornerRadius: 18,
+            onRequestDownload: onRequestDownload
+        )
+    }
+
+    /// Creates a progressive photo bubble view bound to leaf-observed `FileTransferSlot` with optional selective corner rounding.
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        photo: PhotoAttachment,
+        maxBubbleWidth: CGFloat = 348,
+        maxBubbleHeight: CGFloat = 380,
+        fillsMaxBubbleWidth: Bool = false,
+        cornerRadius: CGFloat = 18,
+        topCorners: CGFloat? = nil,
+        bottomCorners: CGFloat? = nil
+    ) {
+        let best = photo.bestDisplayVariant
+        let preview = photo.previewVariant
+        let bestSlot = best.map { store.fileSlot(for: $0.fileId) }
+        let previewSlot = preview.map { store.fileSlot(for: $0.fileId) }
+
+        self.init(
+            itemID: "msg-photo-\(message.id)-\(best?.fileId ?? 0)",
+            fileID: best?.fileId,
+            localFileURL: nil,
+            minithumbnailData: photo.minithumbnail?.jpegData,
+            pixelWidth: best?.width ?? photo.minithumbnail?.width ?? 1280,
+            pixelHeight: best?.height ?? photo.minithumbnail?.height ?? 960,
+            downloadProgress: nil,
+            hasSpoiler: photo.hasSpoiler,
+            caption: message.text,
+            senderName: message.senderName,
+            timestamp: message.timestamp,
+            maxBubbleWidth: maxBubbleWidth,
+            maxBubbleHeight: maxBubbleHeight,
+            fillsMaxBubbleWidth: fillsMaxBubbleWidth,
+            cornerRadius: cornerRadius,
+            topCorners: topCorners,
+            bottomCorners: bottomCorners,
+            onRequestDownload: {
+                if let bestSlot {
+                    MediaLightboxController.shared.registerSlots([bestSlot])
+                }
+                if let previewId = preview?.fileId {
+                    store.downloadFile(fileId: previewId, priority: 18)
+                }
+                if let bestId = best?.fileId {
+                    store.downloadFile(fileId: bestId, priority: 24)
+                }
+            },
+            onCustomSelect: {
+                MediaLightboxController.shared.present(message: message, store: store)
+            }
+        )
+        self.primarySlot = bestSlot
+        self.secondarySlot = previewSlot
+    }
+}
+
