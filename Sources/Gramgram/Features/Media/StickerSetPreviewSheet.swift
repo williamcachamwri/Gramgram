@@ -217,5 +217,127 @@ public struct StickerSetPreviewSheet: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func togglePackInstallation(targetInstalled: Bool) {
+        isTogglingInstall = true
+        Task {
+            await store.changeStickerSet(setId: setId, isInstalled: targetInstalled)
+            stickerSet?.isInstalled = targetInstalled
+            isTogglingInstall = false
+        }
+    }
+}
 
+private struct StickerPackSheetCell: View {
+    let store: GramgramStore
+    let sticker: StickerItem
+    let onSend: () -> Void
+    let onShowLoupe: () -> Void
+
+    @State private var decodedImage: NSImage?
+    @State private var isHovered = false
+
+    private var mainSlot: FileTransferSlot {
+        store.fileSlot(for: sticker.fileId)
+    }
+
+    private var thumbSlot: FileTransferSlot? {
+        sticker.thumbnailFileId.map { store.fileSlot(for: $0) }
+    }
+
+    private var staticURL: URL? {
+        sticker.format == .webp
+            ? (mainSlot.localURL ?? thumbSlot?.localURL)
+            : (thumbSlot?.localURL ?? mainSlot.localURL)
+    }
+
+    var body: some View {
+        Button {
+            if NSEvent.modifierFlags.contains(.option) {
+                onShowLoupe()
+            } else {
+                onSend()
+            }
+        } label: {
+            ZStack(alignment: .bottomTrailing) {
+                switch sticker.format {
+                case .webp:
+                    let warm = decodedImage ?? MinithumbnailImageDecoder.cachedImage(at: staticURL, maxPixelSize: 192)
+                    if let warm {
+                        Image(nsImage: warm)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .padding(4)
+                    } else {
+                        Text(sticker.emoji.isEmpty ? "✦" : sticker.emoji)
+                            .font(.system(size: 28))
+                    }
+
+                case .tgs:
+                    TgsAnimatedStickerView(
+                        tgsFileURL: mainSlot.localURL,
+                        fallbackThumbnailURL: thumbSlot?.localURL,
+                        minithumbnailData: sticker.minithumbnail?.jpegData,
+                        emoji: sticker.emoji
+                    )
+                    .padding(4)
+                    .allowsHitTesting(false)
+
+                case .webm:
+                    WebmVideoStickerPlayerView(
+                        minithumbnailData: sticker.minithumbnail?.jpegData,
+                        emoji: sticker.emoji,
+                        primarySlot: mainSlot,
+                        secondarySlot: thumbSlot
+                    )
+                    .padding(4)
+                    .allowsHitTesting(false)
+                }
+
+                if !sticker.emoji.isEmpty && isHovered {
+                    Text(sticker.emoji)
+                        .font(.system(size: 11))
+                        .padding(2)
+                }
+            }
+            .frame(width: 72, height: 72)
+            .scaleEffect(isHovered ? 1.06 : 1.0)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isHovered ? Color.primary.opacity(0.085) : Color.primary.opacity(0.025))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .onHover { hovering in
+            if isHovered != hovering {
+                withAnimation(.easeOut(duration: 0.12)) {
+                    isHovered = hovering
+                }
+            }
+        }
+        .onDisappear {
+            isHovered = false
+            decodedImage = nil
+        }
+        .task(id: staticURL ?? URL(fileURLWithPath: "/packcell-\(sticker.fileId)")) {
+            if mainSlot.localURL == nil, sticker.fileId != 0 {
+                store.downloadFile(fileId: sticker.fileId, priority: 18)
+            }
+            if thumbSlot?.localURL == nil, let thumbId = sticker.thumbnailFileId, thumbId != 0 {
+                store.downloadFile(fileId: thumbId, priority: 22)
+            }
+            if sticker.format == .webp, let staticURL {
+                guard MinithumbnailImageDecoder.cachedImage(at: staticURL, maxPixelSize: 192) == nil else { return }
+                let img = await MinithumbnailImageDecoder.decodeAsync(at: staticURL, maxPixelSize: 192)
+                guard !Task.isCancelled else { return }
+                decodedImage = img
+            }
+        }
+        .contextMenu {
+            Button("Send Sticker", systemImage: "paperplane", action: onSend)
+            Button("Enlarge Preview", systemImage: "arrow.up.left.and.arrow.down.right", action: onShowLoupe)
+        }
+        .accessibilityLabel(sticker.emoji.isEmpty ? "Sticker" : "Sticker \(sticker.emoji)")
+    }
 }
