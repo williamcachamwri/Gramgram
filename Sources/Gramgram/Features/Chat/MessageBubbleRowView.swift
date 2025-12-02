@@ -754,5 +754,73 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func selectionCheckmarkButton() -> some View {
+        Button {
+            toggleClusterSelection()
+        } label: {
+            ZStack {
+                if isSelectedForBatch {
+                    Circle()
+                        .fill(GramgramPalette.iMessageBlue)
+                        .frame(width: 22, height: 22)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                } else {
+                    Circle()
+                        .strokeBorder(GramgramPalette.secondaryLabel.opacity(0.55), lineWidth: 1.5)
+                        .frame(width: 22, height: 22)
+                }
+            }
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel(isSelectedForBatch ? "Deselect message" : "Select message")
+    }
+
+    private func toggleClusterSelection() {
+        for msg in messages {
+            if isSelectedForBatch {
+                if store.selectedMessageIds.contains(msg.id) {
+                    store.toggleMessageSelection(msg.id)
+                }
+            } else {
+                if !store.selectedMessageIds.contains(msg.id) {
+                    store.toggleMessageSelection(msg.id)
+                }
+            }
+        }
+    }
+
+    private func forumTopicJumpPill(topicId: Int64, topicName: String) -> some View {
+        Button {
+            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                store.selectForumTopic(topicId)
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "number")
+                    .font(.system(size: 9.5, weight: .bold))
+                Text(topicName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8.5, weight: .bold))
+            }
+            .foregroundStyle(GramgramPalette.iMessageBlue)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                Capsule()
+                    .fill(GramgramPalette.iMessageBlue.opacity(0.12))
+            )
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help("Filter by topic #\(topicName)")
+    }
+
 
 }
