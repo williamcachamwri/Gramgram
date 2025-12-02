@@ -2511,5 +2511,57 @@ public struct MessageBubbleRowView: View, Equatable {
     }
 
     @ViewBuilder
+    private func reactionIconView(for reaction: MessageReaction, size: CGFloat) -> some View {
+        if let customEmojiId = reaction.customEmojiId, customEmojiId != 0 {
+            CustomEmojiInlineIconView(
+                store: store,
+                customEmojiId: customEmojiId,
+                size: size + 1,
+                allowsAnimation: true,
+                fallbackSymbol: reaction.emoji.isEmpty ? "star.fill" : nil
+            )
+        } else {
+            Text(reaction.emoji.isEmpty ? "⭐" : reaction.emoji)
+                .font(.system(size: size))
+        }
+    }
 
+    private func triggerReactionToggle(_ reaction: MessageReaction, on message: ChatMessage) {
+        reactionPopTrigger &+= 1
+        withAnimation(GramgramMotion.resolved(GramgramMotion.symbolPop, reduceMotion: reduceMotion)) {
+            if let customEmojiId = reaction.customEmojiId, customEmojiId != 0 {
+                store.toggleCustomEmojiReaction(customEmojiId, on: message)
+            } else {
+                store.toggleReaction(reaction.emoji, on: message)
+            }
+        }
+    }
+
+    // MARK: - Rubber-Band Drag-to-Reply Gesture
+
+    private var replyDragGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard value.translation.width < 0 else {
+                    dragOffsetX = 0
+                    return
+                }
+                dragOffsetX = GramgramMotion.rubberband(value.translation.width, dimension: 120)
+                if abs(dragOffsetX) > 36 && !didTriggerDragReply {
+                    didTriggerDragReply = true
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+            }
+            .onEnded { _ in
+                if didTriggerDragReply {
+                    onReply(interactionMessage)
+                }
+                didTriggerDragReply = false
+                withAnimation(GramgramMotion.resolved(GramgramMotion.momentum, reduceMotion: reduceMotion)) {
+                    dragOffsetX = 0
+                }
+            }
+    }
 }
+
+/// Wrapping horizontal layout for reaction pills so 4..8 reactions wrap cleanly without overflowing narrow cards.
