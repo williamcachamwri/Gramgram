@@ -655,3 +655,47 @@ public enum WebmStickerDecoder {
 /// Displays the crisp `.webp` sticker poster immediately on Frame 0, decodes `.webm` via `WebmStickerDecoder`
 /// into a cached animated sequence governed by `StickerAnimationBudget.shared` (max 6 active stickers),
 /// and pauses/releases offscreen (`0.0%` idle CPU).
+public struct WebmVideoStickerPlayerView: View {
+    public let webmFileURL: URL?
+    public let fallbackThumbnailURL: URL?
+    public let minithumbnailData: Data?
+    public let emoji: String
+    public var primarySlot: FileTransferSlot? = nil
+    public var secondarySlot: FileTransferSlot? = nil
+    public let onRequestDownload: (() -> Void)?
+
+    @State private var budgetToken = UUID()
+    @State private var evictionRelay = StickerEvictionRelay()
+    @State private var cachedAnimatedURL: URL?
+    @State private var isThumbAnimatedWebP = false
+    @State private var decodeTick: Int = 0
+    @State private var isVisible = false
+    @State private var isBudgetAllowed = false
+    @State private var isHovered = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        webmFileURL: URL? = nil,
+        fallbackThumbnailURL: URL? = nil,
+        minithumbnailData: Data? = nil,
+        emoji: String = "",
+        primarySlot: FileTransferSlot? = nil,
+        secondarySlot: FileTransferSlot? = nil,
+        onRequestDownload: (() -> Void)? = nil
+    ) {
+        self.webmFileURL = webmFileURL
+        self.fallbackThumbnailURL = fallbackThumbnailURL
+        self.minithumbnailData = minithumbnailData
+        self.emoji = emoji
+        self.primarySlot = primarySlot
+        self.secondarySlot = secondarySlot
+        self.onRequestDownload = onRequestDownload
+    }
+
+    private var resolvedWebmURL: URL? {
+        webmFileURL ?? primarySlot?.localURL
+    }
+
+
+}
