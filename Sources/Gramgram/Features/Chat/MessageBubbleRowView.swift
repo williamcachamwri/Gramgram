@@ -1324,5 +1324,74 @@ public struct MessageBubbleRowView: View, Equatable {
         )
     }
 
+    // MARK: - Case 6: File(s) + Text / Grouped Files Unified Bubble (1:1 `tdesktop` Synchronized Inner Width)
+
+    private func unifiedFileOrAudioBatchBubble(
+        message: ChatMessage,
+        inter: ChatMessage,
+        expandsToUnifiedMarkupWidth: Bool
+    ) -> some View {
+        let firstCaptionMsg = messages.first { !$0.formattedText.text.isEmpty }
+        let maxInnerWidth: CGFloat = message.isChannelPost ? 388 : 368
+
+        return styledIMessageBubble(
+            for: message,
+            inter: inter,
+            mediaFlushPadding: false,
+            expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+        ) {
+            TDesktopUnifiedAttachmentAndCaptionLayout(
+                maxWidth: maxInnerWidth,
+                minWidth: 236,
+                attachmentCount: messages.count,
+                spacing: 6
+            ) {
+                ForEach(messages) { itemMsg in
+                    Group {
+                        switch itemMsg.content {
+                        case .document(let doc, _):
+                            DocumentAttachmentView(
+                                store: store,
+                                document: doc,
+                                isOutgoing: message.isOutgoing,
+                                fillsAvailableWidth: true
+                            )
+
+                        case .audio(let audio, _):
+                            VoiceNoteAttachmentView(
+                                store: store,
+                                message: itemMsg,
+                                audio: audio,
+                                fillsAvailableWidth: true
+                            )
+
+                        default:
+                            EmptyView()
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(
+                                message.isOutgoing
+                                    ? Color.white.opacity(0.13)
+                                    : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045)
+                            )
+                    )
+                }
+
+                if let captioned = firstCaptionMsg {
+                    formattedMessageText(
+                        captioned.formattedText,
+                        message: captioned,
+                        isOutgoing: message.isOutgoing
+                    )
+                    .padding(.top, 1)
+                }
+            }
+        }
+    }
+
 
 }
