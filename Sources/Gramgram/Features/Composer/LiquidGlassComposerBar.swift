@@ -1823,5 +1823,145 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
+    // MARK: - `+` Contact Subpage (Telegram Contacts Search + Custom Contact Card)
+
+    private var filteredContactsForShare: [TelegramUserProfile] {
+        let q = contactSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return Array(store.contacts.prefix(30)) }
+        return store.contacts.filter {
+            $0.fullName.localizedStandardContains(q)
+                || $0.username.localizedStandardContains(q)
+                || $0.phoneNumber.localizedStandardContains(q)
+        }
+    }
+
+    private var contactSubpageContent: some View {
+        let canSendCustom = !customContactFirstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !customContactPhone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return VStack(alignment: .leading, spacing: 7) {
+            subpageBackHeader(title: "Share Contact")
+
+            if !store.contacts.isEmpty {
+                TextField("Search contacts…", text: $contactSearchQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .font(.system(size: 12))
+
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(filteredContactsForShare) { contact in
+                            Button {
+                                let phone = contact.phoneNumber.isEmpty
+                                    ? (contact.username.isEmpty ? "+\(contact.id)" : "@\(contact.username)")
+                                    : (contact.phoneNumber.hasPrefix("+") ? contact.phoneNumber : "+\(contact.phoneNumber)")
+                                let first = contact.firstName.isEmpty ? contact.fullName : contact.firstName
+                                let last = contact.lastName
+                                let uid = contact.id
+                                let chatId = store.selectedChatId
+                                isPlusPopoverPresented = false
+                                Task {
+                                    await store.sendContactMessage(
+                                        phoneNumber: phone,
+                                        firstName: first,
+                                        lastName: last,
+                                        userId: uid,
+                                        chatId: chatId
+                                    )
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    PeerAvatarView(
+                                        peerID: contact.id,
+                                        title: contact.fullName,
+                                        avatarURL: store.fileURL(for: contact.avatarFileId),
+                                        size: 28,
+                                        overridePalette: TelegramPeerColor(slot: contact.colorSlot),
+                                        isDecorative: true
+                                    )
+
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(contact.fullName)
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .foregroundStyle(GramgramPalette.primaryLabel)
+                                            .lineLimit(1)
+                                        Text(
+                                            !contact.phoneNumber.isEmpty
+                                                ? "+\(contact.phoneNumber.trimmingCharacters(in: CharacterSet(charactersIn: "+")))"
+                                                : (contact.username.isEmpty ? "Telegram Contact" : "@\(contact.username)")
+                                        )
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                        .lineLimit(1)
+                                    }
+
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 152)
+
+                Divider().padding(.vertical, 2)
+            }
+
+            Text("Custom Phone Contact")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            HStack(spacing: 6) {
+                TextField("First Name", text: $customContactFirstName)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .font(.system(size: 12))
+
+                TextField("Last Name", text: $customContactLastName)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .font(.system(size: 12))
+            }
+
+            TextField("Phone (+1 555 0100)", text: $customContactPhone)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .font(.system(size: 12))
+
+            Button {
+                let first = customContactFirstName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let last = customContactLastName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let phone = customContactPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+                let chatId = store.selectedChatId
+                customContactFirstName = ""
+                customContactLastName = ""
+                customContactPhone = ""
+                isPlusPopoverPresented = false
+                Task {
+                    await store.sendContactMessage(
+                        phoneNumber: phone,
+                        firstName: first,
+                        lastName: last,
+                        userId: 0,
+                        chatId: chatId
+                    )
+                }
+            } label: {
+                Text("Send Contact")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(GramgramPalette.iMessageBlue)
+            .controlSize(.small)
+            .disabled(!canSendCustom)
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
+    }
+
 
 }
