@@ -2951,3 +2951,53 @@ private struct PlusMenuRowButton<Badge: View>: View {
     }
 }
 
+private struct PlusSubmenuOptionRow: View {
+    let title: String
+    let subtitle: String
+    let symbolName: String
+    let tint: Color
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(tint.opacity(0.18))
+                    .frame(width: 28, height: 28)
+                    .overlay {
+                        Image(systemName: symbolName)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(tint)
+                    }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isHovered ? Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.065) : .clear)
+            )
+            .contentShape(.rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
+}
+
+/// Multicolor 8-petal Apple Photos flower badge on a crisp white `28×28pt` circle.
