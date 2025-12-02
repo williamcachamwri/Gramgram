@@ -309,3 +309,57 @@ public struct ContactCardAttachmentView: View {
     }
 }
 
+// MARK: - 3. Telegram Animated Dice / Slot / Sport Card (`messageDice`)
+
+/// Frameless / tactile Telegram `messageDice` (`🎲`, `🎯`, `🏀`, `⚽`, `🎳`, `🎰`) result view.
+public struct DiceAttachmentView: View {
+    public let emoji: String
+    public let value: Int32
+    public let isOutgoing: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(emoji: String, value: Int32, isOutgoing: Bool = false) {
+        self.emoji = emoji.isEmpty ? "🎲" : emoji
+        self.value = value
+        self.isOutgoing = isOutgoing
+    }
+
+    private var outcomeLabel: String {
+        guard value > 0 else { return "Rolling…" }
+        switch emoji {
+        case "🎯":
+            return value == 6 ? "Bullseye! (6/6)" : "Score \(value)/6"
+        case "🏀":
+            return value >= 4 ? "Swish! (\(value))" : "Missed (\(value))"
+        case "⚽", "⚽️":
+            return value >= 3 ? "Goal! (\(value))" : "Shot (\(value))"
+        case "🎳":
+            return value == 6 ? "Strike! (6)" : "Pins: \(value)"
+        case "🎰":
+            return value == 64 ? "Jackpot 777!" : "Spin #\(value)"
+        default:
+            return "Rolled \(value)"
+        }
+    }
+
+    public var body: some View {
+        VStack(spacing: GramgramSpacing.xxs) {
+            Text(emoji)
+                .font(.system(size: 64))
+                .symbolEffect(.bounce, options: reduceMotion ? .nonRepeating : .default, value: value)
+
+            Text(outcomeLabel)
+                .font(GramgramTypography.sectionLabel)
+                .foregroundStyle(isOutgoing ? .white.opacity(0.90) : GramgramPalette.secondaryLabel)
+                .padding(.horizontal, GramgramSpacing.sm)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule()
+                        .fill(isOutgoing ? Color.white.opacity(0.18) : Color.primary.opacity(0.07))
+                )
+        }
+        .padding(.vertical, GramgramSpacing.xxs)
+    }
+}
+
