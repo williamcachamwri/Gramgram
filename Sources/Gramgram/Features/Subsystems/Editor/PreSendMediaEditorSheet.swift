@@ -998,5 +998,52 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
+    private func orientedPreviewImageView(
+        nsImage: NSImage,
+        adjustments: MediaItemAdjustments,
+        fittedRect: CGRect
+    ) -> some View {
+        let turns = adjustments.quarterTurnsClockwise
+        let drawWidth = (turns % 2 == 1) ? fittedRect.height : fittedRect.width
+        let drawHeight = (turns % 2 == 1) ? fittedRect.width : fittedRect.height
+
+        return Image(nsImage: nsImage)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: drawWidth, height: drawHeight)
+            .scaleEffect(x: adjustments.isFlippedHorizontally ? -1.0 : 1.0, y: 1.0)
+            .rotationEffect(.degrees(Double(turns * 90)))
+            .position(x: fittedRect.midX, y: fittedRect.midY)
+    }
+
+    private func cropDimmingAndGridOverlay(fittedRect: CGRect, cropRect: CGRect) -> some View {
+        Canvas { context, _ in
+            var maskPath = Path()
+            maskPath.addRect(fittedRect)
+            maskPath.addRect(cropRect)
+            context.fill(maskPath, with: .color(Color.black.opacity(0.45)), style: FillStyle(eoFill: true))
+
+            context.stroke(
+                Path(cropRect),
+                with: .color(Color.white.opacity(0.92)),
+                lineWidth: 1.5
+            )
+
+            var gridPath = Path()
+            for step in 1...2 {
+                let fraction = CGFloat(step) / 3.0
+                let x = cropRect.minX + cropRect.width * fraction
+                gridPath.move(to: CGPoint(x: x, y: cropRect.minY))
+                gridPath.addLine(to: CGPoint(x: x, y: cropRect.maxY))
+
+                let y = cropRect.minY + cropRect.height * fraction
+                gridPath.move(to: CGPoint(x: cropRect.minX, y: y))
+                gridPath.addLine(to: CGPoint(x: cropRect.maxX, y: y))
+            }
+            context.stroke(gridPath, with: .color(Color.white.opacity(0.32)), lineWidth: 0.75)
+        }
+        .allowsHitTesting(false)
+    }
+
 
 }
