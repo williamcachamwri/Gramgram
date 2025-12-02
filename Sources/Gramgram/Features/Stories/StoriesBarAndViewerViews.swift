@@ -1144,5 +1144,77 @@ public struct PostStorySheetView: View {
         }
     }
 
+    private func ingestPickedURL(_ url: URL) {
+        errorMessage = nil
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess { url.stopAccessingSecurityScopedResource() }
+        }
+        do {
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+                ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            let dir = caches.appendingPathComponent("Gramgram/story-picker", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension.lowercased()
+            let localCopy = dir.appendingPathComponent("picked-\(UUID().uuidString).\(ext)")
+            try FileManager.default.copyItem(at: url, to: localCopy)
+
+            selectedMediaURL = localCopy
+            let videoExts: Set<String> = ["mp4", "mov", "m4v"]
+            isSelectedVideo = videoExts.contains(ext)
+
+            if isSelectedVideo {
+                previewImage = nil
+                Task {
+                    let asset = AVURLAsset(url: localCopy)
+                    let gen = AVAssetImageGenerator(asset: asset)
+                    gen.appliesPreferredTrackTransform = true
+                    gen.maximumSize = CGSize(width: 720, height: 1280)
+                    if let (cgImg, _) = try? await gen.image(at: .zero) {
+                        previewImage = NSImage(cgImage: cgImg, size: NSSize(width: cgImg.width, height: cgImg.height))
+                    }
+                }
+            } else {
+                previewImage = NSImage(contentsOf: localCopy)
+            }
+        } catch {
+            errorMessage = "Could not read selected file: \(error.localizedDescription)"
+        }
+    }
+
+    private func pasteFromClipboard() {
+        let pb = NSPasteboard.general
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           let first = urls.first
+        {
+            ingestPickedURL(first)
+            return
+        }
+        if let images = pb.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
+           let img = images.first,
+           let tiff = img.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let pngData = rep.representation(using: .png, properties: [:])
+        {
+            do {
+                let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+                    ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+                let dir = caches.appendingPathComponent("Gramgram/story-picker", isDirectory: true)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let pastedURL = dir.appendingPathComponent("clipboard-\(UUID().uuidString).png")
+                try pngData.write(to: pastedURL, options: .atomic)
+                selectedMediaURL = pastedURL
+                isSelectedVideo = false
+                previewImage = img
+                errorMessage = nil
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+        errorMessage = "Clipboard does not contain an image or video file."
+    }
+
 
 }
