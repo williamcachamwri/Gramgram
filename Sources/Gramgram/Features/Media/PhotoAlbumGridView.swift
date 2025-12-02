@@ -372,6 +372,76 @@ public enum TDesktopGroupedMediaLayouter {
             ]
         }
 
+        private func layoutFourLeftAndOther() -> [TDesktopAlbumCellPlacement] {
+            let h = maxHeight
+            let w0 = max(
+                minWidth,
+                sRound(min(Double(h) * ratios[0], Double(maxWidth - spacing) * 0.6))
+            )
+            let invSum = (1.0 / ratios[1]) + (1.0 / ratios[2]) + (1.0 / ratios[3])
+            let w = max(minWidth, sRound(Double(maxHeight - 2 * spacing) / invSum))
+            let h0 = max(minWidth / 2, sRound(Double(w) / ratios[1]))
+            let h1 = max(minWidth / 2, sRound(Double(w) / ratios[2]))
+            let h2 = max(minWidth / 2, h - h0 - h1 - 2 * spacing)
+            let w1 = max(minWidth, min(maxWidth - w0 - spacing, w))
+
+            return [
+                TDesktopAlbumCellPlacement(
+                    index: 0,
+                    frame: CGRect(x: 0, y: 0, width: w0, height: h),
+                    sides: [.top, .left, .bottom]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 1,
+                    frame: CGRect(x: w0 + spacing, y: 0, width: w1, height: h0),
+                    sides: [.top, .right]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 2,
+                    frame: CGRect(x: w0 + spacing, y: h0 + spacing, width: w1, height: h1),
+                    sides: [.right]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 3,
+                    frame: CGRect(x: w0 + spacing, y: h0 + h1 + 2 * spacing, width: w1, height: h2),
+                    sides: [.bottom, .right]
+                )
+            ]
+        }
+    }
+
+    // MARK: - `Ui::ComplexLayouter` (5..10 Items & Wide Panoramas)
+
+    private struct ComplexLayouter {
+        struct Attempt {
+            let lineCounts: [Int]
+            let heights: [Double]
+        }
+
+        let ratios: [Double]
+        let count: Int
+        let maxWidth: Int
+        let maxHeight: Int
+        let minWidth: Int
+        let spacing: Int
+        let averageRatio: Double
+
+        init(ratios: [Double], averageRatio: Double, maxWidth: Int, minWidth: Int, spacing: Int) {
+            self.ratios = ratios.map { r in
+                if averageRatio > 1.1 {
+                    return min(max(r, 1.0), 2.75)
+                } else {
+                    return min(max(r, 0.6667), 1.0)
+                }
+            }
+            self.count = ratios.count
+            self.maxWidth = maxWidth
+            self.maxHeight = (maxWidth * 4) / 3
+            self.minWidth = minWidth
+            self.spacing = spacing
+            self.averageRatio = averageRatio
+        }
+
 
 }
 }
