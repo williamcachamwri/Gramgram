@@ -1045,5 +1045,58 @@ public struct PreSendMediaEditorSheet: View {
         .allowsHitTesting(false)
     }
 
+    private func cropCornerHandle(
+        corner: CropCorner,
+        itemIndex: Int,
+        orientedSize: CGSize,
+        fittedRect: CGRect,
+        cropRect: CGRect
+    ) -> some View {
+        let position: CGPoint = switch corner {
+        case .topLeading: CGPoint(x: cropRect.minX, y: cropRect.minY)
+        case .topTrailing: CGPoint(x: cropRect.maxX, y: cropRect.minY)
+        case .bottomLeading: CGPoint(x: cropRect.minX, y: cropRect.maxY)
+        case .bottomTrailing: CGPoint(x: cropRect.maxX, y: cropRect.maxY)
+        }
+
+        return Circle()
+            .fill(Color.white)
+            .frame(width: 14, height: 14)
+            .overlay {
+                Circle().strokeBorder(SubsystemTahoeStyle.messagesBlue, lineWidth: 2)
+            }
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+            .position(position)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard items.indices.contains(itemIndex),
+                              fittedRect.width > 1,
+                              fittedRect.height > 1
+                        else {
+                            return
+                        }
+                        if dragStartCropRect == nil {
+                            dragStartCropRect = items[itemIndex].adjustments.normalizedCropRect
+                        }
+                        guard let base = dragStartCropRect else { return }
+                        let dx = value.translation.width / fittedRect.width
+                        let dy = value.translation.height / fittedRect.height
+                        applyCornerDelta(
+                            corner: corner,
+                            itemIndex: itemIndex,
+                            orientedSize: orientedSize,
+                            base: base,
+                            dx: dx,
+                            dy: dy
+                        )
+                    }
+                    .onEnded { _ in
+                        dragStartCropRect = nil
+                    }
+            )
+    }
+
 
 }
