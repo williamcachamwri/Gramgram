@@ -1725,5 +1725,185 @@ public struct MessageBubbleRowView: View, Equatable {
         .help("Jump to original message")
     }
 
+    // MARK: - Single Message Payload Body (Text, Case 5 Single File, Voice, Poll, Location, Contact, Call)
+
+    @ViewBuilder
+    private func singlePayloadBody(for message: ChatMessage, secondaryFg: Color) -> some View {
+        switch message.content {
+        case .text(let formatted, let webPage):
+            if let webPage {
+                MaxWidthIntrinsicLayout(maxWidth: 340) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !formatted.text.isEmpty {
+                            formattedMessageText(formatted, message: message, isOutgoing: message.isOutgoing)
+                        }
+                        webPagePreviewCard(
+                            webPage,
+                            message: message,
+                            isOutgoing: message.isOutgoing,
+                            secondaryFg: secondaryFg
+                        )
+                    }
+                }
+            } else if !formatted.text.isEmpty {
+                formattedMessageText(formatted, message: message, isOutgoing: message.isOutgoing)
+            }
+
+        case .voiceNote(let voiceNote, let caption):
+            VStack(alignment: .leading, spacing: 6) {
+                VoiceNoteAttachmentView(
+                    store: store,
+                    message: message,
+                    voiceNote: voiceNote
+                )
+
+                if !caption.text.isEmpty {
+                    formattedMessageText(caption, message: message, isOutgoing: message.isOutgoing)
+                }
+            }
+
+        case .audio(let audio, _):
+            VoiceNoteAttachmentView(
+                store: store,
+                message: message,
+                audio: audio
+            )
+
+        case .document(let document, _):
+            // Case 5 — Single File ONLY (intrinsic `268...320pt` Apple Messages file bubble)
+            DocumentAttachmentView(
+                store: store,
+                document: document,
+                isOutgoing: message.isOutgoing
+            )
+
+        case .poll(let poll):
+            PollAttachmentView(
+                store: store,
+                chatId: message.chatId,
+                messageId: message.id,
+                poll: poll,
+                isOutgoing: message.isOutgoing
+            )
+
+        case .location(let latitude, let longitude, let horizontalAccuracy, let livePeriod):
+            LocationAttachmentView(
+                latitude: latitude,
+                longitude: longitude,
+                horizontalAccuracy: horizontalAccuracy,
+                livePeriod: livePeriod,
+                isOutgoing: message.isOutgoing
+            )
+
+        case .venue(let title, let address, _, let latitude, let longitude):
+            LocationAttachmentView(
+                latitude: latitude,
+                longitude: longitude,
+                venueTitle: title,
+                venueAddress: address,
+                isOutgoing: message.isOutgoing
+            )
+
+        case .contact(let phoneNumber, let firstName, let lastName, let userId, _):
+            ContactCardAttachmentView(
+                phoneNumber: phoneNumber,
+                firstName: firstName,
+                lastName: lastName,
+                userId: userId,
+                isOutgoing: message.isOutgoing,
+                onOpenChat: userId != 0 ? {
+                    Task { _ = await store.openPrivateChat(userId: userId) }
+                } : nil
+            )
+
+        case .story(let storySenderChatId, let storyId, let caption):
+            let resolvedSender = store.dialogs.first(where: { $0.id == storySenderChatId })?.title ?? message.senderName
+            SharedStoryAttachmentView(
+                senderTitle: resolvedSender,
+                storyId: storyId,
+                caption: caption,
+                isOutgoing: message.isOutgoing,
+                onOpenSenderChat: storySenderChatId != 0 ? {
+                    store.selectedChatId = storySenderChatId
+                } : nil
+            )
+
+        case .paidMedia(let starCount, let caption):
+            GameOrInvoiceAttachmentView(
+                kind: .paidMedia(starCount: starCount, caption: caption),
+                isOutgoing: message.isOutgoing,
+                store: store,
+                message: message
+            )
+
+        case .game(let title, let description, let photo):
+            GameOrInvoiceAttachmentView(
+                kind: .game(title: title, description: description, photo: photo),
+                isOutgoing: message.isOutgoing,
+                store: store,
+                message: message
+            )
+
+        case .giveaway(let giveaway):
+            GiveawayAttachmentView(
+                store: store,
+                giveaway: giveaway,
+                isOutgoing: message.isOutgoing
+            )
+
+        case .gift(let gift):
+            TelegramGiftAttachmentView(
+                store: store,
+                gift: gift,
+                isOutgoing: message.isOutgoing
+            )
+
+        case .checklist(let checklist):
+            ChecklistAttachmentView(
+                store: store,
+                chatId: message.chatId,
+                messageId: message.id,
+                checklist: checklist,
+                isOutgoing: message.isOutgoing
+            )
+
+        case .richMessage(let blocks, let isRTL, let isFull):
+            RichMessageBlocksAttachmentView(
+                store: store,
+                message: message,
+                blocks: blocks,
+                isRTL: isRTL,
+                isFull: isFull,
+                isOutgoing: message.isOutgoing,
+                onEntityAction: { action in
+                    handleEntityAction(action)
+                }
+            )
+
+        case .call(let isVideo, let discardReason, let durationSeconds):
+            callBubbleCard(
+                message: message,
+                isVideo: isVideo,
+                discardReason: discardReason,
+                durationSeconds: durationSeconds,
+                secondaryFg: secondaryFg
+            )
+
+        case .unsupported(let typeName):
+            HStack(spacing: GramgramSpacing.xs) {
+                Image(systemName: "paperclip.circle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(secondaryFg)
+                Text(typeName.replacingOccurrences(of: "message", with: ""))
+                    .font(GramgramTypography.controlLabel)
+                    .foregroundStyle(message.isOutgoing ? .white : GramgramPalette.primaryLabel)
+            }
+
+        case .photo, .animation, .video, .sticker, .animatedEmoji, .videoNote, .dice, .serviceEvent:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
 
 }
