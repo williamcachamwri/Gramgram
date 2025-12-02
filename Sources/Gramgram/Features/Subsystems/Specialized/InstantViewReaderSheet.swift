@@ -188,5 +188,189 @@ public struct InstantViewReaderSheet: View {
     }
 
     @ViewBuilder
+    private func renderBlock(_ block: InstantViewBlock) -> some View {
+        switch block {
+        case .kicker(_, let text):
+            Text(text.text.uppercased())
+                .font(GramgramTypography.sectionLabel)
+                .tracking(1.5)
+                .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+
+        case .title(_, let text):
+            Text(text.text)
+                .font(.system(size: bodyFontSize + 8, weight: .bold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+        case .subtitle(_, let text):
+            Text(text.text)
+                .font(.system(size: bodyFontSize + 2, weight: .medium))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+        case .authorDate(_, let author, let date):
+            HStack(spacing: GramgramSpacing.xs) {
+                if author.isEmpty == false {
+                    Text(author)
+                        .font(GramgramTypography.controlLabel)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                if let date {
+                    Text(date.formatted(date: .abbreviated, time: .shortened))
+                        .font(GramgramTypography.tabularMeta)
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+            }
+
+        case .header(_, let text, let level):
+            Text(text.text)
+                .font(.system(size: bodyFontSize + CGFloat(max(1, 5 - level)), weight: .semibold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .padding(.top, GramgramSpacing.xs)
+
+        case .paragraph(_, let content):
+            FormattedTextView(
+                content: content,
+                baseFont: .system(size: bodyFontSize, weight: .regular),
+                baseFontSize: bodyFontSize,
+                lineSpacing: 4
+            )
+
+        case .blockquote(_, let text, let credit):
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                FormattedTextView(
+                    content: text,
+                    baseFont: .system(size: bodyFontSize, weight: .regular),
+                    baseFontSize: bodyFontSize
+                )
+                if credit.text.isEmpty == false {
+                    Text("— \(credit.text)")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            }
+            .padding(GramgramSpacing.md)
+            .subsystemGroupCard(cornerRadius: 14)
+
+        case .preformatted(_, let code, let language):
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                if language.isEmpty == false {
+                    Text(language.uppercased())
+                        .font(GramgramTypography.sectionLabel)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                Text(code)
+                    .font(GramgramTypography.codeBlock)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .textSelection(.enabled)
+            }
+            .padding(GramgramSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .subsystemGroupCard(cornerRadius: 14)
+
+        case .photo(_, let photo, let caption):
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                if let best = photo.bestDisplayVariant,
+                   let localURL = store.fileURL(for: best.fileId),
+                   let nsImage = NSImage(contentsOf: localURL) {
+                    Image(nsImage: nsImage)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        ProgressView().controlSize(.small)
+                        Text("Downloading image…")
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    .padding(GramgramSpacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .subsystemGroupCard(cornerRadius: 14)
+                    .task {
+                        if let fileId = photo.bestDisplayVariant?.fileId {
+                            store.downloadFile(fileId: fileId)
+                        }
+                    }
+                }
+                if caption.text.isEmpty == false {
+                    Text(caption.text)
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            }
+
+        case .list(_, let items, let isOrdered):
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
+                    HStack(alignment: .top, spacing: GramgramSpacing.xs) {
+                        Text(isOrdered ? "\(idx + 1)." : "•")
+                            .font(GramgramTypography.tabularMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .frame(width: 20, alignment: .trailing)
+                        FormattedTextView(
+                            content: item,
+                            baseFont: .system(size: bodyFontSize, weight: .regular),
+                            baseFontSize: bodyFontSize
+                        )
+                    }
+                }
+            }
+
+        case .table(_, let headers, let rows):
+            VStack(alignment: .leading, spacing: 0) {
+                if !headers.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(Array(headers.enumerated()), id: \.offset) { _, h in
+                            Text(h)
+                                .font(.system(size: bodyFontSize - 1, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    Divider().opacity(0.45)
+                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { rIdx, row in
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                            FormattedTextView(
+                                content: cell,
+                                baseFont: .system(size: bodyFontSize - 1, weight: .regular),
+                                baseFontSize: bodyFontSize - 1
+                            )
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    if rIdx + 1 < rows.count {
+                        Divider().opacity(0.3)
+                    }
+                }
+            }
+            .subsystemGroupCard(cornerRadius: 12)
+
+        case .button(_, let text, let url):
+            if let parsed = URL(string: url) {
+                Button {
+                    Task { await store.openTelegramOrExternalURL(parsed) }
+                } label: {
+                    Text(text)
+                        .font(.system(size: bodyFontSize, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+            }
+
+        case .divider:
+            Divider()
+                .opacity(0.45)
+                .padding(.vertical, GramgramSpacing.xs)
+        }
+    }
+
 
 }
