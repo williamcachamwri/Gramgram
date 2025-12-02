@@ -703,5 +703,50 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
+    private func applySelectedMention(_ member: ContactUserItem) {
+        let replacement = member.username.isEmpty ? "\(member.firstName) " : "@\(member.username) "
+        if let atIdx = draftInput.lastIndex(of: "@") {
+            draftInput.replaceSubrange(atIdx..<draftInput.endIndex, with: replacement)
+        } else {
+            draftInput += replacement
+        }
+        store.composerText = draftInput
+        mentionResults = []
+        isTextFieldFocused = true
+    }
+
+    private func botReplyKeyboardGrid(_ markup: ReplyKeyboardMarkup) -> some View {
+        GlassEffectContainer(spacing: 5) {
+            VStack(spacing: 5) {
+                ForEach(Array(markup.rows.prefix(5).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 5) {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, buttonLabel in
+                            Button {
+                                Task { await store.sendReplyKeyboardButton(buttonLabel) }
+                            } label: {
+                                Text(buttonLabel)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 32)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .messagesBotInlineGlassButton(cornerRadius: 10)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(6)
+        .adaptiveFunctionalGlass(
+            in: .rect(cornerRadius: 14),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
