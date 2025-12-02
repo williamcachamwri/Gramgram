@@ -255,5 +255,101 @@ struct NewMessageComposeStageView: View {
         .messagesFloatingSidebarGlass(cornerRadius: 16)
     }
 
+    private func recipientDropdownRow(
+        candidate: NewMessageRecipientCandidate,
+        isHighlighted: Bool,
+        onHoverChanged: @escaping (Bool) -> Void
+    ) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                selectCandidate(candidate, openInspector: false)
+            } label: {
+                HStack(spacing: 10) {
+                    if candidate.isRawLookup {
+                        ZStack {
+                            Circle()
+                                .fill(isHighlighted ? Color.white.opacity(0.24) : Color.secondary.opacity(0.26))
+                            Image(systemName: "person.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(width: 32, height: 32)
+                    } else {
+                        PeerAvatarView(
+                            peerID: candidate.avatarPeerId,
+                            title: candidate.title,
+                            avatarURL: store.fileURL(for: candidate.avatarFileId),
+                            size: 32,
+                            isOnline: candidate.isOnline,
+                            overridePalette: TelegramPeerColor(slot: candidate.colorSlot),
+                            isDecorative: true
+                        )
+                    }
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(candidate.title)
+                                .font(.system(size: 13.5, weight: isHighlighted ? .semibold : .medium))
+                                .foregroundStyle(isHighlighted ? Color.white : GramgramPalette.iMessageBlue)
+                                .lineLimit(1)
+
+                            if candidate.isVerified {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(isHighlighted ? Color.white : GramgramPalette.iMessageBlue)
+                            }
+                        }
+
+                        if !candidate.subtitle.isEmpty {
+                            Text(candidate.subtitle)
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(
+                                    isHighlighted
+                                        ? Color.white.opacity(0.90)
+                                        : GramgramPalette.iMessageBlue.opacity(0.82)
+                                )
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if !candidate.isRawLookup {
+                Button {
+                    selectCandidate(candidate, openInspector: true)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(isHighlighted ? Color.white : GramgramPalette.secondaryLabel)
+                        .frame(width: 22, height: 22)
+                        .background(
+                            Circle()
+                                .fill(
+                                    isHighlighted
+                                        ? Color.white.opacity(0.24)
+                                        : Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.06)
+                                )
+                        )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .opacity(isHighlighted ? 1.0 : 0.72)
+                .help("Open Conversation Details")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background {
+            if isHighlighted {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(GramgramPalette.iMessageBlue)
+            }
+        }
+        .onHover(perform: onHoverChanged)
+    }
+
 
 }
