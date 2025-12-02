@@ -200,5 +200,103 @@ public struct StickerBubbleView: View {
     }
 
     @ViewBuilder
+    private var stickerArtwork: some View {
+        let _ = decodeTick
+        let targetPixels = isAnimatedEmoji ? 208 : 320
+        switch format {
+        case .webp:
+            let warmImage = MinithumbnailImageDecoder.cachedImage(at: primaryStaticSourceURL, maxPixelSize: targetPixels)
 
+            if let warmImage {
+                Image(nsImage: warmImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: dimension, height: dimension)
+            } else if isAnimatedEmoji && !emoji.isEmpty {
+                oversizedNativeEmojiFallback
+            } else if let preview = MinithumbnailImageDecoder.cachedDataImage(minithumbnailData) {
+                Image(nsImage: preview)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: dimension, height: dimension)
+                    .blur(radius: 6)
+            } else {
+                stickerLoadingPlaceholder
+            }
+
+        case .tgs:
+            if resolvedStickerURL != nil || resolvedThumbURL != nil {
+                TgsAnimatedStickerView(
+                    tgsFileURL: resolvedStickerURL,
+                    fallbackThumbnailURL: resolvedThumbURL,
+                    minithumbnailData: minithumbnailData,
+                    emoji: emoji
+                )
+                .frame(width: dimension, height: dimension)
+            } else if !emoji.isEmpty {
+                oversizedNativeEmojiFallback
+            } else {
+                stickerLoadingPlaceholder
+            }
+
+        case .webm:
+            if resolvedStickerURL != nil || resolvedThumbURL != nil || primarySlot != nil || secondarySlot != nil {
+                WebmVideoStickerPlayerView(
+                    webmFileURL: localStickerURL,
+                    fallbackThumbnailURL: thumbnailURL,
+                    minithumbnailData: minithumbnailData,
+                    emoji: emoji,
+                    primarySlot: primarySlot,
+                    secondarySlot: secondarySlot,
+                    onRequestDownload: onRequestDownload
+                )
+                .frame(width: dimension, height: dimension)
+            } else if isAnimatedEmoji && !emoji.isEmpty {
+                oversizedNativeEmojiFallback
+            } else {
+                stickerLoadingPlaceholder
+            }
+
+        case .mp4:
+            if resolvedStickerURL != nil || resolvedThumbURL != nil || primarySlot != nil || secondarySlot != nil {
+                var gifView = NativeLoopingGifView(
+                    localFileURL: resolvedStickerURL,
+                    minithumbnailData: minithumbnailData,
+                    fallbackThumbnailURL: resolvedThumbURL,
+                    contentMode: .fit,
+                    isTransparentSticker: true,
+                    maxBubbleWidth: dimension,
+                    maxBubbleHeight: dimension,
+                    onRequestDownload: onRequestDownload
+                )
+                let _ = {
+                    gifView.primarySlot = primarySlot
+                    gifView.secondarySlot = secondarySlot
+                }()
+                gifView
+                    .frame(width: dimension, height: dimension)
+            } else if isAnimatedEmoji && !emoji.isEmpty {
+                oversizedNativeEmojiFallback
+            } else {
+                stickerLoadingPlaceholder
+            }
+        }
+    }
+
+    private var oversizedNativeEmojiFallback: some View {
+        Text(emoji)
+            .font(.system(size: isAnimatedEmoji ? 66 : 76))
+            .frame(width: dimension, height: dimension)
+    }
+
+    private var stickerLoadingPlaceholder: some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(Color.primary.opacity(0.04))
+            .frame(width: dimension, height: dimension)
+            .overlay {
+                ProgressView()
+                    .controlSize(.small)
+            }
+    }
 }
