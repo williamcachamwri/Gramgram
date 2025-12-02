@@ -978,5 +978,89 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func isSingleVisualMediaPayload(_ message: ChatMessage) -> Bool {
+        switch message.content {
+        case .photo, .animation, .video:
+            true
+        default:
+            false
+        }
+    }
+
+    private func isSingleDocumentOrAudioWithCaption(_ message: ChatMessage) -> Bool {
+        switch message.content {
+        case .document(_, let caption), .audio(_, let caption):
+            return !caption.text.isEmpty
+        default:
+            return false
+        }
+    }
+
+    private func hasFlushMapAttachment(_ message: ChatMessage) -> Bool {
+        switch message.content {
+        case .location, .venue:
+            true
+        default:
+            false
+        }
+    }
+
+    // MARK: - Case 2: Standalone Single Photo / Video / GIF + Frosted Timestamp Pill
+
+    @ViewBuilder
+    private func standaloneVisualMediaSurface(
+        for message: ChatMessage,
+        inter: ChatMessage,
+        expandsToUnifiedMarkupWidth: Bool = false
+    ) -> some View {
+        let baseMaxW: CGFloat = message.isChannelPost ? 392 : 348
+        let maxW: CGFloat = expandsToUnifiedMarkupWidth
+            ? min(message.isChannelPost ? 412 : 392, max(baseMaxW, estimatedInlineMarkupMinWidth))
+            : baseMaxW
+
+        Group {
+            switch message.content {
+            case .photo(let photo, _):
+                ProgressivePhotoMediaView(
+                    store: store,
+                    message: message,
+                    photo: photo,
+                    maxBubbleWidth: maxW,
+                    maxBubbleHeight: 460,
+                    fillsMaxBubbleWidth: expandsToUnifiedMarkupWidth,
+                    topCorners: 18,
+                    bottomCorners: 18
+                )
+
+            case .animation(let anim, _):
+                NativeLoopingGifView(
+                    store: store,
+                    animation: anim,
+                    contentMode: .fill,
+                    showsGifBadge: true
+                )
+
+            case .video(let video, _):
+                VideoAttachmentView(
+                    store: store,
+                    message: message,
+                    video: video,
+                    maxBubbleWidth: maxW,
+                    maxBubbleHeight: 460,
+                    fillsMaxBubbleWidth: expandsToUnifiedMarkupWidth,
+                    topCorners: 18,
+                    bottomCorners: 18
+                )
+
+            default:
+                EmptyView()
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            floatingMediaTimestampPill(for: inter)
+                .padding(8)
+        }
+    }
+
 
 }
