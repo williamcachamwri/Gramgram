@@ -2252,5 +2252,54 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func callBubbleCard(
+        message: ChatMessage,
+        isVideo: Bool,
+        discardReason: String,
+        durationSeconds: Int,
+        secondaryFg: Color
+    ) -> some View {
+        let primaryFg: Color = message.isOutgoing ? .white : GramgramPalette.primaryLabel
+        let title = isVideo
+            ? (message.isOutgoing ? "Outgoing Video Call" : "Incoming Video Call")
+            : (message.isOutgoing ? "Outgoing Call" : "Incoming Call")
+        let subtitle: String
+        if durationSeconds > 0 {
+            let mins = durationSeconds / 60
+            let secs = durationSeconds % 60
+            subtitle = mins > 0 ? "\(mins)m \(secs)s" : "\(secs) sec"
+        } else {
+            subtitle = discardReason.isEmpty ? "Ended" : discardReason
+        }
+
+        return HStack(spacing: 10) {
+            Image(systemName: isVideo ? "video.fill" : "phone.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(message.isOutgoing ? GramgramPalette.iMessageBlue : .white)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(message.isOutgoing ? Color.white : GramgramPalette.iMessageBlue))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(primaryFg)
+                Text(subtitle)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(secondaryFg)
+            }
+
+            if let peerUserId = message.senderUserId ?? store.selectedDialog?.peerId {
+                Button("Call Back", systemImage: isVideo ? "video" : "phone") {
+                    Task { try? await store.startCall(userId: peerUserId, isVideo: isVideo) }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .foregroundStyle(primaryFg)
+                .padding(.leading, 6)
+            }
+        }
+    }
+
 
 }
