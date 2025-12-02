@@ -127,5 +127,82 @@ public struct EmojiGifStickerPopoverView: View {
         }
     }
 
+    // MARK: - Clean Apple Messages Popover Header Chrome
 
+    private var popoverHeaderChrome: some View {
+        VStack(spacing: GramgramSpacing.xs) {
+            HStack(spacing: GramgramSpacing.xs) {
+                Picker("Picker Mode", selection: $selectedTab) {
+                    ForEach(EmojiGifTabMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                if selectedTab == .emoji {
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            isEmojiToGifModeActive.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: GramgramSpacing.xxs) {
+                            Image(systemName: "photo.badge.play")
+                                .font(.system(size: 11, weight: .semibold))
+                                .symbolEffect(.bounce, options: reduceMotion ? .nonRepeating : .default, value: isEmojiToGifModeActive)
+                            Text("→GIF")
+                                .font(GramgramTypography.sectionLabel)
+                        }
+                        .padding(.horizontal, GramgramSpacing.xs)
+                        .frame(height: 24)
+                        .foregroundStyle(isEmojiToGifModeActive ? .white : GramgramPalette.primaryLabel)
+                        .background(
+                            Capsule().fill(
+                                isEmojiToGifModeActive ? iMessageBlue : searchPillBackground
+                            )
+                        )
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .help("Toggle Emoji → GIF mode: clicking any emoji immediately expands matching live @gif animations")
+                    .accessibilityLabel(isEmojiToGifModeActive ? "Disable Emoji to GIF mode" : "Enable Emoji to GIF mode")
+                }
+            }
+
+            HStack(spacing: GramgramSpacing.xs) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                TextField(searchPrompt, text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(GramgramTypography.bodyMessage)
+                    .focused($isSearchFocused)
+
+                if !searchQuery.isEmpty {
+                    Button("Clear Search", systemImage: "xmark.circle.fill") {
+                        searchQuery = ""
+                    }
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .frame(height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(searchPillBackground)
+            )
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.top, GramgramSpacing.sm)
+        .padding(.bottom, GramgramSpacing.xs)
+    }
+
+    private func handleAfterSendMedia() {
+        if closesAfterSendingMedia {
+            onDismiss?()
+        }
+    }
 }
