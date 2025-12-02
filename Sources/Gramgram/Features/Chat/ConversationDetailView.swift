@@ -567,5 +567,243 @@ public struct ConversationDetailView: View {
         }
     }
 
+    private func markRecentIncomingViewed(in messages: [ChatMessage]) {
+        let unreadTailIds = messages.suffix(25).filter { !$0.isOutgoing }.map(\.id)
+        if !unreadTailIds.isEmpty {
+            store.markActiveChatMessagesViewed(unreadTailIds)
+        }
+    }
+
+    private func bottomAccessoryAndComposerOverlay(for dialog: DialogSummary, messages: [ChatMessage]) -> some View {
+        let showJumpButton = store.isInitialHistorySettled
+            && !store.isSelectingMessages
+            && ((!isNearBottom && messages.count > 8) || (!isNearBottom && dialog.unreadCount > 0))
+
+        return VStack(alignment: .trailing, spacing: 12) {
+            if showJumpButton {
+                floatingJumpToBottomPill(dialog: dialog)
+                    .padding(.trailing, GramgramSpacing.md)
+                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+            }
+
+            LiquidGlassComposerBar(
+                store: store,
+                router: router,
+                focusRequestTick: composerFocusTick
+            )
+        }
+    }
+
+    // MARK: - Razor-Sharp High-Contrast Floating Apple Messages Top Chrome Overlay
+
+    private func floatingAppleMessagesHeaderOverlay(for dialog: DialogSummary, showsForumStrip: Bool) -> some View {
+        let pinned = store.pinnedMessageInActiveDialog
+        let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
+
+        return GlassEffectContainer(spacing: 8) {
+            VStack(spacing: GramgramSpacing.xs) {
+                ZStack {
+                    HStack(alignment: .top, spacing: 8) {
+                        if !isSidebarVisible {
+                            Color.clear
+                                .frame(width: 66, height: 32)
+
+                            Button {
+                                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                    isSidebarVisible = true
+                                }
+                            } label: {
+                                Image(systemName: "line.3.horizontal.decrease")
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .foregroundStyle(chromeFg)
+                                    .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .focusEffectDisabled()
+                            .adaptiveFunctionalGlass(
+                                in: Circle(),
+                                interactive: true,
+                                reduceTransparency: reduceTransparency,
+                                highContrast: contrast == .increased
+                            )
+                            .help("Show Sidebar (⌃⌘S)")
+                        }
+
+                        composeFloatingCircleButton
+
+                        Spacer(minLength: 88)
+
+                        HStack(spacing: 6) {
+                            if dialog.isForum {
+                                Button {
+                                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                        isForumTopicsColumnVisible.toggle()
+                                    }
+                                } label: {
+                                    Image(systemName: "list.bullet.indent")
+                                        .font(.system(size: 13.5, weight: .medium))
+                                        .foregroundStyle(
+                                            isForumTopicsColumnVisible
+                                                ? GramgramPalette.iMessageBlue
+                                                : chromeFg
+                                        )
+                                        .frame(width: 32, height: 32)
+                                }
+                                .buttonStyle(TactilePressButtonStyle())
+                                .focusEffectDisabled()
+                                .adaptiveFunctionalGlass(
+                                    in: Circle(),
+                                    interactive: true,
+                                    reduceTransparency: reduceTransparency,
+                                    highContrast: contrast == .increased
+                                )
+                                .help(isForumTopicsColumnVisible ? "Hide Forum Topics Column" : "Show Forum Topics Column")
+                            }
+
+                            if dialog.kind.isGroupOrChannel
+                                && ((dialog.activeGroupCallId ?? 0) != 0 || store.effectivePermissions(for: dialog.id).canManageVideoChats)
+                            {
+                                let isLiveVoice = (dialog.activeGroupCallId ?? 0) != 0
+                                Button {
+                                    store.activeGroupVoiceChatId = dialog.id
+                                } label: {
+                                    Image(systemName: isLiveVoice ? "waveform.circle.fill" : "waveform")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(isLiveVoice ? Color.green : chromeFg)
+                                        .frame(width: 32, height: 32)
+                                }
+                                .buttonStyle(TactilePressButtonStyle())
+                                .focusEffectDisabled()
+                                .adaptiveFunctionalGlass(
+                                    in: Circle(),
+                                    interactive: true,
+                                    reduceTransparency: reduceTransparency,
+                                    highContrast: contrast == .increased
+                                )
+                                .help(isLiveVoice ? "Join Live Voice Chat" : "Start Voice Chat")
+                            }
+
+                            if dialog.kind == .direct {
+                                Button {
+                                    Task { try? await store.startCall(userId: dialog.peerId, isVideo: false) }
+                                } label: {
+                                    Image(systemName: "video")
+                                        .font(.system(size: 13.5, weight: .medium))
+                                        .foregroundStyle(chromeFg)
+                                        .frame(width: 32, height: 32)
+                                }
+                                .buttonStyle(TactilePressButtonStyle())
+                                .focusEffectDisabled()
+                                .adaptiveFunctionalGlass(
+                                    in: Circle(),
+                                    interactive: true,
+                                    reduceTransparency: reduceTransparency,
+                                    highContrast: contrast == .increased
+                                )
+                                .contextMenu {
+                                    Button("Start Voice Call", systemImage: "phone") {
+                                        Task { try? await store.startCall(userId: dialog.peerId, isVideo: false) }
+                                    }
+                                    Button("Start Video Call", systemImage: "video") {
+                                        Task { try? await store.startCall(userId: dialog.peerId, isVideo: true) }
+                                    }
+                                    Divider()
+                                    Button("Calls History…", systemImage: "clock") {
+                                        router.present(.callsHistory)
+                                    }
+                                }
+                                .help("Call \(dialog.title) (⌥⌘C)")
+                                .accessibilityLabel("Call \(dialog.title)")
+                            }
+
+                            Button {
+                                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                    if !isSidebarVisible {
+                                        isSidebarVisible = true
+                                    }
+                                    if store.sidebarSearchScope == .chat(dialog.id) && store.searchQuery.isEmpty {
+                                        store.clearSidebarSearchAndScope()
+                                    } else {
+                                        store.activateScopedSearchInChat(dialog.id)
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .foregroundStyle(
+                                        (store.sidebarSearchScope == .chat(dialog.id) || store.isInChatSearchVisible)
+                                            ? GramgramPalette.iMessageBlue
+                                            : chromeFg
+                                    )
+                                    .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .focusEffectDisabled()
+                            .adaptiveFunctionalGlass(
+                                in: Circle(),
+                                interactive: true,
+                                reduceTransparency: reduceTransparency,
+                                highContrast: contrast == .increased
+                            )
+                            .help("Find in Conversation (⌘F)")
+                            .accessibilityLabel("Find in conversation")
+
+                            Button {
+                                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                    store.isInspectorVisible.toggle()
+                                }
+                            } label: {
+                                Image(systemName: store.isInspectorVisible ? "info.circle.fill" : "info.circle")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(
+                                        store.isInspectorVisible
+                                            ? GramgramPalette.iMessageBlue
+                                            : chromeFg
+                                    )
+                                    .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .focusEffectDisabled()
+                            .adaptiveFunctionalGlass(
+                                in: Circle(),
+                                interactive: true,
+                                reduceTransparency: reduceTransparency,
+                                highContrast: contrast == .increased
+                            )
+                            .help("Conversation Info (⌥⌘I)")
+                            .accessibilityLabel("Toggle Conversation Inspector")
+                        }
+                    }
+
+                    floatingCenterPeerIdentityBadge(for: dialog)
+                }
+
+                if showsForumStrip {
+                    ForumTopicsFloatingBar(
+                        store: store,
+                        isSideColumnVisible: $isForumTopicsColumnVisible
+                    )
+                }
+
+                if dialog.kind == .savedMessages && !store.savedMessagesTags.isEmpty {
+                    SavedMessagesReactionTagsBarView(store: store)
+                }
+
+                FloatingGlobalAudioMiniPlayerBar(store: store)
+
+                if let pinned {
+                    floatingPinnedMessageBar(pinned)
+                }
+
+                if store.isInChatSearchVisible {
+                    floatingInChatSearchBar
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+        }
+    }
+
 
 }
