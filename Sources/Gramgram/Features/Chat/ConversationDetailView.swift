@@ -1007,5 +1007,95 @@ public struct ConversationDetailView: View {
         .padding(.vertical, 10)
     }
 
+    // MARK: - Floating Pinned Message & In-Chat Search Bars
+
+    private func floatingPinnedMessageBar(_ pinned: ChatMessage) -> some View {
+        let totalPinned = store.pinnedMessagesInActiveDialog.count
+        let activeNumber = totalPinned > 0
+            ? max(1, totalPinned - (store.activePinnedCycleOffset % totalPinned))
+            : 1
+
+        return HStack(spacing: GramgramSpacing.xs) {
+            Button {
+                if totalPinned > 1 {
+                    store.activePinnedCycleOffset &+= 1
+                }
+                Task { await store.jumpToMessage(pinned.id, in: pinned.chatId) }
+            } label: {
+                HStack(spacing: GramgramSpacing.xs) {
+                    if totalPinned > 1 {
+                        let visibleDashes = min(totalPinned, 4)
+                        let highlightedDash = (totalPinned - activeNumber) % visibleDashes
+                        VStack(spacing: 2) {
+                            ForEach(0..<visibleDashes, id: \.self) { idx in
+                                Capsule()
+                                    .fill(
+                                        idx == highlightedDash
+                                            ? GramgramPalette.iMessageBlue
+                                            : GramgramPalette.iMessageBlue.opacity(0.30)
+                                    )
+                                    .frame(width: 2.5, height: visibleDashes >= 4 ? 5 : 6.5)
+                            }
+                        }
+                        .padding(.leading, 2)
+                    } else {
+                        AnimatedSymbolIcon(
+                            systemName: "pin.fill",
+                            preset: .pinTiltDrop,
+                            trigger: pinActionTrigger,
+                            size: 11,
+                            weight: .semibold,
+                            foreground: GramgramPalette.iMessageBlue
+                        )
+                    }
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(totalPinned > 1 ? "Pinned Message #\(activeNumber)" : "Pinned Message")
+                            .font(GramgramTypography.sectionLabel)
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                        Text(pinned.text.isEmpty ? (pinned.content.sidebarMediaBadge ?? "Attachment") : pinned.text)
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+
+            if store.effectivePermissions(for: pinned.chatId).canPinMessages {
+                Button("Unpin Message", systemImage: "xmark") {
+                    pinActionTrigger &+= 1
+                    Task {
+                        await store.toggleMessagePin(
+                            chatId: pinned.chatId,
+                            messageId: pinned.id,
+                            isPinned: true
+                        )
+                    }
+                }
+                .labelStyle(.iconOnly)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .help("Unpin Message")
+            }
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, 6)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .glassEffectID("pinned-message-bar", in: detailGlassNamespace)
+    }
+
 
 }
