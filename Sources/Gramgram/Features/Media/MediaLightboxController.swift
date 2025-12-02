@@ -88,5 +88,51 @@ public final class MediaLightboxController {
     }
 
     /// Updates a local file URL dynamically when TDLib finishes `downloadFile` while the Lightbox is open.
+    public func updateDownloadedURL(_ url: URL, forFileID fileID: Int32) {
+        for idx in items.indices where items[idx].fileID == fileID {
+            items[idx].localFileURL = url
+        }
+    }
+
+    public func selectPrevious() {
+        guard let idx = currentIndex, idx > 0 else { return }
+        selectedItemID = items[idx - 1].id
+    }
+
+    public func selectNext() {
+        guard let idx = currentIndex, idx + 1 < items.count else { return }
+        selectedItemID = items[idx + 1].id
+    }
+
+    public func dismiss() {
+        isPresented = false
+        if let window = standaloneWindow {
+            window.close()
+            standaloneWindow = nil
+        }
+    }
+
+    private func resolvedURL(for item: MediaLightboxItem) -> URL? {
+        item.localFileURL ?? slot(for: item.fileID)?.localURL
+    }
+
+    /// Copies the currently displayed image to the macOS Pasteboard (`⌘C`).
+    public func copyCurrentMediaToPasteboard() {
+        guard let item = currentItem else { return }
+        let url = resolvedURL(for: item)
+        if let image = MinithumbnailImageDecoder.loadStaticImage(at: url)
+            ?? MinithumbnailImageDecoder.decode(data: item.minithumbnailData)
+        {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([image])
+            showFeedback("Copied Image to Clipboard")
+        } else if let url {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([url as NSURL])
+            showFeedback("Copied File to Clipboard")
+        }
+    }
+
+    /// Saves the currently displayed media file to the user's `~/Downloads` folder.
 
 }
