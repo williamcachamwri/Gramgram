@@ -137,5 +137,114 @@ public struct VideoAttachmentView: View {
         return nil
     }
 
+    private var isLocalFileReady: Bool {
+        resolvedVideoURL != nil
+    }
+
+    private var canPlayImmediately: Bool {
+        isLocalFileReady || (supportsStreaming && (fileID ?? 0) > 0)
+    }
+
+    public var body: some View {
+        let size = fittedSize
+        let isSpoilerMasked = hasSpoiler && !isSpoilerRevealed
+
+        ZStack {
+            if isPlayingInline, canPlayImmediately, !isSpoilerMasked {
+                InlineMacAVPlayerRepresentable(
+                    localURL: resolvedVideoURL,
+                    streamFileID: fileID,
+                    expectedBytes: fileSizeBytes ?? primarySlot?.state.expectedSize ?? 0
+                )
+                    .frame(width: size.width, height: size.height)
+                    .overlay(alignment: .topTrailing) {
+                        Button("Open in Media Viewer", systemImage: "arrow.up.left.and.arrow.down.right") {
+                            isPlayingInline = false
+                            openInLightbox()
+                        }
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .buttonStyle(.plain)
+                        .background(Circle().fill(.black.opacity(0.5)))
+                        .padding(GramgramSpacing.xs)
+                    }
+            } else {
+                posterSurface(size: size, isSpoilerMasked: isSpoilerMasked)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(cornerRadii.shape)
+        .overlay {
+            if contrast == .increased {
+                cornerRadii.shape
+                    .strokeBorder(GramgramPalette.primaryLabel.opacity(0.38), lineWidth: 1)
+            }
+        }
+        .onHover { hovering in
+            if isHovered != hovering { isHovered = hovering }
+        }
+        .onDisappear {
+            isPlayingInline = false
+            if isHovered { isHovered = false }
+        }
+        .task(id: resolvedThumbURL) {
+            if let thumbURL = resolvedThumbURL {
+                if let warm = MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 560) {
+                    decodedPosterImage = warm
+                } else if let img = await MinithumbnailImageDecoder.decodeAsync(at: thumbURL, maxPixelSize: 560), !Task.isCancelled {
+                    decodedPosterImage = img
+                }
+                if let warmBlur = MinithumbnailImageDecoder.cachedBlurredImage(at: thumbURL, radius: 19) {
+                    blurredBackdropPoster = warmBlur
+                } else if let blurImg = await MinithumbnailImageDecoder.decodeBlurredAsync(at: thumbURL, radius: 19), !Task.isCancelled {
+                    blurredBackdropPoster = blurImg
+                }
+            } else {
+                // Automatically download crisp HD video thumbnail immediately on appear (matching `tdesktop`)
+                onRequestThumbnailDownload?()
+                if decodedPosterImage == nil {
+                    if let warmMini = MinithumbnailImageDecoder.cachedBlurredDataImage(minithumbnailData, radius: 12, cacheKey: "vidmini-\(itemID)") {
+                        decodedPosterImage = warmMini
+                        blurredBackdropPoster = warmMini
+                    } else if let mini = await MinithumbnailImageDecoder.decodeBlurredDataAsync(minithumbnailData, radius: 12, cacheKey: "vidmini-\(itemID)"), !Task.isCancelled {
+                        decodedPosterImage = mini
+                        blurredBackdropPoster = mini
+                    }
+                }
+            }
+        }
+        .onChange(of: resolvedVideoURL) { _, newURL in
+            if pendingPlayAfterDownload, let newURL, FileManager.default.fileExists(atPath: newURL.path) {
+                pendingPlayAfterDownload = false
+                isPlayingInline = true
+            }
+        }
+        .contextMenu {
+            Button("Open in Media Viewer", systemImage: "play.rectangle") {
+                isPlayingInline = false
+                openInLightbox()
+            }
+            if let url = resolvedVideoURL, isLocalFileReady {
+                Button("Quick Look", systemImage: "eye") {
+                    MediaQuickLookCoordinator.shared.presentQuickLook(for: [url])
+                }
+                Button("Save to Downloads", systemImage: "arrow.down.circle") {
+                    let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                        ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
+                    try? FileManager.default.copyItem(at: url, to: downloads.appendingPathComponent(url.lastPathComponent))
+                }
+                Button("Show in Finder", systemImage: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            } else {
+                Button("Download Video", systemImage: "arrow.down.circle") {
+                    onRequestDownload?()
+                }
+            }
+        }
+    }
+
 
 }
