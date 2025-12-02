@@ -367,5 +367,48 @@ public struct ProgressivePhotoMediaView: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    private var downloadRingBadge: some View {
+        let progress = min(max(resolvedProgress ?? 0.12, 0.08), 0.98)
+        return ZStack {
+            Circle()
+                .fill(.black.opacity(0.45))
+                .frame(width: 36, height: 36)
+            Circle()
+                .stroke(.white.opacity(0.28), lineWidth: 2.5)
+                .frame(width: 24, height: 24)
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .frame(width: 24, height: 24)
+        }
+    }
 
+    private func openInLightbox() {
+        let item = MediaLightboxItem(
+            id: itemID,
+            fileID: fileID,
+            kind: .photo,
+            localFileURL: resolvedLocalURL,
+            minithumbnailData: minithumbnailData,
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
+            caption: caption,
+            senderName: senderName,
+            timestamp: timestamp
+        )
+        MediaLightboxController.shared.present(
+            items: [item],
+            initialID: item.id,
+            slots: primarySlot.map { [$0] } ?? []
+        )
+    }
+
+    private func saveDirectlyToDownloads(url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
+        let target = downloads.appendingPathComponent(url.lastPathComponent)
+        try? FileManager.default.copyItem(at: url, to: target)
+    }
 }
