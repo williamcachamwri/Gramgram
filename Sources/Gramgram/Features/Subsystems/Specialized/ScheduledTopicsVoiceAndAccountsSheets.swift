@@ -257,5 +257,54 @@ extension GramgramStore {
         await loadForumTopics(for: chatId)
     }
 
+    public func deleteForumTopic(chatId: Int64, topicId: Int64) async {
+        _ = try? await engine.send([
+            "@type": "deleteForumTopic",
+            "chat_id": .int(chatId),
+            "forum_topic_id": .int(topicId)
+        ])
+        if selectedForumTopicId == topicId {
+            selectForumTopic(nil)
+        }
+        loadedForumTopicChatIds.remove(chatId)
+        await loadForumTopics(for: chatId)
+    }
+
+    // MARK: P2.10 Secret Chats (`createNewSecretChat`, `closeSecretChat`, E2EE Key Fingerprint)
+
+    public func startSecretChat(withUserId userId: Int64) async {
+        guard userId != 0 else { return }
+        do {
+            let chatJson = try await engine.send([
+                "@type": "createNewSecretChat",
+                "user_id": .int(userId)
+            ])
+            ingestChat(chatJson)
+            if let cid = chatJson["id"].int64Value, cid != 0 {
+                withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
+                    selectedChatId = cid
+                }
+            }
+        } catch {
+            presentNativeAlert(title: "Secret Chat", message: error.message)
+        }
+    }
+
+    public func fetchSecretChatKeyHashHex(secretChatId: Int32) async -> String? {
+        guard secretChatId != 0,
+              let sc = try? await engine.send([
+                  "@type": "getSecretChat",
+                  "secret_chat_id": .int(Int64(secretChatId))
+              ])
+        else {
+            return nil
+        }
+        if let b64 = sc["key_hash"].stringValue, !b64.isEmpty, let data = Data(base64Encoded: b64), !data.isEmpty {
+            return data.prefix(16).map { String(format: "%02X", $0) }.joined(separator: " ")
+        }
+        let stateName = sc["state"].typeName ?? "secretChatStateReady"
+        return stateName == "secretChatStatePending" ? "Waiting for peer to come online…" : "End-to-End Encrypted"
+    }
+
 
 }
