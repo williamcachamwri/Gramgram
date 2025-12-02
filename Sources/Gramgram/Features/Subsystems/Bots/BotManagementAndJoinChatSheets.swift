@@ -852,5 +852,208 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
         self.preview = preview
     }
 
+    private var avatarURL: URL? {
+        guard let fid = preview.avatarFileId else { return nil }
+        let slot = store.fileSlot(for: fid)
+        return slot.localURL ?? store.fileURL(for: fid)
+    }
+
+    private var formattedCountLine: String {
+        let noun = preview.kindBadge == .channel
+            ? (preview.memberCount == 1 ? "subscriber" : "subscribers")
+            : (preview.memberCount == 1 ? "member" : "members")
+        if preview.memberCount > 0 {
+            return "\(preview.kindBadge.rawValue) · \(preview.memberCount.formatted()) \(noun)"
+        }
+        return preview.kindBadge.rawValue
+    }
+
+    private var primaryCTA: String {
+        if let joinCompletedMessage {
+            return joinCompletedMessage
+        }
+        if preview.createsJoinRequest {
+            return "Request to Join \(preview.kindBadge.rawValue)"
+        }
+        return "Join \(preview.kindBadge.rawValue)"
+    }
+
+    public var body: some View {
+        ZStack(alignment: .topLeading) {
+            ScrollView(.vertical, showsIndicators: false) {
+                ZStack(alignment: .top) {
+                    AvatarAtmosphericBackdropView(
+                        avatarURL: avatarURL,
+                        fallbackPeerID: preview.publicChatId ?? Int64(abs(preview.title.hashValue)),
+                        fallbackColorSlot: preview.colorSlot,
+                        height: 330,
+                        intensity: 1.0
+                    )
+                    .allowsHitTesting(false)
+
+                    VStack(spacing: GramgramSpacing.md) {
+                        Spacer()
+                            .frame(height: 38)
+
+                        // Centered `88pt` Group / Channel Avatar + Title + Member Count
+                        VStack(spacing: 10) {
+                            PeerAvatarView(
+                                peerID: preview.publicChatId ?? Int64(abs(preview.title.hashValue)),
+                                title: preview.title,
+                                avatarURL: avatarURL,
+                                size: 88,
+                                overridePalette: TelegramPeerColor(slot: preview.colorSlot),
+                                isDecorative: true
+                            )
+                            .overlay {
+                                Circle()
+                                    .strokeBorder(
+                                        Color.white.opacity(colorScheme == .dark ? 0.24 : 0.65),
+                                        lineWidth: 1.5
+                                    )
+                            }
+                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.38 : 0.14), radius: 10, y: 4)
+
+                            VStack(spacing: 4) {
+                                HStack(spacing: 5) {
+                                    Text(preview.title)
+                                        .font(.system(size: 20, weight: .bold))
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(2)
+
+                                    if preview.isVerified {
+                                        Image(systemName: "checkmark.seal.fill")
+                                            .font(.system(size: 14))
+                                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                                    }
+                                }
+
+                                Text(formattedCountLine)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                            }
+
+                            if !preview.previewMemberIds.isEmpty {
+                                HStack(spacing: -8) {
+                                    ForEach(preview.previewMemberIds, id: \.self) { uid in
+                                        let u = store.usersById[uid]
+                                        PeerAvatarView(
+                                            peerID: uid,
+                                            title: u?.fullName ?? "Member",
+                                            avatarURL: store.fileURL(for: u?.avatarFileId),
+                                            size: 28,
+                                            overridePalette: u.map { TelegramPeerColor(slot: $0.colorSlot) },
+                                            isDecorative: true
+                                        )
+                                        .overlay {
+                                            Circle().strokeBorder(Color(white: colorScheme == .dark ? 0.14 : 0.96), lineWidth: 1.5)
+                                        }
+                                    }
+                                }
+                                .padding(.top, 2)
+                            }
+                        }
+
+                        if !preview.descriptionText.isEmpty || preview.publicUsername != nil {
+                            VStack(alignment: .leading, spacing: 0) {
+                                if let uname = preview.publicUsername {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("link")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                                        Text(uname)
+                                            .font(.system(size: 13.5, weight: .medium))
+                                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                }
+
+                                if !preview.descriptionText.isEmpty {
+                                    if preview.publicUsername != nil {
+                                        Divider().opacity(0.35).padding(.leading, 14)
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("about")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                                        Text(preview.descriptionText)
+                                            .font(.system(size: 13.5))
+                                            .foregroundStyle(GramgramPalette.primaryLabel)
+                                            .textSelection(.enabled)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .messagesInspectorGroupCard(cornerRadius: 14)
+                        }
+
+                        if preview.createsJoinRequest {
+                            Text("An administrator will review your request before you can view messages.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 12)
+                        }
+
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.system(size: 12))
+                                .foregroundStyle(GramgramPalette.destructive)
+                                .multilineTextAlignment(.center)
+                        }
+
+                        Button {
+                            performJoin()
+                        } label: {
+                            HStack(spacing: 7) {
+                                if isJoining {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(.white)
+                                } else if joinCompletedMessage != nil {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                } else {
+                                    Image(systemName: preview.kindBadge == .channel ? "megaphone.fill" : "person.2.fill")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                }
+                                Text(primaryCTA)
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.capsule)
+                        .tint(joinCompletedMessage != nil ? Color.green : GramgramPalette.iMessageBlue)
+                        .disabled(isJoining || joinCompletedMessage != nil)
+                        .padding(.top, 4)
+                    }
+                    .padding(.horizontal, GramgramSpacing.lg)
+                    .padding(.bottom, GramgramSpacing.xl)
+                }
+            }
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .padding(14)
+            .keyboardShortcut(.cancelAction)
+        }
+        .frame(width: 440)
+        .frame(minHeight: 380, maxHeight: 560)
+    }
+
 
 }
