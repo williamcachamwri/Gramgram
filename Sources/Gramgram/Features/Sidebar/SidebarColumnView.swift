@@ -227,5 +227,99 @@ public struct SidebarColumnView: View {
         }
     }
 
+    // MARK: - Top Row: macOS Traffic Light Reserve + Minimalist Filter Menu Button
+
+    private var topTrafficLightAndFilterBar: some View {
+        let archiveUnreadBadge = store.formattedUnreadCount(for: .archive)
+
+        return HStack(spacing: GramgramSpacing.xs) {
+            Color.clear
+                .frame(width: 68, height: 24)
+
+            Spacer()
+
+            Menu {
+                Section {
+                    ForEach(SidebarQuickFilter.allCases) { quickFilter in
+                        let isCurrent = (store.selectedChatList == .main && store.sidebarQuickFilter == quickFilter)
+                        Button {
+                            applyFilter(list: .main, quick: quickFilter)
+                        } label: {
+                            HStack {
+                                Label(quickFilter.title, systemImage: symbolForQuickFilter(quickFilter))
+                                if isCurrent {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !store.chatFolders.isEmpty {
+                    Section("Telegram Folders") {
+                        ForEach(store.chatFolders) { folder in
+                            let isCurrent = store.selectedChatList == .folder(id: folder.id)
+                            let labelTitle = folder.formattedUnreadCount.isEmpty
+                                ? folder.title
+                                : "\(folder.title) (\(folder.formattedUnreadCount))"
+                            Button {
+                                applyFilter(list: .folder(id: folder.id), quick: .all)
+                            } label: {
+                                Label(labelTitle, systemImage: folder.sfSymbolName)
+                            }
+                            if isCurrent {
+                                Button("Edit \"\(folder.title)\"…", systemImage: "slider.horizontal.3") {
+                                    router.present(.chatFolderEditor(folderId: folder.id))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    Button {
+                        applyFilter(list: .archive, quick: .all)
+                    } label: {
+                        Label(
+                            archiveUnreadBadge.isEmpty
+                                ? (store.archivedDialogs.isEmpty ? "Archived Chats" : "Archived Chats (\(DialogSummary.formatCompactCount(store.archivedDialogs.count)))")
+                                : "Archived Chats (\(archiveUnreadBadge))",
+                            systemImage: "archivebox"
+                        )
+                    }
+
+                    Button {
+                        router.present(.chatFolderEditor(folderId: nil))
+                    } label: {
+                        Label("New Chat Folder…", systemImage: "folder.badge.plus")
+                    }
+                }
+            } label: {
+                AnimatedSymbolIcon(
+                    systemName: hasActiveNonDefaultFilter
+                        ? "line.3.horizontal.decrease.circle.fill"
+                        : "line.3.horizontal.decrease",
+                    preset: .filterMorph,
+                    trigger: filterAnimationTrigger,
+                    size: 14,
+                    weight: .medium,
+                    foreground: hasActiveNonDefaultFilter
+                        ? GramgramPalette.iMessageBlue
+                        : GramgramPalette.floatingChromeIcon(for: colorScheme)
+                )
+                .frame(width: 28, height: 24)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .focusEffectDisabled()
+            .fixedSize()
+            .help("Filter Conversations & Chat Folders")
+            .accessibilityLabel("Filter Conversations and Folders")
+
+            myProfileAvatarButton(size: 26)
+        }
+    }
+
+    @ViewBuilder
 
 }
