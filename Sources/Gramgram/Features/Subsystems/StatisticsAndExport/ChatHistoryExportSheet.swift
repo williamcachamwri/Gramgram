@@ -252,5 +252,91 @@ public struct ChatHistoryExportSheet: View {
         .subsystemGroupCard(cornerRadius: 14)
     }
 
+    private func exportSuccessBanner(for url: URL) -> some View {
+        HStack(spacing: GramgramSpacing.sm) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(SubsystemTahoeStyle.callAcceptGreen)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Export Saved")
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                Text(url.path)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+            .font(GramgramTypography.controlLabel)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+        }
+        .padding(GramgramSpacing.md)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
+    private func refreshExportMessages() async {
+        guard let targetId = resolvedChatId else {
+            fetchedMessages = []
+            return
+        }
+        isFetchingHistory = true
+        fetchedMessages = await store.fetchMessagesForExport(chatId: targetId, limit: fetchLimit)
+        isFetchingHistory = false
+    }
+
+    private func convertMessage(_ msg: ChatMessage) -> ExportableMessageItem {
+        let senderId: String = if let uid = msg.senderUserId {
+            "user\(uid)"
+        } else if let cid = msg.senderChatId {
+            "channel\(abs(cid))"
+        } else {
+            "peer\(abs(msg.chatId))"
+        }
+
+        let localPath: String? = switch msg.content {
+        case .photo(let photo, _):
+            store.fileURL(for: photo.bestDisplayVariant?.fileId)?.path
+        case .animation(let anim, _):
+            store.fileURL(for: anim.fileId)?.path
+        case .sticker(let sticker), .animatedEmoji(let sticker, _):
+            store.fileURL(for: sticker.fileId)?.path
+        case .video(let video, _):
+            store.fileURL(for: video.fileId)?.path
+        case .videoNote(let vnote):
+            store.fileURL(for: vnote.fileId)?.path
+        case .voiceNote(let voice, _):
+            store.fileURL(for: voice.fileId)?.path
+        case .audio(let audio, _):
+            store.fileURL(for: audio.fileId)?.path
+        case .document(let doc, _):
+            store.fileURL(for: doc.fileId)?.path
+        default:
+            nil
+        }
+
+        return ExportableMessageItem(
+            id: msg.id,
+            timestamp: msg.timestamp,
+            editedAt: msg.editedAt,
+            senderName: msg.senderName,
+            senderIdentifier: senderId,
+            isOutgoing: msg.isOutgoing,
+            text: msg.text,
+            mediaSummary: msg.content.sidebarMediaBadge,
+            localMediaPath: localPath,
+            replyToMessageId: msg.replyToMessageId,
+            forwardedFrom: msg.forwardInfo?.senderTitle,
+            reactions: msg.reactions.map { ExportableMessageItem.ReactionEntry(emoji: $0.emoji, count: $0.count) },
+            viewsCount: msg.viewsCount
+        )
+    }
+
 
 }
