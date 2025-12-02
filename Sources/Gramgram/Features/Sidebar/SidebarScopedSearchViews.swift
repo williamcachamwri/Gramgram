@@ -566,3 +566,108 @@ struct SidebarSearchScopeBarView: View {
     }
 }
 
+// MARK: - 3. `👤` Sender Filter Popover (Image 6 Top-Right Search Icon)
+
+struct SidebarSearchSenderFilterPopover: View {
+    @Bindable var store: GramgramStore
+    let onDismiss: () -> Void
+
+    @State private var memberFilter: String = ""
+
+    private var filteredSenders: [MessageSearchSenderOption] {
+        let needle = memberFilter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return store.sidebarSearchAvailableSenders }
+        return store.sidebarSearchAvailableSenders.filter {
+            $0.title.localizedStandardContains(needle) || $0.subtitle.localizedStandardContains(needle)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Filter by Sender")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .padding(.horizontal, 6)
+
+            SubsystemSearchPill(prompt: "Search member", text: $memberFilter)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    Button {
+                        store.sidebarSearchSenderFilter = nil
+                        onDismiss()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "person.2")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                                .frame(width: 26, height: 26)
+
+                            Text("Anyone")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+
+                            Spacer()
+
+                            if store.sidebarSearchSenderFilter == nil {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                            }
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 5)
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    ForEach(filteredSenders) { sender in
+                        let isPicked = (store.sidebarSearchSenderFilter?.id == sender.id)
+                        Button {
+                            store.sidebarSearchSenderFilter = sender
+                            onDismiss()
+                        } label: {
+                            HStack(spacing: 8) {
+                                PeerAvatarView(
+                                    peerID: sender.id,
+                                    title: sender.title,
+                                    avatarURL: store.fileURL(for: sender.avatarFileId),
+                                    size: 26,
+                                    overridePalette: TelegramPeerColor(slot: sender.colorSlot),
+                                    isDecorative: true
+                                )
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(sender.title)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                        .lineLimit(1)
+                                    Text(sender.subtitle)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer()
+
+                                if isPicked {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                                }
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 5)
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(maxHeight: 250)
+        }
+        .padding(8)
+        .frame(width: 252)
+    }
+}
+
