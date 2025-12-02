@@ -40,5 +40,94 @@ public struct SidebarColumnView: View {
         store.selectedChatList != .main || store.sidebarQuickFilter != .all
     }
 
+    private var activeFilterChipTitle: String {
+        switch store.selectedChatList {
+        case .archive:
+            return "Archived Chats"
+        case .folder(let folderId):
+            let folderName = store.chatFolders.first(where: { $0.id == folderId })?.title ?? "Folder"
+            if store.sidebarQuickFilter != .all {
+                return "\(folderName) · \(store.sidebarQuickFilter.title)"
+            }
+            return folderName
+        case .main:
+            return store.sidebarQuickFilter.title
+        }
+    }
+
+    public var body: some View {
+        Group {
+            if isCompactMode {
+                compactAvatarRailBody
+            } else {
+                fullSidebarBody
+            }
+        }
+        .messagesFloatingSidebarGlass(cornerRadius: 18)
+        .onChange(of: store.sidebarSearchFocusTrigger) { _, _ in
+            DispatchQueue.main.async {
+                isSidebarSearchFocused = true
+            }
+        }
+        .task {
+            if store.contacts.isEmpty && store.authState.isReady {
+                await store.loadContacts()
+            }
+            if store.storyRings.isEmpty && store.authState.isReady {
+                await store.loadActiveStoryRings()
+            }
+        }
+    }
+
+    // MARK: - Compact `76pt` Avatar-Only Rail Mode (1:1 Match to Image 7)
+
+    private var compactAvatarRailBody: some View {
+        let activeDialogs = store.selectedChatList == .archive ? store.archivedDialogs : store.filteredDialogs
+
+        return VStack(spacing: 0) {
+            // Clear space for native macOS window traffic lights (`🔴🟡🟢`) at top of rail
+            Color.clear
+                .frame(height: 36)
+
+            if AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
+                GeometryReader { geo in
+                    VStack(spacing: 6) {
+                        ForEach(headlessDialogSlice(from: activeDialogs, limit: 9)) { dialog in
+                            makeCompactRailRow(for: dialog, in: store.selectedChatList)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                    .clipped()
+                }
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 6) {
+                        ForEach(Array(activeDialogs.enumerated()), id: \.element.id) { index, dialog in
+                            EquatableView(
+                                content: makeCompactRailRow(for: dialog, in: store.selectedChatList)
+                            )
+                            .onAppear {
+                                triggerTailPaginationIfNeeded(index: index, totalCount: activeDialogs.count, dialogId: dialog.id)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+
+            VStack(spacing: 8) {
+                Rectangle()
+                    .fill(GramgramPalette.separator.opacity(0.5))
+                    .frame(width: 36, height: 0.5)
+
+                myProfileAvatarButton(size: 38)
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 10)
+        }
+    }
+
 
 }
