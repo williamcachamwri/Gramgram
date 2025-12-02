@@ -179,5 +179,58 @@ public struct CreatePollSheet: View {
         }
     }
 
+    // MARK: - Clean Apple Messages / Contacts Sheet Navigation Header
+
+    private var topNavigationBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            ZStack {
+                HStack(spacing: GramgramSpacing.sm) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.regular)
+                    .focusEffectDisabled()
+                    .keyboardShortcut(.cancelAction)
+
+                    Spacer()
+
+                    if isSending {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+
+                    Button("Send") {
+                        submitPoll()
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(GramgramPalette.iMessageBlue)
+                    .controlSize(.regular)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canSubmit)
+                }
+
+                VStack(spacing: 1) {
+                    Text("New Poll")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    if let dialog = targetDialog {
+                        Text(dialog.title)
+                            .font(.system(size: 11.5, weight: .regular))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+        }
+    }
+
 
 }
