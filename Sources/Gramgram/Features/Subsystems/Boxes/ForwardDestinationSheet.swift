@@ -49,5 +49,73 @@ public struct ForwardDestinationSheet: View {
             }
     }
 
+    private var canForward: Bool {
+        !messages.isEmpty && !selectedTargetChatIds.isEmpty && !isForwarding
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            SubsystemSearchPill(prompt: "Search", text: $searchText)
+                .padding(.horizontal, GramgramSpacing.lg)
+                .padding(.bottom, GramgramSpacing.sm)
+
+            Divider().opacity(0.45)
+
+            destinationList
+
+            Divider().opacity(0.45)
+
+            optionsAndCommentSection
+                .padding(.horizontal, GramgramSpacing.lg)
+                .padding(.vertical, GramgramSpacing.md)
+        }
+        .frame(minWidth: 480, idealWidth: 520, minHeight: 500, idealHeight: 580)
+    }
+
+    private var headerBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                Button("Cancel") {
+                    store.isForwardSheetPresented = false
+                    dismiss()
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .keyboardShortcut(.cancelAction)
+
+                Spacer()
+
+                VStack(spacing: 2) {
+                    Text(messages.count == 1 ? "Forward Message" : "Forward \(messages.count) Messages")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    if selectedTargetChatIds.isEmpty == false {
+                        Text("\(selectedTargetChatIds.count) destination\(selectedTargetChatIds.count == 1 ? "" : "s") selected")
+                            .font(GramgramTypography.tabularMeta)
+                            .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                    }
+                }
+
+                Spacer()
+
+                Button("Send") {
+                    performForward()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canForward)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.top, GramgramSpacing.md)
+            .padding(.bottom, GramgramSpacing.sm)
+        }
+    }
+
+    @ViewBuilder
 
 }
