@@ -410,5 +410,51 @@ public enum MediaEditorGeometry {
     /// Exports a cropped/rotated/flipped Display P3 or sRGB raster image into `~/Library/Caches/Gramgram/staged-uploads/`
     /// via `CIContext` + `CGImageDestinationCreateWithURL` (`UTType.png`), falling back cleanly to the verified staged
     /// original file whenever unedited or if bitmap conversion fails.
+    public static func renderAdjustedImageIfNeeded(
+        sourceURL: URL,
+        adjustments: MediaItemAdjustments,
+        compressAsJPEG: Bool = false
+    ) throws -> URL {
+        let stagedSource = try stageReadableMediaFile(sourceURL)
+        guard isRasterImageFile(stagedSource), adjustments.hasGeometricTransforms else {
+            return stagedSource
+        }
 
+        guard let finalCGImage = renderPreviewCGImage(from: stagedSource, adjustments: adjustments) else {
+            return stagedSource
+        }
+
+        let stagingRoot = try stagedUploadsDirectory()
+        let editFolder = stagingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: editFolder, withIntermediateDirectories: true)
+
+        let baseStem = stagedSource.deletingPathExtension().lastPathComponent
+        let safeStem = baseStem.isEmpty ? "image" : baseStem
+        let destinationURL = editFolder.appendingPathComponent("\(safeStem).png", isDirectory: false)
+
+        guard let destination = CGImageDestinationCreateWithURL(
+            destinationURL as CFURL,
+            UTType.png.identifier as CFString,
+            1,
+            nil
+        ) else {
+            return stagedSource
+        }
+
+        CGImageDestinationAddImage(destination, finalCGImage, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            return stagedSource
+        }
+
+        let destPath = destinationURL.path(percentEncoded: false)
+        let byteSize = (try? destinationURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard destPath.isEmpty == false,
+              FileManager.default.isReadableFile(atPath: destPath),
+              byteSize > 0
+        else {
+            return stagedSource
+        }
+
+        return destinationURL
+    }
 }
