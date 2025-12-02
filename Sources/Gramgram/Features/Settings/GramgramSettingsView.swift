@@ -212,5 +212,126 @@ public struct GramgramSettingsView: View {
         }
     }
 
+    // MARK: - 2. Active Devices / Sessions Pane (`getActiveSessions`)
+
+    private var devicesSettingsPane: some View {
+        let currentSession = store.activeSessions.first(where: \.isCurrent)
+        let otherSessions = store.activeSessions.filter { !$0.isCurrent }
+
+        return Form {
+            if !store.authState.isReady {
+                Section {
+                    Text("Sign in to inspect and manage your active Telegram devices.")
+                        .font(GramgramTypography.bodyMessage)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            } else {
+                if let current = currentSession {
+                    Section("This Mac") {
+                        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                            HStack {
+                                Label(
+                                    "\(current.applicationName) \(current.applicationVersion)",
+                                    systemImage: "laptopcomputer"
+                                )
+                                .font(GramgramTypography.rowTitle)
+                                Spacer()
+                                Text("Online")
+                                    .font(GramgramTypography.sectionLabel)
+                                    .foregroundStyle(GramgramPalette.onlineIndicator)
+                            }
+
+                            Text("\(current.deviceModel) · \(current.platform) \(current.systemVersion)")
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                            if !current.country.isEmpty || !current.ipAddress.isEmpty {
+                                Text([current.ipAddress, current.region, current.country].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(GramgramTypography.tabularMeta)
+                                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+                            }
+                        }
+
+                        Toggle(
+                            "Accept Incoming Calls on This Session",
+                            isOn: Binding(
+                                get: { current.canAcceptCalls },
+                                set: { enabled in
+                                    Task {
+                                        try? await store.toggleSessionCanAcceptCalls(
+                                            sessionId: current.id,
+                                            canAcceptCalls: enabled
+                                        )
+                                        await store.refreshActiveSessions()
+                                    }
+                                }
+                            )
+                        )
+
+                        if !otherSessions.isEmpty {
+                            Button("Terminate All Other Sessions…", role: .destructive) {
+                                isConfirmingTerminateOthers = true
+                            }
+                        }
+                    }
+                }
+
+                Section("Active Sessions (\(otherSessions.count))") {
+                    if otherSessions.isEmpty {
+                        Text("No other devices are signed in to your Telegram account.")
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    } else {
+                        ForEach(otherSessions) { session in
+                            HStack(spacing: GramgramSpacing.sm) {
+                                Image(systemName: deviceSymbol(for: session.platform))
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(GramgramPalette.accent)
+                                    .frame(width: 24)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(session.deviceModel) · \(session.applicationName)")
+                                        .font(GramgramTypography.rowTitle)
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                    Text("\(session.platform) \(session.systemVersion) · \(session.country)")
+                                        .font(GramgramTypography.captionMeta)
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    Text("Last active \(session.lastActiveDate.formatted(.relative(presentation: .named)))")
+                                        .font(GramgramTypography.tabularMeta)
+                                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                                }
+
+                                Spacer()
+
+                                Button("Terminate", role: .destructive) {
+                                    Task { await store.terminateSession(session.id) }
+                                }
+                                .buttonStyle(.glass)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .task {
+            if store.authState.isReady {
+                await store.refreshActiveSessions()
+            }
+        }
+        .confirmationDialog(
+            "Terminate all other active Telegram sessions?",
+            isPresented: $isConfirmingTerminateOthers,
+            titleVisibility: .visible
+        ) {
+            Button("Terminate All Other Sessions", role: .destructive) {
+                Task { await store.terminateAllOtherSessions() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
 
 }
