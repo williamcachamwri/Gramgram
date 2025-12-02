@@ -148,5 +148,49 @@ public struct ChatHistoryExportSheet: View {
         }
     }
 
+    private var formatPickerSection: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(ChatExportFormat.allCases.enumerated()), id: \.element.id) { index, format in
+                let isSelected = options.format == format
+                Button {
+                    options.format = format
+                } label: {
+                    HStack(spacing: GramgramSpacing.sm) {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(isSelected ? SubsystemTahoeStyle.messagesBlue : GramgramPalette.tertiaryLabel)
+
+                        Image(systemName: format.symbolName)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .frame(width: 24)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(format.title)
+                                .font(GramgramTypography.rowTitle)
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Text(format.subtitle)
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+
+                        Spacer()
+                    }
+                    .padding(.horizontal, GramgramSpacing.md)
+                    .padding(.vertical, GramgramSpacing.sm)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if index < ChatExportFormat.allCases.count - 1 {
+                    Divider()
+                        .opacity(0.40)
+                        .padding(.leading, 56)
+                }
+            }
+        }
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
 
 }
