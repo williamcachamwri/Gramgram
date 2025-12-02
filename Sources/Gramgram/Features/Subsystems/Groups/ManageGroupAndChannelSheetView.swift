@@ -372,5 +372,50 @@ public struct ManageGroupAndChannelSheetView: View {
         .padding(.top, 2)
     }
 
+    // MARK: - Horizontal Liquid Glass Section Strip
+
+    private var sectionSegmentedStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 6) {
+                    ForEach(availableSections) { sec in
+                        let isSelected = (activeSection == sec)
+                        let tabLabel: String = if sec == .members && snapshot?.kind == .channel {
+                            "Subscribers"
+                        } else {
+                            sec.rawValue
+                        }
+                        Button {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                activeSection = sec
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: sec.sfSymbol)
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(tabLabel)
+                                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            }
+                            .foregroundStyle(isSelected ? .white : GramgramPalette.primaryLabel)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(GramgramPalette.iMessageBlue)
+                                        .matchedGeometryEffect(id: "manage-peer-sec-pill", in: sectionStripNamespace)
+                                }
+                            }
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .functionalGlass(in: Capsule(), interactive: true)
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+        }
+    }
+
 
 }
