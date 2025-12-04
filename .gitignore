@@ -1,0 +1,19 @@
+# macOS system files
+.DS_Store
+**/.DS_Store
+
+# SwiftPM, Tuist & Xcode build outputs
+.build/
+build/
+.swiftpm/
+Derived/
+*.xcodeproj
+*.xcworkspace
+*.xcuserdata
+*.xcresult
+
+# Local prebuilt frameworks, toolchains & reference C++ checkout
+.Frameworks/
+.tools/
+tdesktop/
+Design/gramgram-icon/tmp/
