@@ -124,3 +124,42 @@ cat > "$CONTENTS_DIR/Info.plist" << 'PLIST'
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
+    <string>app.gramgram.macos</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Gramgram</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.social-networking</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticTermination</key>
+    <false/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Gramgram uses your microphone to record and send voice messages in Telegram conversations.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Gramgram uses your camera to capture photos and video messages.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Gramgram uses your Mac location only when you choose to share a location pin in a conversation.</string>
+</dict>
+</plist>
+PLIST
+
+printf "APPL????" > "$CONTENTS_DIR/PkgInfo"
+codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+touch "$APP_BUNDLE"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_BUNDLE" >/dev/null 2>&1 || true
+
+echo "==> Built signed macOS app bundle at: $APP_BUNDLE"
+if [[ "${GRAMGRAM_NO_LAUNCH:-0}" != "1" ]]; then
+  GRAMGRAM_TDESKTOP_ROOT="$ROOT_DIR/tdesktop" open "$APP_BUNDLE"
+  echo "==> Launched Gramgram.app"
+fi
