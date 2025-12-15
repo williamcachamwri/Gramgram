@@ -84,3 +84,45 @@ void parseConfigConstants(const fs::path &configHeaderPath, GGBackendSnapshot &s
 
 } // namespace
 
+extern "C" GGBackendSnapshot gg_inspect_tdesktop_backend(const char *workspaceHintPath) {
+    GGBackendSnapshot snapshot{};
+    snapshot.localEncryptIterCount = 4000;
+    snapshot.localEncryptSaltSize = 32;
+    snapshot.autoSearchTimeoutMs = 900;
+    snapshot.maxSelectedItems = 100;
+    snapshot.defaultApiId = 17349;
+    copySafe(snapshot.defaultApiHash, sizeof(snapshot.defaultApiHash), "344583e45741c457fe1862106095a5eb");
+    copySafe(snapshot.guidString, sizeof(snapshot.guidString), "{87A94AB0-E370-4cde-98D3-ACC110C5967D}");
+
+    snapshot.tdjsonLibraryAvailable = true;
+    copySafe(snapshot.tdjsonPath, sizeof(snapshot.tdjsonPath), "TDLibFramework.xcframework (TDLib 1.8.71 universal)");
+
+    std::error_code ec;
+    if (const char *home = std::getenv("HOME")) {
+        fs::path tdata = fs::path(home) / "Library" / "Application Support" / "Telegram Desktop" / "tdata";
+        snapshot.localTDataDetected = fs::exists(tdata, ec);
+    }
+
+    const fs::path repoRoot = locateTDesktopRoot(workspaceHintPath);
+    if (repoRoot.empty()) {
+        return snapshot;
+    }
+
+    snapshot.repositoryPresent = true;
+    copySafe(snapshot.resolvedRepoPath, sizeof(snapshot.resolvedRepoPath), repoRoot.string());
+
+    const fs::path sourceFiles = repoRoot / "Telegram" / "SourceFiles";
+    snapshot.mtprotoPresent = fs::is_directory(sourceFiles / "mtproto", ec);
+    snapshot.dataLayerPresent = fs::is_directory(sourceFiles / "data", ec);
+    snapshot.storageLayerPresent = fs::is_directory(sourceFiles / "storage", ec);
+    snapshot.macPlatformPresent = fs::is_directory(sourceFiles / "platform" / "mac", ec);
+
+    parseConfigConstants(sourceFiles / "config.h", snapshot);
+
+    int32_t headers = 0;
+    int32_t sources = 0;
+    for (fs::recursive_directory_iterator it(sourceFiles, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec)) {
+            continue;
+        }
+        const std::string ext = it->path().extension().string();
