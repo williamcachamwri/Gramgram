@@ -126,3 +126,41 @@ extern "C" GGBackendSnapshot gg_inspect_tdesktop_backend(const char *workspaceHi
             continue;
         }
         const std::string ext = it->path().extension().string();
+        if (ext == ".h" || ext == ".hpp") {
+            headers += 1;
+        } else if (ext == ".cpp" || ext == ".mm" || ext == ".c") {
+            sources += 1;
+        }
+    }
+    snapshot.backendHeaderCount = headers;
+    snapshot.backendSourceCount = sources;
+    return snapshot;
+}
+
+extern "C" int32_t gg_td_create_client_id(void) {
+    gg_td_configure_quiet_logging();
+    return static_cast<int32_t>(td_create_client_id());
+}
+
+extern "C" void gg_td_send(int32_t clientId, const char *jsonRequest) {
+    if (clientId > 0 && jsonRequest != nullptr) {
+        td_send(static_cast<int>(clientId), jsonRequest);
+    }
+}
+
+extern "C" const char *gg_td_receive(double timeoutSeconds) {
+    return td_receive(timeoutSeconds);
+}
+
+extern "C" const char *gg_td_execute(const char *jsonRequest) {
+    if (jsonRequest == nullptr) {
+        return nullptr;
+    }
+    return td_execute(jsonRequest);
+}
+
+extern "C" void gg_td_configure_quiet_logging(void) {
+    std::call_once(gLogConfigOnce, []() {
+        (void)td_execute("{\"@type\":\"setLogVerbosityLevel\",\"new_verbosity_level\":1}");
+    });
+}
