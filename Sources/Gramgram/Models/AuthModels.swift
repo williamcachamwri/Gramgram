@@ -49,3 +49,49 @@ public enum AuthState: Equatable, Sendable {
 }
 
 /// Real-time TDLib network transport state reported by `updateConnectionState`.
+public enum TDLibConnectionState: String, Codable, Hashable, Sendable {
+    case waitingForNetwork
+    case connectingToProxy
+    case connecting
+    case updating
+    case ready
+
+    /// Concise status label suitable for window subtitles or network indicators.
+    public var title: String {
+        switch self {
+        case .waitingForNetwork: "Waiting for network…"
+        case .connectingToProxy: "Connecting to proxy…"
+        case .connecting: "Connecting…"
+        case .updating: "Updating…"
+        case .ready: "Connected"
+        }
+    }
+
+    /// Indicates whether the client is fully synchronized and live.
+    public var isOnlineAndSynced: Bool {
+        self == .ready
+    }
+}
+
+/// Telegram API credentials (`api_id` and `api_hash`) supplied to `setTdlibParameters`.
+public struct TelegramAPICredentials: Codable, Equatable, Sendable {
+    public var apiId: Int32
+    public var apiHash: String
+    public var isCustom: Bool
+
+    /// Default open-source Telegram Desktop test/build credentials from `tdesktop/Telegram/SourceFiles/config.h`.
+    public static let openSourceDesktopDefault = TelegramAPICredentials(
+        apiId: 17349,
+        apiHash: "344583e45741c457fe1862106095a5eb",
+        isCustom: false
+    )
+
+    /// Creates a Telegram API credentials value.
+    public init(apiId: Int32, apiHash: String, isCustom: Bool = true) {
+        self.apiId = apiId
+        self.apiHash = apiHash
+        self.isCustom = isCustom
+    }
+}
+
+/// Proxy protocol configuration supported by TDLib `addProxy`.
