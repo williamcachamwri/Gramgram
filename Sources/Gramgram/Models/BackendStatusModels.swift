@@ -40,5 +40,50 @@ public struct TDesktopIntegrityReport: Equatable, Sendable {
         macPlatformPresent: Bool,
         localTDataDetected: Bool,
         tdjsonLibraryAvailable: Bool,
+        backendHeaderCount: Int,
+        backendSourceCount: Int,
+        localEncryptIterCount: Int,
+        localEncryptSaltSize: Int,
+        autoSearchTimeoutMs: Int,
+        maxSelectedItems: Int,
+        defaultApiId: Int32 = 17349,
+        defaultApiHash: String = "344583e45741c457fe1862106095a5eb",
+        guidString: String,
+        resolvedRepoPath: String,
+        tdjsonPath: String
+    ) {
+        self.repositoryPresent = repositoryPresent
+        self.mtprotoPresent = mtprotoPresent
+        self.dataLayerPresent = dataLayerPresent
+        self.storageLayerPresent = storageLayerPresent
+        self.macPlatformPresent = macPlatformPresent
+        self.localTDataDetected = localTDataDetected
+        self.tdjsonLibraryAvailable = tdjsonLibraryAvailable
+        self.backendHeaderCount = backendHeaderCount
+        self.backendSourceCount = backendSourceCount
+        self.localEncryptIterCount = localEncryptIterCount
+        self.localEncryptSaltSize = localEncryptSaltSize
+        self.autoSearchTimeoutMs = autoSearchTimeoutMs
+        self.maxSelectedItems = maxSelectedItems
+        self.defaultApiId = defaultApiId
+        self.defaultApiHash = defaultApiHash
+        self.guidString = guidString
+        self.resolvedRepoPath = resolvedRepoPath
+        self.tdjsonPath = tdjsonPath
+    }
+}
 
+/// Errors surfaced by TDLib engine requests (`@type == "error"`).
+public struct TDLibError: Error, LocalizedError, Equatable, Sendable {
+    public var code: Int
+    public var message: String
+
+    public init(code: Int, message: String) {
+        self.code = code
+        self.message = message
+    }
+
+    public var errorDescription: String? {
+        message
+    }
 }
