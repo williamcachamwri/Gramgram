@@ -248,3 +248,53 @@ public struct MessageReaction: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Compact metadata describing a replied-to message inside a bubble or the composer bar (`messageReplyToMessage`).
+public struct ReplyPreview: Hashable, Codable, Sendable {
+    public var chatId: Int64
+    public var messageId: Int64
+    public var senderName: String
+    public var excerpt: String
+    public var quoteText: String?
+    public var mediaBadge: String?
+    public var thumbnailFileId: Int32?
+
+    public init(
+        chatId: Int64,
+        messageId: Int64,
+        senderName: String,
+        excerpt: String,
+        quoteText: String? = nil,
+        mediaBadge: String? = nil,
+        thumbnailFileId: Int32? = nil
+    ) {
+        self.chatId = chatId
+        self.messageId = messageId
+        self.senderName = senderName
+        self.excerpt = excerpt
+        let trimmedQuote = quoteText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.quoteText = trimmedQuote.isEmpty ? nil : trimmedQuote
+        self.mediaBadge = mediaBadge
+        self.thumbnailFileId = thumbnailFileId
+    }
+}
+
+/// Forwarded origin header (`messageForwardInfo`).
+public struct ForwardOriginSummary: Hashable, Codable, Sendable {
+    public var senderTitle: String
+    public var fromChatId: Int64?
+    public var fromMessageId: Int64?
+    public var originalDate: Date
+
+    public init(
+        senderTitle: String,
+        fromChatId: Int64? = nil,
+        fromMessageId: Int64? = nil,
+        originalDate: Date = .now
+    ) {
+        self.senderTitle = senderTitle
+        self.fromChatId = fromChatId
+        self.fromMessageId = fromMessageId
+        self.originalDate = originalDate
+    }
+}
+
+/// Rich TDLib message content (`MessageContent`) discriminating every native media and service type.
