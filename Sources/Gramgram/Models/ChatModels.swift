@@ -298,3 +298,65 @@ public struct ForwardOriginSummary: Hashable, Codable, Sendable {
 }
 
 /// Rich TDLib message content (`MessageContent`) discriminating every native media and service type.
+public enum MessageContentPayload: Hashable, Codable, Sendable {
+    case text(FormattedTextContent, webPage: WebPagePreview?)
+    case photo(PhotoAttachment, caption: FormattedTextContent)
+    case animation(AnimationAttachment, caption: FormattedTextContent)
+    case sticker(StickerItem)
+    case animatedEmoji(StickerItem, emoji: String)
+    case video(VideoAttachment, caption: FormattedTextContent)
+    case videoNote(VideoNoteAttachment)
+    case voiceNote(VoiceNoteAttachment, caption: FormattedTextContent)
+    case audio(AudioAttachment, caption: FormattedTextContent)
+    case document(DocumentAttachment, caption: FormattedTextContent)
+    case poll(PollAttachment)
+    case location(latitude: Double, longitude: Double, horizontalAccuracy: Double, livePeriod: Int32)
+    case venue(title: String, address: String, provider: String, latitude: Double, longitude: Double)
+    case contact(phoneNumber: String, firstName: String, lastName: String, userId: Int64, vcard: String)
+    case dice(emoji: String, value: Int32)
+    case story(storySenderChatId: Int64, storyId: Int32, caption: String)
+    case paidMedia(starCount: Int64, caption: FormattedTextContent)
+    case game(title: String, description: String, photo: PhotoAttachment?)
+    case giveaway(GiveawayAttachment)
+    case gift(TelegramGiftAttachment)
+    case checklist(ChecklistAttachment)
+    case richMessage(blocks: [InstantViewBlock], isRTL: Bool, isFull: Bool)
+    case call(isVideo: Bool, discardReason: String, durationSeconds: Int)
+    case serviceEvent(String)
+    case unsupported(typeName: String)
+
+    /// Short media type badge shown in `DialogRowView` and reply previews (e.g. `"GIF"`, `"Photo"`, `"Voice message"`).
+    public var sidebarMediaBadge: String? {
+        switch self {
+        case .text: nil
+        case .photo: "Photo"
+        case .animation: "GIF"
+        case .sticker(let item): "\(item.emoji) Sticker".trimmingCharacters(in: .whitespaces)
+        case .animatedEmoji(_, let emoji): emoji
+        case .video: "Video"
+        case .videoNote: "Video message"
+        case .voiceNote: "Voice message"
+        case .audio(let audio, _): audio.title.isEmpty ? "Audio" : audio.title
+        case .document(let doc, _): doc.fileName
+        case .poll(let poll): "📊 \(poll.question.text)"
+        case .location(_, _, _, let livePeriod): livePeriod > 0 ? "📍 Live Location" : "📍 Location"
+        case .venue(let title, _, _, _, _): title.isEmpty ? "📍 Venue" : "📍 \(title)"
+        case .contact(_, let firstName, let lastName, _, _):
+            "👤 \([firstName, lastName].filter { !$0.isEmpty }.joined(separator: " "))".trimmingCharacters(in: .whitespaces)
+        case .dice(let emoji, _): emoji
+        case .story: "✨ Story"
+        case .paidMedia(let starCount, _): "⭐️ \(starCount) Stars"
+        case .game(let title, _, _): title.isEmpty ? "🎮 Game" : "🎮 \(title)"
+        case .giveaway(let ga): ga.isCompletedWinnersCard ? "🏆 Giveaway Winners" : "🎁 \(ga.prizeSummary)"
+        case .gift(let gift): "🎁 \(gift.kindTitle)"
+        case .checklist(let list): "☑️ \(list.title.text)"
+        case .richMessage: nil
+        case .call(let isVideo, _, _): isVideo ? "Video call" : "Voice call"
+        case .serviceEvent: nil
+        case .unsupported: nil
+        }
+    }
+
+    /// Indicates whether the message should be rendered frameless without a standard chat bubble background.
+
+}
