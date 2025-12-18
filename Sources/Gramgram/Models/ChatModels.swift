@@ -407,3 +407,59 @@ public struct PreparedMediaSendItem: Hashable, Sendable {
 }
 
 /// Allowed Unicode or Custom Emoji reaction returned by TDLib `getMessageAvailableReactions`.
+public struct AvailableReactionItem: Identifiable, Equatable, Hashable, Codable, Sendable {
+    public let id: String
+    public let emoji: String
+    public let customEmojiId: Int64?
+    public let needsPremium: Bool
+
+    public init(
+        id: String? = nil,
+        emoji: String,
+        customEmojiId: Int64? = nil,
+        needsPremium: Bool = false
+    ) {
+        let validCustom = (customEmojiId ?? 0) != 0 ? customEmojiId : nil
+        self.id = id ?? (validCustom.map { "custom-\($0)" } ?? emoji)
+        self.emoji = emoji
+        self.customEmojiId = validCustom
+        self.needsPremium = needsPremium
+    }
+}
+
+/// Real viewer (`messageViewer`) or reactor (`addedReaction`) entry for message context menu inspection.
+public struct MessageInteractionActorItem: Identifiable, Equatable, Hashable, Sendable {
+    public let id: String
+    public let peerId: Int64
+    public let isUser: Bool
+    public let displayName: String
+    public let avatarFileId: Int32?
+    public let colorSlot: PeerColorSlot
+    public let timestamp: Date?
+    public let reactionEmoji: String?
+    public let customEmojiId: Int64?
+
+    public init(
+        id: String,
+        peerId: Int64,
+        isUser: Bool,
+        displayName: String,
+        avatarFileId: Int32?,
+        colorSlot: PeerColorSlot,
+        timestamp: Date?,
+        reactionEmoji: String?,
+        customEmojiId: Int64?
+    ) {
+        self.id = id
+        self.peerId = peerId
+        self.isUser = isUser
+        self.displayName = displayName
+        self.avatarFileId = avatarFileId
+        self.colorSlot = colorSlot
+        self.timestamp = timestamp
+        self.reactionEmoji = reactionEmoji
+        self.customEmojiId = customEmojiId
+    }
+}
+
+/// Configured bot menu button (`botMenuButton`) displayed beside the composer or inside the bot inspector.
