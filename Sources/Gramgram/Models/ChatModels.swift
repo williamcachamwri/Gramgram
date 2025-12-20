@@ -595,5 +595,49 @@ public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
     // Optional backing storage keeps sizeof(ChatMessage) compact and preserves 100% Codable backward compatibility
     private var rawInlineKeyboardRows: [[InlineKeyboardButtonItem]]?
     private var rawReplyCommentCount: Int?
+    private var rawCanGetMessageThread: Bool?
+    private var rawRecentReplierPeerIds: [Int64]?
+    public var senderEmojiStatusId: Int64?
+    private var rawSenderIsPremium: Bool?
+    public var stableClientId: Int64?
+    public var viaBotUsername: String?
+    /// `0` = View Once (`messageSelfDestructTypeImmediately`), `> 0` = timer seconds (`messageSelfDestructTypeTimer`).
+    public var selfDestructSeconds: Int?
+    /// Live remaining countdown in seconds once opened (`message.self_destruct_in`).
+    public var selfDestructIn: Double?
+    /// `true` once TDLib converts the content into `messageExpiredPhoto` / `messageExpiredVideo`.
+    public var isExpiredSelfDestruct: Bool?
+
+    // Precomputed layout & cluster metadata (zero O(N) neighbor scans or DateFormatters in SwiftUI `body`)
+    public var isFirstInGroup: Bool
+    public var isLastInGroup: Bool
+    public var showsDateHeader: String?
+    public var formattedTimeShort: String
+    public var isLatestOutgoingInChat: Bool
+
+    /// Stable SwiftUI timeline identity preserved across `optimistic negative ID -> confirmed server message.id` swaps.
+    public var stableRenderIdentity: Int64 {
+        stableClientId ?? id
+    }
+
+    /// Whether the message sender has Telegram Premium (`usersById[senderUserId]?.isPremium`).
+    public var senderIsPremium: Bool {
+        get { rawSenderIsPremium ?? false }
+        set { rawSenderIsPremium = newValue ? true : nil }
+    }
+
+    /// Up to 3 recent replier peer IDs (`user_id` or `chat_id`) for channel post comment mini-avatars (`5 comments ›`).
+    public var recentReplierPeerIds: [Int64] {
+        get { rawRecentReplierPeerIds ?? [] }
+        set { rawRecentReplierPeerIds = newValue.isEmpty ? nil : newValue }
+    }
+
+    /// Bot or channel inline keyboard rows (`replyMarkupInlineKeyboard`).
+    public var inlineKeyboardRows: [[InlineKeyboardButtonItem]] {
+        get { rawInlineKeyboardRows ?? [] }
+        set { rawInlineKeyboardRows = newValue.isEmpty ? nil : newValue }
+    }
+
+    /// Number of linked discussion comments or thread replies (`interaction_info.reply_info.reply_count`).
 
 }
