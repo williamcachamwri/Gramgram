@@ -760,3 +760,47 @@ public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Forum topic summary inside a Telegram Forum Supergroup (`forumTopic` / `forumTopicInfo`).
+public struct ForumTopicSummary: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int64
+    public var name: String
+    public var iconColorRGB: Int32
+    public var customEmojiId: Int64
+    public var isGeneral: Bool
+    public var isPinned: Bool
+    public var isClosed: Bool
+    public var order: Int64
+    public var unreadCount: Int
+    public var formattedUnreadCount: String
+    public var lastMessagePreview: String
+
+    public init(
+        id: Int64,
+        name: String,
+        iconColorRGB: Int32 = 0x6FB9F0,
+        customEmojiId: Int64 = 0,
+        isGeneral: Bool = false,
+        isPinned: Bool = false,
+        isClosed: Bool = false,
+        order: Int64 = 0,
+        unreadCount: Int = 0,
+        formattedUnreadCount: String? = nil,
+        lastMessagePreview: String = ""
+    ) {
+        self.id = id
+        self.name = name
+        self.iconColorRGB = iconColorRGB
+        self.customEmojiId = customEmojiId
+        self.isGeneral = isGeneral
+        self.isPinned = isPinned
+        self.isClosed = isClosed
+        self.order = order
+        self.unreadCount = unreadCount
+        self.formattedUnreadCount = formattedUnreadCount ?? DialogSummary.formatCompactCount(unreadCount)
+        self.lastMessagePreview = lastMessagePreview
+    }
+}
+
+/// Placement position of a chat inside a TDLib chat list (`chatPosition`).
+public struct ChatListPositionEntry: Hashable, Codable, Sendable {
+
+}
