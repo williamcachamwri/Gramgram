@@ -639,5 +639,124 @@ public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// Number of linked discussion comments or thread replies (`interaction_info.reply_info.reply_count`).
+    public var replyCommentCount: Int {
+        get { rawReplyCommentCount ?? (replyThreadCount ?? 0) }
+        set { rawReplyCommentCount = newValue > 0 ? newValue : nil }
+    }
 
+    /// Indicates whether `getMessageThreadHistory` / linked discussion comments are available on this message.
+    public var canGetMessageThread: Bool {
+        get { rawCanGetMessageThread ?? false }
+        set { rawCanGetMessageThread = newValue ? true : nil }
+    }
+
+    /// Compact formatted view counter (`14.1K`, `20K`, `999`) for channel posts.
+    public var formattedViewsCount: String {
+        DialogSummary.formatCompactCount(viewsCount ?? 0)
+    }
+
+    /// Plain text or caption convenience string.
+    public var text: String {
+        formattedText.text
+    }
+
+    public init(
+        id: Int64,
+        chatId: Int64,
+        senderUserId: Int64? = nil,
+        senderChatId: Int64? = nil,
+        senderName: String,
+        senderAvatarFileId: Int32? = nil,
+        senderColorSlot: PeerColorSlot = .blue,
+        senderCustomTitle: String? = nil,
+        senderRoleBadgeKind: SenderRoleBadgeKind? = nil,
+        senderEmojiStatusId: Int64? = nil,
+        senderIsPremium: Bool = false,
+        isOutgoing: Bool,
+        isChannelPost: Bool = false,
+        content: MessageContentPayload,
+        formattedText: FormattedTextContent = .empty,
+        timestamp: Date,
+        editedAt: Date? = nil,
+        isPinned: Bool = false,
+        canBeEdited: Bool = false,
+        canBeForwarded: Bool = true,
+        canBeDeletedOnlyForSelf: Bool = true,
+        canBeDeletedForAllUsers: Bool = false,
+        mediaAlbumId: Int64 = 0,
+        replyToMessageId: Int64? = nil,
+        replyPreview: ReplyPreview? = nil,
+        forwardInfo: ForwardOriginSummary? = nil,
+        reactions: [MessageReaction] = [],
+        deliveryStatus: DeliveryStatus = .sent,
+        viewsCount: Int? = nil,
+        replyThreadCount: Int? = nil,
+        forumTopicId: Int64? = nil,
+        forumTopicName: String? = nil,
+        inlineKeyboardRows: [[InlineKeyboardButtonItem]] = [],
+        replyCommentCount: Int? = nil,
+        canGetMessageThread: Bool = false,
+        recentReplierPeerIds: [Int64] = [],
+        stableClientId: Int64? = nil,
+        viaBotUsername: String? = nil,
+        selfDestructSeconds: Int? = nil,
+        selfDestructIn: Double? = nil,
+        isExpiredSelfDestruct: Bool? = nil,
+        isFirstInGroup: Bool = true,
+        isLastInGroup: Bool = true,
+        showsDateHeader: String? = nil,
+        formattedTimeShort: String = "",
+        isLatestOutgoingInChat: Bool = false
+    ) {
+        self.id = id
+        self.chatId = chatId
+        self.senderUserId = senderUserId
+        self.senderChatId = senderChatId
+        self.senderName = senderName
+        self.senderAvatarFileId = senderAvatarFileId
+        self.senderColorSlot = senderColorSlot
+        self.senderCustomTitle = senderCustomTitle
+        self.senderRoleBadgeKind = senderRoleBadgeKind
+        self.senderEmojiStatusId = (senderEmojiStatusId ?? 0) != 0 ? senderEmojiStatusId : nil
+        self.rawSenderIsPremium = senderIsPremium ? true : nil
+        self.isOutgoing = isOutgoing
+        self.isChannelPost = isChannelPost
+        self.content = content
+        self.formattedText = formattedText
+        self.timestamp = timestamp
+        self.editedAt = editedAt
+        self.isPinned = isPinned
+        self.canBeEdited = canBeEdited
+        self.canBeForwarded = canBeForwarded
+        self.canBeDeletedOnlyForSelf = canBeDeletedOnlyForSelf
+        self.canBeDeletedForAllUsers = canBeDeletedForAllUsers
+        self.mediaAlbumId = mediaAlbumId
+        self.replyToMessageId = replyToMessageId
+        self.replyPreview = replyPreview
+        self.forwardInfo = forwardInfo
+        self.reactions = reactions
+        self.deliveryStatus = deliveryStatus
+        self.viewsCount = viewsCount
+        self.replyThreadCount = replyThreadCount
+        self.forumTopicId = forumTopicId
+        self.forumTopicName = forumTopicName
+        self.rawInlineKeyboardRows = inlineKeyboardRows.isEmpty ? nil : inlineKeyboardRows
+        let resolvedComments = replyCommentCount ?? replyThreadCount ?? 0
+        self.rawReplyCommentCount = resolvedComments > 0 ? resolvedComments : nil
+        self.rawCanGetMessageThread = canGetMessageThread ? true : nil
+        self.rawRecentReplierPeerIds = recentReplierPeerIds.isEmpty ? nil : recentReplierPeerIds
+        self.stableClientId = stableClientId
+        let cleanVia = viaBotUsername?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.viaBotUsername = cleanVia.isEmpty ? nil : cleanVia
+        self.selfDestructSeconds = selfDestructSeconds
+        self.selfDestructIn = selfDestructIn
+        self.isExpiredSelfDestruct = isExpiredSelfDestruct
+        self.isFirstInGroup = isFirstInGroup
+        self.isLastInGroup = isLastInGroup
+        self.showsDateHeader = showsDateHeader
+        self.formattedTimeShort = formattedTimeShort
+        self.isLatestOutgoingInChat = isLatestOutgoingInChat
+    }
 }
+
+/// Forum topic summary inside a Telegram Forum Supergroup (`forumTopic` / `forumTopicInfo`).
