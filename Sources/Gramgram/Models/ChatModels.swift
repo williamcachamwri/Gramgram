@@ -844,5 +844,48 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
     public var isFake: Bool
     public var draftText: String
     public var draftReplyToMessageId: Int64?
+    public var lastMessageId: Int64?
+    public var lastMessagePreview: String
+    public var lastMessageMediaBadge: String?
+    public var lastSenderPrefix: String?
+    public var lastMessageIsOutgoing: Bool
+    public var lastMessageDeliveryStatus: DeliveryStatus?
+    public var lastActivityAt: Date
+    public var formattedLastActivity: String
+
+    // Optional backing storage preserves 100% Codable compatibility with existing workspace snapshots
+    private var rawCanSendMessages: Bool?
+    private var rawIsMember: Bool?
+    private var rawSlowModeDelaySeconds: Int?
+    private var rawHasLinkedDiscussion: Bool?
+    public var linkedDiscussionChatId: Int64?
+    public var emojiStatusCustomEmojiId: Int64?
+    private var rawHasMainWebApp: Bool?
+    private var rawBotActiveUserCount: Int?
+    public var botMenuButton: BotMenuButtonInfo?
+    private var rawLastMessageCustomEmojiIds: [Int64]?
+    private var rawHasScheduledMessages: Bool?
+    public var activeGroupCallId: Int32?
+    public var secretChatId: Int32?
+
+    /// Whether TDLib reports pending scheduled messages in this conversation (`chat.has_scheduled_messages`).
+    public var hasScheduledMessages: Bool {
+        get { rawHasScheduledMessages ?? false }
+        set { rawHasScheduledMessages = newValue ? true : nil }
+    }
+
+    /// Whether this bot chat configures a main Telegram Mini Web App (`Open` pill in sidebar & `Open App` in inspector).
+    public var hasMainWebApp: Bool {
+        get { rawHasMainWebApp ?? false }
+        set { rawHasMainWebApp = newValue ? true : nil }
+    }
+
+    /// Monthly active user count for a bot (`2,971 monthly users`).
+    public var botActiveUserCount: Int {
+        get { rawBotActiveUserCount ?? 0 }
+        set { rawBotActiveUserCount = newValue > 0 ? newValue : nil }
+    }
+
+    /// Human-readable monthly user count subtitle (`"2,971 monthly users"`) when `botActiveUserCount > 0`.
 
 }
