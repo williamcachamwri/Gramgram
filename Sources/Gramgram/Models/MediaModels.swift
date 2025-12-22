@@ -107,3 +107,48 @@ public struct TDFileTransferState: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Ultra-compact blurred JPEG preview embedded inline in TDLib media objects (`minithumbnail`).
+public struct MinithumbnailData: Hashable, Codable, Sendable {
+    public var width: Int
+    public var height: Int
+    public var jpegData: Data
+
+    /// Creates a minithumbnail preview value.
+    public init(width: Int, height: Int, jpegData: Data) {
+        self.width = width
+        self.height = height
+        self.jpegData = jpegData
+    }
+}
+
+/// Single resolution variant inside a TDLib `photo`.
+public struct PhotoSizeVariant: Hashable, Codable, Sendable {
+    public var type: String
+    public var fileId: Int32
+    public var width: Int
+    public var height: Int
+    public var byteSize: Int64
+
+    /// Creates a photo size variant.
+    public init(type: String, fileId: Int32, width: Int, height: Int, byteSize: Int64) {
+        self.type = type
+        self.fileId = fileId
+        self.width = width
+        self.height = height
+        self.byteSize = byteSize
+    }
+}
+
+/// Photo attachment (`messagePhoto`) with progressive minithumbnail and multiple resolution variants.
+public struct PhotoAttachment: Hashable, Codable, Sendable {
+    public var sizes: [PhotoSizeVariant]
+    public var minithumbnail: MinithumbnailData?
+    public var hasSpoiler: Bool
+
+    /// Highest-resolution variant suitable for full-size chat bubble and lightbox rendering.
+    public var bestDisplayVariant: PhotoSizeVariant? {
+        sizes.max { ($0.width * $0.height) < ($1.width * $1.height) }
+    }
+
+    /// Medium or small resolution variant suitable for fast progressive preview.
+
+}
