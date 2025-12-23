@@ -280,5 +280,71 @@ public struct StickerItem: Identifiable, Hashable, Codable, Sendable {
 
 /// Metadata and stickers for an installed or trending Telegram sticker pack (`stickerSet` / `stickerSetInfo`).
 public struct StickerSetSummary: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int64
+    public var title: String
+    public var name: String
+    public var thumbnailFileId: Int32?
+    public var isInstalled: Bool
+    public var isOfficial: Bool
+    public var count: Int
+    public var stickers: [StickerItem]
 
+    /// Creates a sticker set summary.
+    public init(
+        id: Int64,
+        title: String,
+        name: String,
+        thumbnailFileId: Int32? = nil,
+        isInstalled: Bool = false,
+        isOfficial: Bool = false,
+        count: Int = 0,
+        stickers: [StickerItem] = []
+    ) {
+        self.id = id
+        self.title = title
+        self.name = name
+        self.thumbnailFileId = thumbnailFileId
+        self.isInstalled = isInstalled
+        self.isOfficial = isOfficial
+        self.count = count
+        self.stickers = stickers
+    }
 }
+
+/// Live `@gif` inline query animation result (`inlineQueryResultAnimation`) for Emoji-to-GIF and keyword GIF search.
+public struct InlineGifResult: Identifiable, Hashable, Codable, Sendable {
+    public var id: String
+    public var queryId: Int64
+    public var title: String
+    public var animation: AnimationAttachment?
+    public var contentUrl: URL?
+    public var previewUrl: URL?
+    public var mimeType: String
+    public var width: Int
+    public var height: Int
+
+    /// Creates an inline GIF result.
+    public init(
+        id: String,
+        queryId: Int64,
+        title: String = "",
+        animation: AnimationAttachment? = nil,
+        contentUrl: URL? = nil,
+        previewUrl: URL? = nil,
+        mimeType: String = "video/mp4",
+        width: Int = 320,
+        height: Int = 240
+    ) {
+        self.id = id
+        self.queryId = queryId
+        self.title = title
+        self.animation = animation
+        self.contentUrl = contentUrl
+        self.previewUrl = previewUrl
+        self.mimeType = mimeType
+        self.width = width
+        self.height = height
+    }
+}
+
+/// Full video attachment (`messageVideo`).
