@@ -150,5 +150,51 @@ public struct PhotoAttachment: Hashable, Codable, Sendable {
     }
 
     /// Medium or small resolution variant suitable for fast progressive preview.
+    public var previewVariant: PhotoSizeVariant? {
+        sizes.first { $0.type == "m" || $0.type == "x" } ?? sizes.first
+    }
+
+    /// Width-to-height aspect ratio clamped to sane desktop bounds.
+    public var aspectRatio: Double {
+        if let best = bestDisplayVariant, best.height > 0 {
+            return min(max(Double(best.width) / Double(best.height), 0.35), 3.0)
+        }
+        if let mini = minithumbnail, mini.height > 0 {
+            return min(max(Double(mini.width) / Double(mini.height), 0.35), 3.0)
+        }
+        return 1.33
+    }
+
+    /// Creates a photo attachment value.
+    public init(sizes: [PhotoSizeVariant], minithumbnail: MinithumbnailData? = nil, hasSpoiler: Bool = false) {
+        self.sizes = sizes
+        self.minithumbnail = minithumbnail
+        self.hasSpoiler = hasSpoiler
+    }
+}
+
+/// Silent looping GIF or MPEG-4 animation (`messageAnimation` / saved animations).
+public struct AnimationAttachment: Identifiable, Hashable, Codable, Sendable {
+    public var fileId: Int32
+    public var remoteFileId: String?
+    public var fileName: String
+    public var mimeType: String
+    public var width: Int
+    public var height: Int
+    public var durationSeconds: Int
+    public var byteSize: Int64
+    public var thumbnailFileId: Int32?
+    public var minithumbnail: MinithumbnailData?
+    public var hasSpoiler: Bool
+
+    public var id: Int32 { fileId }
+
+    /// Indicates whether the animation uses MPEG-4 / QuickTime video frames suitable for `AVPlayerLooper`.
+    public var isMPEG4Video: Bool {
+        mimeType.localizedCaseInsensitiveContains("mp4")
+            || fileName.lowercased().hasSuffix(".mp4")
+    }
+
+    /// Aspect ratio clamped to crisp chat display proportions.
 
 }
