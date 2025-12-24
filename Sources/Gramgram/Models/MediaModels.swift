@@ -449,3 +449,51 @@ public struct VoiceNoteAttachment: Hashable, Codable, Sendable {
 }
 
 /// Music or audio file (`messageAudio`).
+public struct AudioAttachment: Hashable, Codable, Sendable {
+    public var fileId: Int32
+    public var title: String
+    public var performer: String
+    public var fileName: String
+    public var mimeType: String
+    public var durationSeconds: Int
+    public var byteSize: Int64
+    public var albumCoverThumbnailFileId: Int32?
+
+    public init(
+        fileId: Int32,
+        title: String,
+        performer: String,
+        fileName: String,
+        mimeType: String,
+        durationSeconds: Int,
+        byteSize: Int64,
+        albumCoverThumbnailFileId: Int32? = nil
+    ) {
+        self.fileId = fileId
+        self.title = title
+        self.performer = performer
+        self.fileName = fileName
+        self.mimeType = mimeType
+        self.durationSeconds = durationSeconds
+        self.byteSize = byteSize
+        self.albumCoverThumbnailFileId = albumCoverThumbnailFileId
+    }
+}
+
+/// Generic file document (`messageDocument`).
+public struct DocumentAttachment: Hashable, Codable, Sendable {
+    public var fileId: Int32
+    public var fileName: String
+    public var mimeType: String
+    public var byteSize: Int64
+    public var thumbnailFileId: Int32?
+    public var minithumbnail: MinithumbnailData?
+
+    /// Locale-formatted byte count string (e.g. `"2.4 MB"`).
+    public var formattedSize: String {
+        ByteCountFormatter.string(fromByteCount: max(byteSize, 0), countStyle: .file)
+    }
+
+    /// Uppercased file extension badge (e.g. `"PDF"`, `"ZIP"`).
+
+}
