@@ -495,5 +495,54 @@ public struct DocumentAttachment: Hashable, Codable, Sendable {
     }
 
     /// Uppercased file extension badge (e.g. `"PDF"`, `"ZIP"`).
+    public var extensionBadge: String {
+        let ext = URL(fileURLWithPath: fileName).pathExtension.uppercased()
+        return ext.isEmpty ? "FILE" : String(ext.prefix(5))
+    }
 
+    public init(
+        fileId: Int32,
+        fileName: String,
+        mimeType: String,
+        byteSize: Int64,
+        thumbnailFileId: Int32? = nil,
+        minithumbnail: MinithumbnailData? = nil
+    ) {
+        self.fileId = fileId
+        self.fileName = fileName
+        self.mimeType = mimeType
+        self.byteSize = byteSize
+        self.thumbnailFileId = thumbnailFileId
+        self.minithumbnail = minithumbnail
+    }
 }
+
+/// Interactive option inside a Telegram poll (`pollOption`).
+public struct PollOptionItem: Identifiable, Hashable, Codable, Sendable {
+    public var index: Int
+    public var text: FormattedTextContent
+    public var voterCount: Int
+    public var votePercentage: Int
+    public var isChosen: Bool
+    public var isBeingChosen: Bool
+
+    public var id: Int { index }
+
+    public init(
+        index: Int,
+        text: FormattedTextContent,
+        voterCount: Int = 0,
+        votePercentage: Int = 0,
+        isChosen: Bool = false,
+        isBeingChosen: Bool = false
+    ) {
+        self.index = index
+        self.text = text
+        self.voterCount = voterCount
+        self.votePercentage = votePercentage
+        self.isChosen = isChosen
+        self.isBeingChosen = isBeingChosen
+    }
+}
+
+/// Interactive Telegram poll (`messagePoll`).
