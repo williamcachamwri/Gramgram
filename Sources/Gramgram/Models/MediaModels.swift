@@ -588,5 +588,72 @@ public struct WebPagePreview: Hashable, Codable, Sendable {
     public var url: String
     public var displayUrl: String
     public var siteName: String
+    public var author: String
+    public var title: String
+    public var summary: String
+    public var photo: PhotoAttachment?
+    public var hasLargeMedia: Bool
+    public var instantViewVersion: Int
 
+    public init(
+        url: String,
+        displayUrl: String,
+        siteName: String,
+        author: String = "",
+        title: String,
+        summary: String,
+        photo: PhotoAttachment? = nil,
+        hasLargeMedia: Bool = true,
+        instantViewVersion: Int = 0
+    ) {
+        self.url = url
+        self.displayUrl = displayUrl
+        self.siteName = siteName
+        self.author = author
+        self.title = title
+        self.summary = summary
+        self.photo = photo
+        self.hasLargeMedia = hasLargeMedia
+        self.instantViewVersion = instantViewVersion
+    }
 }
+
+/// Telegram Giveaway or Giveaway Winners card (`messageGiveaway` / `messageGiveawayWinners`, `history_view_giveaway.cpp`).
+public struct GiveawayAttachment: Hashable, Codable, Sendable {
+    public var prizeSummary: String
+    public var winnerCount: Int
+    public var monthCount: Int
+    public var starCount: Int64
+    public var boostedChatIds: [Int64]
+    public var winnersSelectionDate: Date
+    public var onlyNewSubscribers: Bool
+    public var isCompletedWinnersCard: Bool
+    public var winnerUserIds: [Int64]
+    public var unclaimedPrizeCount: Int
+
+    public init(
+        prizeSummary: String,
+        winnerCount: Int,
+        monthCount: Int = 0,
+        starCount: Int64 = 0,
+        boostedChatIds: [Int64] = [],
+        winnersSelectionDate: Date = .now,
+        onlyNewSubscribers: Bool = false,
+        isCompletedWinnersCard: Bool = false,
+        winnerUserIds: [Int64] = [],
+        unclaimedPrizeCount: Int = 0
+    ) {
+        self.prizeSummary = prizeSummary
+        self.winnerCount = max(1, winnerCount)
+        self.monthCount = monthCount
+        self.starCount = starCount
+        self.boostedChatIds = boostedChatIds
+        self.winnersSelectionDate = winnersSelectionDate
+        self.onlyNewSubscribers = onlyNewSubscribers
+        self.isCompletedWinnersCard = isCompletedWinnersCard
+        self.winnerUserIds = winnerUserIds
+        self.unclaimedPrizeCount = unclaimedPrizeCount
+    }
+}
+
+/// Telegram Star Gift, Collectible Upgraded Gift, Gifted Premium, or Gift Code card (`history_view_gift.cpp`).
