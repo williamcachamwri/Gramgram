@@ -47,5 +47,60 @@ public struct TelegramUserProfile: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// Two-letter avatar monogram initials.
+    public var initials: String {
+        let f = firstName.trimmingCharacters(in: .whitespaces).prefix(1)
+        let l = lastName.trimmingCharacters(in: .whitespaces).prefix(1)
+        let combined = "\(f)\(l)".uppercased()
+        if combined.isEmpty == false {
+            return combined
+        }
+        return String(fullName.prefix(2)).uppercased()
+    }
 
+    public init(
+        id: Int64,
+        firstName: String,
+        lastName: String = "",
+        username: String = "",
+        phoneNumber: String = "",
+        bio: String = "",
+        avatarFileId: Int32? = nil,
+        colorSlot: PeerColorSlot? = nil,
+        presence: PresenceState = .offline,
+        isVerified: Bool = false,
+        isPremium: Bool = false,
+        isBot: Bool = false,
+        isContact: Bool = false,
+        isMutualContact: Bool = false,
+        isScam: Bool = false,
+        isFake: Bool = false,
+        emojiStatusCustomEmojiId: Int64? = nil,
+        hasMainWebApp: Bool = false,
+        botActiveUserCount: Int = 0
+    ) {
+        self.id = id
+        self.firstName = firstName
+        self.lastName = lastName
+        self.username = username
+        self.phoneNumber = phoneNumber
+        self.bio = bio
+        self.avatarFileId = avatarFileId
+        self.colorSlot = colorSlot ?? .from(peerId: id)
+        self.presence = presence
+        self.isVerified = isVerified
+        self.isPremium = isPremium
+        self.isBot = isBot
+        self.isContact = isContact
+        self.isMutualContact = isMutualContact
+        self.isScam = isScam
+        self.isFake = isFake
+        self.emojiStatusCustomEmojiId = (emojiStatusCustomEmojiId ?? 0) != 0 ? emojiStatusCustomEmojiId : nil
+        self.rawHasMainWebApp = hasMainWebApp ? true : nil
+        self.rawBotActiveUserCount = botActiveUserCount > 0 ? botActiveUserCount : nil
+    }
 }
+
+/// Canonical user item alias used by `@mention` member search and contact pickers.
+public typealias ContactUserItem = TelegramUserProfile
+
+/// Slash command advertised by a bot (`botCommand`).
