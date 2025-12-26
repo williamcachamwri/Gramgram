@@ -416,3 +416,71 @@ public struct CallHistoryEntry: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Real-time call state machine driven by TDLib `updateCall`.
+public enum CallLifecyclePhase: Hashable, Codable, Sendable {
+    case pending(isCreated: Bool, isReceived: Bool)
+    case exchangingKeys
+    case ready
+    case hangingUp
+    case discarded(reason: String)
+    case error(message: String)
+
+    public var statusLabel: String {
+        switch self {
+        case .pending(_, let isReceived):
+            isReceived ? "Ringing…" : "Calling…"
+        case .exchangingKeys:
+            "Exchanging encryption keys…"
+        case .ready:
+            "In call"
+        case .hangingUp:
+            "Ending call…"
+        case .discarded(let reason):
+            reason.isEmpty ? "Call ended" : reason
+        case .error(let message):
+            message
+        }
+    }
+}
+
+/// Active VoIP / video call session (`call`) tracked via TDLib `updateCall`.
+public struct ActiveCallSession: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int32
+    public var userId: Int64
+    public var peerTitle: String
+    public var avatarFileId: Int32?
+    public var colorSlot: PeerColorSlot
+    public var isOutgoing: Bool
+    public var isVideo: Bool
+    public var state: CallLifecyclePhase
+    public var emojis: [String]
+    public var isMuted: Bool
+    public var startedAt: Date?
+
+    public init(
+        id: Int32,
+        userId: Int64,
+        peerTitle: String,
+        avatarFileId: Int32? = nil,
+        colorSlot: PeerColorSlot? = nil,
+        isOutgoing: Bool,
+        isVideo: Bool,
+        state: CallLifecyclePhase,
+        emojis: [String] = [],
+        isMuted: Bool = false,
+        startedAt: Date? = nil
+    ) {
+        self.id = id
+        self.userId = userId
+        self.peerTitle = peerTitle
+        self.avatarFileId = avatarFileId
+        self.colorSlot = colorSlot ?? .from(peerId: userId)
+        self.isOutgoing = isOutgoing
+        self.isVideo = isVideo
+        self.state = state
+        self.emojis = emojis
+        self.isMuted = isMuted
+        self.startedAt = startedAt
+    }
+}
+
+/// Delta metric value inside TDLib `chatStatistics` (`statisticalValue`).
