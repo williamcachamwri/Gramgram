@@ -484,3 +484,46 @@ public struct ActiveCallSession: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Delta metric value inside TDLib `chatStatistics` (`statisticalValue`).
+public struct StatisticalMetricValue: Hashable, Codable, Sendable {
+    public var value: Double
+    public var previousValue: Double
+    public var growthRatePercentage: Double
+
+    public init(value: Double = 0, previousValue: Double = 0, growthRatePercentage: Double = 0) {
+        self.value = value
+        self.previousValue = previousValue
+        self.growthRatePercentage = growthRatePercentage
+    }
+}
+
+/// Time-series point parsed from TDLib `statisticalGraphData` JSON columns.
+public struct StatisticalSeriesPoint: Identifiable, Hashable, Codable, Sendable {
+    public var timestamp: Date
+    public var seriesName: String
+    public var value: Double
+
+    public var id: String { "\(seriesName)-\(Int64(timestamp.timeIntervalSince1970))" }
+
+    public init(timestamp: Date, seriesName: String, value: Double) {
+        self.timestamp = timestamp
+        self.seriesName = seriesName
+        self.value = value
+    }
+}
+
+/// Chart series parsed from TDLib `StatisticalGraph` for Swift Charts visualization.
+public struct StatisticalChartSeries: Identifiable, Hashable, Codable, Sendable {
+    public var id: String
+    public var title: String
+    public var points: [StatisticalSeriesPoint]
+    public var errorMessage: String?
+
+    public init(id: String, title: String, points: [StatisticalSeriesPoint] = [], errorMessage: String? = nil) {
+        self.id = id
+        self.title = title
+        self.points = points
+        self.errorMessage = errorMessage
+    }
+}
+
+/// Channel or supergroup analytics snapshot returned by TDLib `getChatStatistics`.
