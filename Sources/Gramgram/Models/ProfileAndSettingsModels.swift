@@ -221,5 +221,51 @@ public struct ActiveSessionInfo: Identifiable, Hashable, Codable, Sendable {
     public var canAcceptCalls: Bool
     public var canAcceptSecretChats: Bool
     public var applicationName: String
+    public var applicationVersion: String
+    public var deviceModel: String
+    public var platform: String
+    public var systemVersion: String
+    public var ipAddress: String
+    public var country: String
+    public var region: String
+    public var logInDate: Date
+    public var lastActiveDate: Date
 
+    public init(
+        id: Int64,
+        isCurrent: Bool,
+        isPasswordPending: Bool = false,
+        isOfficialApplication: Bool = false,
+        canAcceptCalls: Bool = true,
+        canAcceptSecretChats: Bool = true,
+        applicationName: String,
+        applicationVersion: String,
+        deviceModel: String,
+        platform: String,
+        systemVersion: String,
+        ipAddress: String = "",
+        country: String = "",
+        region: String = "",
+        logInDate: Date,
+        lastActiveDate: Date
+    ) {
+        self.id = id
+        self.isCurrent = isCurrent
+        self.isPasswordPending = isPasswordPending
+        self.isOfficialApplication = isOfficialApplication
+        self.canAcceptCalls = canAcceptCalls
+        self.canAcceptSecretChats = canAcceptSecretChats
+        self.applicationName = applicationName
+        self.applicationVersion = applicationVersion
+        self.deviceModel = deviceModel
+        self.platform = platform
+        self.systemVersion = systemVersion
+        self.ipAddress = ipAddress
+        self.country = country
+        self.region = region
+        self.logInDate = logInDate
+        self.lastActiveDate = lastActiveDate
+    }
 }
+
+/// Fast local disk usage snapshot returned by TDLib `getStorageStatisticsFast` / `optimizeStorage`.
