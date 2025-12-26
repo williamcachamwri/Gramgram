@@ -353,5 +353,66 @@ public enum PrivacyRuleMode: String, CaseIterable, Identifiable, Codable, Sendab
 public struct PrivacyRuleSummary: Identifiable, Hashable, Codable, Sendable {
     public var settingKey: String
     public var mode: PrivacyRuleMode
+    public var allowedUsersCount: Int
+    public var restrictedUsersCount: Int
 
+    public var id: String { settingKey }
+
+    public init(
+        settingKey: String,
+        mode: PrivacyRuleMode,
+        allowedUsersCount: Int = 0,
+        restrictedUsersCount: Int = 0
+    ) {
+        self.settingKey = settingKey
+        self.mode = mode
+        self.allowedUsersCount = allowedUsersCount
+        self.restrictedUsersCount = restrictedUsersCount
+    }
 }
+
+/// Entry in the user's call history returned by TDLib `searchCallMessages`.
+public struct CallHistoryEntry: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int64
+    public var chatId: Int64
+    public var peerId: Int64
+    public var peerTitle: String
+    public var avatarFileId: Int32?
+    public var colorSlot: PeerColorSlot
+    public var isOutgoing: Bool
+    public var isVideo: Bool
+    public var isMissed: Bool
+    public var discardReason: String
+    public var durationSeconds: Int
+    public var timestamp: Date
+
+    public init(
+        id: Int64,
+        chatId: Int64,
+        peerId: Int64,
+        peerTitle: String,
+        avatarFileId: Int32? = nil,
+        colorSlot: PeerColorSlot? = nil,
+        isOutgoing: Bool,
+        isVideo: Bool,
+        isMissed: Bool,
+        discardReason: String = "",
+        durationSeconds: Int = 0,
+        timestamp: Date
+    ) {
+        self.id = id
+        self.chatId = chatId
+        self.peerId = peerId
+        self.peerTitle = peerTitle
+        self.avatarFileId = avatarFileId
+        self.colorSlot = colorSlot ?? .from(peerId: peerId)
+        self.isOutgoing = isOutgoing
+        self.isVideo = isVideo
+        self.isMissed = isMissed
+        self.discardReason = discardReason
+        self.durationSeconds = durationSeconds
+        self.timestamp = timestamp
+    }
+}
+
+/// Real-time call state machine driven by TDLib `updateCall`.
