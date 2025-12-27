@@ -527,3 +527,61 @@ public struct StatisticalChartSeries: Identifiable, Hashable, Codable, Sendable 
 }
 
 /// Channel or supergroup analytics snapshot returned by TDLib `getChatStatistics`.
+public struct ChatStatisticsData: Hashable, Codable, Sendable {
+    public var isChannel: Bool
+    public var periodStart: Date
+    public var periodEnd: Date
+    public var memberCount: StatisticalMetricValue
+    public var meanViewCount: StatisticalMetricValue?
+    public var meanShareCount: StatisticalMetricValue?
+    public var messageCount: StatisticalMetricValue?
+    public var viewerCount: StatisticalMetricValue?
+    public var senderCount: StatisticalMetricValue?
+    public var enabledNotificationsPercentage: Double
+    public var charts: [StatisticalChartSeries]
+
+    public init(
+        isChannel: Bool,
+        periodStart: Date,
+        periodEnd: Date,
+        memberCount: StatisticalMetricValue,
+        meanViewCount: StatisticalMetricValue? = nil,
+        meanShareCount: StatisticalMetricValue? = nil,
+        messageCount: StatisticalMetricValue? = nil,
+        viewerCount: StatisticalMetricValue? = nil,
+        senderCount: StatisticalMetricValue? = nil,
+        enabledNotificationsPercentage: Double = 0,
+        charts: [StatisticalChartSeries] = []
+    ) {
+        self.isChannel = isChannel
+        self.periodStart = periodStart
+        self.periodEnd = periodEnd
+        self.memberCount = memberCount
+        self.meanViewCount = meanViewCount
+        self.meanShareCount = meanShareCount
+        self.messageCount = messageCount
+        self.viewerCount = viewerCount
+        self.senderCount = senderCount
+        self.enabledNotificationsPercentage = enabledNotificationsPercentage
+        self.charts = charts
+    }
+}
+
+/// Block element inside a Telegram Instant View article (`PageBlock`).
+public enum InstantViewBlock: Identifiable, Hashable, Codable, Sendable {
+    case title(id: Int, text: FormattedTextContent)
+    case subtitle(id: Int, text: FormattedTextContent)
+    case kicker(id: Int, text: FormattedTextContent)
+    case authorDate(id: Int, author: String, publishDate: Date?)
+    case header(id: Int, text: FormattedTextContent, level: Int)
+    case paragraph(id: Int, text: FormattedTextContent)
+    case blockquote(id: Int, text: FormattedTextContent, credit: FormattedTextContent)
+    case preformatted(id: Int, code: String, language: String)
+    case photo(id: Int, photo: PhotoAttachment, caption: FormattedTextContent)
+    case list(id: Int, items: [FormattedTextContent], isOrdered: Bool)
+    case table(id: Int, headers: [String], rows: [[FormattedTextContent]])
+    case button(id: Int, text: String, url: String)
+    case divider(id: Int)
+
+
+}
