@@ -40,5 +40,49 @@ public enum TDJSON: Equatable, Sendable {
         }
     }
 
+    public var int64Value: Int64? {
+        switch self {
+        case .int(let i):
+            return i
+        case .double(let d):
+            return Int64(exactly: d.rounded()) ?? Int64(d)
+        case .string(let s):
+            let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let signed = Int64(trimmed) {
+                return signed
+            }
+            if let unsigned = UInt64(trimmed) {
+                return Int64(bitPattern: unsigned)
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    public var int32Value: Int32? {
+        guard let v = int64Value else { return nil }
+        return Int32(clamping: v)
+    }
+
+    public var intValue: Int? {
+        guard let v = int64Value else { return nil }
+        return Int(clamping: v)
+    }
+
+    public var doubleValue: Double? {
+        switch self {
+        case .double(let d): d
+        case .int(let i): Double(i)
+        case .string(let s): Double(s)
+        default: nil
+        }
+    }
+
+    public var arrayValue: [TDJSON]? {
+        if case .array(let items) = self { return items }
+        return nil
+    }
+
 
 }
