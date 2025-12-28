@@ -133,5 +133,47 @@ public actor TDLibEngine {
     }
 
     /// Gracefully closes the TDLib client and stops the background receive loop before app exit.
+    public func shutdown() {
+        flushTask?.cancel()
+        flushTask = nil
+        clearBuffer()
+        if clientId > 0 {
+            sendFireAndForget(["@type": "close"])
+            TDLibReceivePump.shared.unregister(clientId: clientId)
+            clientId = 0
+        }
+        TDLibReceivePump.shared.stop()
+        failAllPending(with: TDLibError(code: 499, message: "TDLib engine shut down"))
+    }
+
+    /// Sends a synchronous TDLib utility request (`parseMarkdown`, `parseTextEntities`, `getTextEntities`, `setLogVerbosityLevel`).
+    public static func execute(_ request: [String: TDJSON]) -> TDJSON? {
+        guard let text = TDJSON.object(request).serializedString() else { return nil }
+        return text.withCString { cStr in
+            guard let resultPtr = gg_td_execute(cStr) else { return nil }
+            let responseString = String(cString: resultPtr)
+            return TDJSON.parse(utf8String: responseString)
+        }
+    }
+
+    public nonisolated func executeSynchronously(_ request: [String: TDJSON]) -> TDJSON? {
+        Self.execute(request)
+    }
+
+    /// Sends a TDLib request without awaiting its response.
+    public func sendFireAndForget(_ request: [String: TDJSON]) {
+        guard clientId > 0,
+              let text = TDJSON.object(request).serializedString()
+        else {
+            return
+        }
+        let id = clientId
+        text.withCString { cStr in
+            gg_td_send(id, cStr)
+        }
+    }
+
+    /// Sends a TDLib request with a correlation `@extra` token and awaits the matching TDLib response or `TDLibError`.
+    @discardableResult
 
 }
