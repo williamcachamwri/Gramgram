@@ -89,5 +89,49 @@ final class TDLibReceivePump: Sendable {
 public actor TDLibEngine {
     private var clientId: Int32 = 0
     private var nextExtraSequence: Int64 = 1
+    private var pendingContinuations: [String: CheckedContinuation<TDJSON, any Error>] = [:]
+
+    private var bufferedUpdates: [TDJSON] = []
+    private var latestFileIndexById: [Int32: Int] = [:]
+    private var latestUserStatusIndexById: [Int64: Int] = [:]
+    private var flushTask: Task<Void, Never>?
+    private let batchContinuation: AsyncStream<[TDJSON]>.Continuation
+
+    /// Coalesced stream of ordered TDLib `update*` batches (~32ms window) decoded off `@MainActor`.
+    public nonisolated let updateBatches: AsyncStream<[TDJSON]>
+
+    public init() {
+        var capturedContinuation: AsyncStream<[TDJSON]>.Continuation!
+        self.updateBatches = AsyncStream<[TDJSON]>(bufferingPolicy: .unbounded) { continuation in
+            capturedContinuation = continuation
+        }
+        self.batchContinuation = capturedContinuation
+    }
+
+    /// Starts (or restarts) a TDLib client instance and begins streaming `updateAuthorizationState` immediately.
+    public func startSession() {
+        if clientId > 0 {
+            TDLibReceivePump.shared.unregister(clientId: clientId)
+        }
+        flushTask?.cancel()
+        flushTask = nil
+        clearBuffer()
+        failAllPending(with: TDLibError(code: 499, message: "TDLib session restarted"))
+
+        let newId = gg_td_create_client_id()
+        clientId = newId
+
+        TDLibReceivePump.shared.register(clientId: newId) { [weak self] payload in
+            guard let self else { return }
+            Task {
+                await self.handleIncoming(payload)
+            }
+        }
+
+        // Kick off TDLib's event stream by sending a lightweight initial query.
+        sendFireAndForget(["@type": "getOption", "name": "version"])
+    }
+
+    /// Gracefully closes the TDLib client and stops the background receive loop before app exit.
 
 }
