@@ -57,5 +57,48 @@ public enum TDLibMapper {
         }
     }
 
+    private static func describeNextCodeType(_ nextType: String?) -> String? {
+        guard let nextType else { return nil }
+        switch nextType {
+        case "authenticationCodeTypeSms": return "Resend code via SMS"
+        case "authenticationCodeTypeCall": return "Request phone call"
+        default: return "Resend verification code"
+        }
+    }
+
+    public static func parseConnectionState(_ json: TDJSON) -> TDLibConnectionState {
+        let stateObj = json["state"].typeName != nil ? json["state"] : json
+        switch stateObj.typeName {
+        case "connectionStateWaitingForNetwork": return .waitingForNetwork
+        case "connectionStateConnectingToProxy": return .connectingToProxy
+        case "connectionStateConnecting": return .connecting
+        case "connectionStateUpdating": return .updating
+        case "connectionStateReady": return .ready
+        default: return .connecting
+        }
+    }
+
+    // MARK: - Formatted Text & Entities
+
+    public static func parseFormattedText(_ json: TDJSON) -> FormattedTextContent {
+        guard json != .null else { return .empty }
+        let text = json["text"].stringValue ?? ""
+        let rawEntities = json["entities"].arrayValue ?? []
+        var spans: [TextEntitySpan] = []
+        spans.reserveCapacity(rawEntities.count)
+
+        for entity in rawEntities {
+            guard let offset = entity["offset"].intValue,
+                  let length = entity["length"].intValue,
+                  length > 0,
+                  let kind = parseEntityKind(entity["type"])
+            else {
+                continue
+            }
+            spans.append(TextEntitySpan(offset: offset, length: length, kind: kind))
+        }
+        return FormattedTextContent(text: text, entities: spans)
+    }
+
 
 }
