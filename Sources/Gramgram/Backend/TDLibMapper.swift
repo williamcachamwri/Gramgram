@@ -208,5 +208,49 @@ public enum TDLibMapper {
         )
     }
 
+    public static func parseAnimation(_ json: TDJSON, hasSpoiler: Bool = false) -> AnimationAttachment? {
+        guard json != .null else { return nil }
+        let animFile = json["animation"]
+        guard let fileId = animFile["id"].int32Value, fileId > 0 else { return nil }
+        let thumbFileId = json["thumbnail"]["file"]["id"].int32Value
+        return AnimationAttachment(
+            fileId: fileId,
+            remoteFileId: animFile["remote"]["id"].stringValue,
+            fileName: json["file_name"].stringValue ?? "animation.mp4",
+            mimeType: json["mime_type"].stringValue ?? "video/mp4",
+            width: json["width"].intValue ?? 320,
+            height: json["height"].intValue ?? 240,
+            durationSeconds: json["duration"].intValue ?? 0,
+            byteSize: max(animFile["size"].int64Value ?? 0, animFile["expected_size"].int64Value ?? 0),
+            thumbnailFileId: thumbFileId,
+            minithumbnail: parseMinithumbnail(json["minithumbnail"]),
+            hasSpoiler: hasSpoiler
+        )
+    }
+
+    public static func parseSticker(_ json: TDJSON, isAnimatedEmoji: Bool = false) -> StickerItem? {
+        guard json != .null else { return nil }
+        let stickerFile = json["sticker"]
+        guard let fileId = stickerFile["id"].int32Value, fileId > 0 else { return nil }
+        let formatType = json["format"]["@type"].stringValue ?? ""
+        let format: StickerFormatKind = switch formatType {
+        case "stickerFormatTgs": .tgs
+        case "stickerFormatWebm": .webm
+        default: .webp
+        }
+        return StickerItem(
+            stickerId: json["id"].int64Value ?? Int64(fileId),
+            setId: json["set_id"].int64Value ?? 0,
+            fileId: fileId,
+            width: json["width"].intValue ?? 512,
+            height: json["height"].intValue ?? 512,
+            emoji: json["emoji"].stringValue ?? "",
+            format: format,
+            thumbnailFileId: json["thumbnail"]["file"]["id"].int32Value,
+            minithumbnail: parseMinithumbnail(json["minithumbnail"]),
+            isAnimatedEmoji: isAnimatedEmoji
+        )
+    }
+
 
 }
