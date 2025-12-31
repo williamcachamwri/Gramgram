@@ -909,5 +909,48 @@ public enum TDLibMapper {
         return rawId
     }
 
+    public static func parseInteractionInfo(_ info: TDJSON) -> (
+        reactions: [MessageReaction],
+        views: Int?,
+        replies: Int?,
+        hasReplyInfo: Bool,
+        recentReplierPeerIds: [Int64]
+    ) {
+        guard info != .null else { return ([], nil, nil, false, []) }
+        let views = info["view_count"].intValue
+        let replyInfo = info["reply_info"]
+        let hasReplyInfo = (replyInfo != .null)
+        let replies = replyInfo["reply_count"].intValue
+        let rawRepliers = replyInfo["recent_replier_ids"].arrayValue ?? []
+        var replierIds: [Int64] = []
+        for sender in rawRepliers {
+            let pid = sender["user_id"].int64Value ?? sender["chat_id"].int64Value ?? 0
+            if pid != 0 && replierIds.contains(pid) == false {
+                replierIds.append(pid)
+                if replierIds.count >= 3 { break }
+            }
+        }
+        let rawList = info["reactions"]["reactions"].arrayValue ?? []
+        let reactions: [MessageReaction] = rawList.compactMap { item in
+            let rType = item["type"]
+            let count = item["total_count"].intValue ?? 0
+            guard count > 0 else { return nil }
+            let chosen = item["is_chosen"].boolValue ?? false
+            switch rType.typeName {
+            case "reactionTypeEmoji":
+                let emoji = rType["emoji"].stringValue ?? "👍"
+                return MessageReaction(emoji: emoji, count: count, isSelectedByMe: chosen)
+            case "reactionTypeCustomEmoji":
+                let customId = rType["custom_emoji_id"].int64Value ?? 0
+                return MessageReaction(emoji: "✨", customEmojiId: customId, count: count, isSelectedByMe: chosen)
+            case "reactionTypePaid":
+                return MessageReaction(emoji: "⭐️", count: count, isSelectedByMe: chosen)
+            default:
+                return nil
+            }
+        }
+        return (reactions, views, replies, hasReplyInfo, replierIds)
+    }
+
 
 }
