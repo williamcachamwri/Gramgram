@@ -1190,6 +1190,71 @@ public enum TDLibMapper {
         )
     }
 
+    public static func parseStatisticalGraph(id: String, title: String, _ json: TDJSON) -> StatisticalChartSeries? {
+        guard json != .null else { return nil }
+        if json.typeName == "statisticalGraphError" {
+            return StatisticalChartSeries(id: id, title: title, points: [], errorMessage: json["error_message"].stringValue)
+        }
+        guard let rawJsonToken = json["json_data"].stringValue,
+              let parsed = TDJSON.parse(utf8String: rawJsonToken)
+        else {
+            return nil
+        }
+
+        let columns = parsed["columns"].arrayValue ?? []
+        let namesObj = parsed["names"]
+        var xTimestamps: [Date] = []
+        var points: [StatisticalSeriesPoint] = []
+
+        for col in columns {
+            guard let items = col.arrayValue, let key = items.first?.stringValue else { continue }
+            if key == "x" {
+                xTimestamps = items.dropFirst().compactMap { val in
+                    guard let ms = val.int64Value else { return nil }
+                    return Date(timeIntervalSince1970: TimeInterval(ms) / 1000.0)
+                }
+            }
+        }
+
+        for col in columns {
+            guard let items = col.arrayValue, let key = items.first?.stringValue, key != "x" else { continue }
+            let seriesLabel = namesObj[key].stringValue ?? key
+            for (idx, val) in items.dropFirst().enumerated() where idx < xTimestamps.count {
+                if let number = val.doubleValue {
+                    points.append(StatisticalSeriesPoint(timestamp: xTimestamps[idx], seriesName: seriesLabel, value: number))
+                }
+            }
+        }
+        return StatisticalChartSeries(id: id, title: title, points: points)
+    }
+
+    public static func parseChatStatistics(_ json: TDJSON) -> ChatStatisticsData {
+        let isChannel = json.typeName == "chatStatisticsChannel"
+        let periodStart = Date(timeIntervalSince1970: TimeInterval(json["period"]["start_date"].int64Value ?? 0))
+        let periodEnd = Date(timeIntervalSince1970: TimeInterval(json["period"]["end_date"].int64Value ?? 0))
+        let members = parseStatisticalValue(json["member_count"]) ?? StatisticalMetricValue()
+
+        var charts: [StatisticalChartSeries] = []
+        if let g = parseStatisticalGraph(id: "growth", title: "Growth", json["member_count_graph"]) { charts.append(g) }
+        if let g = parseStatisticalGraph(id: "join", title: "Followers & Joins", json["join_graph"]) { charts.append(g) }
+        if let g = parseStatisticalGraph(id: "interactions", title: "Interactions", json["view_count_by_hour_graph"]) { charts.append(g) }
+        if let g = parseStatisticalGraph(id: "messages", title: "Messages", json["message_content_graph"]) { charts.append(g) }
+
+        return ChatStatisticsData(
+            isChannel: isChannel,
+            periodStart: periodStart,
+            periodEnd: periodEnd,
+            memberCount: members,
+            meanViewCount: parseStatisticalValue(json["mean_message_view_count"]),
+            meanShareCount: parseStatisticalValue(json["mean_message_share_count"]),
+            messageCount: parseStatisticalValue(json["message_count"]),
+            viewerCount: parseStatisticalValue(json["viewer_count"]),
+            senderCount: parseStatisticalValue(json["sender_count"]),
+            enabledNotificationsPercentage: json["enabled_notifications_percentage"].doubleValue ?? 0,
+            charts: charts
+        )
+    }
+
 
 }
 }
