@@ -1035,6 +1035,66 @@ public enum TDLibMapper {
         }
     }
 
+    // MARK: - Users, Statuses & Chat Positions
+
+    public static func parseUser(_ json: TDJSON) -> TelegramUserProfile? {
+        guard let userId = json["id"].int64Value, userId != 0 else { return nil }
+        let firstName = json["first_name"].stringValue ?? ""
+        let lastName = json["last_name"].stringValue ?? ""
+        let username = json["usernames"]["editable_username"].stringValue
+            ?? json["usernames"]["active_usernames"].arrayValue?.first?.stringValue
+            ?? json["username"].stringValue
+            ?? ""
+        let isBot = json["type"].typeName == "userTypeBot"
+        let hasMainWebApp = isBot ? (json["type"]["has_main_web_app"].boolValue ?? false) : false
+        let botActiveUsers = isBot ? (json["type"]["active_user_count"].intValue ?? 0) : 0
+        let emojiStatusId = parseEmojiStatusCustomEmojiId(json["emoji_status"])
+        let avatarId = json["profile_photo"]["small"]["id"].int32Value
+        let status = isBot ? PresenceState.bot : parseUserStatus(json["status"])
+        let verifyStatus = json["verification_status"]
+        return TelegramUserProfile(
+            id: userId,
+            firstName: firstName,
+            lastName: lastName,
+            username: username,
+            phoneNumber: json["phone_number"].stringValue ?? "",
+            bio: "",
+            avatarFileId: avatarId,
+            colorSlot: .from(peerId: userId),
+            presence: status,
+            isVerified: (verifyStatus["is_verified"].boolValue ?? json["is_verified"].boolValue) ?? false,
+            isPremium: json["is_premium"].boolValue ?? false,
+            isBot: isBot,
+            isContact: json["is_contact"].boolValue ?? false,
+            isMutualContact: json["is_mutual_contact"].boolValue ?? false,
+            isScam: (verifyStatus["is_scam"].boolValue ?? json["is_scam"].boolValue) ?? false,
+            isFake: (verifyStatus["is_fake"].boolValue ?? json["is_fake"].boolValue) ?? false,
+            emojiStatusCustomEmojiId: emojiStatusId,
+            hasMainWebApp: hasMainWebApp,
+            botActiveUserCount: botActiveUsers
+        )
+    }
+
+    public static func parseUserStatus(_ status: TDJSON) -> PresenceState {
+        switch status.typeName {
+        case "userStatusOnline":
+            return .online
+        case "userStatusOffline":
+            if let wasOnline = status["was_online"].int64Value, wasOnline > 0 {
+                return .lastSeenAt(Date(timeIntervalSince1970: TimeInterval(wasOnline)))
+            }
+            return .offline
+        case "userStatusRecently":
+            return .recently("recently")
+        case "userStatusLastWeek":
+            return .recently("within a week")
+        case "userStatusLastMonth":
+            return .recently("within a month")
+        default:
+            return .offline
+        }
+    }
+
 
 }
 }
