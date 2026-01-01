@@ -1095,6 +1095,55 @@ public enum TDLibMapper {
         }
     }
 
+    public static func parseChatAction(_ action: TDJSON, actorName: String?) -> PresenceState? {
+        let prefix = actorName.map { "\($0) is " } ?? ""
+        switch action.typeName {
+        case "chatActionTyping":
+            return .action("\(prefix)typing…")
+        case "chatActionRecordingVoiceNote":
+            return .action("\(prefix)recording a voice message…")
+        case "chatActionUploadingVoiceNote":
+            return .action("\(prefix)sending a voice message…")
+        case "chatActionRecordingVideo", "chatActionRecordingVideoNote":
+            return .action("\(prefix)recording video…")
+        case "chatActionUploadingPhoto":
+            return .action("\(prefix)sending a photo…")
+        case "chatActionUploadingVideo", "chatActionUploadingVideoNote":
+            return .action("\(prefix)sending a video…")
+        case "chatActionUploadingDocument":
+            return .action("\(prefix)sending a file…")
+        case "chatActionChoosingSticker":
+            return .action("\(prefix)choosing a sticker…")
+        default:
+            return nil
+        }
+    }
+
+    public static func parseChatList(_ listJson: TDJSON) -> ChatListSelection? {
+        switch listJson.typeName {
+        case "chatListMain":
+            return .main
+        case "chatListArchive":
+            return .archive
+        case "chatListFolder":
+            guard let id = listJson["chat_folder_id"].int32Value else { return nil }
+            return .folder(id: id)
+        default:
+            return nil
+        }
+    }
+
+    public static func serializeChatList(_ selection: ChatListSelection) -> TDJSON {
+        switch selection {
+        case .main:
+            ["@type": "chatListMain"]
+        case .archive:
+            ["@type": "chatListArchive"]
+        case .folder(let id):
+            ["@type": "chatListFolder", "chat_folder_id": .int(Int64(id))]
+        }
+    }
+
 
 }
 }
