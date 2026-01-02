@@ -1427,6 +1427,98 @@ public enum TDLibMapper {
         return blocks
     }
 
+    private static func joinFormattedSegments(_ segments: [FormattedTextContent], separator: String = "") -> FormattedTextContent {
+        guard !segments.isEmpty else { return .empty }
+        var combined = ""
+        var spans: [TextEntitySpan] = []
+        var utf16Cursor = 0
+        let sepUTF16 = separator.utf16.count
+        for (idx, seg) in segments.enumerated() {
+            if idx > 0 && !separator.isEmpty {
+                combined.append(separator)
+                utf16Cursor += sepUTF16
+            }
+            combined.append(seg.text)
+            for sp in seg.entities {
+                spans.append(TextEntitySpan(offset: utf16Cursor + sp.offset, length: sp.length, kind: sp.kind))
+            }
+            utf16Cursor += seg.text.utf16.count
+        }
+        return FormattedTextContent(text: combined, entities: spans)
+    }
 
-}
+    private static func wrapRichText(_ inner: FormattedTextContent, adding kind: TextEntityKind) -> FormattedTextContent {
+        let len = inner.text.utf16.count
+        guard len > 0 else { return inner }
+        var spans = inner.entities
+        spans.append(TextEntitySpan(offset: 0, length: len, kind: kind))
+        return FormattedTextContent(text: inner.text, entities: spans)
+    }
+
+    private static func parseRichText(_ json: TDJSON) -> FormattedTextContent {
+        guard json != .null else { return .empty }
+        if json.typeName == "formattedText" {
+            return parseFormattedText(json)
+        }
+        switch json.typeName {
+        case "richTextPlain":
+            return FormattedTextContent(text: json["text"].stringValue ?? "")
+        case "richTextBold":
+            return wrapRichText(parseRichText(json["text"]), adding: .bold)
+        case "richTextItalic":
+            return wrapRichText(parseRichText(json["text"]), adding: .italic)
+        case "richTextUnderline":
+            return wrapRichText(parseRichText(json["text"]), adding: .underline)
+        case "richTextStrikethrough":
+            return wrapRichText(parseRichText(json["text"]), adding: .strikethrough)
+        case "richTextFixed", "richTextMathematicalExpression":
+            return wrapRichText(parseRichText(json["text"].typeName != nil ? json["text"] : .object(["@type": "richTextPlain", "text": json["expression"]])), adding: .code)
+        case "richTextSpoiler":
+            return wrapRichText(parseRichText(json["text"]), adding: .spoiler)
+        case "richTextMarked":
+            return wrapRichText(parseRichText(json["text"]), adding: .bold)
+        case "richTextUrl":
+            return wrapRichText(parseRichText(json["text"]), adding: .textUrl(url: json["url"].stringValue ?? ""))
+        case "richTextEmailAddress":
+            return wrapRichText(parseRichText(json["text"]), adding: .emailAddress)
+        case "richTextPhoneNumber":
+            return wrapRichText(parseRichText(json["text"]), adding: .phoneNumber)
+        case "richTextMention":
+            return wrapRichText(parseRichText(json["text"]), adding: .mention)
+        case "richTextMentionName":
+            return wrapRichText(parseRichText(json["text"]), adding: .mentionName(userId: json["user_id"].int64Value ?? 0))
+        case "richTextHashtag":
+            return wrapRichText(parseRichText(json["text"]), adding: .hashtag)
+        case "richTextCashtag":
+            return wrapRichText(parseRichText(json["text"]), adding: .cashtag)
+        case "richTextBotCommand":
+            return wrapRichText(parseRichText(json["text"]), adding: .botCommand)
+        case "richTextButton":
+            let label = parseRichText(json["text"])
+            let url = json["url"].stringValue ?? ""
+            return url.isEmpty ? wrapRichText(label, adding: .bold) : wrapRichText(label, adding: .textUrl(url: url))
+        case "richTextCustomEmoji":
+            let emojiId = json["custom_emoji_id"].int64Value
+                ?? json["custom_emoji_id"].stringValue.flatMap(Int64.init)
+                ?? 0
+            let alt = json["text"].stringValue ?? "⭐"
+            let safeAlt = alt.isEmpty ? "⭐" : alt
+            return emojiId != 0
+                ? FormattedTextContent(
+                    text: safeAlt,
+                    entities: [TextEntitySpan(offset: 0, length: safeAlt.utf16.count, kind: .customEmoji(customEmojiId: emojiId))]
+                )
+                : FormattedTextContent(text: safeAlt)
+        case "richTextSubscript", "richTextSuperscript", "richTextReference", "richTextAnchorLink":
+            return parseRichText(json["text"])
+        case "richTexts":
+            let parts = (json["texts"].arrayValue ?? []).map { parseRichText($0) }
+            return joinFormattedSegments(parts)
+        default:
+            if let s = json["text"].stringValue {
+                return FormattedTextContent(text: s)
+            }
+            return .empty
+        }
+    }
 }
