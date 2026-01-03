@@ -205,5 +205,75 @@ private final class AvatarAtmosphereCache {
         url.path as NSString
     }
 
+    func cached(for url: URL) -> PrebakedAvatarAtmosphere? {
+        cache.object(forKey: cacheKey(for: url))
+    }
+
+    func loadOrBake(from url: URL) async -> PrebakedAvatarAtmosphere? {
+        let key = cacheKey(for: url)
+        if let hit = cache.object(forKey: key) {
+            return hit
+        }
+
+        guard let payload = await Self.bakeOffMainActor(at: url) else {
+            return nil
+        }
+
+        let nsImage = NSImage(
+            cgImage: payload.blurredCGImage,
+            size: NSSize(width: payload.blurredCGImage.width, height: payload.blurredCGImage.height)
+        )
+        nsImage.isTemplate = false
+
+        let entry = PrebakedAvatarAtmosphere(
+            blurredImage: nsImage,
+            primaryTint: Color(red: payload.primaryRed, green: payload.primaryGreen, blue: payload.primaryBlue),
+            secondaryTint: Color(red: payload.secondaryRed, green: payload.secondaryGreen, blue: payload.secondaryBlue)
+        )
+        cache.setObject(entry, forKey: key, cost: max(payload.costBytes, 4096))
+        return entry
+    }
+
+    // MARK: - `@concurrent` Off-MainActor Color Extraction & CoreImage Clamped Blur
+
+    @concurrent
+    private static func bakeOffMainActor(at url: URL) async -> SendableAtmospherePayload? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+
+        let sourceOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+            return nil
+        }
+
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 220
+        ]
+        guard let sourceCGImage = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, thumbOptions as CFDictionary) else {
+            return nil
+        }
+
+        let extractedColors = extractDominantColors(from: sourceCGImage)
+        guard let blurredCG = renderClampedGaussianBlur(from: sourceCGImage, dimension: 220, radius: 34.0) else {
+            return nil
+        }
+
+        let byteCost = blurredCG.bytesPerRow * blurredCG.height
+        return SendableAtmospherePayload(
+            blurredCGImage: blurredCG,
+            primaryRed: extractedColors.primary.r,
+            primaryGreen: extractedColors.primary.g,
+            primaryBlue: extractedColors.primary.b,
+            secondaryRed: extractedColors.secondary.r,
+            secondaryGreen: extractedColors.secondary.g,
+            secondaryBlue: extractedColors.secondary.b,
+            costBytes: byteCost
+        )
+    }
+
 
 }
