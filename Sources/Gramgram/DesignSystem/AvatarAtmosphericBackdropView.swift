@@ -46,5 +46,119 @@ public struct AvatarAtmosphericBackdropView: View {
         return TelegramPeerColor(peerID: fallbackPeerID)
     }
 
+    public var body: some View {
+        let clampedIntensity = max(0.0, min(intensity, 1.5))
+        let isDark = (colorScheme == .dark)
+        let activeAtmosphere: PrebakedAvatarAtmosphere? = if let avatarURL {
+            if loadedURL == avatarURL, let loadedAtmosphere {
+                loadedAtmosphere
+            } else {
+                AvatarAtmosphereCache.shared.cached(for: avatarURL)
+            }
+        } else {
+            nil
+        }
 
+        let fallbackStops = fallbackPeerColor.monogramGradientStops(highContrast: false)
+        let primaryColor = activeAtmosphere?.primaryTint ?? fallbackStops.first ?? GramgramPalette.iMessageBlue
+        let secondaryColor = activeAtmosphere?.secondaryTint ?? fallbackStops.last ?? primaryColor
+
+        ZStack(alignment: .top) {
+            if reduceTransparency {
+                LinearGradient(
+                    colors: [
+                        primaryColor.opacity((isDark ? 0.28 : 0.16) * clampedIntensity),
+                        Color.clear
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            } else {
+                ZStack {
+                    // 1. Base Contacts.app ambient color wash from dominant & secondary avatar hues
+                    LinearGradient(
+                        colors: [
+                            primaryColor.opacity((isDark ? 0.50 : 0.30) * clampedIntensity),
+                            secondaryColor.opacity((isDark ? 0.32 : 0.19) * clampedIntensity),
+                            Color.clear
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    RadialGradient(
+                        colors: [
+                            primaryColor.opacity((isDark ? 0.44 : 0.26) * clampedIntensity),
+                            secondaryColor.opacity((isDark ? 0.20 : 0.12) * clampedIntensity),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.22),
+                        startRadius: 8,
+                        endRadius: max(180, height * 0.92)
+                    )
+
+                    // 2. Pre-baked 220×220 CIAffineClamp + CIGaussianBlur(radius: 34) avatar wash
+                    if let blurredImage = activeAtmosphere?.blurredImage {
+                        GeometryReader { proxy in
+                            Image(nsImage: blurredImage)
+                                .resizable()
+                                .interpolation(.high)
+                                .antialiased(true)
+                                .scaledToFill()
+                                .frame(width: max(1, proxy.size.width), height: height)
+                                .saturation(isDark ? 1.18 : 1.10)
+                                .opacity((isDark ? 0.46 : 0.30) * clampedIntensity)
+                                .clipped()
+                        }
+                    }
+                }
+                // 3. Silky multi-stop vertical feather melting seamlessly into the card/sheet canvas
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white, location: 0.00),
+                            .init(color: .white.opacity(0.86), location: 0.32),
+                            .init(color: .white.opacity(0.58), location: 0.55),
+                            .init(color: .white.opacity(0.20), location: 0.80),
+                            .init(color: .clear, location: 1.00)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .animation(
+            GramgramMotion.resolved(.easeOut(duration: 0.26), reduceMotion: reduceMotion),
+            value: avatarURL
+        )
+        .animation(
+            GramgramMotion.resolved(.easeOut(duration: 0.26), reduceMotion: reduceMotion),
+            value: loadedURL
+        )
+        .task(id: avatarURL) {
+            guard let avatarURL else {
+                loadedAtmosphere = nil
+                loadedURL = nil
+                return
+            }
+            if let syncHit = AvatarAtmosphereCache.shared.cached(for: avatarURL) {
+                loadedAtmosphere = syncHit
+                loadedURL = avatarURL
+                return
+            }
+            if let baked = await AvatarAtmosphereCache.shared.loadOrBake(from: avatarURL) {
+                withAnimation(GramgramMotion.resolved(.easeOut(duration: 0.26), reduceMotion: reduceMotion)) {
+                    loadedAtmosphere = baked
+                    loadedURL = avatarURL
+                }
+            }
+        }
+    }
 }
+
