@@ -318,5 +318,126 @@ private final class AvatarAtmosphereCache {
         var b: Double
     }
 
+    private struct HueBucket {
+        var weightSum: Double = 0
+        var rSum: Double = 0
+        var gSum: Double = 0
+        var bSum: Double = 0
+    }
+
+    private nonisolated static func extractDominantColors(
+        from cgImage: CGImage
+    ) -> (primary: RGBTuple, secondary: RGBTuple) {
+        let sampleSize = 24
+        let bytesPerPixel = 4
+        let bytesPerRow = sampleSize * bytesPerPixel
+        var rawPixels = [UInt8](repeating: 0, count: sampleSize * sampleSize * bytesPerPixel)
+
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: &rawPixels,
+                  width: sampleSize,
+                  height: sampleSize,
+                  bitsPerComponent: 8,
+                  bytesPerRow: bytesPerRow,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else {
+            return (
+                primary: RGBTuple(r: 0.24, g: 0.48, b: 0.88),
+                secondary: RGBTuple(r: 0.38, g: 0.32, b: 0.82)
+            )
+        }
+
+        context.interpolationQuality = .medium
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleSize, height: sampleSize))
+
+        let bucketCount = 12
+        var buckets = Array(repeating: HueBucket(), count: bucketCount)
+        var overallWeight = 0.0
+        var overallR = 0.0
+        var overallG = 0.0
+        var overallB = 0.0
+
+        for idx in stride(from: 0, to: rawPixels.count, by: bytesPerPixel) {
+            let alpha = Double(rawPixels[idx + 3]) / 255.0
+            guard alpha > 0.2 else { continue }
+
+            let r = min(1.0, (Double(rawPixels[idx]) / 255.0) / alpha)
+            let g = min(1.0, (Double(rawPixels[idx + 1]) / 255.0) / alpha)
+            let b = min(1.0, (Double(rawPixels[idx + 2]) / 255.0) / alpha)
+
+            let hsv = rgbToHSV(r: r, g: g, b: b)
+            let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+            // Favor mid-luminance tones (skin, hair, brand colors) while discounting pure black/white corners
+            let midLumScore = max(0.08, 1.0 - abs(luminance - 0.54) * 1.45)
+            let baseWeight = alpha * midLumScore
+            overallWeight += baseWeight
+            overallR += r * baseWeight
+            overallG += g * baseWeight
+            overallB += b * baseWeight
+
+            if hsv.s >= 0.06 {
+                let vibrantWeight = baseWeight * (0.22 + pow(hsv.s, 0.80) * 2.10)
+                let sector = min(bucketCount - 1, max(0, Int(hsv.h * Double(bucketCount))))
+                buckets[sector].weightSum += vibrantWeight
+                buckets[sector].rSum += r * vibrantWeight
+                buckets[sector].gSum += g * vibrantWeight
+                buckets[sector].bSum += b * vibrantWeight
+            }
+        }
+
+        let rankedIndices = buckets.indices.sorted { buckets[$0].weightSum > buckets[$1].weightSum }
+        let primaryRaw: RGBTuple
+        if let bestIdx = rankedIndices.first, buckets[bestIdx].weightSum > 0.05 {
+            let bucket = buckets[bestIdx]
+            primaryRaw = RGBTuple(
+                r: bucket.rSum / bucket.weightSum,
+                g: bucket.gSum / bucket.weightSum,
+                b: bucket.bSum / bucket.weightSum
+            )
+        } else if overallWeight > 0.001 {
+            primaryRaw = RGBTuple(
+                r: overallR / overallWeight,
+                g: overallG / overallWeight,
+                b: overallB / overallWeight
+            )
+        } else {
+            primaryRaw = RGBTuple(r: 0.28, g: 0.46, b: 0.78)
+        }
+
+        let secondaryRaw: RGBTuple
+        if let bestIdx = rankedIndices.first,
+           let distinctIdx = rankedIndices.dropFirst().first(where: { candidate in
+               let diff = abs(candidate - bestIdx)
+               let circularDist = min(diff, bucketCount - diff)
+               return circularDist >= 2 && buckets[candidate].weightSum > buckets[bestIdx].weightSum * 0.18
+           })
+        {
+            let secondBucket = buckets[distinctIdx]
+            secondaryRaw = RGBTuple(
+                r: secondBucket.rSum / secondBucket.weightSum,
+                g: secondBucket.gSum / secondBucket.weightSum,
+                b: secondBucket.bSum / secondBucket.weightSum
+            )
+        } else {
+            // Smooth analogous shift (+26°) when the avatar is monochromatic or soft pastel
+            let pHSV = rgbToHSV(r: primaryRaw.r, g: primaryRaw.g, b: primaryRaw.b)
+            let shiftedHue = fmod(pHSV.h + (26.0 / 360.0), 1.0)
+            secondaryRaw = hsvToRGB(
+                h: shiftedHue,
+                s: min(0.78, max(0.18, pHSV.s * 1.08)),
+                v: min(0.86, max(0.36, pHSV.v * 0.92))
+            )
+        }
+
+        return (
+            primary: calibrateAtmosphericTone(primaryRaw),
+            secondary: calibrateAtmosphericTone(secondaryRaw)
+        )
+    }
+
 
 }
