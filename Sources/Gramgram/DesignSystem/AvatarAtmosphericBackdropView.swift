@@ -439,5 +439,57 @@ private final class AvatarAtmosphereCache {
         )
     }
 
+    private nonisolated static func calibrateAtmosphericTone(_ rgb: RGBTuple) -> RGBTuple {
+        let hsv = rgbToHSV(r: rgb.r, g: rgb.g, b: rgb.b)
+        // Preserve soft neutral/monochrome elegance when saturation is very low; boost gentle mid-tones cleanly
+        let calibratedS: Double = if hsv.s < 0.05 {
+            hsv.s
+        } else {
+            min(0.82, max(0.22, hsv.s * 1.12))
+        }
+        let calibratedV = min(0.88, max(0.38, hsv.v))
+        return hsvToRGB(h: hsv.h, s: calibratedS, v: calibratedV)
+    }
 
+    private nonisolated static func rgbToHSV(r: Double, g: Double, b: Double) -> (h: Double, s: Double, v: Double) {
+        let maxC = max(r, g, b)
+        let minC = min(r, g, b)
+        let delta = maxC - minC
+
+        let s = maxC > 0.0001 ? (delta / maxC) : 0.0
+        var h = 0.0
+        if delta > 0.0001 {
+            if maxC == r {
+                h = (g - b) / delta
+                if h < 0 { h += 6.0 }
+            } else if maxC == g {
+                h = ((b - r) / delta) + 2.0
+            } else {
+                h = ((r - g) / delta) + 4.0
+            }
+            h /= 6.0
+        }
+        return (h: min(1.0, max(0.0, h)), s: s, v: maxC)
+    }
+
+    private nonisolated static func hsvToRGB(h: Double, s: Double, v: Double) -> RGBTuple {
+        guard s > 0.0001 else {
+            return RGBTuple(r: v, g: v, b: v)
+        }
+        let scaled = (h >= 1.0 ? 0.0 : h) * 6.0
+        let sector = Int(floor(scaled))
+        let frac = scaled - Double(sector)
+        let p = v * (1.0 - s)
+        let q = v * (1.0 - s * frac)
+        let t = v * (1.0 - s * (1.0 - frac))
+
+        return switch sector % 6 {
+        case 0: RGBTuple(r: v, g: t, b: p)
+        case 1: RGBTuple(r: q, g: v, b: p)
+        case 2: RGBTuple(r: p, g: v, b: t)
+        case 3: RGBTuple(r: p, g: q, b: v)
+        case 4: RGBTuple(r: t, g: p, b: v)
+        default: RGBTuple(r: v, g: p, b: q)
+        }
+    }
 }
