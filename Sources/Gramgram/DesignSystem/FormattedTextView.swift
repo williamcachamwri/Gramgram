@@ -326,3 +326,56 @@ private struct RenderedPlanBlocksContent: View {
     }
 }
 
+// MARK: - 120fps `@MainActor` NSCache Plan Store
+
+@MainActor
+private final class FormattedTextPlanCache {
+    static let shared = FormattedTextPlanCache()
+
+    private let cache: NSCache<NSString, CachedRenderPlanBox> = {
+        let store = NSCache<NSString, CachedRenderPlanBox>()
+        store.countLimit = 320
+        return store
+    }()
+
+    private init() {}
+
+    func plan(
+        for content: FormattedTextContent,
+        isOutgoingBubble: Bool,
+        baseFontSize: CGFloat,
+        colorScheme: ColorScheme,
+        explicitKey: String?,
+        containsCustomEmoji: Bool,
+        customEmojiLookup: CustomEmojiImageLookup?
+    ) -> CachedRenderPlan {
+        let isDark = (colorScheme == .dark)
+        let fontDeciPt = Int(baseFontSize * 10)
+        let baseKey: String = if let explicitKey {
+            "\(explicitKey)|\(isOutgoingBubble ? 1 : 0)|\(isDark ? 1 : 0)|\(fontDeciPt)"
+        } else {
+            "\(content.hashValue)|\(content.text.utf16.count)|\(isOutgoingBubble ? 1 : 0)|\(isDark ? 1 : 0)|\(fontDeciPt)"
+        }
+        let keyString: NSString = if containsCustomEmoji {
+            "\(baseKey)|ce:\(customEmojiLookup?.version ?? -1)" as NSString
+        } else {
+            baseKey as NSString
+        }
+
+        if let hit = cache.object(forKey: keyString) {
+            return hit.plan
+        }
+
+        let built = Self.buildPlan(
+            for: content,
+            isOutgoingBubble: isOutgoingBubble,
+            baseFontSize: baseFontSize,
+            colorScheme: colorScheme,
+            customEmojiLookup: customEmojiLookup
+        )
+        cache.setObject(CachedRenderPlanBox(plan: built), forKey: keyString)
+        return built
+    }
+
+
+}
