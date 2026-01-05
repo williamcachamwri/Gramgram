@@ -245,6 +245,84 @@ private struct BlockColumnSynchronizerLayout: Layout {
         }
 
         let resolvedW = max(1, widest)
+        var totalH: CGFloat = 0
+        for (idx, sub) in subviews.enumerated() {
+            let h = sub.sizeThatFits(ProposedViewSize(width: resolvedW, height: nil)).height
+            totalH += h
+            if idx > 0 {
+                totalH += spacing
+            }
+        }
+        return CGSize(width: ceil(resolvedW), height: ceil(totalH))
+    }
 
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let columnW = bounds.width
+        var cursorY = bounds.minY
+        for (idx, sub) in subviews.enumerated() {
+            let h = sub.sizeThatFits(ProposedViewSize(width: columnW, height: nil)).height
+            sub.place(
+                at: CGPoint(x: bounds.minX, y: cursorY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: columnW, height: h)
+            )
+            cursorY += h + (idx + 1 < subviews.count ? spacing : 0)
+        }
+    }
 }
+
+private struct RenderedPlanBlocksContent: View {
+    let plan: CachedRenderPlan
+    let isOutgoingBubble: Bool
+    let lineSpacing: CGFloat
+    let enablesTextSelection: Bool
+    let onEntityAction: ((FormattedEntityAction) -> Void)?
+
+    var body: some View {
+        if plan.blocks.count == 1, case .paragraph(let paragraphPlan) = plan.blocks[0].kind {
+            CachedInlineParagraphView(
+                plan: paragraphPlan,
+                isOutgoingBubble: isOutgoingBubble,
+                lineSpacing: lineSpacing,
+                enablesTextSelection: enablesTextSelection,
+                onEntityAction: onEntityAction
+            )
+        } else {
+            BlockColumnSynchronizerLayout(spacing: GramgramSpacing.xs) {
+                ForEach(plan.blocks) { block in
+                    switch block.kind {
+                    case .paragraph(let paragraphPlan):
+                        CachedInlineParagraphView(
+                            plan: paragraphPlan,
+                            isOutgoingBubble: isOutgoingBubble,
+                            lineSpacing: lineSpacing,
+                            enablesTextSelection: enablesTextSelection,
+                            onEntityAction: onEntityAction
+                        )
+
+                    case .blockquote(let paragraphPlan, let isExpandable):
+                        TelegramBlockquoteView(
+                            paragraphPlan: paragraphPlan,
+                            isExpandable: isExpandable,
+                            isOutgoingBubble: isOutgoingBubble,
+                            enablesTextSelection: enablesTextSelection,
+                            onEntityAction: onEntityAction
+                        )
+                        .layoutValue(key: BlockExpandsInColumnKey.self, value: true)
+
+                    case .codeBlock(let language, let rawCode, let highlighted):
+                        TelegramCodeBlockCardView(
+                            language: language,
+                            code: rawCode,
+                            highlightedCode: highlighted,
+                            isOutgoingBubble: isOutgoingBubble,
+                            enablesTextSelection: enablesTextSelection
+                        )
+                        .layoutValue(key: BlockExpandsInColumnKey.self, value: true)
+                    }
+                }
+            }
+        }
+    }
 }
+
