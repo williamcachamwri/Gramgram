@@ -577,5 +577,56 @@ private enum FormattedBlockSegmenter {
         return segments
     }
 
+    private static func trimBoundaryNewline(
+        in source: String,
+        range: Range<Int>,
+        trimLeading: Bool,
+        trimTrailing: Bool
+    ) -> Range<Int> {
+        var lower = range.lowerBound
+        var upper = range.upperBound
+        let units = Array(source.utf16)
 
+        if trimLeading, lower < upper, units[lower] == 0x0A {
+            lower += 1
+        }
+        if trimTrailing, upper > lower, units[upper - 1] == 0x0A {
+            upper -= 1
+        }
+        return lower..<upper
+    }
 }
+
+private enum UTF16SafeSlicer {
+    static func substring(in source: String, range: Range<Int>) -> String {
+        guard !range.isEmpty else { return "" }
+        let utf16 = source.utf16
+        let clampedLower = max(0, min(range.lowerBound, utf16.count))
+        let clampedUpper = max(clampedLower, min(range.upperBound, utf16.count))
+        guard clampedUpper > clampedLower else { return "" }
+
+        let rawStart = utf16.index(utf16.startIndex, offsetBy: clampedLower)
+        let rawEnd = utf16.index(utf16.startIndex, offsetBy: clampedUpper)
+
+        let safeStart = source.unicodeScalars.index(roundingDown: rawStart)
+        let safeEnd = source.unicodeScalars.index(roundingDown: rawEnd)
+        guard safeEnd > safeStart else { return "" }
+        return String(source[safeStart..<safeEnd])
+    }
+}
+
+extension String.UnicodeScalarView {
+    fileprivate func index(roundingDown utf16Index: String.UTF16View.Index) -> String.Index {
+        if let exact = utf16Index.samePosition(in: self) {
+            return exact
+        }
+        if utf16Index > startIndex {
+            let prev = String(self).utf16.index(before: utf16Index)
+            if let aligned = prev.samePosition(in: self) {
+                return aligned
+            }
+        }
+        return startIndex
+    }
+}
+
