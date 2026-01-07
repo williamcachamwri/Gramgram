@@ -988,5 +988,133 @@ private enum InlineParagraphBuilder {
         return attr
     }
 
+    private static func normalizedWebURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let direct = URL(string: trimmed), direct.scheme != nil {
+            return direct
+        }
+        return URL(string: "https://\(trimmed)")
+    }
+}
+
+private struct InlineCustomEmojiSlotItem: Identifiable {
+    let id: String
+    let customEmojiId: Int64
+    let pointSize: CGFloat
+    let midX: CGFloat
+    let midY: CGFloat
+}
+
+private struct CachedInlineParagraphView: View {
+    let plan: PrebuiltParagraphPlan
+    let isOutgoingBubble: Bool
+    let lineSpacing: CGFloat
+    let enablesTextSelection: Bool
+    let onEntityAction: ((FormattedEntityAction) -> Void)?
+
+    @State private var isSpoilerRevealed = false
+    @State private var isHoveringUnrevealedSpoiler = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.animatedCustomEmojiFactory) private var animatedCustomEmojiFactory
+
+    var body: some View {
+        let baseText: Text = if let single = plan.singleAttributedString {
+            Text(single)
+        } else {
+            plan.composedText
+        }
+
+        let hasLiveEmojiOverlay = plan.containsCustomEmoji && animatedCustomEmojiFactory != nil
+
+        let configuredText = baseText
+            .lineSpacing(lineSpacing)
+            .environment(\.openURL, OpenURLAction { url in
+                handleTappedURL(url, actionTable: plan.actionTable)
+            })
+
+        if plan.containsSpoiler {
+            let hasUnrevealedSpoiler = !isSpoilerRevealed
+            configuredText
+                .textRenderer(
+                    SpoilerVeilTextRenderer(
+                        revealProgress: isSpoilerRevealed ? 1.0 : 0.0,
+                        maskColor: isOutgoingBubble ? .white : .primary,
+                        reduceMotion: reduceMotion,
+                        hideCustomEmojiGlyphs: hasLiveEmojiOverlay
+                    )
+                )
+                .modifier(
+                    AnimatedCustomEmojiLayoutOverlayModifier(
+                        isEnabled: hasLiveEmojiOverlay,
+                        isSpoilerRevealed: isSpoilerRevealed,
+                        factory: animatedCustomEmojiFactory
+                    )
+                )
+                .contentShape(.rect)
+                .onHover { hovering in
+                    isHoveringUnrevealedSpoiler = hovering && !isSpoilerRevealed
+                    if hasUnrevealedSpoiler {
+                        if hovering {
+                            NSCursor.pointingHand.push()
+                        } else {
+                            NSCursor.pop()
+                        }
+                    }
+                }
+                .onDisappear {
+                    if isHoveringUnrevealedSpoiler {
+                        NSCursor.pop()
+                        isHoveringUnrevealedSpoiler = false
+                    }
+                }
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                        guard !isSpoilerRevealed else { return }
+                        if isHoveringUnrevealedSpoiler {
+                            NSCursor.pop()
+                            isHoveringUnrevealedSpoiler = false
+                        }
+                        withAnimation(
+                            GramgramMotion.resolved(
+                                .spring(response: 0.32, dampingFraction: 1.0),
+                                reduceMotion: reduceMotion
+                            )
+                        ) {
+                            isSpoilerRevealed = true
+                        }
+                    }
+                )
+                .optionalFormattedTextSelection(enablesTextSelection)
+                .accessibilityHint(hasUnrevealedSpoiler ? "Contains hidden spoiler text. Click to reveal." : "")
+                .accessibilityAddTraits(hasUnrevealedSpoiler ? .isButton : [])
+                .accessibilityAction(named: Text("Reveal Spoiler")) {
+                    isSpoilerRevealed = true
+                }
+        } else if hasLiveEmojiOverlay {
+            configuredText
+                .textRenderer(
+                    SpoilerVeilTextRenderer(
+                        revealProgress: 1.0,
+                        maskColor: .primary,
+                        reduceMotion: reduceMotion,
+                        hideCustomEmojiGlyphs: true
+                    )
+                )
+                .modifier(
+                    AnimatedCustomEmojiLayoutOverlayModifier(
+                        isEnabled: true,
+                        isSpoilerRevealed: true,
+                        factory: animatedCustomEmojiFactory
+                    )
+                )
+                .optionalFormattedTextSelection(enablesTextSelection)
+        } else {
+            configuredText
+                .optionalFormattedTextSelection(enablesTextSelection)
+        }
+    }
+
 
 }
