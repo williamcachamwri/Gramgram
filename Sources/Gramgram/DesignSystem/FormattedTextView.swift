@@ -1116,5 +1116,50 @@ private struct CachedInlineParagraphView: View {
         }
     }
 
+    private func handleTappedURL(
+        _ url: URL,
+        actionTable: [String: FormattedEntityAction]
+    ) -> OpenURLAction.Result {
+        if url.scheme == "gramgram-entity", let host = url.host, let action = actionTable[host] {
+            if let onEntityAction {
+                onEntityAction(action)
+                return .handled
+            }
+            switch action {
+            case .url(let webURL):
+                NSWorkspace.shared.open(webURL)
+            case .mention(let handle):
+                let clean = handle.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                if let tgURL = URL(string: "https://t.me/\(clean)") {
+                    NSWorkspace.shared.open(tgURL)
+                }
+            case .email(let email):
+                if let mailURL = URL(string: "mailto:\(email)") {
+                    NSWorkspace.shared.open(mailURL)
+                }
+            case .phoneNumber(let phone):
+                let digits = phone.filter { $0.isNumber || $0 == "+" }
+                if let telURL = URL(string: "tel:\(digits)") {
+                    NSWorkspace.shared.open(telURL)
+                }
+            case .mentionUser, .hashtag, .cashtag, .botCommand:
+                break
+            }
+            return .handled
+        }
+
+        if let onEntityAction {
+            onEntityAction(.url(url))
+            return .handled
+        }
+        return .systemAction
+    }
+}
+
+private struct AnimatedCustomEmojiLayoutOverlayModifier: ViewModifier {
+    let isEnabled: Bool
+    let isSpoilerRevealed: Bool
+    let factory: AnimatedCustomEmojiViewFactory?
+
 
 }
