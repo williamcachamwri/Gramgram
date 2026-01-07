@@ -906,5 +906,87 @@ private enum InlineParagraphBuilder {
 
     private nonisolated(unsafe) static let placeholderCache: NSCache<NSNumber, NSImage> = NSCache()
 
+    private static func transparentPlaceholderEmojiImage(displayPointSize: CGFloat) -> NSImage {
+        let key = NSNumber(value: Int((displayPointSize * 10).rounded()))
+        if let hit = placeholderCache.object(forKey: key) {
+            return hit
+        }
+        let img = NSImage(size: NSSize(width: displayPointSize, height: displayPointSize))
+        img.isTemplate = false
+        placeholderCache.setObject(img, forKey: key)
+        return img
+    }
+
+    private static func sizedInlineEmojiImage(_ rawImage: NSImage, displayPointSize: CGFloat) -> NSImage {
+        let target = NSSize(width: displayPointSize, height: displayPointSize)
+        if abs(rawImage.size.width - target.width) < 0.05,
+           abs(rawImage.size.height - target.height) < 0.05,
+           rawImage.isTemplate == false
+        {
+            return rawImage
+        }
+        if let cgImage = rawImage.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let wrapped = NSImage(cgImage: cgImage, size: target)
+            wrapped.isTemplate = false
+            return wrapped
+        }
+        if let copied = rawImage.copy() as? NSImage {
+            copied.size = target
+            copied.isTemplate = false
+            return copied
+        }
+        return rawImage
+    }
+
+    private static func makeAttributedPiece(
+        for slice: InlineRunSlice,
+        baseFontSize: CGFloat,
+        isOutgoingBubble: Bool,
+        colorScheme: ColorScheme,
+        defaultForeground: Color,
+        linkColor: Color
+    ) -> AttributedString {
+        var attr = AttributedString(slice.text)
+
+        if slice.isInlineCode {
+            attr.font = .system(
+                size: max(11, baseFontSize - 1),
+                weight: slice.isBold ? .semibold : .medium,
+                design: .monospaced
+            )
+            attr.backgroundColor = isOutgoingBubble
+                ? Color.black.opacity(0.20)
+                : (colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.065))
+        } else {
+            var font = Font.system(
+                size: baseFontSize,
+                weight: slice.isBold ? .semibold : .regular
+            )
+            if slice.isItalic {
+                font = font.italic()
+            }
+            attr.font = font
+        }
+
+        if let actionURL = slice.actionURL {
+            attr.link = actionURL
+            attr.foregroundColor = linkColor
+            if isOutgoingBubble || slice.isUnderline {
+                attr.underlineStyle = .single
+            }
+        } else {
+            attr.foregroundColor = defaultForeground
+            if slice.isUnderline {
+                attr.underlineStyle = .single
+            }
+        }
+
+        if slice.isStrikethrough {
+            attr.strikethroughStyle = .single
+        }
+
+        return attr
+    }
+
 
 }
