@@ -1272,5 +1272,99 @@ private struct SpoilerVeilTextRenderer: TextRenderer {
         }
     }
 
+    private func drawSpeckleField(in rect: CGRect, into context: inout GraphicsContext) {
+        guard rect.width > 2, rect.height > 2 else { return }
+        let cols = max(3, Int(rect.width / 4.0))
+        let rows = max(2, Int(rect.height / 4.0))
+        var dotsPath = Path()
 
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let seed = UInt64((row &* 73856093) ^ (col &* 19349663) ^ Int(rect.minX * 13))
+                let jitterX = CGFloat(seed % 11) / 11.0 * 2.6 - 1.3
+                let jitterY = CGFloat((seed >> 4) % 11) / 11.0 * 2.2 - 1.1
+                let x = rect.minX + 2.0 + CGFloat(col) * ((rect.width - 4.0) / CGFloat(max(cols - 1, 1))) + jitterX
+                let y = rect.minY + 2.0 + CGFloat(row) * ((rect.height - 4.0) / CGFloat(max(rows - 1, 1))) + jitterY
+                if rect.insetBy(dx: 1, dy: 1).contains(CGPoint(x: x, y: y)) {
+                    let radius: CGFloat = ((seed >> 8) % 3 == 0) ? 1.15 : 0.85
+                    dotsPath.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+                }
+            }
+        }
+
+        context.fill(dotsPath, with: .color(maskColor.opacity(0.42)))
+    }
 }
+
+// MARK: - Intrinsic-Width Telegram Blockquote View
+
+private struct TelegramBlockquoteView: View {
+    let paragraphPlan: PrebuiltParagraphPlan
+    let isExpandable: Bool
+    let isOutgoingBubble: Bool
+    let enablesTextSelection: Bool
+    let onEntityAction: ((FormattedEntityAction) -> Void)?
+
+    @State private var isExpanded = false
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let highContrast = contrast == .increased
+        let barColor: Color = isOutgoingBubble ? .white.opacity(0.90) : GramgramPalette.iMessageBlue
+        let fill: Color = isOutgoingBubble
+            ? Color.white.opacity(highContrast ? 0.22 : 0.14)
+            : Color.primary.opacity(highContrast ? 0.10 : 0.06)
+
+        HStack(alignment: .top, spacing: GramgramSpacing.xs) {
+            Capsule()
+                .fill(barColor)
+                .frame(width: 3)
+
+            VStack(alignment: .leading, spacing: GramgramSpacing.xxs) {
+                CachedInlineParagraphView(
+                    plan: paragraphPlan,
+                    isOutgoingBubble: isOutgoingBubble,
+                    lineSpacing: 2,
+                    enablesTextSelection: enablesTextSelection,
+                    onEntityAction: onEntityAction
+                )
+                .lineLimit(isExpandable && !isExpanded ? 3 : nil)
+
+                if isExpandable {
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            isExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: GramgramSpacing.xxs) {
+                            Text(isExpanded ? "Show Less" : "Read Quote")
+                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        .font(GramgramTypography.sectionLabel)
+                        .foregroundStyle(barColor)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isExpanded ? "Collapse quote" : "Expand quote")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, GramgramSpacing.xs)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(fill)
+        )
+        .overlay {
+            if highContrast {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(barColor.opacity(0.45), lineWidth: 1)
+            }
+        }
+    }
+}
+
