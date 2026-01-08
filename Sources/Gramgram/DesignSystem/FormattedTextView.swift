@@ -1368,3 +1368,103 @@ private struct TelegramBlockquoteView: View {
     }
 }
 
+// MARK: - Cached Syntax-Styled PreCode Card with One-Click Copy
+
+private struct TelegramCodeBlockCardView: View {
+    let language: String
+    let code: String
+    let highlightedCode: AttributedString
+    let isOutgoingBubble: Bool
+    let enablesTextSelection: Bool
+
+    @State private var didCopy = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var normalizedLanguageLabel: String {
+        let trimmed = language.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "CODE" : trimmed.uppercased()
+    }
+
+    var body: some View {
+        let highContrast = contrast == .increased
+        let headerFg: Color = isOutgoingBubble ? .white.opacity(0.88) : GramgramPalette.secondaryLabel
+        let borderColor: Color = if highContrast {
+            isOutgoingBubble ? Color.white.opacity(0.45) : GramgramPalette.primaryLabel.opacity(0.35)
+        } else {
+            isOutgoingBubble ? Color.white.opacity(0.16) : GramgramPalette.separator
+        }
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: GramgramSpacing.xs) {
+                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(headerFg)
+
+                Text(normalizedLanguageLabel)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(headerFg)
+
+                Spacer(minLength: GramgramSpacing.md)
+
+                Button {
+                    copyCodeToClipboard()
+                } label: {
+                    HStack(spacing: GramgramSpacing.xxs) {
+                        Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 10, weight: .semibold))
+                            .contentTransition(.symbolEffect(.replace))
+                        Text(didCopy ? "Copied" : "Copy")
+                            .font(GramgramTypography.sectionLabel)
+                    }
+                    .foregroundStyle(isOutgoingBubble ? .white : (didCopy ? GramgramPalette.iMessageBlue : GramgramPalette.secondaryLabel))
+                    .padding(.horizontal, GramgramSpacing.xs)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isOutgoingBubble ? Color.white.opacity(0.14) : Color.primary.opacity(0.06))
+                    )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .accessibilityLabel(didCopy ? "Copied code block" : "Copy code block")
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, 6)
+            .background(
+                isOutgoingBubble
+                    ? Color.black.opacity(0.16)
+                    : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.04)
+            )
+
+            Divider()
+                .overlay(borderColor)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(highlightedCode)
+                    .font(GramgramTypography.codeBlock)
+                    .lineSpacing(2)
+                    .optionalFormattedTextSelection(enablesTextSelection)
+                    .padding(GramgramSpacing.sm)
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(
+                    GramgramPalette.codeBlockBackground(
+                        isOutgoingBubble: isOutgoingBubble,
+                        colorScheme: colorScheme,
+                        highContrast: highContrast
+                    )
+                )
+        )
+        .clipShape(.rect(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(borderColor, lineWidth: 1)
+        }
+    }
+
+
+}
