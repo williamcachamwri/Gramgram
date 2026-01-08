@@ -1466,5 +1466,72 @@ private struct TelegramCodeBlockCardView: View {
         }
     }
 
+    private func copyCodeToClipboard() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code, forType: .string)
+        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+            didCopy = true
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(1.8))
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                didCopy = false
+            }
+        }
+    }
+}
 
+/// Fast single-pass lexical syntax styler cached inside `FormattedTextPlanCache`.
+private enum CodeSyntaxHighlighter {
+    private static let keywords: Set<String> = [
+        "actor", "as", "async", "await", "auto", "break", "case", "catch", "class", "const",
+        "continue", "def", "default", "defer", "do", "else", "enum", "export", "extension",
+        "false", "fileprivate", "final", "fn", "for", "from", "func", "function", "guard",
+        "if", "impl", "import", "in", "init", "inout", "interface", "internal", "let", "mut",
+        "namespace", "nil", "null", "override", "package", "private", "protocol", "pub",
+        "public", "return", "self", "Self", "some", "static", "struct", "switch", "template",
+        "throws", "throw", "trait", "true", "try", "type", "typealias", "typename", "using",
+        "var", "void", "where", "while", "yield"
+    ]
+
+    static func highlight(
+        code: String,
+        isOutgoingBubble: Bool,
+        colorScheme: ColorScheme
+    ) -> AttributedString {
+        var result = AttributedString(code)
+        let baseColor: Color = isOutgoingBubble ? .white : GramgramPalette.primaryLabel
+        let commentColor: Color = if isOutgoingBubble {
+            Color.white.opacity(0.68)
+        } else {
+            GramgramPalette.secondaryLabel
+        }
+        let stringColor: Color = if isOutgoingBubble {
+            Color(red: 1.00, green: 0.88, blue: 0.68)
+        } else {
+            colorScheme == .dark
+                ? Color(red: 0.98, green: 0.56, blue: 0.48)
+                : Color(red: 0.76, green: 0.18, blue: 0.14)
+        }
+        let keywordColor: Color = if isOutgoingBubble {
+            Color(red: 0.86, green: 0.94, blue: 1.00)
+        } else {
+            colorScheme == .dark
+                ? Color(red: 0.84, green: 0.58, blue: 0.98)
+                : Color(red: 0.60, green: 0.14, blue: 0.58)
+        }
+        let numberColor: Color = if isOutgoingBubble {
+            Color(red: 0.80, green: 0.98, blue: 0.88)
+        } else {
+            colorScheme == .dark
+                ? Color(red: 0.52, green: 0.78, blue: 0.98)
+                : Color(red: 0.00, green: 0.42, blue: 0.84)
+        }
+
+        result.foregroundColor = baseColor
+
+        let chars = Array(code)
+        let count = chars.count
+
+}
 }
