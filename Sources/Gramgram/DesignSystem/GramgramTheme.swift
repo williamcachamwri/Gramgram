@@ -181,3 +181,49 @@ public enum TelegramPeerColor: Int, CaseIterable, Hashable, Codable, Sendable {
 ///
 /// Outgoing bubbles and sidebar selection strictly use iMessage Blue (`#0A84FF` Dark / `#007AFF` Light) — NEVER green.
 /// Incoming bubbles use exact iMessage Gray (`#262629` Dark / `#E9E9EB` Light) with zero border in standard contrast.
+public enum GramgramPalette {
+    // MARK: - Native macOS Semantic Surfaces & Labels
+
+    /// Primary window surface (`NSColor.windowBackgroundColor`).
+    public static let windowBackground = Color(nsColor: .windowBackgroundColor)
+
+    /// Elevated control and grouped form surface (`NSColor.controlBackgroundColor`).
+    public static let controlBackground = Color(nsColor: .controlBackgroundColor)
+
+    /// Recessed document surface (`NSColor.underPageBackgroundColor`).
+    public static let underPageBackground = Color(nsColor: .underPageBackgroundColor)
+
+    /// Crisp text-entry field background (`NSColor.textBackgroundColor`).
+    public static let textBackground = Color(nsColor: .textBackgroundColor)
+
+    /// Hairline section and row divider (`NSColor.separatorColor`).
+    public static let separator = Color(nsColor: .separatorColor)
+
+    /// Primary foreground label (`NSColor.labelColor`).
+    public static let primaryLabel = Color(nsColor: .labelColor)
+
+    /// Secondary foreground label (`NSColor.secondaryLabelColor`).
+    public static let secondaryLabel = Color(nsColor: .secondaryLabelColor)
+
+    /// Tertiary foreground label (`NSColor.tertiaryLabelColor`).
+    public static let tertiaryLabel = Color(nsColor: .tertiaryLabelColor)
+
+    /// Native link foreground (`NSColor.linkColor`).
+    public static let link = Color(nsColor: .linkColor)
+
+    // MARK: - Crisp High-Contrast Floating Glass Chrome Tokens (Round 6)
+
+    /// High-clarity foreground color for floating toolbar and composer icons (`#F5F5F7 @ 0.94` Dark / `#1C1C1E @ 0.92` Light).
+    public static let floatingChromeIcon = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            let match = appearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
+            let isDark = (match == .darkAqua || match == .vibrantDark)
+            return isDark
+                ? NSColor(srgbRed: 245.0 / 255.0, green: 245.0 / 255.0, blue: 247.0 / 255.0, alpha: 0.94)
+                : NSColor(srgbRed: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0, alpha: 0.92)
+        }
+    )
+
+    /// `colorScheme`-exact overload for floating glass chrome icons (`+`, `[📝]`, `[🔍]`, `[ⓘ]`, `🙂`, `Title`).
+
+}
