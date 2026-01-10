@@ -380,5 +380,50 @@ public enum GramgramPalette {
     }
 
     /// Code block surface background inside iMessage bubbles or cards.
+    public static func codeBlockBackground(
+        isOutgoingBubble: Bool,
+        colorScheme: ColorScheme,
+        highContrast: Bool
+    ) -> Color {
+        if isOutgoingBubble {
+            return Color.black.opacity(highContrast ? 0.30 : 0.18)
+        }
+        if highContrast {
+            return Color(nsColor: .textBackgroundColor)
+        }
+        return colorScheme == .dark
+            ? Color.black.opacity(0.26)
+            : Color.black.opacity(0.055)
+    }
 
+    /// Harmonious two-stop gradient pair for peer avatars (`peerID % 7`).
+    public static func peerAvatarColors(peerID: Int64, highContrast: Bool = false) -> [Color] {
+        TelegramPeerColor(peerID: peerID).monogramGradientStops(highContrast: highContrast)
+    }
+
+    /// Harmonious two-stop gradient pair for a `PeerColorSlot`.
+    public static func avatarColors(for slot: PeerColorSlot, highContrast: Bool = false) -> [Color] {
+        TelegramPeerColor(slot: slot).monogramGradientStops(highContrast: highContrast)
+    }
+
+    /// Accessible sender name color for a `PeerColorSlot` in Light and Dark appearances.
+    public static func senderTitleColor(
+        for slot: PeerColorSlot,
+        colorScheme: ColorScheme,
+        highContrast: Bool = false
+    ) -> Color {
+        TelegramPeerColor(slot: slot).senderTitleColor(colorScheme: colorScheme, highContrast: highContrast)
+    }
+
+    /// Harmonious two-stop gradient pair for legacy `AvatarPalette` callers.
+    public static func avatarColors(for palette: AvatarPalette) -> [Color] {
+        switch palette {
+        case .slate:
+            [Color(red: 0.48, green: 0.53, blue: 0.60), Color(red: 0.33, green: 0.38, blue: 0.45)]
+        default:
+            TelegramPeerColor(avatarPalette: palette).monogramGradientStops()
+        }
+    }
 }
+
+/// Liquid Glass variant strictly scoped to the floating functional layer.
