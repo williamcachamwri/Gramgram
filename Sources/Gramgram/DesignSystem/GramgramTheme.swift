@@ -112,5 +112,72 @@ public enum TelegramPeerColor: Int, CaseIterable, Hashable, Codable, Sendable {
     }
 
     /// Two-stop subtle top-to-bottom avatar monogram fill calibrated for crisp white initials.
+    public func monogramGradientStops(highContrast: Bool = false) -> [Color] {
+        if highContrast {
+            return switch self {
+            case .red: [Color(red: 0.80, green: 0.20, blue: 0.24), Color(red: 0.64, green: 0.12, blue: 0.16)]
+            case .orange: [Color(red: 0.80, green: 0.38, blue: 0.04), Color(red: 0.65, green: 0.28, blue: 0.02)]
+            case .violet: [Color(red: 0.44, green: 0.28, blue: 0.82), Color(red: 0.32, green: 0.18, blue: 0.68)]
+            case .green: [Color(red: 0.15, green: 0.54, blue: 0.24), Color(red: 0.10, green: 0.42, blue: 0.18)]
+            case .cyan: [Color(red: 0.08, green: 0.50, blue: 0.58), Color(red: 0.04, green: 0.38, blue: 0.46)]
+            case .blue: [Color(red: 0.04, green: 0.52, blue: 1.00), Color(red: 0.00, green: 0.38, blue: 0.82)]
+            case .pink: [Color(red: 0.78, green: 0.20, blue: 0.48), Color(red: 0.62, green: 0.12, blue: 0.38)]
+            }
+        }
 
+        return switch self {
+        case .red:
+            [Color(red: 0.91, green: 0.42, blue: 0.45), Color(red: 0.82, green: 0.27, blue: 0.31)]
+        case .orange:
+            [Color(red: 0.96, green: 0.58, blue: 0.26), Color(red: 0.86, green: 0.41, blue: 0.12)]
+        case .violet:
+            [Color(red: 0.58, green: 0.47, blue: 0.90), Color(red: 0.42, green: 0.31, blue: 0.78)]
+        case .green:
+            [Color(red: 0.34, green: 0.73, blue: 0.38), Color(red: 0.20, green: 0.56, blue: 0.25)]
+        case .cyan:
+            [Color(red: 0.25, green: 0.71, blue: 0.74), Color(red: 0.12, green: 0.53, blue: 0.58)]
+        case .blue:
+            [Color(red: 0.22, green: 0.60, blue: 1.00), Color(red: 0.00, green: 0.48, blue: 1.00)]
+        case .pink:
+            [Color(red: 0.90, green: 0.42, blue: 0.64), Color(red: 0.77, green: 0.26, blue: 0.50)]
+        }
+    }
+
+    /// Sender name and reply bar color meeting contrast requirements in both Light and Dark appearances.
+    public func senderTitleColor(colorScheme: ColorScheme, highContrast: Bool = false) -> Color {
+        switch (self, colorScheme, highContrast) {
+        case (.red, .dark, _): Color(red: 0.98, green: 0.54, blue: 0.56)
+        case (.red, _, true): Color(red: 0.68, green: 0.12, blue: 0.16)
+        case (.red, _, false): Color(red: 0.78, green: 0.20, blue: 0.24)
+
+        case (.orange, .dark, _): Color(red: 0.99, green: 0.68, blue: 0.36)
+        case (.orange, _, true): Color(red: 0.62, green: 0.29, blue: 0.00)
+        case (.orange, _, false): Color(red: 0.74, green: 0.37, blue: 0.04)
+
+        case (.violet, .dark, _): Color(red: 0.74, green: 0.65, blue: 0.99)
+        case (.violet, _, true): Color(red: 0.36, green: 0.20, blue: 0.72)
+        case (.violet, _, false): Color(red: 0.45, green: 0.29, blue: 0.82)
+
+        case (.green, .dark, _): Color(red: 0.48, green: 0.86, blue: 0.52)
+        case (.green, _, true): Color(red: 0.10, green: 0.44, blue: 0.18)
+        case (.green, _, false): Color(red: 0.15, green: 0.52, blue: 0.23)
+
+        case (.cyan, .dark, _): Color(red: 0.44, green: 0.84, blue: 0.87)
+        case (.cyan, _, true): Color(red: 0.04, green: 0.40, blue: 0.48)
+        case (.cyan, _, false): Color(red: 0.07, green: 0.48, blue: 0.55)
+
+        case (.blue, .dark, _): Color(red: 0.04, green: 0.52, blue: 1.00)
+        case (.blue, _, true): Color(red: 0.00, green: 0.36, blue: 0.78)
+        case (.blue, _, false): Color(red: 0.00, green: 0.48, blue: 1.00)
+
+        case (.pink, .dark, _): Color(red: 0.97, green: 0.56, blue: 0.76)
+        case (.pink, _, true): Color(red: 0.64, green: 0.12, blue: 0.40)
+        case (.pink, _, false): Color(red: 0.75, green: 0.19, blue: 0.47)
+        }
+    }
 }
+
+/// Exact Apple Messages (iMessage) on macOS Tahoe 26 color tokens.
+///
+/// Outgoing bubbles and sidebar selection strictly use iMessage Blue (`#0A84FF` Dark / `#007AFF` Light) — NEVER green.
+/// Incoming bubbles use exact iMessage Gray (`#262629` Dark / `#E9E9EB` Light) with zero border in standard contrast.
