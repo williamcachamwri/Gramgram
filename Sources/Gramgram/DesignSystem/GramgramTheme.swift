@@ -427,3 +427,56 @@ public enum GramgramPalette {
 }
 
 /// Liquid Glass variant strictly scoped to the floating functional layer.
+public enum GramgramGlassVariant: Sendable {
+    /// Standard adaptive blur and luminosity balancing for navigation bars, popovers, and floating controls.
+    case regular
+    /// Higher-translucency variant reserved exclusively for controls floating directly over rich media.
+    case clear
+}
+
+/// Instant pointer-down tactile feedback button style (`scale 0.96` on press, suppresses accidental macOS blue focus ring on icon chrome).
+public struct TactilePressButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1.0)
+            .opacity(configuration.isPressed ? 0.86 : 1.0)
+            .animation(.easeOut(duration: 0.09), value: configuration.isPressed)
+            .focusEffectDisabled()
+    }
+}
+
+/// Environment-aware grouped card modifier for the content layer (never uses Liquid Glass).
+private struct ContentGroupCardModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let isDark = colorScheme == .dark
+        let highContrast = contrast == .increased
+        let cardFill = isDark
+            ? Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 34.0 / 255.0)
+            : Color(white: 0.968)
+        let border = if highContrast {
+            isDark ? Color.white.opacity(0.42) : Color.black.opacity(0.38)
+        } else {
+            isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.09)
+        }
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(cardFill)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(border, lineWidth: 1)
+            }
+    }
+}
+
+/// Internal `colorScheme`-aware functional Liquid Glass modifier ensuring crisp `#F6F6F6` Light Mode
+/// and `#1C1C20` Dark Mode backing even under SwiftUI `.environment(\.colorScheme)` overrides.
