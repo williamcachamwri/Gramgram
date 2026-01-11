@@ -480,3 +480,59 @@ private struct ContentGroupCardModifier: ViewModifier {
 
 /// Internal `colorScheme`-aware functional Liquid Glass modifier ensuring crisp `#F6F6F6` Light Mode
 /// and `#1C1C20` Dark Mode backing even under SwiftUI `.environment(\.colorScheme)` overrides.
+private struct AdaptiveFunctionalGlassModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let variant: GramgramGlassVariant
+    let interactive: Bool
+    let tint: Color?
+    let reduceTransparency: Bool
+    let highContrast: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let isDark = colorScheme == .dark
+
+        if reduceTransparency {
+            let opaqueSurface = isDark
+                ? Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 32.0 / 255.0)
+                : Color(white: 0.97)
+            let opaqueBorder = if highContrast {
+                isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.45)
+            } else {
+                isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)
+            }
+            content
+                .background(opaqueSurface, in: shape)
+                .overlay {
+                    shape.strokeBorder(opaqueBorder, lineWidth: 1)
+                }
+        } else {
+            let base: Glass = switch variant {
+            case .regular: Glass.regular
+            case .clear: Glass.clear
+            }
+            let tinted: Glass = if let tint { base.tint(tint) } else { base }
+            #if arch(x86_64)
+            // Avoid 60Hz cursor-refraction hit-test DisplayLink overhead on x86_64 GPUs; TactilePressButtonStyle handles press physics
+            let resolvedGlass: Glass = tinted
+            let _ = interactive
+            #else
+            let resolvedGlass: Glass = interactive ? tinted.interactive() : tinted
+            #endif
+
+            content
+                .glassEffect(resolvedGlass, in: shape)
+                .overlay {
+                    if highContrast {
+                        shape.strokeBorder(
+                            isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.38),
+                            lineWidth: 1
+                        )
+                    }
+                }
+        }
+    }
+}
+
+/// Environment-aware functional Liquid Glass modifier automatically honoring Reduce Transparency and Increase Contrast.
