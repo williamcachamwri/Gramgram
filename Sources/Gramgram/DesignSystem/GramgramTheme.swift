@@ -582,5 +582,49 @@ extension View {
     }
 
     /// Convenience functional-layer Liquid Glass modifier that reads accessibility environment values automatically.
+    public func functionalGlass<S: InsettableShape>(
+        in shape: S,
+        variant: GramgramGlassVariant = .regular,
+        interactive: Bool = false,
+        tint: Color? = nil
+    ) -> some View {
+        modifier(
+            EnvironmentFunctionalGlassModifier(
+                shape: shape,
+                variant: variant,
+                interactive: interactive,
+                tint: tint
+            )
+        )
+    }
+
+    /// Styles a grouped container in the content layer using semantic `controlBackgroundColor` and `10pt` radius (zero glass).
+    public func gramgramContentCard(cornerRadius: CGFloat = 10) -> some View {
+        modifier(ContentGroupCardModifier(cornerRadius: cornerRadius))
+    }
+
+    /// Exact macOS Tahoe Apple Messages floating inset sidebar and Contact Info panel material (`cornerRadius: 18`).
+    ///
+    /// Renders adaptive `.glassEffect(.regular, in: .rect(cornerRadius:))` over a calibrated translucent backing with
+    /// a `0.75pt` top-lit luminous specular rim and soft elevation shadow, falling back to an opaque surface when
+    /// Reduce Transparency is enabled.
+    public func messagesFloatingSidebarGlass(
+        cornerRadius: CGFloat = 18,
+        showsElevationShadow: Bool = true
+    ) -> some View {
+        modifier(
+            MessagesFloatingSidebarGlassModifier(
+                cornerRadius: cornerRadius,
+                showsElevationShadow: showsElevationShadow
+            )
+        )
+    }
+
+    /// Exact Apple Messages Contact Info Inspector grouped card surface (`rgba(255,255,255,0.07)` Dark / `rgba(0,0,0,0.04)` Light, `14pt` radius).
+    public func messagesInspectorGroupCard(cornerRadius: CGFloat = 14) -> some View {
+        modifier(MessagesInspectorGroupCardModifier(cornerRadius: cornerRadius))
+    }
+
+    /// Exact Apple Messages circular Liquid Glass action button surface (`44pt` Inspector row / `40pt` Call pill).
 
 }
