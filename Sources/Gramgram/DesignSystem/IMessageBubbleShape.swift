@@ -44,5 +44,64 @@ public struct IMessageBubbleShape: InsettableShape, Sendable {
         self.includesTailWithinBounds = includesTailWithinBounds
     }
 
+    public func inset(by amount: CGFloat) -> IMessageBubbleShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let tailReserve: CGFloat = (hasTail && includesTailWithinBounds) ? 5.5 : 0
+        var bodyRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        if tailReserve > 0 {
+            if isOutgoing {
+                bodyRect.size.width = max(0, bodyRect.width - tailReserve)
+            } else {
+                bodyRect.origin.x += tailReserve
+                bodyRect.size.width = max(0, bodyRect.width - tailReserve)
+            }
+        }
+
+        guard bodyRect.width > 4, bodyRect.height > 4 else {
+            return Path(roundedRect: bodyRect, cornerRadius: 4)
+        }
+
+        let maxR = min(cornerRadius, bodyRect.width * 0.5, bodyRect.height * 0.5)
+        let tightR = min(tightCornerRadius, maxR)
+
+        if !hasTail {
+            let radii: RectangleCornerRadii = if isOutgoing {
+                RectangleCornerRadii(
+                    topLeading: maxR,
+                    bottomLeading: maxR,
+                    bottomTrailing: mergesWithNext ? tightR : maxR,
+                    topTrailing: mergesWithPrevious ? tightR : maxR
+                )
+            } else {
+                RectangleCornerRadii(
+                    topLeading: mergesWithPrevious ? tightR : maxR,
+                    bottomLeading: mergesWithNext ? tightR : maxR,
+                    bottomTrailing: maxR,
+                    topTrailing: maxR
+                )
+            }
+            return Path(roundedRect: bodyRect, cornerRadii: radii, style: .continuous)
+        }
+
+        let rightTailedPath = Self.buildRightTailedPath(
+            in: bodyRect,
+            outerRadius: maxR,
+            topRightRadius: mergesWithPrevious ? tightR : maxR
+        )
+
+        if isOutgoing {
+            return rightTailedPath
+        } else {
+            let mirror = CGAffineTransform(translationX: bodyRect.minX + bodyRect.maxX, y: 0)
+                .scaledBy(x: -1, y: 1)
+            return rightTailedPath.applying(mirror)
+        }
+    }
+
 
 }
