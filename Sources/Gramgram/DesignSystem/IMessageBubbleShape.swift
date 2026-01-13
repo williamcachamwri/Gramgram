@@ -103,5 +103,72 @@ public struct IMessageBubbleShape: InsettableShape, Sendable {
         }
     }
 
+    private static func buildRightTailedPath(
+        in rect: CGRect,
+        outerRadius r: CGFloat,
+        topRightRadius rTR: CGFloat
+    ) -> Path {
+        let minX = rect.minX
+        let maxX = rect.maxX
+        let minY = rect.minY
+        let maxY = rect.maxY
 
+        let tailStartOffsetY = min(14.0, max(8.0, rect.height * 0.42))
+        let tailEntryY = max(minY + rTR, maxY - tailStartOffsetY)
+        let tailBottomJoinX = max(minX + r, maxX - min(12.0, rect.width * 0.36))
+
+        var path = Path()
+        path.move(to: CGPoint(x: minX + r, y: minY))
+
+        // Top edge + top-right corner
+        path.addLine(to: CGPoint(x: maxX - rTR, y: minY))
+        path.addArc(
+            center: CGPoint(x: maxX - rTR, y: minY + rTR),
+            radius: rTR,
+            startAngle: .degrees(-90),
+            endAngle: .degrees(0),
+            clockwise: false
+        )
+
+        // Right vertical wall down to tail inflection
+        path.addLine(to: CGPoint(x: maxX, y: tailEntryY))
+
+        // Swept iMessage curved tail tip (`+5.0pt` outward) and concave underside tuck
+        path.addCurve(
+            to: CGPoint(x: maxX + 5.0, y: maxY + 0.4),
+            control1: CGPoint(x: maxX, y: maxY - 4.2),
+            control2: CGPoint(x: maxX + 2.0, y: maxY - 0.5)
+        )
+        path.addCurve(
+            to: CGPoint(x: maxX - 4.0, y: maxY - 2.6),
+            control1: CGPoint(x: maxX + 1.8, y: maxY + 1.1),
+            control2: CGPoint(x: maxX - 1.5, y: maxY - 0.2)
+        )
+        path.addQuadCurve(
+            to: CGPoint(x: tailBottomJoinX, y: maxY),
+            control: CGPoint(x: maxX - 6.4, y: maxY)
+        )
+
+        // Bottom edge + bottom-left corner + left wall + top-left corner
+        path.addLine(to: CGPoint(x: minX + r, y: maxY))
+        path.addArc(
+            center: CGPoint(x: minX + r, y: maxY - r),
+            radius: r,
+            startAngle: .degrees(90),
+            endAngle: .degrees(180),
+            clockwise: false
+        )
+        path.addLine(to: CGPoint(x: minX, y: minY + r))
+        path.addArc(
+            center: CGPoint(x: minX + r, y: minY + r),
+            radius: r,
+            startAngle: .degrees(180),
+            endAngle: .degrees(270),
+            clockwise: false
+        )
+        path.closeSubpath()
+
+        return path
+    }
 }
+
