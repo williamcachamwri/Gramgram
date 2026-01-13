@@ -172,3 +172,33 @@ public struct IMessageBubbleShape: InsettableShape, Sendable {
     }
 }
 
+extension View {
+    /// Applies the exact Apple Messages bubble fill (`#0A84FF`/`#007AFF` outgoing, `#262629`/`#E9E9EB` incoming)
+    /// and curved `IMessageBubbleShape` without adding borders in standard contrast.
+    public func iMessageBubbleBackground(
+        isOutgoing: Bool,
+        hasTail: Bool = true,
+        mergesWithPrevious: Bool = false,
+        mergesWithNext: Bool = false,
+        colorScheme: ColorScheme,
+        highContrast: Bool = false
+    ) -> some View {
+        let shape = IMessageBubbleShape(
+            isOutgoing: isOutgoing,
+            hasTail: hasTail,
+            mergesWithPrevious: mergesWithPrevious,
+            mergesWithNext: mergesWithNext
+        )
+        let fill = isOutgoing
+            ? GramgramPalette.outgoingBubbleFill(colorScheme: colorScheme, highContrast: highContrast)
+            : GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: highContrast)
+
+        return self
+            .background(shape.fill(fill))
+            .overlay {
+                if highContrast {
+                    shape.strokeBorder(GramgramPalette.primaryLabel.opacity(0.42), lineWidth: 1)
+                }
+            }
+    }
+}
