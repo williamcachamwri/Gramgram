@@ -117,5 +117,48 @@ public enum PeerAvatarMonogram {
     }
 
     /// Returns `true` when `rawTitle` has no letters or ideographs (e.g. a phone number like `+84 91 5987746` or `9070`).
+    public static func prefersSilhouetteIcon(for rawTitle: String) -> Bool {
+        let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        for ch in trimmed {
+            if ch.isLetter || containsNonASCIIPictographOrCJK(ch) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func firstMeaningfulGrapheme(in word: String) -> Character? {
+        word.first(where: { $0.isLetter || $0.isNumber }) ?? word.first
+    }
+
+    private static func containsNonASCIIPictographOrCJK(_ character: Character) -> Bool {
+        for scalar in character.unicodeScalars {
+            if scalar.properties.isEmojiPresentation || scalar.value >= 0x2E80 {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+/// Crisp circular Telegram peer avatar rendering downloaded TDLib avatar `URL`s, `minithumbnail` previews,
+/// authentic `peerId % 7` fallback monograms, specialized Saved/Replies/Archive icons, and online badges.
+public struct PeerAvatarView: View {
+    public let peerID: Int64
+    public let title: String
+    public let avatarURL: URL?
+    public let minithumbnailData: Data?
+    public let size: CGFloat
+    public let isOnline: Bool
+    public let specialKind: PeerAvatarSpecialKind
+    public let overridePalette: TelegramPeerColor?
+    public let customSymbolName: String?
+    public let badgeCutoutColor: Color
+    public let isDecorative: Bool
+
+    @State private var loadedImage: NSImage?
+    @State private var loadedURL: URL?
+
 
 }
