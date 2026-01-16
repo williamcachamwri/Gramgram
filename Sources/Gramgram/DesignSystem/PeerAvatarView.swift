@@ -380,5 +380,63 @@ public struct PeerAvatarView: View {
             }
     }
 
+    private func monogramFallback(highContrast: Bool) -> some View {
+        let usesAppleSilhouette = customSymbolName == nil && PeerAvatarMonogram.prefersSilhouetteIcon(for: title)
+        let peerColor = overridePalette ?? TelegramPeerColor(peerID: peerID)
+        let stops: [Color] = if usesAppleSilhouette {
+            highContrast
+                ? [Color(red: 0.36, green: 0.36, blue: 0.41), Color(red: 0.28, green: 0.28, blue: 0.33)]
+                : [Color(red: 0.44, green: 0.44, blue: 0.50), Color(red: 0.35, green: 0.35, blue: 0.40)]
+        } else {
+            peerColor.monogramGradientStops(highContrast: highContrast)
+        }
+        let monogram = PeerAvatarMonogram.initials(from: title)
+
+        return Circle()
+            .fill(
+                LinearGradient(
+                    colors: stops,
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay {
+                if let customSymbolName {
+                    Image(systemName: customSymbolName)
+                        .font(.system(size: round(size * 0.42), weight: .semibold))
+                        .foregroundStyle(.white)
+                } else if usesAppleSilhouette {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: round(size * 0.50), weight: .semibold))
+                        .foregroundStyle(.white)
+                        .offset(y: size * 0.06)
+                } else {
+                    Text(monogram)
+                        .font(.system(size: round(size * 0.38), weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+            }
+    }
+
+    private func onlineBadge(highContrast: Bool) -> some View {
+        let dotDiameter = min(14, max(8, round(size * 0.28)))
+        let cutoutWidth = max(1.5, round(size * 0.055))
+
+        return Circle()
+            .fill(GramgramPalette.onlineIndicator)
+            .frame(width: dotDiameter, height: dotDiameter)
+            .overlay {
+                Circle()
+                    .strokeBorder(badgeCutoutColor, lineWidth: cutoutWidth)
+            }
+            .overlay {
+                if highContrast {
+                    Circle()
+                        .strokeBorder(GramgramPalette.primaryLabel.opacity(0.6), lineWidth: 0.75)
+                }
+            }
+    }
+
 
 }
