@@ -358,3 +358,56 @@ public struct TelegramPremiumStarBadge: View {
 }
 
 /// Smoothly filleted 5-point Telegram Premium star vector shape with optical vertical centering.
+public struct TelegramPremiumStarShape: Shape, Sendable {
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
+        let minDim = min(rect.width, rect.height)
+        guard minDim > 0 else { return Path() }
+
+        let cx = rect.midX
+        let cy = rect.midY + minDim * 0.03
+        let rOuter = minDim * 0.49
+        let rInner = rOuter * 0.47
+
+        var vertices: [CGPoint] = []
+        vertices.reserveCapacity(10)
+        for index in 0..<10 {
+            let angle = -CGFloat.pi / 2.0 + CGFloat(index) * (CGFloat.pi / 5.0)
+            let radius = (index.isMultiple(of: 2)) ? rOuter : rInner
+            vertices.append(
+                CGPoint(
+                    x: cx + cos(angle) * radius,
+                    y: cy + sin(angle) * radius
+                )
+            )
+        }
+
+        var path = Path()
+        for index in 0..<10 {
+            let prev = vertices[(index + 9) % 10]
+            let curr = vertices[index]
+            let next = vertices[(index + 1) % 10]
+            let fillet: CGFloat = index.isMultiple(of: 2) ? 0.24 : 0.18
+
+            let entry = CGPoint(
+                x: curr.x + (prev.x - curr.x) * fillet,
+                y: curr.y + (prev.y - curr.y) * fillet
+            )
+            let exit = CGPoint(
+                x: curr.x + (next.x - curr.x) * fillet,
+                y: curr.y + (next.y - curr.y) * fillet
+            )
+
+            if index == 0 {
+                path.move(to: entry)
+            } else {
+                path.addLine(to: entry)
+            }
+            path.addQuadCurve(to: exit, control: curr)
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
