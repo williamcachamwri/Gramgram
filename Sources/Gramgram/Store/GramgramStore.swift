@@ -82,5 +82,51 @@ public final class GramgramStore {
     }
     public var newMessageLockedRecipient: NewMessageRecipientCandidate?
     public internal(set) var newMessageRemoteCandidates: [NewMessageRecipientCandidate] = []
+    @ObservationIgnored internal var newMessageLookupTask: Task<Void, Never>?
+
+    public var sidebarSearchScope: SidebarMessageSearchScope = .allConversations {
+        didSet {
+            guard oldValue != sidebarSearchScope else { return }
+            handleSidebarSearchScopeChanged()
+        }
+    }
+    public var sidebarSearchSenderFilter: MessageSearchSenderOption? {
+        didSet {
+            guard oldValue != sidebarSearchSenderFilter else { return }
+            scheduleUnifiedSidebarSearch(for: searchQuery, immediate: true)
+        }
+    }
+    public internal(set) var sidebarSearchAvailableSenders: [MessageSearchSenderOption] = []
+    public internal(set) var sidebarMessageSearchResults: [SidebarSearchedMessageItem] = []
+    public internal(set) var sidebarMessageSearchTotalCount: Int = 0
+    public internal(set) var isSidebarSearchingMessages: Bool = false
+    public internal(set) var isLoadingMoreSidebarSearchMessages: Bool = false
+    public internal(set) var hasMoreSidebarSearchMessages: Bool = false
+    public var selectedSidebarSearchResultID: String?
+    public var sidebarSearchFocusTrigger: Int = 0
+    @ObservationIgnored internal var sidebarMessageSearchTask: Task<Void, Never>?
+    @ObservationIgnored internal var sidebarSearchGeneration: UInt64 = 0
+    @ObservationIgnored internal var sidebarSearchNextFromMessageId: Int64 = 0
+    @ObservationIgnored internal var sidebarSearchNextGlobalOffset: String = ""
+    @ObservationIgnored internal var sidebarSearchStartCache: [String: CachedMessageSearchPage] = [:]
+    @ObservationIgnored internal var sidebarSearchStartCacheOrder: [String] = []
+
+    // MARK: - Active Conversation Messages, Search & Inspector State
+
+    @ObservationIgnored internal var messagesByChatId: [Int64: [ChatMessage]] = [:]
+    public internal(set) var activeMessages: [ChatMessage] = []
+    public internal(set) var pinnedMessagesInActiveDialog: [ChatMessage] = []
+    public internal(set) var isLoadingOlderMessages: Bool = false
+    @ObservationIgnored public internal(set) var canLoadOlderMessagesByChatId: [Int64: Bool] = [:]
+    public internal(set) var canLoadOlderMessages: Bool = true
+    public internal(set) var activeChatScrollGeneration: Int = 0
+    public internal(set) var outgoingSendScrollTrigger: Int = 0
+    public internal(set) var historyPrependGeneration: Int = 0
+    public internal(set) var activeChatOpenedLastReadInboxId: Int64 = 0
+    public internal(set) var activeChatOpenedUnreadCount: Int = 0
+    public internal(set) var isInitialHistorySettled: Bool = false
+    public internal(set) var forumTopicsByChatId: [Int64: [ForumTopicSummary]] = [:]
+    public internal(set) var activeForumTopics: [ForumTopicSummary] = []
+    public internal(set) var selectedForumTopicId: Int64?
 
 }
