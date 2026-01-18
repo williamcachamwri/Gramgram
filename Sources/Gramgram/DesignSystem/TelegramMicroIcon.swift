@@ -411,3 +411,26 @@ public struct TelegramPremiumStarShape: Shape, Sendable {
     }
 }
 
+// MARK: - Keyframe Value Poses (`Sendable` for Swift 6 KeyframeAnimator)
+
+private struct LaunchPose: Sendable {
+    var scale: CGFloat = 1.0
+    var offsetX: CGFloat = 0.0
+    var offsetY: CGFloat = 0.0
+}
+
+private struct PinPose: Sendable {
+    var angle: Double = 0.0
+    var offsetY: CGFloat = 0.0
+    var scale: CGFloat = 1.0
+}
+
+private struct PencilPose: Sendable {
+    var angle: Double = 0.0
+    var scale: CGFloat = 1.0
+}
+
+private struct PopPose: Sendable {
+    var scale: CGFloat = 1.0
+    var offsetY: CGFloat = 0.0
+}
