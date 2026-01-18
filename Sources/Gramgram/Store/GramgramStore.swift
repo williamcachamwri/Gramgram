@@ -128,5 +128,47 @@ public final class GramgramStore {
     public internal(set) var forumTopicsByChatId: [Int64: [ForumTopicSummary]] = [:]
     public internal(set) var activeForumTopics: [ForumTopicSummary] = []
     public internal(set) var selectedForumTopicId: Int64?
+    @ObservationIgnored internal var forumTopicMessagesByKey: [String: [ChatMessage]] = [:]
+    @ObservationIgnored internal var inFlightForumTopicChatIds: Set<Int64> = []
+    @ObservationIgnored internal var loadedForumTopicChatIds: Set<Int64> = []
+    @ObservationIgnored internal var recentlyOpenedChatOrder: [Int64] = []
+    @ObservationIgnored internal var nextOptimisticMessageId: Int64 = -1_000
+    @ObservationIgnored internal var diskCacheDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var sigtermSource: (any DispatchSourceSignal)?
+    @ObservationIgnored internal var deferredScrollUpdates: [TDJSON] = []
+    @ObservationIgnored internal var pendingDialogsRebuildAfterScroll: Bool = false
+    @ObservationIgnored internal var postScrollFlushTask: Task<Void, Never>?
+    @ObservationIgnored internal var isOutgoingSendQuietWindowActive: Bool = false
+    @ObservationIgnored internal var outgoingSendQuietTask: Task<Void, Never>?
+
+    internal func armOutgoingSendQuietWindow() {
+        isOutgoingSendQuietWindowActive = true
+        outgoingSendQuietTask?.cancel()
+        outgoingSendQuietTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(380))
+            guard !Task.isCancelled, let self else { return }
+            self.isOutgoingSendQuietWindowActive = false
+            if self.pendingDialogsRebuildAfterScroll && !self.isUserLiveScrolling {
+                self.pendingDialogsRebuildAfterScroll = false
+                self.rebuildFilteredDialogs()
+                self.scheduleDiskCacheSave()
+            }
+        }
+    }
+
+    /// Set by `ChatScrollCoordinatorRepresentable` during active `NSScrollView` live scrolling.
+    /// Marked `@ObservationIgnored` so toggling scroll phase never triggers SwiftUI view invalidations;
+    /// buffers non-urgent TDLib updates and flushes them 140ms after live scrolling ends.
+    @ObservationIgnored public var isUserLiveScrolling: Bool = false {
+        didSet {
+            guard oldValue != isUserLiveScrolling else { return }
+            handleLiveScrollingStateChange(isScrolling: isUserLiveScrolling)
+        }
+    }
+
+    public var inChatSearchQuery: String = ""
+    public var isInChatSearchVisible: Bool = false
+    public internal(set) var inChatSearchResults: [ChatMessage] = []
+    public var inChatSearchSelectedIndex: Int = 0
 
 }
