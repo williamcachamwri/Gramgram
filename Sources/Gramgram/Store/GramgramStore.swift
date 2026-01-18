@@ -40,5 +40,47 @@ public final class GramgramStore {
             Task { await loadChatsExhaustively(for: selectedChatList) }
         }
     }
+    public var sidebarQuickFilter: SidebarQuickFilter = .all {
+        didSet {
+            guard oldValue != sidebarQuickFilter else { return }
+            rebuildFilteredDialogs()
+        }
+    }
+
+    // MARK: - Conversations, Stored Badge Counts & Selection State
+
+    @ObservationIgnored public internal(set) var dialogsById: [Int64: DialogSummary] = [:]
+    public internal(set) var dialogs: [DialogSummary] = []
+    public internal(set) var filteredDialogs: [DialogSummary] = []
+    public internal(set) var archivedDialogs: [DialogSummary] = []
+    public internal(set) var publicSearchDialogs: [DialogSummary] = []
+    public internal(set) var totalUnreadCount: Int = 0
+    public internal(set) var archivedUnreadCount: Int = 0
+
+    public var selectedChatId: Int64? {
+        didSet {
+            guard oldValue != selectedChatId else { return }
+            handleChatSelectionChange(from: oldValue, to: selectedChatId)
+        }
+    }
+    public var searchQuery: String = "" {
+        didSet {
+            guard oldValue != searchQuery else { return }
+            rebuildFilteredDialogs()
+            scheduleUnifiedSidebarSearch(for: searchQuery)
+        }
+    }
+
+    // MARK: - Inline Apple Messages "New Message" ("To:") & C++ tdesktop Scoped Search State
+
+    public var isComposingNewMessage: Bool = false
+    public var newMessageRecipientQuery: String = "" {
+        didSet {
+            guard oldValue != newMessageRecipientQuery else { return }
+            scheduleNewMessageRecipientLookup(for: newMessageRecipientQuery)
+        }
+    }
+    public var newMessageLockedRecipient: NewMessageRecipientCandidate?
+    public internal(set) var newMessageRemoteCandidates: [NewMessageRecipientCandidate] = []
 
 }
