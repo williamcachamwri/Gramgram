@@ -419,5 +419,55 @@ public final class GramgramStore {
     }
 
     /// Gracefully flushes the workspace cache and closes the underlying TDLib engine session before process exit.
+    public func shutdown() async {
+        flushDiskCacheSynchronously()
+        updateLoopTask?.cancel()
+        updateLoopTask = nil
+        activeChatSelectionTask?.cancel()
+        activeChatSelectionTask = nil
+        hasStartedEngine = false
+        await engine.shutdown()
+    }
+
+    // MARK: - Derived Read Helpers
+
+    /// Currently focused pinned message inside the active conversation (`tdesktop` multi-pin cycling bar).
+    public var pinnedMessageInActiveDialog: ChatMessage? {
+        guard !pinnedMessagesInActiveDialog.isEmpty else { return nil }
+        let count = pinnedMessagesInActiveDialog.count
+        let idx = max(0, min(count - 1 - (activePinnedCycleOffset % count), count - 1))
+        return pinnedMessagesInActiveDialog[idx]
+    }
+
+    /// Returns the unread counter for a given chat list filter.
+    public func unreadCount(for list: ChatListSelection) -> Int {
+        switch list {
+        case .main:
+            return totalUnreadCount
+        case .archive:
+            return archivedUnreadCount
+        case .folder(let id):
+            return chatFolders.first { $0.id == id }?.unreadCount ?? 0
+        }
+    }
+
+    // MARK: - Engine Startup & Authentication Lifecycle
+
+    /// Starts the real TDLib 1.8 background engine and attaches the coalesced ~32ms batch listener.
+    public func startEngineIfNeeded() {
+        guard hasStartedEngine == false else { return }
+        hasStartedEngine = true
+
+        updateLoopTask = Task { [weak self] in
+            guard let self else { return }
+            await self.engine.startSession()
+            for await batch in self.engine.updateBatches {
+                if Task.isCancelled { break }
+                await self.processTDLibUpdateBatch(batch)
+            }
+        }
+    }
+
+    /// Clears the current inline authentication error message.
 
 }
