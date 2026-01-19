@@ -254,5 +254,50 @@ public final class GramgramStore {
     public var addBotToGroupTargetUserId: Int64?
     public var shareBotLinkTarget: ShareBotLinkTarget?
     public var reportTargetChatId: Int64?
+    public var activeJoinChatPreview: PendingJoinChatPreviewInfo?
+    public var managePeerChatTarget: ManagePeerChatTarget?
+    public var activeCommentsChannelPost: ChatMessage?
+    public var scheduledMessagesSheetChatId: Int64?
+    public var forumTopicEditorChatId: Int64?
+    public var editingForumTopic: ForumTopicSummary?
+    public var activeGroupVoiceChatId: Int64?
+    public internal(set) var recentlyReceivedRenderIds: Set<Int64> = []
+    public internal(set) var slowModeExpiresAtByChatId: [Int64: Date] = [:]
+
+    public internal(set) var composerInlineBotSession: ComposerInlineBotSession?
+    public internal(set) var isQueryingComposerInlineBot: Bool = false
+    @ObservationIgnored internal var cachedInlineBotUserIdsByHandle: [String: Int64] = [:]
+
+    public internal(set) var activeRichPeerExtras: ActiveRichPeerExtras?
+    public internal(set) var ownedStarCount: Int64 = 0
+    public var sendGiftTargetUserId: Int64?
+    public var inspectedReceivedGift: ReceivedPeerGiftItem?
+    public var adminEventLogChatId: Int64?
+
+    public internal(set) var savedMessagesTags: [SavedMessagesReactionTag] = []
+    public var selectedSavedMessagesTagEmoji: String? {
+        didSet {
+            guard oldValue != selectedSavedMessagesTagEmoji else { return }
+            Task { await applySavedMessagesTagFilter() }
+        }
+    }
+
+    public internal(set) var translatedTextByMessageId: [Int64: String] = [:]
+    public internal(set) var translatingMessageIds: Set<Int64> = []
+    public var autoTranslateEnabledChatIds: Set<Int64> = []
+    public internal(set) var speechTranscriptByMessageId: [Int64: String] = [:]
+    public internal(set) var transcribingMessageIds: Set<Int64> = []
+    public var perChatBackdropTintByChatId: [Int64: PeerColorSlot] = [:]
+
+    // MARK: - Settings, Contacts, Calls, Privacy & Diagnostics State
+
+    public internal(set) var backendReport: TDesktopIntegrityReport
+    public internal(set) var activeSessions: [ActiveSessionInfo] = []
+    public internal(set) var storageStatistics: StorageStatisticsSummary = .zero
+    public internal(set) var contacts: [TelegramUserProfile] = []
+    public internal(set) var blockedSenders: [BlockedSenderEntry] = []
+    public internal(set) var callHistory: [CallHistoryEntry] = []
+    public internal(set) var activeCall: ActiveCallSession?
+
 
 }
