@@ -299,5 +299,47 @@ public final class GramgramStore {
     public internal(set) var callHistory: [CallHistoryEntry] = []
     public internal(set) var activeCall: ActiveCallSession?
 
+    // MARK: - Persisted Appearance & Desktop Preferences
+
+    public var useAtmosphericCanvas: Bool {
+        didSet { UserDefaults.standard.set(useAtmosphericCanvas, forKey: "gramgram.pref.atmosphericCanvas") }
+    }
+    public var sendWithReturnKey: Bool {
+        didSet { UserDefaults.standard.set(sendWithReturnKey, forKey: "gramgram.pref.sendWithReturn") }
+    }
+    public var showCompactTimestamps: Bool {
+        didSet { UserDefaults.standard.set(showCompactTimestamps, forKey: "gramgram.pref.compactTimestamps") }
+    }
+
+    // MARK: - Engine & Internal Tasks
+
+    public let accountSlot: Int
+    public let engine: TDLibEngine
+    internal let diagnosticsClient: TDesktopDiagnosticsClient
+    internal let tdlibRootDirectory: URL
+    internal var hasAuthorizedSessionKey: String {
+        accountSlot <= 0 ? "gramgram.hasAuthorizedSession" : "gramgram.hasAuthorizedSession.slot.\(accountSlot)"
+    }
+    private var updateLoopTask: Task<Void, Never>?
+    @ObservationIgnored internal var activeChatSelectionTask: Task<Void, Never>?
+    @ObservationIgnored internal var searchDebounceTask: Task<Void, Never>?
+    @ObservationIgnored internal var actionResetTasks: [Int64: Task<Void, Never>] = [:]
+    @ObservationIgnored internal var supergroupsById: [Int64: TDJSON] = [:]
+    @ObservationIgnored internal var basicGroupsById: [Int64: TDJSON] = [:]
+    @ObservationIgnored internal var pendingPositionsByChatId: [Int64: [ChatListPositionEntry]] = [:]
+    @ObservationIgnored internal var hasLoadedAllChats: Set<ChatListSelection> = []
+    @ObservationIgnored internal var inFlightChatLoads: Set<ChatListSelection> = []
+    @ObservationIgnored internal var requestedGroupMaterializations: Set<String> = []
+    @ObservationIgnored internal var inFlightMissingChatFetches: Set<Int64> = []
+    @ObservationIgnored internal var replyKeyboardsByChatId: [Int64: ReplyKeyboardMarkup] = [:]
+    @ObservationIgnored internal var replyMarkupMessageIdByChatId: [Int64: Int64] = [:]
+    @ObservationIgnored internal var chatBaseCanSendByChatId: [Int64: Bool] = [:]
+    @ObservationIgnored internal var chatPermissionsByChatId: [Int64: TDJSON] = [:]
+    @ObservationIgnored internal var chatHasProtectedContentByChatId: [Int64: Bool] = [:]
+    @ObservationIgnored internal var chatAdminsByChatId: [Int64: [Int64: (title: String, kind: SenderRoleBadgeKind)]] = [:]
+    @ObservationIgnored internal var messageThreadTargets: [String: (discussionChatId: Int64, threadId: Int64)] = [:]
+    @ObservationIgnored internal var callAutoDismissTask: Task<Void, Never>?
+    @ObservationIgnored internal var dismissedCallIds: Set<Int32> = []
+    public internal(set) var selectedDialog: DialogSummary?
 
 }
