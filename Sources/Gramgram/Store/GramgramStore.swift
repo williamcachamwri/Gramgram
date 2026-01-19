@@ -469,5 +469,68 @@ public final class GramgramStore {
     }
 
     /// Clears the current inline authentication error message.
+    public func clearAuthError() {
+        authErrorMessage = nil
+    }
+
+    /// Requests live QR-code login (`requestQrCodeAuthentication`) so TDLib emits `waitOtherDeviceConfirmation(link:)`.
+    public func requestQrCodeLogin() async {
+        prefersQrLoginOnWaitPhone = true
+        authErrorMessage = nil
+        isAuthBusy = true
+        defer { isAuthBusy = false }
+
+        do {
+            _ = try await engine.send([
+                "@type": "requestQrCodeAuthentication",
+                "other_user_ids": .array([])
+            ])
+        } catch {
+            authErrorMessage = error.message
+        }
+    }
+
+    /// Switches from QR mode to manual phone number entry without losing the live TDLib session.
+    public func switchToPhoneLogin() async {
+        prefersQrLoginOnWaitPhone = false
+        authErrorMessage = nil
+        if case .waitOtherDeviceConfirmation = authState {
+            hasStartedEngine = false
+            updateLoopTask?.cancel()
+            authState = .connecting
+            startEngineIfNeeded()
+        }
+    }
+
+    /// Submits a phone number (`setAuthenticationPhoneNumber`) in international format.
+    public func submitPhoneNumber(_ phoneNumber: String) async {
+        let cleaned = phoneNumber.filter { $0.isNumber || $0 == "+" }
+        guard cleaned.isEmpty == false else {
+            authErrorMessage = "Enter your phone number in international format."
+            return
+        }
+        prefersQrLoginOnWaitPhone = false
+        authErrorMessage = nil
+        isAuthBusy = true
+        defer { isAuthBusy = false }
+
+        do {
+            _ = try await engine.send([
+                "@type": "setAuthenticationPhoneNumber",
+                "phone_number": .string(cleaned),
+                "settings": [
+                    "@type": "phoneNumberAuthenticationSettings",
+                    "allow_flash_call": false,
+                    "allow_missed_call": false,
+                    "is_current_phone_number": false,
+                    "allow_sms_retriever_api": false
+                ]
+            ])
+        } catch {
+            authErrorMessage = error.message
+        }
+    }
+
+    /// Submits the login verification code (`checkAuthenticationCode`).
 
 }
