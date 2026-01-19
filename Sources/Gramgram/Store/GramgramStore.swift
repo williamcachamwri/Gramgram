@@ -532,5 +532,62 @@ public final class GramgramStore {
     }
 
     /// Submits the login verification code (`checkAuthenticationCode`).
+    public func submitVerificationCode(_ code: String) async {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else {
+            authErrorMessage = "Enter the verification code."
+            return
+        }
+        authErrorMessage = nil
+        isAuthBusy = true
+        defer { isAuthBusy = false }
+
+        do {
+            _ = try await engine.send([
+                "@type": "checkAuthenticationCode",
+                "code": .string(trimmed)
+            ])
+        } catch {
+            authErrorMessage = error.message
+        }
+    }
+
+    /// Requests TDLib to resend the authentication code via the next delivery channel (`resendAuthenticationCode`).
+    public func resendVerificationCode() async {
+        authErrorMessage = nil
+        do {
+            _ = try await engine.send([
+                "@type": "resendAuthenticationCode",
+                "reason": ["@type": "resendCodeReasonUserRequest"]
+            ])
+        } catch {
+            authErrorMessage = error.message
+        }
+    }
+
+    /// Completes new-account registration (`registerUser`) when TDLib enters `.waitRegistration`.
+    public func submitRegistration(firstName: String, lastName: String) async {
+        let cleanFirst = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleanFirst.isEmpty == false else {
+            authErrorMessage = "First name is required."
+            return
+        }
+        authErrorMessage = nil
+        isAuthBusy = true
+        defer { isAuthBusy = false }
+
+        do {
+            _ = try await engine.send([
+                "@type": "registerUser",
+                "first_name": .string(cleanFirst),
+                "last_name": .string(lastName.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "disable_notification": false
+            ])
+        } catch {
+            authErrorMessage = error.message
+        }
+    }
+
+    /// Submits the Two-Step Verification cloud password (`checkAuthenticationPassword`).
 
 }
