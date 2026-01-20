@@ -631,5 +631,58 @@ public final class GramgramStore {
     }
 
     /// Persists and applies SOCKS5, MTProto, or HTTP proxy settings in TDLib (`addProxy` / `disableProxy`).
+    public func applyProxySettings(_ settings: TelegramProxySettings) async {
+        proxySettings = settings
+        TDLibConfigurationStore.saveProxySettings(settings)
+        await syncProxyToTDLib()
+    }
+
+    /// Logs out of the active Telegram account (`logOut`) and clears in-memory and disk-cached session state.
+    public func logOut() async {
+        hasAuthorizedSession = false
+        UserDefaults.standard.set(false, forKey: "gramgram.hasAuthorizedSession")
+        GramgramDiskCache.clear()
+        do {
+            _ = try await engine.send(["@type": "logOut"])
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    // MARK: - Per-File `FileTransferSlot` & Download Pipeline (Zero Global Invalidation)
+
+    /// Returns the isolated `@Observable` `FileTransferSlot` for `fileId` without subscribing the caller to global store dictionaries.
+    /// Uses True-LRU promotion (`1,600` cap) and pins all `fileId`s in the active chat & sidebar avatars so media never reloads after 5–10 minutes.
+    public func fileSlot(for fileId: Int32) -> FileTransferSlot {
+        if let existing = fileSlotsById[fileId] {
+            if fileSlotAccessOrder.last != fileId {
+                if let idx = fileSlotAccessOrder.firstIndex(of: fileId) {
+                    fileSlotAccessOrder.remove(at: idx)
+                }
+                fileSlotAccessOrder.append(fileId)
+            }
+            return existing
+        }
+        if fileSlotsById.count >= 1_600 {
+            evictInactiveFileSlots(targetCount: 1_250)
+        }
+        var initialState = fileStates[fileId]
+        if initialState == nil, let cachedURL = localFileURLs[fileId] {
+            initialState = TDFileTransferState(
+                fileId: fileId,
+                localPath: cachedURL.path,
+                isDownloadingActive: false,
+                isDownloadingCompleted: true
+            )
+        }
+        let slot = FileTransferSlot(fileId: fileId, state: initialState)
+        if slot.localURL == nil, let cachedURL = localFileURLs[fileId] {
+            slot.localURL = cachedURL
+        }
+        fileSlotsById[fileId] = slot
+        fileSlotAccessOrder.append(fileId)
+        return slot
+    }
+
 
 }
