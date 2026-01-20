@@ -589,5 +589,47 @@ public final class GramgramStore {
     }
 
     /// Submits the Two-Step Verification cloud password (`checkAuthenticationPassword`).
+    public func submitTwoFactorPassword(_ password: String) async {
+        guard password.isEmpty == false else {
+            authErrorMessage = "Enter your Two-Step Verification password."
+            return
+        }
+        authErrorMessage = nil
+        isAuthBusy = true
+        defer { isAuthBusy = false }
+
+        do {
+            _ = try await engine.send([
+                "@type": "checkAuthenticationPassword",
+                "password": .string(password)
+            ])
+        } catch {
+            authErrorMessage = error.message
+        }
+    }
+
+    /// Saves custom or default `api_id` / `api_hash` credentials and restarts TDLib if not yet authenticated.
+    public func updateAPICredentials(apiId: Int32, apiHash: String, useDefault: Bool) async {
+        let next: TelegramAPICredentials = if useDefault {
+            .openSourceDesktopDefault
+        } else {
+            TelegramAPICredentials(
+                apiId: apiId,
+                apiHash: apiHash.trimmingCharacters(in: .whitespacesAndNewlines),
+                isCustom: true
+            )
+        }
+        apiCredentials = next
+        TDLibConfigurationStore.saveCredentials(next)
+
+        if authState.isReady == false {
+            hasStartedEngine = false
+            updateLoopTask?.cancel()
+            authState = .connecting
+            startEngineIfNeeded()
+        }
+    }
+
+    /// Persists and applies SOCKS5, MTProto, or HTTP proxy settings in TDLib (`addProxy` / `disableProxy`).
 
 }
