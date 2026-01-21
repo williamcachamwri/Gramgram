@@ -750,5 +750,58 @@ public final class GramgramStore {
     }
 
     /// Returns the local `URL` for a downloaded TDLib `fileId`, scoped strictly to that file's `FileTransferSlot`.
+    public func fileURL(for fileId: Int32?) -> URL? {
+        guard let fileId, fileId > 0 else { return nil }
+        return fileSlot(for: fileId).localURL
+    }
+
+    /// Returns the live download/upload transfer state for `fileId`, scoped strictly to that file's `FileTransferSlot`.
+    public func fileTransferState(for fileId: Int32) -> TDFileTransferState? {
+        guard fileId > 0 else { return nil }
+        return fileSlot(for: fileId).state
+    }
+
+    /// Triggers an asynchronous TDLib `downloadFile` if not already downloaded or actively downloading.
+    public func downloadFile(fileId: Int32, priority: Int32 = 16) {
+        guard fileId > 0 else { return }
+        if localFileURLs[fileId] != nil { return }
+        if let state = fileStates[fileId], state.isDownloadingActive { return }
+        if requestedDownloadFileIds.contains(fileId) { return }
+        requestedDownloadFileIds.insert(fileId)
+
+        Task {
+            _ = await downloadFileAsync(fileId: fileId, priority: priority)
+        }
+    }
+
+    /// Downloads `fileId` through TDLib (`synchronous: true` up to completion) and returns its local `URL`.
+    @discardableResult
+    public func downloadFileAsync(fileId: Int32, priority: Int32 = 16) async -> URL? {
+        guard fileId > 0 else { return nil }
+        if let existing = localFileURLs[fileId] {
+            return existing
+        }
+        do {
+            let response = try await engine.send([
+                "@type": "downloadFile",
+                "file_id": .int(Int64(fileId)),
+                "priority": .int(Int64(min(max(priority, 1), 32))),
+                "offset": 0,
+                "limit": 0,
+                "synchronous": true
+            ])
+            if let state = TDLibMapper.parseFile(response) {
+                if ingestFileState(state) {
+                    rebuildFilteredDialogs()
+                }
+                return state.localURL
+            }
+        } catch {
+            requestedDownloadFileIds.remove(fileId)
+        }
+        return localFileURLs[fileId]
+    }
+
+    /// Cancels an active TDLib file download (`cancelDownloadFile`).
 
 }
