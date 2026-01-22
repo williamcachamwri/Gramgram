@@ -853,5 +853,48 @@ public final class GramgramStore {
         }
     }
 
+    internal func shouldDeferDuringLiveScroll(_ update: TDJSON) -> Bool {
+        guard isUserLiveScrolling else { return false }
+        let type = update.typeName ?? ""
+        switch type {
+        case "updateUserStatus",
+             "updateSupergroup",
+             "updateBasicGroup",
+             "updateChatFolders",
+             "updateMessageInteractionInfo",
+             "updateChatReadOutbox",
+             "updateUser":
+            return true
+        case "updateNewMessage":
+            let cid = update["message"]["chat_id"].int64Value ?? 0
+            return cid != selectedChatId
+        case "updateMessageContent",
+             "updateMessageEdited",
+             "updateMessageIsPinned",
+             "updateChatPosition",
+             "updateChatLastMessage",
+             "updateChatReadInbox",
+             "updateChatUnreadMentionCount",
+             "updateChatUnreadReactionCount",
+             "updateChatIsMarkedAsUnread",
+             "updateChatNotificationSettings",
+             "updateChatDraftMessage",
+             "updateChatAction":
+            let cid = update["chat_id"].int64Value ?? 0
+            return cid != selectedChatId
+        case "updateFile":
+            let completed = update["file"]["local"]["is_downloading_completed"].boolValue ?? false
+            return completed == false
+        default:
+            return false
+        }
+    }
 
+    internal func processTDLibUpdateBatch(_ batch: [TDJSON]) async {
+        var dialogsDirty = false
+        var activeChatDirty = false
+        var pendingAuthStates: [AuthState] = []
+        var missingChatsToFetch: Set<Int64> = []
+
+}
 }
