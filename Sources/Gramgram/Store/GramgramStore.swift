@@ -1669,5 +1669,111 @@ public final class GramgramStore {
         }
     }
 
+    // MARK: - Internal Auth & State Helpers
+
+    internal func isActiveMemberStatus(_ status: TDJSON) -> Bool {
+        switch status.typeName {
+        case "chatMemberStatusCreator", "chatMemberStatusAdministrator", "chatMemberStatusMember":
+            return true
+        case "chatMemberStatusRestricted":
+            return status["is_member"].boolValue ?? false
+        default:
+            return false
+        }
+    }
+
+    internal func applySinglePosition(_ pos: ChatListPositionEntry, to positions: inout [ChatListPositionEntry]) {
+        positions.removeAll { $0.list == pos.list }
+        if pos.order != 0 {
+            positions.append(pos)
+        }
+    }
+
+    internal func registerAvatarAssociation(chatId: Int64, oldFileId: Int32?, newFileId: Int32?) {
+        if let oldFileId, oldFileId != newFileId {
+            avatarChatIdsByFileId[oldFileId]?.remove(chatId)
+        }
+        if let newFileId, newFileId > 0 {
+            avatarChatIdsByFileId[newFileId, default: []].insert(chatId)
+        }
+    }
+
+    private func handleAuthStateTransition(_ state: AuthState) async {
+        switch state {
+        case .waitTdlibParameters:
+            await sendTdlibParameters()
+            await syncProxyToTDLib()
+            await loadCountriesCatalog()
+
+        case .waitPhoneNumber:
+            hasAuthorizedSession = false
+            UserDefaults.standard.set(false, forKey: hasAuthorizedSessionKey)
+            GramgramDiskCache.clear(slot: accountSlot)
+            await loadCountriesCatalog()
+            if prefersQrLoginOnWaitPhone {
+                await requestQrCodeLogin()
+            }
+
+        case .waitOtherDeviceConfirmation:
+            hasAuthorizedSession = false
+            UserDefaults.standard.set(false, forKey: hasAuthorizedSessionKey)
+            GramgramDiskCache.clear(slot: accountSlot)
+
+        case .ready:
+            hasAuthorizedSession = true
+            UserDefaults.standard.set(true, forKey: hasAuthorizedSessionKey)
+            authErrorMessage = nil
+            await bootstrapAuthenticatedWorkspace()
+            AccountSessionManager.shared.syncCurrentUserIntoRegistry(from: self)
+
+        case .closed:
+            dialogsById.removeAll()
+            avatarChatIdsByFileId.removeAll()
+            pendingPositionsByChatId.removeAll()
+            hasLoadedAllChats.removeAll()
+            inFlightChatLoads.removeAll()
+            requestedGroupMaterializations.removeAll()
+            replyKeyboardsByChatId.removeAll()
+            replyMarkupMessageIdByChatId.removeAll()
+            chatBaseCanSendByChatId.removeAll()
+            messageThreadTargets.removeAll()
+            callAutoDismissTask?.cancel()
+            callAutoDismissTask = nil
+            dismissedCallIds.removeAll()
+            activeCall = nil
+            activeChatTypingSubtitle = nil
+            activeReplyKeyboard = nil
+            isReplyKeyboardExpanded = false
+            activeChatOpenedLastReadInboxId = 0
+            activeChatOpenedUnreadCount = 0
+            activeWebAppSession = nil
+            isMyProfilePresented = false
+            pendingCustomEmojiIds.removeAll()
+            inFlightCustomEmojiIds.removeAll()
+            customEmojiCoalesceTask?.cancel()
+            customEmojiCoalesceTask = nil
+            customEmojiVersionBumpTask?.cancel()
+            customEmojiVersionBumpTask = nil
+            dismissToast()
+            forumTopicsByChatId.removeAll()
+            activeForumTopics = []
+            selectedForumTopicId = nil
+            dialogs = []
+            filteredDialogs = []
+            archivedDialogs = []
+            messagesByChatId.removeAll()
+            activeMessages = []
+            pinnedMessagesInActiveDialog = []
+            selectedDialog = nil
+            currentUser = nil
+            updateUnreadTotalsAndDockBadge(mainTotal: 0, archiveTotal: 0)
+            hasStartedEngine = false
+            startEngineIfNeeded()
+
+        default:
+            break
+        }
+    }
+
 
 }
