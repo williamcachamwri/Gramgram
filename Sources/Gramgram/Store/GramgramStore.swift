@@ -1901,5 +1901,52 @@ public final class GramgramStore {
     /// Updates the per-file `FileTransferSlot` and returns `true` if any sidebar dialog's `avatarLocalURL` newly resolved.
     /// Zero synchronous `FileManager.fileExists` syscalls on `@MainActor` (`TDFileTransferState.localURL` already guarantees `isDownloadingCompleted`).
     @discardableResult
+    internal func ingestFileState(_ state: TDFileTransferState) -> Bool {
+        fileStates[state.fileId] = state
+        TDLibMediaStreamLoader.shared.updateFileSnapshot(state)
+        if let slot = fileSlotsById[state.fileId] {
+            slot.apply(state)
+        }
+        guard let url = state.localURL else {
+            return false
+        }
+
+        let wasNewURL = (localFileURLs[state.fileId] != url)
+        localFileURLs[state.fileId] = url
+        if let slot = fileSlotsById[state.fileId], slot.localURL != url {
+            slot.localURL = url
+        }
+        requestedDownloadFileIds.remove(state.fileId)
+        if wasNewURL && customEmojiFileIds.contains(state.fileId) {
+            scheduleCustomEmojiRenderVersionBump()
+        }
+
+        guard wasNewURL, let linkedChatIds = avatarChatIdsByFileId[state.fileId], linkedChatIds.isEmpty == false else {
+            return false
+        }
+        var didMutateDialogAvatar = false
+        for chatId in linkedChatIds {
+            if var dialog = dialogsById[chatId], dialog.avatarLocalURL != url {
+                dialog.avatarLocalURL = url
+                dialog.avatarMinithumbnail = nil
+                dialogsById[chatId] = dialog
+                didMutateDialogAvatar = true
+            }
+        }
+        return didMutateDialogAvatar
+    }
+
+    /// Coalesces `customEmojiRenderVersion` bumps into ~80ms batches so bursts of `.webp` thumbnail completions never churn SwiftUI.
+    internal func scheduleCustomEmojiRenderVersionBump() {
+        guard customEmojiVersionBumpTask == nil else { return }
+        customEmojiVersionBumpTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard Task.isCancelled == false, let self else { return }
+            self.customEmojiVersionBumpTask = nil
+            self.customEmojiRenderVersion &+= 1
+        }
+    }
+
+    /// Presents a 100% native macOS HIG alert dialog (matching Apple `Messages.app` & Telegram Desktop `show_alert` boxes).
 
 }
