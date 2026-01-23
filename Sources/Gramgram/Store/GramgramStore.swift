@@ -1948,5 +1948,49 @@ public final class GramgramStore {
     }
 
     /// Presents a 100% native macOS HIG alert dialog (matching Apple `Messages.app` & Telegram Desktop `show_alert` boxes).
+    public func presentNativeAlert(title: String = "Gramgram", message: String) {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanMessage.isEmpty else { return }
+        activeToast = nil
+        activeNativeAlert = TelegramNativeAlert(
+            title: cleanTitle.isEmpty ? "Gramgram" : cleanTitle,
+            message: cleanMessage
+        )
+    }
+
+    /// Suppresses obtrusive floating toasts for routine inline actions; routes bot callback messages and errors to native macOS HIG alerts.
+    public func presentToast(
+        _ title: String,
+        subtitle: String? = nil,
+        kind: GramgramToastKind = .info,
+        duration: Double = 2.6
+    ) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return }
+        let cleanSubtitle = subtitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        activeToast = nil
+        toastDismissTask?.cancel()
+        toastDismissTask = nil
+
+        switch kind {
+        case .botResponse:
+            presentNativeAlert(
+                title: (cleanSubtitle?.isEmpty == false) ? cleanSubtitle! : (selectedDialog?.title ?? "Telegram"),
+                message: trimmed
+            )
+        case .error:
+            let fullMessage = if let cleanSubtitle, !cleanSubtitle.isEmpty {
+                "\(trimmed)\n\(cleanSubtitle)"
+            } else {
+                trimmed
+            }
+            presentNativeAlert(title: "Cannot Complete Action", message: fullMessage)
+        case .success, .info, .copied, .muted, .warning:
+            statusBannerMessage = trimmed
+        }
+    }
+
+    /// Immediately dismisses any visible Liquid Glass toast banner.
 
 }
