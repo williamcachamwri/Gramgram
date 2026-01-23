@@ -1855,5 +1855,51 @@ public final class GramgramStore {
         }
     }
 
+    private func loadCountriesCatalog() async {
+        guard let response = try? await engine.send(["@type": "getCountries"]),
+              let rawCountries = response["countries"].arrayValue
+        else {
+            return
+        }
+        var parsed: [CountryCallingCode] = []
+        for country in rawCountries where (country["is_hidden"].boolValue ?? false) == false {
+            let iso = country["country_code"].stringValue ?? ""
+            let name = country["english_name"].stringValue ?? country["name"].stringValue ?? ""
+            let codes = country["calling_codes"].arrayValue?.compactMap(\.stringValue) ?? []
+            if let primaryCode = codes.first, iso.isEmpty == false, name.isEmpty == false {
+                parsed.append(CountryCallingCode(countryCode: iso, name: name, callingCode: primaryCode))
+            }
+        }
+        if parsed.isEmpty == false {
+            countries = parsed.sorted { $0.name < $1.name }
+        }
+    }
+
+    private func bootstrapAuthenticatedWorkspace() async {
+        await refreshMyFullProfile()
+
+        // Kick off exhaustive main & archive loading concurrently so ALL joined groups, channels, bots, and DMs populate!
+        Task { await loadChatsExhaustively(for: .main) }
+        Task { await loadChatsExhaustively(for: .archive) }
+        if let activeChatId = selectedChatId {
+            Task {
+                await engine.sendFireAndForget(["@type": "openChat", "chat_id": .int(activeChatId)])
+                await loadInitialHistory(for: activeChatId)
+                if dialogsById[activeChatId]?.isForum == true {
+                    await loadForumTopics(for: activeChatId)
+                }
+                await loadActivePeerFullInfo(for: activeChatId)
+            }
+        }
+        Task {
+            _ = await getSavedAnimations()
+            _ = await getInstalledStickerSets()
+            await refreshStorageStatistics()
+        }
+    }
+
+    /// Updates the per-file `FileTransferSlot` and returns `true` if any sidebar dialog's `avatarLocalURL` newly resolved.
+    /// Zero synchronous `FileManager.fileExists` syscalls on `@MainActor` (`TDFileTransferState.localURL` already guarantees `isDownloadingCompleted`).
+    @discardableResult
 
 }
