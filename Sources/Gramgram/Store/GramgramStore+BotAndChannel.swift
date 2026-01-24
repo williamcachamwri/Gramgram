@@ -365,5 +365,55 @@ extension GramgramStore {
         return (true, baseCanSend)
     }
 
+    internal func hydrateReplyKeyboardIfNeeded(for chatId: Int64) async {
+        guard let markupMsgId = replyMarkupMessageIdByChatId[chatId],
+              markupMsgId > 0,
+              replyKeyboardsByChatId[chatId] == nil
+        else {
+            return
+        }
+        guard let msgJson = try? await engine.send([
+            "@type": "getMessage",
+            "chat_id": .int(chatId),
+            "message_id": .int(markupMsgId)
+        ]) else {
+            return
+        }
+        switch TDLibMapper.parseReplyMarkup(msgJson["reply_markup"]) {
+        case .showKeyboard(let keyboard):
+            replyKeyboardsByChatId[chatId] = keyboard
+            if selectedChatId == chatId {
+                activeReplyKeyboard = keyboard
+            }
+        case .removeKeyboard:
+            replyKeyboardsByChatId.removeValue(forKey: chatId)
+            if selectedChatId == chatId {
+                activeReplyKeyboard = nil
+            }
+        default:
+            break
+        }
+    }
 
-}
+    // MARK: - 1. Bot Chats & In-App Mini Web Apps (`launchBotWebApp`, `closeActiveWebApp`, `sendWebAppData`)
+
+    /// Strips TDLib internal `menu://` and `start://` pseudo-schemes (`BotMenuButton.cpp` / `WebAppManager.cpp`)
+    /// so `openWebApp`, `getWebAppUrl`, and `WKWebView` always receive a valid `https://` / `http://` URL and
+    /// macOS NEVER attempts to open `menu://https://...` in Finder!
+    internal static func sanitizeBotWebAppURLString(_ raw: String?) -> String {
+        guard var s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else {
+            return ""
+        }
+        while true {
+            let lower = s.lowercased()
+            if lower.hasPrefix("menu://") {
+                s = String(s.dropFirst("menu://".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if lower.hasPrefix("start://") {
+                s = String(s.dropFirst("start://".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                break
+            }
+        }
+        return s
+    }
+
