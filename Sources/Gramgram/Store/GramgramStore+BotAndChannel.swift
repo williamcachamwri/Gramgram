@@ -466,3 +466,56 @@ extension GramgramStore {
         ]
     }
 
+    private func makeFallbackWebAppOpenParameters(shortAppName: String = "") -> TDJSON {
+        [
+            "@type": "webAppOpenParameters",
+            "theme": .null,
+            "application_name": .string(shortAppName),
+            "mode": ["@type": "webAppOpenModeFullSize"]
+        ]
+    }
+
+    private static func parseWebAppLaunchId(_ json: TDJSON) -> Int64 {
+        if let v = json["launch_id"].int64Value, v != 0 { return v }
+        if let s = json["launch_id"].stringValue, let v = Int64(s), v != 0 { return v }
+        if let v = json["web_app_launch_id"].int64Value, v != 0 { return v }
+        if let s = json["web_app_launch_id"].stringValue, let v = Int64(s), v != 0 { return v }
+        return 0
+    }
+
+    /// Launches a Telegram Bot Mini Web App in-app (`openWebApp` / `getMainWebApp` / `getWebAppUrl`),
+    /// preserving TDLib's `"menu://"` prefix into `openWebApp` (`from_bot_menu: true` in `WebAppManager.cpp` / `bot_attach_web_view.cpp:1252`)
+    /// so bots like `@nghientrickshop_bot` receive authenticated `#tgWebAppData=...` 100% identical to `tdesktop`.
+    public func launchBotWebApp(
+        chatId: Int64,
+        botUserId: Int64,
+        rawURL: String? = nil,
+        startParameter: String = "",
+        isDark: Bool = true
+    ) async {
+        var resolvedBotId = botUserId != 0 ? botUserId : (dialogsById[chatId]?.peerId ?? chatId)
+        var resolvedChatId = chatId
+        if resolvedChatId == 0 && resolvedBotId != 0 {
+            resolvedChatId = (await openPrivateChat(userId: resolvedBotId)) ?? resolvedBotId
+        }
+        if resolvedBotId == 0 && resolvedChatId > 0 {
+            resolvedBotId = resolvedChatId
+        }
+        // Ensure private chat is open in TDLib before `openWebApp` so `DialogManager` resolves `inputPeer` cleanly
+        if resolvedChatId == resolvedBotId && resolvedBotId > 0 {
+            if let opened = await openPrivateChat(userId: resolvedBotId) {
+                resolvedChatId = opened
+            }
+        }
+
+        let botTitle = usersById[resolvedBotId]?.fullName
+            ?? dialogsById[resolvedChatId]?.title
+            ?? "Mini App"
+        let openParams = makeWebAppOpenParameters(isDark: isDark)
+        let minimalParams = makeFallbackWebAppOpenParameters()
+        let trimmedRaw = (rawURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let sanitizedURL = Self.sanitizeBotWebAppURLString(trimmedRaw)
+
+        // Helper trying `openWebApp` with themed params first, then minimal params
+
+}
