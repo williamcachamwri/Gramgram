@@ -655,3 +655,63 @@ extension GramgramStore {
 
     /// Launches a direct-link Mini App (`https://t.me/<bot>/<short_name>?startapp=...` or `https://t.me/<bot>?startapp=...`)
     /// using TDLib `searchPublicChat` + `searchWebApp` + `getWebAppLinkUrl` / `getMainWebApp`.
+    public func launchDirectLinkMiniApp(
+        botUsername: String,
+        appShortName: String?,
+        startParameter: String
+    ) async -> Bool {
+        let cleanBot = botUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@/ "))
+        guard !cleanBot.isEmpty,
+              let chatJson = try? await engine.send(["@type": "searchPublicChat", "username": .string(cleanBot)]),
+              let chatId = chatJson["id"].int64Value,
+              chatId != 0
+        else {
+            return false
+        }
+        ingestChat(chatJson)
+        let botUserId = dialogsById[chatId]?.peerId ?? chatJson["type"]["user_id"].int64Value ?? 0
+        guard botUserId > 0 else { return false }
+
+        let isDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let botTitle = usersById[botUserId]?.fullName ?? dialogsById[chatId]?.title ?? cleanBot
+
+        if let appShortName, !appShortName.isEmpty {
+            let openParams = makeWebAppOpenParameters(isDark: isDark, shortAppName: appShortName)
+            _ = try? await engine.send([
+                "@type": "searchWebApp",
+                "bot_user_id": .int(botUserId),
+                "web_app_short_name": .string(appShortName)
+            ])
+            if let linkResp = try? await engine.send([
+                "@type": "getWebAppLinkUrl",
+                "chat_id": .int(selectedChatId ?? chatId),
+                "bot_user_id": .int(botUserId),
+                "web_app_short_name": .string(appShortName),
+                "start_parameter": .string(startParameter),
+                "allow_write_access": true,
+                "parameters": openParams
+            ]),
+            let urlStr = Optional(Self.sanitizeBotWebAppURLString(linkResp["url"].stringValue)),
+            !urlStr.isEmpty,
+            let resolvedURL = URL(string: urlStr) {
+                activeWebAppSession = ActiveWebAppSession(
+                    chatId: selectedChatId ?? chatId,
+                    botUserId: botUserId,
+                    botTitle: botTitle,
+                    launchId: 0,
+                    url: resolvedURL
+                )
+                return true
+            }
+        }
+
+        await launchBotWebApp(
+            chatId: selectedChatId ?? chatId,
+            botUserId: botUserId,
+            startParameter: startParameter,
+            isDark: isDark
+        )
+        return activeWebAppSession != nil
+    }
+
+    /// Invokes a custom Bot Mini Web App method (`web_app_invoke_custom_method` -> `sendWebAppCustomRequest`, e.g. `CloudStorage`).
