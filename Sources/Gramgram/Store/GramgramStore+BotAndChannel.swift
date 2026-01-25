@@ -757,3 +757,84 @@ extension GramgramStore {
     }
 
     /// Sends result data from a Bot Mini Web App (`web_app_data_send` -> `sendWebAppData`) and closes the Mini App sheet.
+    public func sendWebAppData(botUserId: Int64, buttonText: String, data: String) async {
+        closeActiveWebApp()
+        do {
+            _ = try await engine.send([
+                "@type": "sendWebAppData",
+                "bot_user_id": .int(botUserId),
+                "button_text": .string(buttonText),
+                "data": .string(data)
+            ])
+            outgoingSendScrollTrigger &+= 1
+        } catch {
+            lastErrorMessage = error.message
+            presentToast(error.message, kind: .error)
+        }
+    }
+
+    /// Executes a bot or channel inline keyboard button (`getCallbackQueryAnswer`, in-app Mini WebApp, external URL, inline switch, or clipboard copy).
+    public func activateInlineKeyboardButton(_ button: InlineKeyboardButtonItem, in message: ChatMessage) async {
+        switch button.action {
+        case .callback(let dataBase64):
+            do {
+                let resp = try await engine.send([
+                    "@type": "getCallbackQueryAnswer",
+                    "chat_id": .int(message.chatId),
+                    "message_id": .int(message.id),
+                    "payload": [
+                        "@type": "callbackQueryPayloadData",
+                        "data": .string(dataBase64)
+                    ]
+                ])
+                if let alertText = resp["text"].stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   alertText.isEmpty == false {
+                    let chatTitle = dialogsById[message.chatId]?.title ?? message.senderName
+                    presentNativeAlert(
+                        title: chatTitle.isEmpty ? "Telegram" : chatTitle,
+                        message: alertText
+                    )
+                }
+                if let urlStr = resp["url"].stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   urlStr.isEmpty == false,
+                   let url = URL(string: urlStr) {
+                    await openTelegramOrExternalURL(url)
+                }
+            } catch {
+                presentNativeAlert(title: "Action Unavailable", message: error.message)
+            }
+
+        case .webApp(let webAppURL):
+            let botId = message.senderUserId ?? dialogsById[message.chatId]?.peerId ?? 0
+            let isDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            await launchBotWebApp(
+                chatId: message.chatId,
+                botUserId: botId,
+                rawURL: webAppURL,
+                isDark: isDark
+            )
+
+        case .url(let urlString):
+            let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let url = URL(string: trimmed) {
+                await openTelegramOrExternalURL(url)
+            }
+
+        case .switchInline(let query, let inCurrentChat):
+            let rawHandle = message.senderUserId.flatMap { usersById[$0]?.username }
+                ?? dialogsById[message.chatId]?.handle.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                ?? ""
+            let prefix = rawHandle.isEmpty ? "" : "@\(rawHandle) "
+            composerText = "\(prefix)\(query)"
+            if !inCurrentChat {
+                isQuickSwitcherPresented = true
+            }
+
+        case .copyText(let textToCopy):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(textToCopy, forType: .string)
+            presentToast("Copied to Clipboard", kind: .copied)
+        }
+    }
+
+    /// Sends a label tapped from a bot's custom `ReplyKeyboardMarkup` and collapses one-time keyboards automatically.
