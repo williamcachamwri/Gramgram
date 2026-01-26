@@ -883,3 +883,51 @@ extension GramgramStore {
         await startBot(botUserId: dialog.peerId, chatId: dialog.id, parameter: parameter)
     }
 
+    // MARK: - 2. Broadcast Channels & Linked Discussion Comments (`openChannelDiscussion`, `joinActiveChat`, `fetchMessageComments`, `sendCommentReply`)
+
+    /// Opens the linked discussion supergroup for a broadcast channel (`getSupergroupFullInfo` -> `linked_chat_id`),
+    /// navigating immediately when cached or showing an informative Liquid Glass toast when no discussion chat is linked.
+    public func openChannelDiscussion(for chatId: Int64? = nil) async {
+        guard let cid = chatId ?? selectedChatId else { return }
+
+        let cachedLinked = dialogsById[cid]?.linkedDiscussionChatId
+            ?? ((activePeerFullInfo?.chatId == cid) ? activePeerFullInfo?.linkedChatId : nil)
+        if let linkedId = cachedLinked, linkedId != 0 {
+            if dialogsById[linkedId] == nil,
+               let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(linkedId)]) {
+                ingestChat(chatJson)
+            }
+            selectedChatId = linkedId
+            return
+        }
+
+        if let sgId = dialogsById[cid]?.supergroupId, sgId != 0 {
+            if let full = try? await engine.send(["@type": "getSupergroupFullInfo", "supergroup_id": .int(sgId)]) {
+                let linkedId = full["linked_chat_id"].int64Value ?? 0
+                if var channelDialog = dialogsById[cid] {
+                    channelDialog.linkedDiscussionChatId = linkedId != 0 ? linkedId : nil
+                    channelDialog.hasLinkedDiscussion = linkedId != 0
+                    dialogsById[cid] = channelDialog
+                    if selectedChatId == cid {
+                        selectedDialog = channelDialog
+                    }
+                }
+                if linkedId != 0 {
+                    if dialogsById[linkedId] == nil,
+                       let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(linkedId)]) {
+                        ingestChat(chatJson)
+                    }
+                    selectedChatId = linkedId
+                    return
+                }
+            }
+        }
+
+        presentToast(
+            "No Discussion Group",
+            subtitle: "This channel does not have a linked discussion chat.",
+            kind: .info
+        )
+    }
+
+    /// Joins the active public channel or supergroup (`joinChat`) and refreshes posting/membership state.
