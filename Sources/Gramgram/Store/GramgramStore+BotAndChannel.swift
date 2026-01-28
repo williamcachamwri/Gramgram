@@ -1275,3 +1275,92 @@ extension GramgramStore {
         return members
     }
 
+    // MARK: - 5. Complete `+` Attachment Sending APIs (`sendAudioFiles`, `sendLocationMessage`, `sendContactMessage`)
+
+    /// Sends one or more audio files as playable Telegram Music attachments (`inputMessageAudio`),
+    /// extracting duration, title, and artist metadata via `AVURLAsset`.
+    public func sendAudioFiles(_ urls: [URL], caption: String = "", chatId: Int64? = nil) async {
+        guard let targetChatId = chatId ?? selectedChatId, urls.isEmpty == false else { return }
+        let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
+
+        for (index, url) in urls.enumerated() {
+            guard let stagedURL = try? Self.stageUploadFile(url) else {
+                presentToast("Unable to read audio file", subtitle: url.lastPathComponent, kind: .error)
+                continue
+            }
+            let asset = AVURLAsset(url: stagedURL)
+            let cmDuration = (try? await asset.load(.duration)) ?? .zero
+            let durationSeconds = cmDuration.isNumeric ? max(Int(CMTimeGetSeconds(cmDuration).rounded()), 0) : 0
+
+            var resolvedTitle = stagedURL.deletingPathExtension().lastPathComponent
+            var resolvedPerformer = ""
+            if let metadata = try? await asset.load(.commonMetadata) {
+                for item in metadata {
+                    if item.commonKey == .commonKeyTitle,
+                       let str = try? await item.load(.stringValue),
+                       str.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                        resolvedTitle = str
+                    } else if item.commonKey == .commonKeyArtist,
+                              let str = try? await item.load(.stringValue),
+                              str.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                        resolvedPerformer = str
+                    }
+                }
+            }
+
+            let itemCaption = (index == 0) ? caption : ""
+            var req: [String: TDJSON] = [
+                "@type": "sendMessage",
+                "chat_id": .int(targetChatId),
+                "input_message_content": [
+                    "@type": "inputMessageAudio",
+                    "audio": [
+                        "@type": "inputAudio",
+                        "audio": [
+                            "@type": "inputFileLocal",
+                            "path": .string(stagedURL.path(percentEncoded: false))
+                        ],
+                        "duration": .int(Int64(durationSeconds)),
+                        "title": .string(resolvedTitle),
+                        "performer": .string(resolvedPerformer)
+                    ],
+                    "caption": [
+                        "@type": "formattedText",
+                        "text": .string(itemCaption),
+                        "entities": .array([])
+                    ]
+                ]
+            ]
+            if let activeTopicId {
+                req["topic_id"] = [
+                    "@type": "messageTopicForum",
+                    "forum_topic_id": .int(activeTopicId)
+                ]
+            }
+            let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
+            if replySpec != .null {
+                req["reply_to"] = replySpec
+            }
+
+            do {
+                let sent = try await engine.send(req)
+                if let parsed = parseMessage(sent) {
+                    upsertMessage(parsed)
+                    if targetChatId == selectedChatId {
+                        outgoingSendScrollTrigger &+= 1
+                    }
+                }
+            } catch {
+                lastErrorMessage = error.message
+                presentToast(error.message, kind: .error)
+            }
+        }
+    }
+
+    /// Sends a map coordinate (`inputMessageLocation`) or named place (`inputMessageVenue`) to `chatId`.
