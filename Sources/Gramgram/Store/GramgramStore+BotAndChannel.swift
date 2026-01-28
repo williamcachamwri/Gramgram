@@ -1209,3 +1209,69 @@ extension GramgramStore {
         return results
     }
 
+    // MARK: - 4. `@mention` Member Autocomplete (`searchActiveChatMembers`)
+
+    /// Searches group/supergroup participants matching `query` via TDLib `searchChatMembers` (`chatMembersFilterMention`).
+    public func searchActiveChatMembers(query: String, chatId: Int64? = nil) async -> [ContactUserItem] {
+        guard let targetChatId = chatId ?? selectedChatId,
+              let dialog = dialogsById[targetChatId]
+        else {
+            return []
+        }
+        let cleanQuery = query.trimmingCharacters(in: CharacterSet(charactersIn: "@ \t\n"))
+
+        if dialog.kind == .direct || dialog.kind == .bot {
+            guard let peer = usersById[dialog.peerId] else { return [] }
+            if cleanQuery.isEmpty
+                || peer.fullName.localizedStandardContains(cleanQuery)
+                || peer.username.localizedStandardContains(cleanQuery) {
+                return [peer]
+            }
+            return []
+        }
+
+        var filterObj: [String: TDJSON] = ["@type": "chatMembersFilterMention"]
+        if dialog.isForum, let topicId = selectedForumTopicId, topicId != 0 {
+            filterObj["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(topicId)
+            ]
+        }
+
+        guard let resp = try? await engine.send([
+            "@type": "searchChatMembers",
+            "chat_id": .int(targetChatId),
+            "query": .string(cleanQuery),
+            "limit": 20,
+            "filter": .object(filterObj)
+        ]) else {
+            return []
+        }
+
+        var members: [ContactUserItem] = []
+        var seenIds = Set<Int64>()
+        for rawMember in resp["members"].arrayValue ?? [] {
+            guard let uid = rawMember["member_id"]["user_id"].int64Value,
+                  uid != 0,
+                  uid != currentUser?.id,
+                  seenIds.insert(uid).inserted
+            else {
+                continue
+            }
+            if let existing = usersById[uid] {
+                if let avatarId = existing.avatarFileId {
+                    downloadFile(fileId: avatarId, priority: 8)
+                }
+                members.append(existing)
+            } else if let userJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+                      let parsed = TDLibMapper.parseUser(userJson) {
+                usersById[uid] = parsed
+                if let avatarId = parsed.avatarFileId {
+                    downloadFile(fileId: avatarId, priority: 8)
+                }
+                members.append(parsed)
+            }
+        }
+        return members
+    }
+
