@@ -1463,5 +1463,43 @@ extension GramgramStore {
             ? selectedForumTopicId
             : nil
 
+        var req: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(targetChatId),
+            "input_message_content": [
+                "@type": "inputMessageContact",
+                "contact": [
+                    "@type": "contact",
+                    "phone_number": .string(cleanPhone),
+                    "first_name": .string(cleanFirst.isEmpty ? "Contact" : cleanFirst),
+                    "last_name": .string(lastName.trimmingCharacters(in: .whitespacesAndNewlines)),
+                    "vcard": "",
+                    "user_id": .int(userId)
+                ]
+            ]
+        ]
+        if let activeTopicId {
+            req["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(activeTopicId)
+            ]
+        }
+        let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
 
+        do {
+            let sent = try await engine.send(req)
+            if let parsed = parseMessage(sent) {
+                upsertMessage(parsed)
+                if targetChatId == selectedChatId {
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+            presentToast(error.message, kind: .error)
+        }
+    }
 }
