@@ -123,6 +123,73 @@ extension GramgramStore {
             if slim.avatarLocalURL != nil { slim.avatarMinithumbnail = nil }
             return slim
         }
+        var mergedDialogs = orderedDialogs
+        let existingIds = Set(orderedDialogs.map(\.id))
+        for item in archivedSample where existingIds.contains(item.id) == false {
+            mergedDialogs.append(item)
+        }
+
+        var recentMessages: [Int64: [ChatMessage]] = [:]
+        var chatIdsForMessages = recentlyOpenedChatOrder
+        if let activeId = selectedChatId, chatIdsForMessages.contains(activeId) == false {
+            chatIdsForMessages.insert(activeId, at: 0)
+        }
+        for cid in chatIdsForMessages.prefix(10) {
+            if let msgs = messagesByChatId[cid], msgs.isEmpty == false {
+                let persisted = msgs.filter { $0.id > 0 }.suffix(30)
+                if persisted.isEmpty == false {
+                    recentMessages[cid] = Array(persisted)
+                }
+            }
+        }
+
+        var persistedPaths: [Int32: String] = [:]
+        persistedPaths.reserveCapacity(min(localFileURLs.count, 300))
+        for dialog in mergedDialogs {
+            if let fid = dialog.avatarFileId, let url = localFileURLs[fid] {
+                persistedPaths[fid] = url.path
+            }
+        }
+        if let meAvatar = currentUser?.avatarFileId, let url = localFileURLs[meAvatar] {
+            persistedPaths[meAvatar] = url.path
+        }
+        for (_, list) in recentMessages {
+            for msg in list {
+                if let fid = msg.senderAvatarFileId, let url = localFileURLs[fid] {
+                    persistedPaths[fid] = url.path
+                }
+                switch msg.content {
+                case .sticker(let s), .animatedEmoji(let s, _):
+                    if let url = localFileURLs[s.fileId] { persistedPaths[s.fileId] = url.path }
+                    if let tid = s.thumbnailFileId, let url = localFileURLs[tid] { persistedPaths[tid] = url.path }
+                case .photo(let p, _):
+                    if let best = p.bestDisplayVariant, let url = localFileURLs[best.fileId] {
+                        persistedPaths[best.fileId] = url.path
+                    }
+                    if let prev = p.previewVariant, let url = localFileURLs[prev.fileId] {
+                        persistedPaths[prev.fileId] = url.path
+                    }
+                case .animation(let a, _):
+                    if let url = localFileURLs[a.fileId] { persistedPaths[a.fileId] = url.path }
+                    if let tid = a.thumbnailFileId, let url = localFileURLs[tid] { persistedPaths[tid] = url.path }
+                case .video(let v, _):
+                    if let url = localFileURLs[v.fileId] { persistedPaths[v.fileId] = url.path }
+                    if let tid = v.thumbnailFileId, let url = localFileURLs[tid] { persistedPaths[tid] = url.path }
+                case .videoNote(let vn):
+                    if let url = localFileURLs[vn.fileId] { persistedPaths[vn.fileId] = url.path }
+                    if let tid = vn.thumbnailFileId, let url = localFileURLs[tid] { persistedPaths[tid] = url.path }
+                case .audio(let au, _):
+                    if let url = localFileURLs[au.fileId] { persistedPaths[au.fileId] = url.path }
+                    if let tid = au.albumCoverThumbnailFileId, let url = localFileURLs[tid] { persistedPaths[tid] = url.path }
+                case .document(let doc, _):
+                    if let tid = doc.thumbnailFileId, let url = localFileURLs[tid] { persistedPaths[tid] = url.path }
+                default:
+                    break
+                }
+            }
+        }
+
+        // Only persist forum topics for the top 15 chats
 
 }
 }
