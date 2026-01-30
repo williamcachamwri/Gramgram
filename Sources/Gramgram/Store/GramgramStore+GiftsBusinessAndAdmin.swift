@@ -53,3 +53,52 @@ public struct ReceivedPeerGiftItem: Identifiable, Equatable, Sendable {
     public let sticker: StickerItem?
 }
 
+public struct ChatBoostSummary: Equatable, Sendable {
+    public let level: Int
+    public let boostCount: Int
+    public let currentLevelBoostCount: Int
+    public let nextLevelBoostCount: Int
+    public let boostUrl: String
+}
+
+public struct ChatJoinRequestItem: Identifiable, Equatable, Sendable {
+    public let userId: Int64
+    public let fullName: String
+    public let username: String
+    public let bio: String
+    public let avatarFileId: Int32?
+    public let colorSlot: PeerColorSlot
+    public let requestedAt: Date
+
+    public var id: Int64 { userId }
+}
+
+public struct ChatInviteLinkItem: Identifiable, Equatable, Sendable {
+    public let inviteLink: String
+    public let name: String
+    public let memberCount: Int
+    public let pendingJoinRequestCount: Int
+    public let isPrimary: Bool
+    public let createsJoinRequest: Bool
+
+    public var id: String { inviteLink }
+}
+
+public struct ChatAdminEventItem: Identifiable, Equatable, Sendable {
+    public let id: Int64
+    public let actorName: String
+    public let actorUserId: Int64
+    public let actorAvatarFileId: Int32?
+    public let actionSummary: String
+    public let detailSnippet: String
+    public let timestamp: Date
+}
+
+public struct SavedMessagesReactionTag: Identifiable, Equatable, Sendable {
+    public let emoji: String
+    public let customEmojiId: Int64?
+    public let label: String
+    public let count: Int
+
+
+}
