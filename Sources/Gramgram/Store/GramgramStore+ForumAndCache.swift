@@ -305,5 +305,100 @@ extension GramgramStore {
     }
 
     /// Loads Forum Topics (`getForumTopics`) for a Forum Supergroup (`dialog.isForum == true`).
+    public func loadForumTopics(for chatId: Int64) async {
+        guard inFlightForumTopicChatIds.contains(chatId) == false else { return }
+        inFlightForumTopicChatIds.insert(chatId)
+        loadedForumTopicChatIds.insert(chatId)
+        defer { inFlightForumTopicChatIds.remove(chatId) }
+
+        guard let resp = try? await engine.send([
+            "@type": "getForumTopics",
+            "chat_id": .int(chatId),
+            "query": "",
+            "offset_date": 0,
+            "offset_message_id": 0,
+            "offset_forum_topic_id": 0,
+            "limit": 100
+        ]) else {
+            return
+        }
+
+        harvestFilesRecursively(from: resp)
+        let rawTopics = resp["topics"].arrayValue ?? []
+        var parsedTopics: [ForumTopicSummary] = []
+        parsedTopics.reserveCapacity(rawTopics.count)
+
+        for entry in rawTopics {
+            let info = entry["info"]
+            guard let topicId = info["forum_topic_id"].int64Value ?? info["message_thread_id"].int64Value,
+                  topicId != 0
+            else {
+                continue
+            }
+            let name = info["name"].stringValue ?? "Topic"
+            let icon = info["icon"]
+            let colorRGB = icon["color"].int32Value ?? 0x6FB9F0
+            let customEmojiId = icon["custom_emoji_id"].int64Value ?? 0
+            if customEmojiId != 0 {
+                loadCustomEmoji(id: customEmojiId)
+            }
+            let isGeneral = info["is_general"].boolValue ?? (topicId == 1)
+            let isClosed = info["is_closed"].boolValue ?? false
+            let isPinned = entry["is_pinned"].boolValue ?? false
+            let order = entry["order"].int64Value ?? 0
+            let unread = entry["unread_count"].intValue ?? 0
+            let (_, lastText) = TDLibMapper.parseMessageContent(entry["last_message"]["content"])
+
+            parsedTopics.append(
+                ForumTopicSummary(
+                    id: topicId,
+                    name: name,
+                    iconColorRGB: colorRGB,
+                    customEmojiId: customEmojiId,
+                    isGeneral: isGeneral,
+                    isPinned: isPinned,
+                    isClosed: isClosed,
+                    order: order,
+                    unreadCount: unread,
+                    formattedUnreadCount: DialogSummary.formatCompactCount(unread),
+                    lastMessagePreview: lastText.text
+                )
+            )
+        }
+
+        parsedTopics.sort { lhs, rhs in
+            if lhs.isPinned != rhs.isPinned { return lhs.isPinned && !rhs.isPinned }
+            if lhs.order != rhs.order { return lhs.order > rhs.order }
+            return lhs.isGeneral && !rhs.isGeneral
+        }
+
+        forumTopicsByChatId[chatId] = parsedTopics
+        if selectedChatId == chatId {
+            activeForumTopics = parsedTopics
+        }
+
+        // Backfill `forumTopicName` on already-loaded messages in `chatId`
+        if var existingMsgs = messagesByChatId[chatId] {
+            let nameById = Dictionary(uniqueKeysWithValues: parsedTopics.map { ($0.id, $0.name) })
+            var changed = false
+            for idx in existingMsgs.indices {
+                if let tid = existingMsgs[idx].forumTopicId,
+                   let resolvedName = nameById[tid],
+                   existingMsgs[idx].forumTopicName != resolvedName {
+                    existingMsgs[idx].forumTopicName = resolvedName
+                    changed = true
+                }
+            }
+            if changed {
+                messagesByChatId[chatId] = existingMsgs
+                if selectedChatId == chatId {
+                    syncActiveChatDerivedMessages()
+                }
+            }
+        }
+        scheduleDiskCacheSave()
+    }
+
+    /// Selects a specific Forum Topic (`topicId`) inside the active Forum Supergroup, or `nil` for All Messages.
 
 }
