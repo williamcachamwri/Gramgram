@@ -192,3 +192,330 @@ public struct PendingJoinChatPreviewInfo: Identifiable, Equatable, Sendable {
     public let previewMemberIds: [Int64]
 }
 
+// MARK: - 2. GramgramStore Rich Profile, Star Gifts, Business, Admin & Utilities Engine
+
+extension GramgramStore {
+
+    // MARK: Rich Peer Extras Hydration (Images 4, 5, 6 & #7)
+
+    public func loadRichPeerExtras(for chatId: Int64) async {
+        guard let dialog = dialogsById[chatId] else { return }
+
+        var chatJson: TDJSON = .null
+        if let fetchedChat = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
+            chatJson = fetchedChat
+        }
+
+        let autoDeleteSec = chatJson["message_auto_delete_time"].intValue ?? 0
+        let pendingReqsCount = chatJson["pending_join_requests"]["total_count"].intValue ?? 0
+
+        var extras = ActiveRichPeerExtras(
+            chatId: chatId,
+            personalChannelChat: nil,
+            profileAudioTitle: nil,
+            profileAudioPerformer: nil,
+            profileAudioFileId: nil,
+            profileAudioDuration: 0,
+            businessOpeningHoursSummary: nil,
+            businessIsOpenNow: false,
+            businessLocationAddress: nil,
+            businessLatitude: nil,
+            businessLongitude: nil,
+            isContact: true,
+            giftCount: 0,
+            receivedGifts: [],
+            groupsInCommonCount: 0,
+            groupsInCommon: [],
+            similarChats: [],
+            boostStatus: nil,
+            pendingJoinRequestsCount: pendingReqsCount,
+            pendingJoinRequests: [],
+            inviteLinks: [],
+            autoDeleteTimeSeconds: autoDeleteSec,
+            isAdminOrCreator: false
+        )
+
+        // Direct User / Bot Full Info (`Image 4`: Personal Channel, Profile Music, Business Hours/Location, Gifts, Groups in Common)
+        if (dialog.kind == .direct || dialog.kind == .bot), dialog.peerId != 0 {
+            let userId = dialog.peerId
+            var userJsonRaw: TDJSON = .null
+            if let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(userId)]) {
+                userJsonRaw = uJson
+                if let uProfile = TDLibMapper.parseUser(uJson) {
+                    usersById[userId] = uProfile
+                    extras.isContact = uProfile.isContact || uProfile.isBot || userId == currentUser?.id
+                }
+                if uJson["type"].typeName == "userTypeBot" {
+                    extras.botCanBeEdited = uJson["type"]["can_be_edited"].boolValue ?? false
+                    extras.botCanJoinGroups = uJson["type"]["can_join_groups"].boolValue ?? true
+                }
+            }
+
+            if let full = try? await engine.send(["@type": "getUserFullInfo", "user_id": .int(userId)]) {
+                extras.giftCount = full["gift_count"].intValue
+                    ?? full[" incoming_paid_message_star_count"].intValue
+                    ?? 0
+                extras.groupsInCommonCount = full["group_in_common_count"].intValue ?? 0
+
+                let botInfoNode = full["bot_info"]
+                if botInfoNode != .null {
+                    if botInfoNode["can_be_edited"].boolValue == true {
+                        extras.botCanBeEdited = true
+                    }
+                    extras.botShortDescription = botInfoNode["short_description"].stringValue ?? ""
+                    extras.botDescription = botInfoNode["description"].stringValue ?? ""
+                    extras.botPrivacyPolicyUrl = botInfoNode["privacy_policy_url"].stringValue.flatMap { $0.isEmpty ? nil : $0 }
+                    extras.botAffiliateProgramActive = (botInfoNode["affiliate_program"] != .null)
+                    extras.botEditCommandsLink = botInfoNode["edit_commands_link"]["url"].stringValue
+                        ?? botInfoNode["edit_commands_link"].stringValue
+                    extras.botEditSettingsLink = botInfoNode["edit_settings_link"]["url"].stringValue
+                        ?? botInfoNode["edit_settings_link"].stringValue
+                    if extras.botEditSettingsLink != nil || extras.botEditCommandsLink != nil {
+                        extras.botCanBeEdited = true
+                    }
+                }
+                if dialog.kind == .bot && !extras.botCanBeEdited {
+                    // Authoritative TDLib ownership check: `getBotName` succeeds ONLY if current user owns/manages the bot!
+                    if (try? await engine.send([
+                        "@type": "getBotName",
+                        "bot_user_id": .int(userId),
+                        "language_code": ""
+                    ])) != nil {
+                        extras.botCanBeEdited = true
+                    }
+                }
+                let _ = userJsonRaw
+
+                // Personal Channel (`personal_chat_id` in Image 4!)
+                if let personalChatId = full["personal_chat_id"].int64Value, personalChatId != 0 {
+                    if dialogsById[personalChatId] == nil,
+                       let pChat = try? await engine.send(["@type": "getChat", "chat_id": .int(personalChatId)])
+                    {
+                        ingestChatWithoutRebuild(pChat)
+                    }
+                    extras.personalChannelChat = dialogsById[personalChatId]
+                }
+
+                // Profile Music (`first_profile_audio` in Image 4!)
+                let audioNode = full["first_profile_audio"]
+                if audioNode != .null, let afid = audioNode["audio"]["id"].int32Value, afid != 0 {
+                    extras.profileAudioFileId = afid
+                    extras.profileAudioTitle = audioNode["title"].stringValue ?? audioNode["file_name"].stringValue ?? "Audio"
+                    extras.profileAudioPerformer = audioNode["performer"].stringValue
+                    extras.profileAudioDuration = audioNode["duration"].intValue ?? 0
+                }
+
+                // Business Hours & Business Location (`business_info` in Image 4!)
+                let biz = full["business_info"]
+                if biz != .null {
+                    let loc = biz["location"]
+                    if loc != .null, let addr = loc["address"].stringValue, !addr.isEmpty {
+                        extras.businessLocationAddress = addr
+                        extras.businessLatitude = loc["location"]["latitude"].doubleValue
+                        extras.businessLongitude = loc["location"]["longitude"].doubleValue
+                    }
+                    let hours = biz["opening_hours"]
+                    if hours != .null {
+                        let intervals = hours["opening_hours"].arrayValue ?? []
+                        if !intervals.isEmpty {
+                            let firstStart = intervals.first?["start_minute"].intValue ?? 0
+                            let firstEnd = intervals.first?["end_minute"].intValue ?? 0
+                            if firstEnd - firstStart >= 1439 {
+                                extras.businessOpeningHoursSummary = "open 24 hours"
+                                extras.businessIsOpenNow = true
+                            } else {
+                                let sh = (firstStart % 1440) / 60
+                                let sm = firstStart % 60
+                                let eh = (firstEnd % 1440) / 60
+                                let em = firstEnd % 60
+                                extras.businessOpeningHoursSummary = String(format: "%02d:%02d – %02d:%02d", sh, sm, eh, em)
+                                extras.businessIsOpenNow = true
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Received Gifts (`getReceivedGifts`)
+            let giftsOwnerSpec: TDJSON = ["@type": "messageSenderUser", "user_id": .int(userId)]
+            if let giftsResp = try? await engine.send([
+                "@type": "getReceivedGifts",
+                "owner_id": giftsOwnerSpec,
+                "offset": "",
+                "limit": 24
+            ]) {
+                let parsedGifts = Self.parseReceivedGiftsResponse(giftsResp, defaultOwnerName: dialog.title)
+                extras.receivedGifts = parsedGifts
+                if let total = giftsResp["total_count"].intValue, total > extras.giftCount {
+                    extras.giftCount = total
+                }
+                for g in parsedGifts.prefix(10) {
+                    if let st = g.sticker {
+                        if let thumbId = st.thumbnailFileId, thumbId != 0 {
+                            downloadFile(fileId: thumbId, priority: 24)
+                        } else if st.fileId != 0 {
+                            downloadFile(fileId: st.fileId, priority: 18)
+                        }
+                    }
+                }
+            }
+
+            // Groups in Common (`getGroupsInCommon`)
+            if extras.groupsInCommonCount > 0,
+               let commonResp = try? await engine.send([
+                   "@type": "getGroupsInCommon",
+                   "user_id": .int(userId),
+                   "offset_chat_id": 0,
+                   "limit": 20
+               ])
+            {
+                var commonDialogs: [DialogSummary] = []
+                for cid in (commonResp["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? []) {
+                    if dialogsById[cid] == nil,
+                       let cJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cid)])
+                    {
+                        ingestChatWithoutRebuild(cJson)
+                    }
+                    if let d = dialogsById[cid] {
+                        commonDialogs.append(d)
+                    }
+                }
+                extras.groupsInCommon = commonDialogs
+            }
+        }
+
+        // Basic Group Admin Rights & Invite Links
+        if let bgId = dialog.basicGroupId {
+            if let bgJson = try? await engine.send(["@type": "getBasicGroup", "basic_group_id": .int(bgId)]) {
+                let statusType = bgJson["status"]["@type"].stringValue ?? ""
+                extras.isAdminOrCreator = (statusType == "chatMemberStatusCreator" || statusType == "chatMemberStatusAdministrator")
+            }
+            if extras.isAdminOrCreator, let meId = currentUser?.id,
+               let linksResp = try? await engine.send([
+                   "@type": "getChatInviteLinks",
+                   "chat_id": .int(chatId),
+                   "creator_user_id": .int(meId),
+                   "is_revoked": false,
+                   "offset_date": 0,
+                   "offset_invite_link": "",
+                   "limit": 10
+               ])
+            {
+                extras.inviteLinks = (linksResp["invite_links"].arrayValue ?? []).compactMap { linkNode in
+                    guard let url = linkNode["invite_link"].stringValue, !url.isEmpty else { return nil }
+                    return ChatInviteLinkItem(
+                        inviteLink: url,
+                        name: linkNode["name"].stringValue ?? "",
+                        memberCount: linkNode["member_count"].intValue ?? 0,
+                        pendingJoinRequestCount: linkNode["pending_join_request_count"].intValue ?? 0,
+                        isPrimary: linkNode["is_primary"].boolValue ?? false,
+                        createsJoinRequest: linkNode["creates_join_request"].boolValue ?? false
+                    )
+                }
+            }
+        }
+
+        // Supergroup / Channel Boosts, Similar Channels, Admin Rights, Invite Links & Join Requests (#7)
+        if let sgId = dialog.supergroupId {
+            if let sgJson = try? await engine.send(["@type": "getSupergroup", "supergroup_id": .int(sgId)]) {
+                let statusType = sgJson["status"]["@type"].stringValue ?? ""
+                extras.isAdminOrCreator = (statusType == "chatMemberStatusCreator" || statusType == "chatMemberStatusAdministrator")
+            }
+
+            if let boostResp = try? await engine.send(["@type": "getChatBoostStatus", "chat_id": .int(chatId)]),
+               boostResp.typeName == "chatBoostStatus"
+            {
+                extras.boostStatus = ChatBoostSummary(
+                    level: boostResp["level"].intValue ?? 0,
+                    boostCount: boostResp["boost_count"].intValue ?? 0,
+                    currentLevelBoostCount: boostResp["current_level_boost_count"].intValue ?? 0,
+                    nextLevelBoostCount: boostResp["next_level_boost_count"].intValue ?? 0,
+                    boostUrl: boostResp["boost_url"].stringValue ?? ""
+                )
+            }
+
+            if dialog.kind == .channel || dialog.kind == .bot {
+                if let simResp = try? await engine.send(["@type": "getChatSimilarChats", "chat_id": .int(chatId)]) {
+                    var sims: [DialogSummary] = []
+                    for cid in (simResp["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? []).prefix(12) {
+                        if dialogsById[cid] == nil,
+                           let cJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cid)])
+                        {
+                            ingestChatWithoutRebuild(cJson)
+                        }
+                        if let d = dialogsById[cid] {
+                            sims.append(d)
+                        }
+                    }
+                    extras.similarChats = sims
+                }
+            }
+
+            if extras.isAdminOrCreator {
+                if let meId = currentUser?.id,
+                   let linksResp = try? await engine.send([
+                       "@type": "getChatInviteLinks",
+                       "chat_id": .int(chatId),
+                       "creator_user_id": .int(meId),
+                       "is_revoked": false,
+                       "offset_date": 0,
+                       "offset_invite_link": "",
+                       "limit": 10
+                   ])
+                {
+                    extras.inviteLinks = (linksResp["invite_links"].arrayValue ?? []).compactMap { linkNode in
+                        guard let url = linkNode["invite_link"].stringValue, !url.isEmpty else { return nil }
+                        return ChatInviteLinkItem(
+                            inviteLink: url,
+                            name: linkNode["name"].stringValue ?? "",
+                            memberCount: linkNode["member_count"].intValue ?? 0,
+                            pendingJoinRequestCount: linkNode["pending_join_request_count"].intValue ?? 0,
+                            isPrimary: linkNode["is_primary"].boolValue ?? false,
+                            createsJoinRequest: linkNode["creates_join_request"].boolValue ?? false
+                        )
+                    }
+                }
+
+                if let reqsResp = try? await engine.send([
+                    "@type": "getChatJoinRequests",
+                    "chat_id": .int(chatId),
+                    "invite_link": "",
+                    "query": "",
+                    "offset_request": .null,
+                    "limit": 20
+                ]) {
+                    var reqItems: [ChatJoinRequestItem] = []
+                    for r in (reqsResp["requests"].arrayValue ?? []) {
+                        guard let uid = r["user_id"].int64Value, uid != 0 else { continue }
+                        if usersById[uid] == nil,
+                           let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+                           let parsed = TDLibMapper.parseUser(uJson)
+                        {
+                            usersById[uid] = parsed
+                        }
+                        let u = usersById[uid]
+                        reqItems.append(
+                            ChatJoinRequestItem(
+                                userId: uid,
+                                fullName: u?.fullName ?? "User \(uid)",
+                                username: u?.username ?? "",
+                                bio: r["bio"].stringValue ?? "",
+                                avatarFileId: u?.avatarFileId,
+                                colorSlot: u?.colorSlot ?? .blue,
+                                requestedAt: Date(timeIntervalSince1970: TimeInterval(r["date"].int64Value ?? 0))
+                            )
+                        )
+                    }
+                    extras.pendingJoinRequests = reqItems
+                    extras.pendingJoinRequestsCount = max(extras.pendingJoinRequestsCount, reqItems.count)
+                }
+            }
+        }
+
+        if selectedChatId == chatId {
+            activeRichPeerExtras = extras
+        }
+    }
+
+
+}
