@@ -517,5 +517,56 @@ extension GramgramStore {
         }
     }
 
+    // MARK: Star Gifts & Gift Premium Catalog (Images 5 & 6 — #5)
 
+    public func fetchGiftCatalogAndPremiumOptions(for userId: Int64) async -> (gifts: [CatalogStarGiftOption], premiumTiers: [PremiumGiftTierOption]) {
+        // Refresh Stars balance if available
+        if let me = currentUser,
+           let txResp = try? await engine.send([
+               "@type": "getStarTransactions",
+               "owner_id": ["@type": "messageSenderUser", "user_id": .int(me.id)],
+               "subscription_id": "",
+               "direction": .null,
+               "offset": "",
+               "limit": 1
+           ]),
+           let bal = txResp["star_amount"]["star_count"].int64Value
+        {
+            ownedStarCount = bal
+        }
+
+        async let giftsReq = try? engine.send(["@type": "getAvailableGifts"])
+        async let premReq = try? engine.send(["@type": "getPremiumGiftPaymentOptions"])
+
+        let (giftsResp, premResp) = await (giftsReq, premReq)
+
+        var catalog: [CatalogStarGiftOption] = []
+        let rawGifts = giftsResp?["gifts"].arrayValue ?? []
+        for entry in rawGifts {
+            let giftNode = entry["gift"].typeName != nil ? entry["gift"] : entry
+            guard let gid = giftNode["id"].int64Value ?? Int64(giftNode["id"].stringValue ?? "0"), gid != 0 else { continue }
+            let stars = giftNode["star_count"].int64Value ?? 15
+            let upgradeStars = giftNode["upgrade_star_count"].int64Value ?? 0
+            let sticker = TDLibMapper.parseSticker(giftNode["sticker"])
+            if let st = sticker, st.fileId != 0 {
+                downloadFile(fileId: st.fileId, priority: 20)
+            }
+            let remaining = giftNode["overall_limits"]["remaining_count"].intValue ?? giftNode["remaining_count"].intValue
+            let total = giftNode["overall_limits"]["total_count"].intValue ?? giftNode["total_count"].intValue
+
+            catalog.append(
+                CatalogStarGiftOption(
+                    id: gid,
+                    starCount: stars,
+                    upgradeStarCount: upgradeStars,
+                    sticker: sticker,
+                    remainingCount: remaining,
+                    totalCount: total,
+                    isForBirthday: giftNode["is_for_birthday"].boolValue ?? false
+                )
+            )
+        }
+
+
+}
 }
