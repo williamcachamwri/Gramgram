@@ -774,6 +774,72 @@ extension GramgramStore {
         await loadRichPeerExtras(for: chatId)
     }
 
+    public func fetchChatAdminEventLog(chatId: Int64) async -> [ChatAdminEventItem] {
+        guard let resp = try? await engine.send([
+            "@type": "getChatEventLog",
+            "chat_id": .int(chatId),
+            "query": "",
+            "from_event_id": 0,
+            "limit": 60,
+            "filters": [
+                "@type": "chatEventLogFilters",
+                "message_edits": true,
+                "message_deletions": true,
+                "message_pins": true,
+                "member_joins": true,
+                "member_leaves": true,
+                "member_invites": true,
+                "member_promotions": true,
+                "member_restrictions": true,
+                "info_changes": true,
+                "setting_changes": true,
+                "invite_link_changes": true,
+                "video_chat_changes": true,
+                "forum_changes": true
+            ],
+            "user_ids": .array([])
+        ]) else {
+            return []
+        }
+
+        var items: [ChatAdminEventItem] = []
+        for ev in (resp["events"].arrayValue ?? []) {
+            let eid = ev["id"].int64Value ?? Int64(items.count + 1)
+            let actorUid = ev["member_id"]["user_id"].int64Value ?? 0
+            if actorUid != 0 && usersById[actorUid] == nil,
+               let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(actorUid)]),
+               let parsed = TDLibMapper.parseUser(uJson)
+            {
+                usersById[actorUid] = parsed
+            }
+            let actorName = usersById[actorUid]?.fullName ?? "Admin"
+            let avatarId = usersById[actorUid]?.avatarFileId
+            let ts = Date(timeIntervalSince1970: TimeInterval(ev["date"].int64Value ?? 0))
+            let action = ev["action"]
+            let actionType = (action.typeName ?? "chatEvent")
+                .replacingOccurrences(of: "chatEvent", with: "")
+                .replacing(/([a-z])([A-Z])/, with: { "\($0.1) \($0.2)" })
+            let snippet = action["message"]["content"]["text"]["text"].stringValue
+                ?? action["new_message"]["content"]["text"]["text"].stringValue
+                ?? action["old_message"]["content"]["text"]["text"].stringValue
+                ?? action["title"].stringValue
+                ?? ""
+
+            items.append(
+                ChatAdminEventItem(
+                    id: eid,
+                    actorName: actorName,
+                    actorUserId: actorUid,
+                    actorAvatarFileId: avatarId,
+                    actionSummary: actionType,
+                    detailSnippet: snippet,
+                    timestamp: ts
+                )
+            )
+        }
+        return items
+    }
+
 
 }
 }
