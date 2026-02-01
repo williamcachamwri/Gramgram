@@ -891,6 +891,87 @@ extension GramgramStore {
         }
     }
 
+    // MARK: Inline Message Translation, Voice-to-Text & Auto-Delete Timer (#8)
+
+    public func clearTranslationsForChat(_ chatId: Int64) {
+        let ids = (messagesByChatId[chatId] ?? []).map(\.id)
+        for mid in ids {
+            translatedTextByMessageId.removeValue(forKey: mid)
+        }
+    }
+
+    public func translateMessage(_ message: ChatMessage, targetLanguageCode: String? = nil) async {
+        let sourceTrimmed = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sourceTrimmed.isEmpty, !translatingMessageIds.contains(message.id) else { return }
+        if translatedTextByMessageId[message.id] != nil {
+            translatedTextByMessageId.removeValue(forKey: message.id)
+            return
+        }
+
+        translatingMessageIds.insert(message.id)
+        defer { translatingMessageIds.remove(message.id) }
+
+        let sysLang = Locale.current.language.languageCode?.identifier ?? "vi"
+        let resolvedLang = targetLanguageCode ?? sysLang
+
+        if let resp = try? await engine.send([
+            "@type": "translateText",
+            "text": [
+                "@type": "formattedText",
+                "text": .string(message.text),
+                "entities": .array([])
+            ],
+            "to_language_code": .string(resolvedLang)
+        ]),
+           let translated = resp["text"].stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !translated.isEmpty,
+           translated.caseInsensitiveCompare(sourceTrimmed) != .orderedSame
+        {
+            translatedTextByMessageId[message.id] = translated
+        }
+    }
+
+    public func transcribeVoiceOrVideoMessage(chatId: Int64, messageId: Int64) async {
+        if speechTranscriptByMessageId[messageId] != nil {
+            speechTranscriptByMessageId.removeValue(forKey: messageId)
+            return
+        }
+        guard !transcribingMessageIds.contains(messageId) else { return }
+        transcribingMessageIds.insert(messageId)
+        defer { transcribingMessageIds.remove(messageId) }
+
+        _ = try? await engine.send([
+            "@type": "recognizeSpeech",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId)
+        ])
+
+        // Poll message speech_recognition_result cleanly up to 8s
+        for _ in 0..<12 {
+            try? await Task.sleep(for: .milliseconds(650))
+            if let msgJson = try? await engine.send([
+                "@type": "getMessage",
+                "chat_id": .int(chatId),
+                "message_id": .int(messageId)
+            ]) {
+                let voiceRes = msgJson["content"]["voice_note"]["speech_recognition_result"]
+                let videoRes = msgJson["content"]["video_note"]["speech_recognition_result"]
+                let res = voiceRes != .null ? voiceRes : videoRes
+                if res.typeName == "speechRecognitionResultText" {
+                    let txt = res["text"].stringValue ?? ""
+                    speechTranscriptByMessageId[messageId] = txt.isEmpty ? "(No speech detected)" : txt
+                    return
+                } else if res.typeName == "speechRecognitionResultError" {
+                    let errMsg = res["error"]["message"].stringValue ?? "Speech recognition requires Telegram Premium."
+                    presentNativeAlert(title: "Voice-to-Text", message: errMsg)
+                    return
+                } else if let partial = res["partial_text"].stringValue, !partial.isEmpty {
+                    speechTranscriptByMessageId[messageId] = partial + "…"
+                }
+            }
+        }
+    }
+
 
 }
 }
