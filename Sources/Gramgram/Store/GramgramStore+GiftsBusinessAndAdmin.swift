@@ -972,6 +972,75 @@ extension GramgramStore {
         }
     }
 
+    public func setChatAutoDeleteTimer(chatId: Int64, seconds: Int) async {
+        let clamped = max(0, seconds)
+        let prev = activeRichPeerExtras?.autoDeleteTimeSeconds
+        if activeRichPeerExtras?.chatId == chatId {
+            activeRichPeerExtras?.autoDeleteTimeSeconds = clamped
+        }
+        do {
+            _ = try await engine.send([
+                "@type": "setChatMessageAutoDeleteTime",
+                "chat_id": .int(chatId),
+                "message_auto_delete_time": .int(Int64(clamped))
+            ])
+            await loadRichPeerExtras(for: chatId)
+        } catch {
+            if activeRichPeerExtras?.chatId == chatId, let prev {
+                activeRichPeerExtras?.autoDeleteTimeSeconds = prev
+            }
+            presentNativeAlert(
+                title: "Auto-Delete Messages",
+                message: error.message
+            )
+        }
+    }
+
+    // MARK: Owned Bot Management (`setBotName`, `setBotInfoShortDescription`, `setBotInfoDescription`, `setBotProfilePhoto`), Invite, Add to Group, Report & Stop/Block Bot
+
+    public func loadOwnedBotEditableSnapshot(botUserId: Int64) async -> OwnedBotEditableSnapshot {
+        let user = usersById[botUserId]
+        var resolvedName = user?.fullName ?? "Bot"
+        var resolvedShort = activeRichPeerExtras?.botShortDescription ?? ""
+        var resolvedDesc = activeRichPeerExtras?.botDescription ?? ""
+
+        if let nameResp = try? await engine.send([
+            "@type": "getBotName",
+            "bot_user_id": .int(botUserId),
+            "language_code": ""
+        ]), let txt = nameResp["text"].stringValue, !txt.isEmpty {
+            resolvedName = txt
+        }
+
+        if let shortResp = try? await engine.send([
+            "@type": "getBotInfoShortDescription",
+            "bot_user_id": .int(botUserId),
+            "language_code": ""
+        ]), let txt = shortResp["text"].stringValue {
+            resolvedShort = txt
+        }
+
+        if let descResp = try? await engine.send([
+            "@type": "getBotInfoDescription",
+            "bot_user_id": .int(botUserId),
+            "language_code": ""
+        ]), let txt = descResp["text"].stringValue {
+            resolvedDesc = txt
+        }
+
+        return OwnedBotEditableSnapshot(
+            botUserId: botUserId,
+            name: resolvedName,
+            username: user?.username ?? "",
+            shortDescription: resolvedShort,
+            description: resolvedDesc,
+            affiliateActive: activeRichPeerExtras?.botAffiliateProgramActive ?? false,
+            commands: activePeerFullInfo?.botCommands ?? [],
+            editCommandsLink: activeRichPeerExtras?.botEditCommandsLink,
+            editSettingsLink: activeRichPeerExtras?.botEditSettingsLink
+        )
+    }
+
 
 }
 }
