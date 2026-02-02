@@ -1295,3 +1295,71 @@ extension GramgramStore {
         await inspectPublicUsernameAndPresentOrOpen(username: first, postId: postId)
     }
 
+    private func inspectInviteLinkAndPresentOrOpen(_ inviteLink: String) async {
+        do {
+            let info = try await engine.send([
+                "@type": "checkChatInviteLink",
+                "invite_link": .string(inviteLink)
+            ])
+            harvestFilesRecursively(from: info)
+
+            let existingChatId = info["chat_id"].int64Value ?? 0
+            if existingChatId != 0 {
+                if dialogsById[existingChatId] == nil,
+                   let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(existingChatId)])
+                {
+                    ingestChat(chatJson)
+                }
+                if let d = dialogsById[existingChatId], d.isMember {
+                    selectedChatId = existingChatId
+                    return
+                }
+            }
+
+            let title = info["title"].stringValue ?? "Telegram Group"
+            let desc = info["description"].stringValue ?? ""
+            let memberCount = info["member_count"].intValue ?? 0
+            let avatarFid = info["photo"]["small"]["id"].int32Value
+            if let avatarFid { downloadFile(fileId: avatarFid, priority: 24) }
+            let typeNode = info["type"].typeName ?? ""
+            let badge: PendingJoinChatPreviewInfo.PeerBadgeKind = switch typeNode {
+            case "inviteLinkChatTypeChannel": .channel
+            case "inviteLinkChatTypeSupergroup": .supergroup
+            default: .group
+            }
+            let memberIds = info["member_user_ids"].arrayValue?.compactMap(\.int64Value) ?? []
+            for uid in memberIds.prefix(6) {
+                if usersById[uid] == nil,
+                   let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+                   let u = TDLibMapper.parseUser(uJson)
+                {
+                    usersById[uid] = u
+                    if let av = u.avatarFileId { downloadFile(fileId: av, priority: 14) }
+                }
+            }
+
+            activeJoinChatPreview = PendingJoinChatPreviewInfo(
+                id: "invite-\(inviteLink)",
+                inviteLink: inviteLink,
+                publicChatId: existingChatId != 0 ? existingChatId : nil,
+                publicUsername: nil,
+                title: title,
+                kindBadge: badge,
+                descriptionText: desc,
+                memberCount: memberCount,
+                avatarFileId: avatarFid,
+                colorSlot: .from(peerId: existingChatId != 0 ? existingChatId : Int64(abs(title.hashValue))),
+                isVerified: info["is_verified"].boolValue ?? false,
+                isScam: info["is_scam"].boolValue ?? false,
+                isFake: info["is_fake"].boolValue ?? false,
+                createsJoinRequest: info["creates_join_request"].boolValue ?? false,
+                previewMemberIds: Array(memberIds.prefix(6))
+            )
+        } catch {
+            presentNativeAlert(
+                title: "Invite Link",
+                message: error.message
+            )
+        }
+    }
+
