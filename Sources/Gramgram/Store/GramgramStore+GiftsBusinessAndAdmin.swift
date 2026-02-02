@@ -1181,6 +1181,117 @@ extension GramgramStore {
         }
     }
 
+    // MARK: `tdesktop`-Exact In-App `t.me` Link Router & Group / Supergroup / Channel Join Preview Sheet
 
-}
-}
+    public func openTelegramUsernameInApp(_ rawUsername: String) async {
+        let clean = rawUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@/ ").union(.whitespacesAndNewlines))
+        guard !clean.isEmpty else { return }
+        if let url = URL(string: "https://t.me/\(clean)") {
+            await openTelegramOrExternalURL(url)
+        }
+    }
+
+    public func openTelegramOrExternalURL(_ url: URL) async {
+        let rawAbs = url.absoluteString
+        if rawAbs.lowercased().hasPrefix("menu://") || rawAbs.lowercased().hasPrefix("start://") {
+            let clean = Self.sanitizeBotWebAppURLString(rawAbs)
+            if let sanitized = URL(string: clean), let chatId = selectedChatId {
+                let isDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                await launchBotWebApp(
+                    chatId: chatId,
+                    botUserId: dialogsById[chatId]?.peerId ?? 0,
+                    rawURL: sanitized.absoluteString,
+                    isDark: isDark
+                )
+            }
+            return
+        }
+
+        let scheme = (url.scheme ?? "").lowercased()
+        let host = (url.host ?? "").lowercased()
+
+        // 1. `tg://join?invite=...` or `tg://resolve?domain=...`
+        if scheme == "tg" {
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            if host == "join",
+               let inviteHash = comps?.queryItems?.first(where: { $0.name == "invite" })?.value,
+               !inviteHash.isEmpty
+            {
+                await inspectInviteLinkAndPresentOrOpen("https://t.me/+\(inviteHash)")
+                return
+            }
+            if host == "resolve",
+               let domain = comps?.queryItems?.first(where: { $0.name == "domain" })?.value,
+               !domain.isEmpty
+            {
+                let postId = comps?.queryItems?.first(where: { $0.name == "post" })?.value.flatMap(Int64.init)
+                await inspectPublicUsernameAndPresentOrOpen(username: domain, postId: postId)
+                return
+            }
+            NSWorkspace.shared.open(url)
+            return
+        }
+
+        // 2. `https://t.me/...` or `https://telegram.me/...`
+        guard host == "t.me" || host == "www.t.me" || host == "telegram.me" || host == "telegram.dog" else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+
+        let parts = url.pathComponents.filter { $0 != "/" && !$0.isEmpty }
+        guard let first = parts.first else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+
+        // Invite links: `t.me/+HASH` or `t.me/joinchat/HASH`
+        if first.hasPrefix("+") {
+            await inspectInviteLinkAndPresentOrOpen(url.absoluteString)
+            return
+        }
+        if first.lowercased() == "joinchat", parts.count >= 2 {
+            await inspectInviteLinkAndPresentOrOpen(url.absoluteString)
+            return
+        }
+
+        // Skip special system paths (`addstickers`, `addemoji`, `giftcode`, `iv`, `proxy`, `socks`, `share`)
+        let lowerFirst = first.lowercased()
+        if ["iv", "proxy", "socks", "share", "boost"].contains(lowerFirst) {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        if lowerFirst == "addstickers" || lowerFirst == "addemoji", parts.count >= 2 {
+            if let setResp = try? await engine.send(["@type": "searchStickerSet", "name": .string(parts[1])]),
+               let setId = setResp["id"].int64Value, setId != 0
+            {
+                presentStickerSetPreview(setId: setId)
+                return
+            }
+        }
+
+        // Direct-link Mini Apps: `t.me/<bot>/<short_name>?startapp=...` or `t.me/<bot>?startapp=...`
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let startAppParam = comps?.queryItems?.first(where: { $0.name == "startapp" || $0.name == "startattach" })?.value
+        if parts.count == 2 && Int64(parts[1]) == nil {
+            if await launchDirectLinkMiniApp(
+                botUsername: first,
+                appShortName: parts[1],
+                startParameter: startAppParam ?? ""
+            ) {
+                return
+            }
+        } else if let startAppParam {
+            if await launchDirectLinkMiniApp(
+                botUsername: first,
+                appShortName: nil,
+                startParameter: startAppParam
+            ) {
+                return
+            }
+        }
+
+        // Public peer link: `t.me/<username>` or `t.me/<username>/<msgId>`
+        let postId: Int64? = parts.count >= 2 ? Int64(parts[parts.count - 1]) : nil
+        await inspectPublicUsernameAndPresentOrOpen(username: first, postId: postId)
+    }
+
