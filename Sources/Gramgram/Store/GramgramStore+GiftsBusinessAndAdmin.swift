@@ -1102,6 +1102,85 @@ extension GramgramStore {
         }
     }
 
+    public func openBotFatherInApp(initialCommand: String? = "/mybots") async {
+        manageBotTargetUserId = nil
+        if let pub = try? await engine.send([
+            "@type": "searchPublicChat",
+            "username": "BotFather"
+        ]), let cid = pub["id"].int64Value {
+            ingestChat(pub)
+            selectedChatId = cid
+            if let initialCommand, !initialCommand.isEmpty {
+                await sendText(initialCommand, chatId: cid)
+            }
+        }
+    }
+
+    public func addBotToGroupOrChannel(botUserId: Int64, targetChatId: Int64) async throws {
+        _ = try await engine.send([
+            "@type": "addChatMember",
+            "chat_id": .int(targetChatId),
+            "user_id": .int(botUserId),
+            "forward_limit": 0
+        ])
+        selectedChatId = targetChatId
+    }
+
+    public func stopAndBlockBot(botUserId: Int64, chatId: Int64, currentlyBlocked: Bool) async {
+        do {
+            try await setSenderBlocked(id: botUserId, isChat: false, isBlocked: !currentlyBlocked)
+            if currentlyBlocked {
+                // Restart bot cleanly when unblocking
+                await sendText("/start", chatId: chatId)
+            }
+            await loadActivePeerFullInfo(for: chatId)
+        } catch {
+            presentNativeAlert(title: "Bot Action Failed", message: error.localizedDescription)
+        }
+    }
+
+    public func submitChatReport(chatId: Int64, reasonKeywords: [String], comment: String) async throws {
+        let initial = try await engine.send([
+            "@type": "reportChat",
+            "chat_id": .int(chatId),
+            "option_id": "",
+            "message_ids": .array([]),
+            "text": .string(comment)
+        ])
+
+        if initial.typeName == "reportChatResultOptionRequired",
+           let options = initial["options"].arrayValue,
+           !options.isEmpty
+        {
+            let matched = options.first { opt in
+                let label = (opt["text"].stringValue ?? "").lowercased()
+                return reasonKeywords.contains { label.contains($0.lowercased()) }
+            } ?? options.first
+
+            if let optionId = matched?["id"].stringValue {
+                let step2 = try await engine.send([
+                    "@type": "reportChat",
+                    "chat_id": .int(chatId),
+                    "option_id": .string(optionId),
+                    "message_ids": .array([]),
+                    "text": .string(comment)
+                ])
+                if step2.typeName == "reportChatResultOptionRequired",
+                   let subOpts = step2["options"].arrayValue,
+                   let firstSubId = subOpts.first?["id"].stringValue
+                {
+                    _ = try? await engine.send([
+                        "@type": "reportChat",
+                        "chat_id": .int(chatId),
+                        "option_id": .string(firstSubId),
+                        "message_ids": .array([]),
+                        "text": .string(comment)
+                    ])
+                }
+            }
+        }
+    }
+
 
 }
 }
