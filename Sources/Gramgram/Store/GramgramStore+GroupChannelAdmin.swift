@@ -208,5 +208,174 @@ extension GramgramStore {
     }
 
     /// Loads the complete authoritative snapshot of a Basic Group, Supergroup, or Channel for `ManageGroupAndChannelSheetView`.
+    public func loadManagedPeerChatSnapshot(chatId: Int64) async -> ManagedPeerChatSnapshot? {
+        if dialogsById[chatId] == nil {
+            if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
+                ingestChat(chatJson)
+            }
+        }
+        guard let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]),
+              let dialog = dialogsById[chatId]
+        else {
+            return nil
+        }
+
+        let permsNode = chatJson["permissions"]
+        let perms = Self.parseChatPermissions(permsNode)
+        let hasProtected = chatJson["has_protected_content"].boolValue ?? false
+        let reactionsMode = Self.parseReactionsMode(chatJson["available_reactions"])
+
+        var descText = ""
+        var isPublic = false
+        var username = ""
+        var primaryLink = ""
+        var isAllHistoryAvailable = true
+        var isForum = dialog.isForum
+        var joinByRequest = false
+        var signMessages = false
+        var showMessageSender = false
+        var slowMode = dialog.slowModeDelaySeconds
+        var linkedChatId: Int64? = dialog.linkedDiscussionChatId
+        var memberCount = 1
+        var adminCount = 1
+        var bannedCount = 0
+
+        var isCreator = false
+        var canChangeInfo = false
+        var canInviteUsers = false
+        var canRestrictMembers = false
+        var canPromoteMembers = false
+
+        if let sgId = dialog.supergroupId {
+            let sg = (try? await engine.send(["@type": "getSupergroup", "supergroup_id": .int(sgId)])) ?? supergroupsById[sgId] ?? .null
+            if sg != .null {
+                supergroupsById[sgId] = sg
+            }
+            let full = (try? await engine.send(["@type": "getSupergroupFullInfo", "supergroup_id": .int(sgId)])) ?? .null
+
+            let uname = sg["usernames"]["editable_username"].stringValue
+                ?? sg["usernames"]["active_usernames"].arrayValue?.first?.stringValue
+                ?? ""
+            username = uname
+            isPublic = !uname.isEmpty
+            isForum = sg["is_forum"].boolValue ?? isForum
+            joinByRequest = sg["join_by_request"].boolValue ?? false
+            signMessages = sg["sign_messages"].boolValue ?? false
+            showMessageSender = sg["show_message_sender"].boolValue ?? false
+
+            descText = full["description"].stringValue ?? ""
+            primaryLink = full["invite_link"]["invite_link"].stringValue ?? ""
+            isAllHistoryAvailable = full["is_all_history_available"].boolValue ?? true
+            slowMode = full["slow_mode_delay"].intValue ?? slowMode
+            let rawLinked = full["linked_chat_id"].int64Value ?? 0
+            linkedChatId = rawLinked != 0 ? rawLinked : nil
+            memberCount = max(1, full["member_count"].intValue ?? sg["member_count"].intValue ?? 1)
+            adminCount = max(1, full["administrator_count"].intValue ?? 1)
+            bannedCount = max(0, full["banned_count"].intValue ?? 0) + max(0, full["restricted_count"].intValue ?? 0)
+
+            let status = sg["status"]
+            switch status.typeName {
+            case "chatMemberStatusCreator":
+                isCreator = true
+                canChangeInfo = true
+                canInviteUsers = true
+                canRestrictMembers = true
+                canPromoteMembers = true
+            case "chatMemberStatusAdministrator":
+                let rights = status["rights"]
+                canChangeInfo = rights["can_change_info"].boolValue ?? false
+                canInviteUsers = rights["can_invite_users"].boolValue ?? false
+                canRestrictMembers = rights["can_restrict_members"].boolValue ?? false
+                canPromoteMembers = rights["can_promote_members"].boolValue ?? false
+            default:
+                canInviteUsers = perms.canInviteUsers
+                canChangeInfo = perms.canChangeInfo
+            }
+        } else if let bgId = dialog.basicGroupId {
+            let bg = (try? await engine.send(["@type": "getBasicGroup", "basic_group_id": .int(bgId)])) ?? basicGroupsById[bgId] ?? .null
+            if bg != .null {
+                basicGroupsById[bgId] = bg
+            }
+            let full = (try? await engine.send(["@type": "getBasicGroupFullInfo", "basic_group_id": .int(bgId)])) ?? .null
+            descText = full["description"].stringValue ?? ""
+            primaryLink = full["invite_link"]["invite_link"].stringValue ?? ""
+            let membersArr = full["members"].arrayValue ?? []
+            memberCount = max(1, bg["member_count"].intValue ?? membersArr.count)
+            adminCount = max(
+                1,
+                membersArr.count { m in
+                    let t = m["status"]["@type"].stringValue ?? ""
+                    return t == "chatMemberStatusCreator" || t == "chatMemberStatusAdministrator"
+                }
+            )
+
+            let status = bg["status"]
+            switch status.typeName {
+            case "chatMemberStatusCreator":
+                isCreator = true
+                canChangeInfo = true
+                canInviteUsers = true
+                canRestrictMembers = true
+                canPromoteMembers = true
+            case "chatMemberStatusAdministrator":
+                let rights = status["rights"]
+                canChangeInfo = rights["can_change_info"].boolValue ?? true
+                canInviteUsers = rights["can_invite_users"].boolValue ?? true
+                canRestrictMembers = rights["can_restrict_members"].boolValue ?? true
+                canPromoteMembers = rights["can_promote_members"].boolValue ?? false
+            default:
+                canInviteUsers = perms.canInviteUsers
+                canChangeInfo = perms.canChangeInfo
+            }
+        }
+
+        if primaryLink.isEmpty && canInviteUsers {
+            if let created = try? await engine.send([
+                "@type": "createChatInviteLink",
+                "chat_id": .int(chatId),
+                "name": "",
+                "expiration_date": 0,
+                "member_limit": 0,
+                "creates_join_request": false
+            ]), let link = created["invite_link"].stringValue {
+                primaryLink = link
+            }
+        }
+
+        return ManagedPeerChatSnapshot(
+            chatId: chatId,
+            kind: dialog.kind,
+            isBasicGroup: dialog.basicGroupId != nil && dialog.supergroupId == nil,
+            supergroupId: dialog.supergroupId,
+            basicGroupId: dialog.basicGroupId,
+            title: dialog.title,
+            descriptionText: descText,
+            avatarFileId: dialog.avatarFileId,
+            colorSlot: dialog.colorSlot,
+            isPublic: isPublic,
+            publicUsername: username,
+            primaryInviteLink: primaryLink,
+            isAllHistoryAvailable: isAllHistoryAvailable,
+            isForum: isForum,
+            joinByRequest: joinByRequest,
+            hasProtectedContent: hasProtected,
+            signMessages: signMessages,
+            showMessageSender: showMessageSender,
+            slowModeSeconds: slowMode,
+            linkedDiscussionChatId: linkedChatId,
+            reactionsMode: reactionsMode,
+            permissions: perms,
+            memberCount: memberCount,
+            adminCount: adminCount,
+            bannedCount: bannedCount,
+            isCreator: isCreator,
+            canChangeInfo: canChangeInfo,
+            canInviteUsers: canInviteUsers,
+            canRestrictMembers: canRestrictMembers,
+            canPromoteMembers: canPromoteMembers,
+            canDeleteChat: isCreator
+        )
+    }
+
 
 }
