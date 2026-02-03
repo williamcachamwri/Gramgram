@@ -82,5 +82,47 @@ public struct EditableAdminRightsState: Equatable, Sendable {
     public var canPinMessages: Bool = true
     public var canManageTopics: Bool = true
     public var canPromoteMembers: Bool = false
+    public var canManageVideoChats: Bool = true
+    public var isAnonymous: Bool = false
+    public var customTitle: String = ""
+}
+
+public struct ManagedChatMemberRow: Identifiable, Equatable, Sendable {
+    public enum RoleKind: Equatable, Sendable {
+        case creator(customTitle: String, isAnonymous: Bool)
+        case administrator(rights: EditableAdminRightsState)
+        case member
+        case restricted
+        case banned
+    }
+
+    public let userId: Int64
+    public var fullName: String
+    public var username: String
+    public var avatarFileId: Int32?
+    public var colorSlot: PeerColorSlot
+    public var presenceSubtitle: String
+    public var isOnline: Bool
+    public var isBot: Bool
+    public var joinedAt: Date?
+    public var role: RoleKind
+
+    public var id: Int64 { userId }
+
+    public var roleBadge: String? {
+        switch role {
+        case .creator(let title, _):
+            return title.isEmpty ? "Owner" : title
+        case .administrator(let r):
+            return r.customTitle.isEmpty ? "Admin" : r.customTitle
+        case .restricted:
+            return "Restricted"
+        case .banned:
+            return "Removed"
+        case .member:
+            return nil
+        }
+    }
+
 
 }
