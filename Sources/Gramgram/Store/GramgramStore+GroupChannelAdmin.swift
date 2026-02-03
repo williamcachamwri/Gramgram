@@ -377,5 +377,70 @@ extension GramgramStore {
         )
     }
 
+    // MARK: - Seamless `tdesktop` Basic Group -> Supergroup Upgrade (`upgradeBasicGroupChatToSupergroupChat`)
+
+    /// Automatically upgrades a Basic Group to a Supergroup when toggling features that require Supergroup architecture
+    /// (Public `@username`, Visible/Hidden History, Forum Topics, Join-by-Request, Slow Mode), keeping `selectedChatId`
+    /// and `managePeerChatTarget` seamlessly synchronized.
+    public func ensureSupergroupForAdvancedFeature(chatId: Int64) async throws -> (chatId: Int64, supergroupId: Int64) {
+        if let sgId = dialogsById[chatId]?.supergroupId {
+            return (chatId, sgId)
+        }
+        let upgradedChat = try await engine.send([
+            "@type": "upgradeBasicGroupChatToSupergroupChat",
+            "chat_id": .int(chatId)
+        ])
+        ingestChat(upgradedChat)
+        guard let newChatId = upgradedChat["id"].int64Value,
+              let newSgId = dialogsById[newChatId]?.supergroupId ?? upgradedChat["type"]["supergroup_id"].int64Value
+        else {
+            throw TDLibError(code: 500, message: "Could not upgrade group to supergroup.")
+        }
+        if selectedChatId == chatId {
+            selectedChatId = newChatId
+        }
+        if var target = managePeerChatTarget, target.chatId == chatId {
+            target.chatId = newChatId
+            managePeerChatTarget = target
+        }
+        await loadActivePeerFullInfo(for: newChatId)
+        await loadRichPeerExtras(for: newChatId)
+        return (newChatId, newSgId)
+    }
+
+    // MARK: - Overview Mutations (Photo, Title, Description, Public Username, History, Topics, Join Request, Sign, Linked Group, Reactions, Delete)
+
+    public func updateGroupOrChannelPhoto(chatId: Int64, imageURL: URL?) async throws {
+        if let imageURL {
+            var staged = try Self.stageUploadFile(imageURL)
+            staged = try Self.transcodePhotoIfExceedingTelegramLimit(
+                staged,
+                maxDimension: 1280,
+                maxBytes: 8_000_000,
+                forceJPEG: true
+            )
+            _ = try await engine.send([
+                "@type": "setChatPhoto",
+                "chat_id": .int(chatId),
+                "photo": [
+                    "@type": "inputChatPhotoStatic",
+                    "photo": [
+                        "@type": "inputFileLocal",
+                        "path": .string(staged.path(percentEncoded: false))
+                    ]
+                ]
+            ])
+        } else {
+            _ = try await engine.send([
+                "@type": "setChatPhoto",
+                "chat_id": .int(chatId),
+                "photo": .null
+            ])
+        }
+        if let refreshed = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
+            ingestChat(refreshed)
+        }
+    }
+
 
 }
