@@ -166,5 +166,47 @@ public struct ManagedPeerChatSnapshot: Equatable, Sendable {
     public var memberCount: Int
     public var adminCount: Int
     public var bannedCount: Int
+    public var isCreator: Bool
+    public var canChangeInfo: Bool
+    public var canInviteUsers: Bool
+    public var canRestrictMembers: Bool
+    public var canPromoteMembers: Bool
+    public var canDeleteChat: Bool
+}
+
+public enum UsernameAvailabilityResult: Equatable, Sendable {
+    case idle
+    case checking
+    case available
+    case occupied
+    case invalid(String)
+}
+
+// MARK: - 2. GramgramStore Full Group, Supergroup & Channel Administration Engine
+
+extension GramgramStore {
+
+    /// Returns whether the signed-in user can manage settings, permissions, members, or admins of `dialog`.
+    public func canManageGroupOrChannel(_ dialog: DialogSummary) -> Bool {
+        guard dialog.kind.isGroupOrChannel else { return false }
+        if activeRichPeerExtras?.chatId == dialog.id && activeRichPeerExtras?.isAdminOrCreator == true {
+            return true
+        }
+        if let sgId = dialog.supergroupId, let sg = supergroupsById[sgId] {
+            let statusType = sg["status"]["@type"].stringValue ?? ""
+            if statusType == "chatMemberStatusCreator" || statusType == "chatMemberStatusAdministrator" {
+                return true
+            }
+        }
+        if let bgId = dialog.basicGroupId, let bg = basicGroupsById[bgId] {
+            let statusType = bg["status"]["@type"].stringValue ?? ""
+            if statusType == "chatMemberStatusCreator" || statusType == "chatMemberStatusAdministrator" {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Loads the complete authoritative snapshot of a Basic Group, Supergroup, or Channel for `ManageGroupAndChannelSheetView`.
 
 }
