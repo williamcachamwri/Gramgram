@@ -124,5 +124,47 @@ public struct ManagedChatMemberRow: Identifiable, Equatable, Sendable {
         }
     }
 
+    public var isAdminOrCreator: Bool {
+        switch role {
+        case .creator, .administrator: true
+        default: false
+        }
+    }
+}
+
+public enum ChatReactionsAvailabilityMode: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case all = "All Reactions"
+    case curated = "Standard Set"
+    case none = "Disabled"
+
+    public var id: String { rawValue }
+}
+
+public struct ManagedPeerChatSnapshot: Equatable, Sendable {
+    public var chatId: Int64
+    public var kind: PeerKind
+    public var isBasicGroup: Bool
+    public var supergroupId: Int64?
+    public var basicGroupId: Int64?
+    public var title: String
+    public var descriptionText: String
+    public var avatarFileId: Int32?
+    public var colorSlot: PeerColorSlot
+    public var isPublic: Bool
+    public var publicUsername: String
+    public var primaryInviteLink: String
+    public var isAllHistoryAvailable: Bool
+    public var isForum: Bool
+    public var joinByRequest: Bool
+    public var hasProtectedContent: Bool
+    public var signMessages: Bool
+    public var showMessageSender: Bool
+    public var slowModeSeconds: Int
+    public var linkedDiscussionChatId: Int64?
+    public var reactionsMode: ChatReactionsAvailabilityMode
+    public var permissions: EditableChatPermissionsState
+    public var memberCount: Int
+    public var adminCount: Int
+    public var bannedCount: Int
 
 }
