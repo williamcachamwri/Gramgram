@@ -442,5 +442,62 @@ extension GramgramStore {
         }
     }
 
+    public func checkPeerUsernameAvailability(chatId: Int64, username: String) async -> UsernameAvailabilityResult {
+        let clean = username.trimmingCharacters(in: CharacterSet(charactersIn: "@ \t\n"))
+        guard !clean.isEmpty else { return .idle }
+        if clean.count < 5 {
+            return .invalid("Username must have at least 5 characters.")
+        }
+        let validChars = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
+        if clean.unicodeScalars.contains(where: { !validChars.contains($0) }) {
+            return .invalid("Use only a–z, 0–9, and underscores.")
+        }
 
+        // For basic groups not yet upgraded, check against chat_id = 0 or supergroup target
+        let checkTargetChatId: Int64 = dialogsById[chatId]?.supergroupId != nil ? chatId : 0
+        do {
+            let res = try await engine.send([
+                "@type": "checkChatUsername",
+                "chat_id": .int(checkTargetChatId),
+                "username": .string(clean)
+            ])
+            switch res.typeName {
+            case "checkChatUsernameResultOk":
+                return .available
+            case "checkChatUsernameResultUsernameOccupied":
+                return .occupied
+            case "checkChatUsernameResultUsernameInvalid":
+                return .invalid("Invalid username format.")
+            case "checkChatUsernameResultUsernamePurchasable":
+                return .invalid("Collectible username on Fragment.")
+            case "checkChatUsernameResultPublicChatsTooMany":
+                return .invalid("You manage too many public groups/channels.")
+            default:
+                return .invalid("Unavailable.")
+            }
+        } catch {
+            return .invalid(error.message)
+        }
+    }
+
+    /// Saves Overview edits atomically (auto-upgrading Basic Group to Supergroup if Public Username, Forum Topics,
+    /// Join-by-Request, or History Visibility is customized). Returns the final `chatId`.
+    @discardableResult
+    public func saveManagedPeerOverview(
+        original: ManagedPeerChatSnapshot,
+        title: String,
+        descriptionText: String,
+        isPublic: Bool,
+        publicUsername: String,
+        isAllHistoryAvailable: Bool,
+        isForum: Bool,
+        joinByRequest: Bool,
+        hasProtectedContent: Bool,
+        signMessages: Bool,
+        showMessageSender: Bool,
+        linkedDiscussionChatId: Int64?,
+        reactionsMode: ChatReactionsAvailabilityMode
+    ) async throws -> Int64 {
+
+}
 }
