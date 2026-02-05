@@ -911,5 +911,51 @@ extension GramgramStore {
         )
     }
 
+    public func revokeChatInviteLink(chatId: Int64, inviteLink: String) async throws {
+        _ = try await engine.send([
+            "@type": "revokeChatInviteLink",
+            "chat_id": .int(chatId),
+            "invite_link": .string(inviteLink)
+        ])
+        await loadRichPeerExtras(for: chatId)
+    }
+
+    public func deleteOwnedGroupOrChannelForEveryone(chatId: Int64) async throws {
+        _ = try await engine.send([
+            "@type": "deleteChat",
+            "chat_id": .int(chatId)
+        ])
+        managePeerChatTarget = nil
+        dialogsById.removeValue(forKey: chatId)
+        messagesByChatId.removeValue(forKey: chatId)
+        if selectedChatId == chatId {
+            selectedChatId = nil
+        }
+        rebuildFilteredDialogs()
+    }
+
+    /// Eligible groups owned/administered by the user that can be linked as a Channel's Discussion Group (`getSuitableDiscussionChats`).
+    public func fetchSuitableDiscussionGroups() async -> [DialogSummary] {
+        var result: [DialogSummary] = []
+        if let resp = try? await engine.send(["@type": "getSuitableDiscussionChats"]),
+           let cids = resp["chat_ids"].arrayValue?.compactMap(\.int64Value)
+        {
+            for cid in cids {
+                if dialogsById[cid] == nil,
+                   let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cid)])
+                {
+                    ingestChatWithoutRebuild(chatJson)
+                }
+                if let d = dialogsById[cid] {
+                    result.append(d)
+                }
+            }
+        }
+        if result.isEmpty {
+            result = dialogs.filter { ($0.kind == .supergroup || $0.kind == .basicGroup) && canManageGroupOrChannel($0) }
+        }
+        return result
+    }
+
 
 }
