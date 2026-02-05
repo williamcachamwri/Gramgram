@@ -719,5 +719,65 @@ extension GramgramStore {
         return []
     }
 
+    private func hydrateChatMemberNodes(_ rawMembers: [TDJSON]) async -> [ManagedChatMemberRow] {
+        var rows: [ManagedChatMemberRow] = []
+        rows.reserveCapacity(rawMembers.count)
+
+        for member in rawMembers {
+            let memberIdNode = member["member_id"]
+            guard let uid = memberIdNode["user_id"].int64Value, uid != 0 else { continue }
+            if usersById[uid] == nil,
+               let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+               let parsed = TDLibMapper.parseUser(uJson)
+            {
+                usersById[uid] = parsed
+                if let av = parsed.avatarFileId {
+                    downloadFile(fileId: av, priority: 12)
+                }
+            }
+            guard let user = usersById[uid] else { continue }
+            let joinedTs = member["joined_chat_date"].int64Value ?? 0
+            let statusNode = member["status"]
+            let role = Self.parseMemberRole(statusNode)
+
+            rows.append(
+                ManagedChatMemberRow(
+                    userId: uid,
+                    fullName: user.fullName,
+                    username: user.username,
+                    avatarFileId: user.avatarFileId,
+                    colorSlot: user.colorSlot,
+                    presenceSubtitle: user.isBot ? "bot" : user.presence.subtitle,
+                    isOnline: user.presence.isOnlineIndicatorVisible,
+                    isBot: user.isBot,
+                    joinedAt: joinedTs > 0 ? Date(timeIntervalSince1970: TimeInterval(joinedTs)) : nil,
+                    role: role
+                )
+            )
+        }
+        return rows
+    }
+
+    public func addMembersToGroupOrChannel(chatId: Int64, userIds: [Int64]) async throws {
+        guard !userIds.isEmpty else { return }
+        if userIds.count == 1, let single = userIds.first {
+            _ = try await engine.send([
+                "@type": "addChatMember",
+                "chat_id": .int(chatId),
+                "user_id": .int(single),
+                "forward_limit": 50
+            ])
+        } else {
+            _ = try await engine.send([
+                "@type": "addChatMembers",
+                "chat_id": .int(chatId),
+                "user_ids": .array(userIds.map { .int($0) })
+            ])
+        }
+        await loadActivePeerFullInfo(for: chatId)
+        await loadRichPeerExtras(for: chatId)
+    }
+
+    @discardableResult
 
 }
