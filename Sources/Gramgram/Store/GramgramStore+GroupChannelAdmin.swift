@@ -957,5 +957,57 @@ extension GramgramStore {
         return result
     }
 
+    // MARK: - Static Parsers & Encoders
+
+    private static func parseChatPermissions(_ node: TDJSON) -> EditableChatPermissionsState {
+        guard node != .null else { return EditableChatPermissionsState() }
+        return EditableChatPermissionsState(
+            canSendBasicMessages: node["can_send_basic_messages"].boolValue ?? true,
+            canSendPhotos: node["can_send_photos"].boolValue ?? true,
+            canSendVideos: node["can_send_videos"].boolValue ?? true,
+            canSendAudiosAndVoice: (node["can_send_audios"].boolValue ?? true) && (node["can_send_voice_notes"].boolValue ?? true),
+            canSendDocuments: node["can_send_documents"].boolValue ?? true,
+            canSendOtherMessages: node["can_send_other_messages"].boolValue ?? true,
+            canAddLinkPreviews: node["can_add_link_previews"].boolValue ?? true,
+            canSendPolls: node["can_send_polls"].boolValue ?? true,
+            canInviteUsers: node["can_invite_users"].boolValue ?? true,
+            canPinMessages: node["can_pin_messages"].boolValue ?? false,
+            canManageTopics: node["can_manage_topics"].boolValue ?? false,
+            canChangeInfo: node["can_change_info"].boolValue ?? false
+        )
+    }
+
+    private static func encodeChatPermissions(_ p: EditableChatPermissionsState) -> TDJSON {
+        [
+            "@type": "chatPermissions",
+            "can_send_basic_messages": .bool(p.canSendBasicMessages),
+            "can_send_audios": .bool(p.canSendAudiosAndVoice),
+            "can_send_documents": .bool(p.canSendDocuments),
+            "can_send_photos": .bool(p.canSendPhotos),
+            "can_send_videos": .bool(p.canSendVideos),
+            "can_send_video_notes": .bool(p.canSendAudiosAndVoice),
+            "can_send_voice_notes": .bool(p.canSendAudiosAndVoice),
+            "can_send_polls": .bool(p.canSendPolls),
+            "can_send_other_messages": .bool(p.canSendOtherMessages),
+            "can_add_link_previews": .bool(p.canAddLinkPreviews),
+            "can_change_info": .bool(p.canChangeInfo),
+            "can_invite_users": .bool(p.canInviteUsers),
+            "can_pin_messages": .bool(p.canPinMessages),
+            "can_create_topics": .bool(p.canManageTopics)
+        ]
+    }
+
+    private static func parseReactionsMode(_ node: TDJSON) -> ChatReactionsAvailabilityMode {
+        switch node.typeName {
+        case "chatAvailableReactionsAll":
+            return .all
+        case "chatAvailableReactionsSome":
+            let count = node["reactions"].arrayValue?.count ?? 0
+            return count == 0 ? .none : .curated
+        default:
+            return .all
+        }
+    }
+
 
 }
