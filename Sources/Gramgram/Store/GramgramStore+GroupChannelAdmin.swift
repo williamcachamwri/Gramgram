@@ -1009,5 +1009,38 @@ extension GramgramStore {
         }
     }
 
-
+    private static func parseMemberRole(_ statusNode: TDJSON) -> ManagedChatMemberRow.RoleKind {
+        switch statusNode.typeName {
+        case "chatMemberStatusCreator":
+            return .creator(
+                customTitle: statusNode["custom_title"].stringValue ?? "",
+                isAnonymous: statusNode["is_anonymous"].boolValue ?? false
+            )
+        case "chatMemberStatusAdministrator":
+            let r = statusNode["rights"]
+            return .administrator(
+                rights: EditableAdminRightsState(
+                    canManageChat: r["can_manage_chat"].boolValue ?? true,
+                    canChangeInfo: r["can_change_info"].boolValue ?? false,
+                    canPostMessages: r["can_post_messages"].boolValue ?? true,
+                    canEditMessages: r["can_edit_messages"].boolValue ?? true,
+                    canDeleteMessages: r["can_delete_messages"].boolValue ?? true,
+                    canInviteUsers: r["can_invite_users"].boolValue ?? true,
+                    canRestrictMembers: r["can_restrict_members"].boolValue ?? true,
+                    canPinMessages: r["can_pin_messages"].boolValue ?? true,
+                    canManageTopics: r["can_manage_topics"].boolValue ?? false,
+                    canPromoteMembers: r["can_promote_members"].boolValue ?? false,
+                    canManageVideoChats: r["can_manage_video_chats"].boolValue ?? true,
+                    isAnonymous: r["is_anonymous"].boolValue ?? false,
+                    customTitle: statusNode["custom_title"].stringValue ?? ""
+                )
+            )
+        case "chatMemberStatusRestricted":
+            return .restricted
+        case "chatMemberStatusBanned":
+            return .banned
+        default:
+            return .member
+        }
+    }
 }
