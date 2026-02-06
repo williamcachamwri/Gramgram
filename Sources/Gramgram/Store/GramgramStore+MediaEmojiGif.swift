@@ -230,5 +230,50 @@ extension GramgramStore {
         }
     }
 
+    private func resolveGifInlineBotUserId() async -> Int64? {
+        if let cachedGifBotUserId {
+            return cachedGifBotUserId
+        }
+        guard let chatResp = try? await engine.send([
+            "@type": "searchPublicChat",
+            "username": "gif"
+        ]) else {
+            return nil
+        }
+        let botUserId = chatResp["type"]["user_id"].int64Value ?? chatResp["id"].int64Value
+        if let botUserId, botUserId > 0 {
+            cachedGifBotUserId = botUserId
+            return botUserId
+        }
+        return nil
+    }
 
+    /// Queries Telegram's live `@gif` inline bot (`searchPublicChat("gif")` + `getInlineQueryResults`)
+    /// for any native emoji (e.g. `"😂"`, `"🔥"`, `"❤️"`) or keyword, returning real looping MP4/GIF animations.
+    @discardableResult
+    public func searchInlineGifs(queryOrEmoji: String, offset: String = "") async -> [InlineGifResult] {
+        guard authState.isReady else { return [] }
+        isSearchingInlineGifs = true
+        defer { isSearchingInlineGifs = false }
+
+        guard let botUserId = await resolveGifInlineBotUserId() else {
+            return []
+        }
+
+        let contextChatId = selectedChatId ?? currentUser?.id ?? 0
+        guard let resp = try? await engine.send([
+            "@type": "getInlineQueryResults",
+            "bot_user_id": .int(botUserId),
+            "chat_id": .int(contextChatId),
+            "query": .string(queryOrEmoji.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "offset": .string(offset)
+        ]) else {
+            return []
+        }
+
+        harvestFilesRecursively(from: resp)
+        let queryId = resp["inline_query_id"].int64Value ?? 0
+        let rawResults = resp["results"].arrayValue ?? []
+
+}
 }
