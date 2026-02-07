@@ -470,5 +470,50 @@ extension GramgramStore {
     }
 
     /// Sends a local GIF / MP4 file as a looping animation (`inputMessageAnimation`).
+    public func sendAnimationFile(url: URL, chatId: Int64? = nil, caption: String = "") async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        guard let stagedURL = try? Self.stageUploadFile(url) else {
+            presentNativeAlert(title: "Cannot Send GIF", message: "Unable to read \(url.lastPathComponent).")
+            return
+        }
+        do {
+            let sent = try await engine.send([
+                "@type": "sendMessage",
+                "chat_id": .int(targetChatId),
+                "input_message_content": [
+                    "@type": "inputMessageAnimation",
+                    "animation": [
+                        "@type": "inputAnimation",
+                        "animation": [
+                            "@type": "inputFileLocal",
+                            "path": .string(stagedURL.path(percentEncoded: false))
+                        ],
+                        "added_sticker_file_ids": .array([]),
+                        "duration": 0,
+                        "width": 0,
+                        "height": 0
+                    ],
+                    "caption": [
+                        "@type": "formattedText",
+                        "text": .string(caption),
+                        "entities": .array([])
+                    ],
+                    "show_caption_above_media": false,
+                    "has_spoiler": false
+                ]
+            ])
+            if let parsed = parseMessage(sent) {
+                upsertMessage(parsed)
+                if targetChatId == selectedChatId {
+                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+            presentNativeAlert(title: "Cannot Send GIF", message: error.message)
+        }
+    }
+
 
 }
