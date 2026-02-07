@@ -386,5 +386,89 @@ extension GramgramStore {
     }
 
     /// Alias for `sendInlineGif` matching `sendInlineGifResult` callers.
+    public func sendInlineGifResult(_ result: InlineGifResult, chatId: Int64? = nil) async {
+        await sendInlineGif(result, chatId: chatId)
+    }
+
+    /// Sends a saved or downloaded animation (`inputMessageAnimation`) by TDLib `fileId` or `remoteFileId`.
+    public func sendAnimation(
+        fileId: Int32,
+        remoteFileId: String? = nil,
+        width: Int = 320,
+        height: Int = 240,
+        duration: Int = 0,
+        chatId: Int64? = nil,
+        caption: String = ""
+    ) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+
+        let inputAnimationFile: TDJSON = if let remoteFileId, remoteFileId.isEmpty == false {
+            ["@type": "inputFileRemote", "id": .string(remoteFileId)]
+        } else if fileId > 0, let knownRemote = fileStates[fileId]?.remoteId, knownRemote.isEmpty == false {
+            ["@type": "inputFileRemote", "id": .string(knownRemote)]
+        } else if fileId > 0 {
+            ["@type": "inputFileId", "id": .int(Int64(fileId))]
+        } else {
+            .null
+        }
+        guard inputAnimationFile != .null else { return }
+
+        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
+
+        var req: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(targetChatId),
+            "input_message_content": [
+                "@type": "inputMessageAnimation",
+                "animation": [
+                    "@type": "inputAnimation",
+                    "animation": inputAnimationFile,
+                    "added_sticker_file_ids": .array([]),
+                    "duration": .int(Int64(max(duration, 0))),
+                    "width": .int(Int64(max(width, 1))),
+                    "height": .int(Int64(max(height, 1)))
+                ],
+                "caption": [
+                    "@type": "formattedText",
+                    "text": .string(caption),
+                    "entities": .array([])
+                ],
+                "show_caption_above_media": false,
+                "has_spoiler": false
+            ]
+        ]
+        if let activeTopicId {
+            req["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(activeTopicId)
+            ]
+        }
+        let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
+
+        do {
+            let sent = try await engine.send(req)
+            if let parsed = parseMessage(sent) {
+                upsertMessage(parsed)
+                if targetChatId == selectedChatId {
+                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+            presentNativeAlert(title: "Cannot Send GIF", message: error.message)
+        }
+    }
+
+    /// Sends a local GIF / MP4 file as a looping animation (`inputMessageAnimation`).
 
 }
