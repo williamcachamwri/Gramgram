@@ -619,5 +619,48 @@ extension GramgramStore {
     }
 
     /// Searches stickers matching an emoji (`getStickers` + `searchStickers`).
+    public func searchStickers(emoji: String, limit: Int = 40) async -> [StickerItem] {
+        let clean = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.isEmpty == false else { return recentStickers }
+
+        var combined: [StickerItem] = []
+        if let localResp = try? await engine.send([
+            "@type": "getStickers",
+            "sticker_type": ["@type": "stickerTypeRegular"],
+            "query": .string(clean),
+            "limit": .int(Int64(limit)),
+            "chat_id": .int(selectedChatId ?? 0)
+        ]) {
+            harvestFilesRecursively(from: localResp)
+            combined.append(contentsOf: (localResp["stickers"].arrayValue ?? []).compactMap { TDLibMapper.parseSticker($0) })
+        }
+
+        if combined.count < limit,
+           let publicResp = try? await engine.send([
+               "@type": "searchStickers",
+               "sticker_type": ["@type": "stickerTypeRegular"],
+               "emojis": .string(clean),
+               "limit": .int(Int64(limit))
+           ]) {
+            harvestFilesRecursively(from: publicResp)
+            for s in (publicResp["stickers"].arrayValue ?? []).compactMap({ TDLibMapper.parseSticker($0) }) where combined.contains(where: { $0.fileId == s.fileId }) == false {
+                combined.append(s)
+            }
+        }
+        return combined
+    }
+
+    /// Sends a sticker item (`inputMessageSticker`) to `chatId`.
+    public func sendSticker(_ sticker: StickerItem, chatId: Int64? = nil) async {
+        await sendSticker(
+            stickerFileId: sticker.fileId,
+            width: sticker.width,
+            height: sticker.height,
+            emoji: sticker.emoji,
+            chatId: chatId
+        )
+    }
+
+    /// Sends a sticker by TDLib `stickerFileId` (`inputMessageSticker` + TDLib 1.8.71 nested `inputSticker`).
 
 }
