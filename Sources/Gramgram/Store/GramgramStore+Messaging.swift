@@ -60,3 +60,58 @@ internal enum FastTimeFormatter {
     }
 }
 
+extension GramgramStore {
+    /// Chronological comparator ensuring optimistic pending messages (`id < 0`) ALWAYS sort at the tail
+    /// AFTER real TDLib server messages (`id > 0`), preventing `id = -1000` from jumping between `index 0` and `index N-1`!
+    internal static func isMessageOrderedBefore(_ lhs: ChatMessage, _ rhs: ChatMessage) -> Bool {
+        let lhsOptimistic = lhs.id < 0
+        let rhsOptimistic = rhs.id < 0
+        if lhsOptimistic != rhsOptimistic {
+            return !lhsOptimistic
+        }
+        if lhsOptimistic && rhsOptimistic {
+            if lhs.timestamp != rhs.timestamp {
+                return lhs.timestamp < rhs.timestamp
+            }
+            // `nextOptimisticMessageId` decrements (`-1000, -1001, -1002`), so larger negative ID (`-1000`) was created earlier
+            return lhs.id > rhs.id
+        }
+        return lhs.id < rhs.id
+    }
+
+    // MARK: - Precomputed Date & Cluster Formatters (Zero allocations in SwiftUI `body`)
+
+    private static let monthDayStyle = Date.FormatStyle().month(.abbreviated).day()
+    private static let weekdayHeaderStyle = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
+    private static let numericDateStyle = Date.FormatStyle(date: .numeric, time: .omitted)
+
+    internal static func formatSidebarTimestamp(_ date: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+        guard date > .distantPast else { return "" }
+        let nowEntry = FastTimeFormatter.entry(for: .now)
+        let targetEntry = FastTimeFormatter.entry(for: date)
+        if targetEntry.dayKey == nowEntry.dayKey {
+            return targetEntry.shortTime
+        }
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday"
+        }
+        return date.formatted(numericDateStyle)
+    }
+
+    internal static func formatConversationHeaderTimestamp(_ date: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+        let targetEntry = FastTimeFormatter.entry(for: date)
+        let nowEntry = FastTimeFormatter.entry(for: .now)
+        let timePart = targetEntry.shortTime
+        if targetEntry.dayKey == nowEntry.dayKey {
+            return "Today \(timePart)"
+        }
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday \(timePart)"
+        }
+        return "\(date.formatted(weekdayHeaderStyle)) at \(timePart)"
+    }
+
+    /// Precomputes `isFirstInGroup`, `isLastInGroup`, `showsDateHeader`, `formattedTimeShort`, and `isLatestOutgoingInChat`
+    /// in one O(N) pass whenever a chat's message array changes, so SwiftUI `body` performs zero O(N) scans or `Date` formatting.
+
+}
