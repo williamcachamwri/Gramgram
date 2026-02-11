@@ -354,5 +354,96 @@ extension GramgramStore {
         }
     }
 
+    // MARK: - Chat Ingestion & Filtering
 
+    internal func ingestChat(_ chatJson: TDJSON) {
+        ingestChatWithoutRebuild(chatJson)
+        rebuildFilteredDialogs()
+    }
+
+    internal func ingestChatWithoutRebuild(_ chatJson: TDJSON) {
+        guard let chatId = chatJson["id"].int64Value else { return }
+        let existing = dialogsById[chatId]
+        let title = chatJson["title"].stringValue ?? existing?.title ?? "Conversation"
+        let typeObj = chatJson["type"]
+        let myUserId = currentUser?.id ?? 0
+
+        var peerId = chatId
+        var supergroupId: Int64? = existing?.supergroupId
+        var basicGroupId: Int64? = existing?.basicGroupId
+        var kind: PeerKind = existing?.kind ?? .direct
+        var handle = existing?.handle ?? ""
+        var presence: PresenceState = existing?.presence ?? .offline
+        var isVerified = existing?.isVerified ?? false
+        var isPremium = existing?.isPremium ?? false
+        var isScam = existing?.isScam ?? false
+        var isFake = existing?.isFake ?? false
+        var isForum = existing?.isForum ?? false
+        var emojiStatusId: Int64? = TDLibMapper.parseEmojiStatusCustomEmojiId(chatJson["emoji_status"]) ?? existing?.emojiStatusCustomEmojiId
+        var hasMainWebApp = existing?.hasMainWebApp ?? false
+        var botActiveUserCount = existing?.botActiveUserCount ?? 0
+
+        switch typeObj.typeName {
+        case "chatTypePrivate":
+            let uid = typeObj["user_id"].int64Value ?? chatId
+            peerId = uid
+            if uid == myUserId && myUserId != 0 {
+                kind = .savedMessages
+                presence = .savedMessages
+            } else if uid == 1271266957 || uid == 708513 {
+                kind = .replies
+            } else if let user = usersById[uid] {
+                kind = user.isBot ? .bot : .direct
+                handle = user.username.isEmpty ? "" : "@\(user.username)"
+                presence = user.presence
+                isVerified = user.isVerified
+                isPremium = user.isPremium
+                isScam = user.isScam
+                isFake = user.isFake
+                emojiStatusId = user.emojiStatusCustomEmojiId ?? emojiStatusId
+                hasMainWebApp = user.hasMainWebApp
+                botActiveUserCount = user.botActiveUserCount
+            }
+        case "chatTypeSecret":
+            peerId = typeObj["user_id"].int64Value ?? chatId
+            kind = .secretChat
+        case "chatTypeBasicGroup":
+            let gid = typeObj["basic_group_id"].int64Value ?? 0
+            basicGroupId = gid
+            kind = .basicGroup
+            if let group = basicGroupsById[gid] {
+                presence = .members(total: group["member_count"].intValue ?? 0, online: 0)
+            }
+        case "chatTypeSupergroup":
+            let sgId = typeObj["supergroup_id"].int64Value ?? 0
+            supergroupId = sgId
+            let isChannel = typeObj["is_channel"].boolValue ?? false
+            kind = isChannel ? .channel : .supergroup
+            if let sg = supergroupsById[sgId] {
+                let count = sg["member_count"].intValue ?? 0
+                isForum = sg["is_forum"].boolValue ?? isForum
+                presence = isChannel ? .subscribers(count) : .members(total: count, online: 0)
+                let uname = sg["usernames"]["editable_username"].stringValue
+                    ?? sg["usernames"]["active_usernames"].arrayValue?.first?.stringValue
+                    ?? ""
+                if uname.isEmpty == false { handle = "@\(uname)" }
+                isVerified = sg["verification_status"]["is_verified"].boolValue ?? false
+                isScam = sg["verification_status"]["is_scam"].boolValue ?? false
+                isFake = sg["verification_status"]["is_fake"].boolValue ?? false
+                emojiStatusId = TDLibMapper.parseEmojiStatusCustomEmojiId(sg["emoji_status"]) ?? emojiStatusId
+            }
+        default:
+            break
+        }
+
+        let words = title.split(separator: " ")
+        let initials: String = if words.count >= 2 {
+            "\(words[0].prefix(1))\(words[1].prefix(1))".uppercased()
+        } else {
+            String(title.prefix(2)).uppercased()
+        }
+
+        // Merge incoming positions + any existing positions + any out-of-order pending positions!
+
+}
 }
