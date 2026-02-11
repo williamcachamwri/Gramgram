@@ -305,5 +305,54 @@ extension GramgramStore {
         }
     }
 
+    internal func fetchMissingChatsInBackground(_ chatIds: Set<Int64>) {
+        let novel = chatIds.filter { dialogsById[$0] == nil && inFlightMissingChatFetches.contains($0) == false }
+        guard novel.isEmpty == false else { return }
+        inFlightMissingChatFetches.formUnion(novel)
+
+        Task {
+            var didIngest = false
+            for chatId in novel {
+                if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
+                    ingestChatWithoutRebuild(chatJson)
+                    didIngest = true
+                }
+                inFlightMissingChatFetches.remove(chatId)
+            }
+            if didIngest {
+                rebuildFilteredDialogs()
+            }
+        }
+    }
+
+    internal func materializeJoinedGroupsInBackground(supergroups: Set<Int64>, basicGroups: Set<Int64>) {
+        Task {
+            var didIngest = false
+            for sgId in supergroups where dialogsById.values.contains(where: { $0.supergroupId == sgId }) == false {
+                if let chatJson = try? await engine.send([
+                    "@type": "createSupergroupChat",
+                    "supergroup_id": .int(sgId),
+                    "force": false
+                ]) {
+                    ingestChatWithoutRebuild(chatJson)
+                    didIngest = true
+                }
+            }
+            for bgId in basicGroups where dialogsById.values.contains(where: { $0.basicGroupId == bgId }) == false {
+                if let chatJson = try? await engine.send([
+                    "@type": "createBasicGroupChat",
+                    "basic_group_id": .int(bgId),
+                    "force": false
+                ]) {
+                    ingestChatWithoutRebuild(chatJson)
+                    didIngest = true
+                }
+            }
+            if didIngest {
+                rebuildFilteredDialogs()
+            }
+        }
+    }
+
 
 }
