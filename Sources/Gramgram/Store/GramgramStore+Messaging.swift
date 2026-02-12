@@ -558,5 +558,50 @@ extension GramgramStore {
         }
     }
 
+    internal func applyLastMessage(_ lastMessage: TDJSON, to dialog: inout DialogSummary) {
+        guard lastMessage != .null, let msgId = lastMessage["id"].int64Value else {
+            return
+        }
+        let (payload, formatted) = TDLibMapper.parseMessageContent(lastMessage["content"])
+        let unix = lastMessage["date"].int64Value ?? 0
+        let isOut = lastMessage["is_outgoing"].boolValue ?? false
+        dialog.lastMessageId = msgId
+        dialog.lastMessageMediaBadge = payload.sidebarMediaBadge
+        dialog.lastMessagePreview = formatted.text
+        dialog.lastMessageIsOutgoing = isOut
+        let previewEmojiIds: [Int64] = formatted.entities.compactMap { span in
+            if case .customEmoji(let cid) = span.kind, cid != 0 { return cid }
+            return nil
+        }
+        dialog.lastMessageCustomEmojiIds = previewEmojiIds
+        if previewEmojiIds.isEmpty == false {
+            ensureCustomEmojisLoaded(previewEmojiIds)
+        }
+        if unix > 0 {
+            let date = Date(timeIntervalSince1970: TimeInterval(unix))
+            dialog.lastActivityAt = date
+            dialog.formattedLastActivity = Self.formatSidebarTimestamp(date)
+        }
+
+        if isOut {
+            dialog.lastSenderPrefix = dialog.kind == .channel ? nil : "You"
+            if lastMessage["sending_state"].typeName == "messageSendingStatePending" {
+                dialog.lastMessageDeliveryStatus = .sending
+            } else if lastMessage["sending_state"].typeName == "messageSendingStateFailed" {
+                dialog.lastMessageDeliveryStatus = .failed
+            } else {
+                dialog.lastMessageDeliveryStatus = (msgId <= dialog.lastReadOutboxMessageId) ? .read : .sent
+            }
+        } else if dialog.kind.isGroupOrChannel && dialog.kind != .channel {
+            let senderUserId = lastMessage["sender_id"]["user_id"].int64Value
+            dialog.lastSenderPrefix = senderUserId.flatMap { usersById[$0]?.firstName }
+            dialog.lastMessageDeliveryStatus = nil
+        } else {
+            dialog.lastSenderPrefix = nil
+            dialog.lastMessageDeliveryStatus = nil
+        }
+    }
+
+    @discardableResult
 
 }
