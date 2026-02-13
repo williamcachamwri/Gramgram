@@ -919,5 +919,76 @@ extension GramgramStore {
     /// Two-phase `getChatHistory`:
     /// Phase 1 (`only_local: true`) reads TDLib SQLite in `<1ms` when uncached in RAM for instant display;
     /// Phase 2 (`only_local: false`) reconciles server history cleanly without resetting scroll if IDs match.
+    public func loadInitialHistory(for chatId: Int64) async {
+        var accumulated = messagesByChatId[chatId] ?? []
+
+        // Phase 1: Instant local SQLite fetch (`only_local: true`) when RAM cache is cold
+        if accumulated.isEmpty, Task.isCancelled == false {
+            var localFast = await fetchHistoryBatch(chatId: chatId, fromMessageId: 0, offset: 0, limit: 40, onlyLocal: true)
+            if localFast.isEmpty == false {
+                localFast.sort(by: Self.isMessageOrderedBefore)
+                recomputeMessageClusters(&localFast)
+                accumulated = localFast
+                messagesByChatId[chatId] = localFast
+                if selectedChatId == chatId {
+                    syncActiveChatDerivedMessages()
+                }
+            }
+        }
+
+        // Phase 2: Remote server synchronization (`only_local: false`), chaining up to 3 hops if < 25 messages
+        var cursorId: Int64 = 0
+        for hop in 0..<3 {
+            if Task.isCancelled { return }
+            let batch = await fetchHistoryBatch(chatId: chatId, fromMessageId: cursorId, offset: 0, limit: 50, onlyLocal: false)
+            if batch.isEmpty {
+                if hop > 0 {
+                    canLoadOlderMessagesByChatId[chatId] = false
+                }
+                break
+            }
+
+            var addedCount = 0
+            for item in batch {
+                if let idx = accumulated.firstIndex(where: { $0.id == item.id }) {
+                    accumulated[idx] = item
+                } else {
+                    accumulated.append(item)
+                    addedCount += 1
+                }
+            }
+            accumulated.sort(by: Self.isMessageOrderedBefore)
+
+            if accumulated.count >= 30 || (hop > 0 && addedCount == 0) {
+                break
+            }
+            guard let oldest = accumulated.first?.id, oldest != cursorId else {
+                break
+            }
+            cursorId = oldest
+        }
+
+        recomputeMessageClusters(&accumulated)
+        messagesByChatId[chatId] = accumulated
+        if selectedChatId == chatId {
+            syncActiveChatDerivedMessages()
+            isInitialHistorySettled = true
+        }
+        prefetchViewportMediaThumbnails(for: accumulated.suffix(24))
+        scheduleDiskCacheSave()
+
+        let idsToMark = accumulated.suffix(30).map(\.id)
+        if idsToMark.isEmpty == false, selectedChatId == chatId, Task.isCancelled == false {
+            markActiveChatMessagesViewed(idsToMark)
+        }
+        if Task.isCancelled == false {
+            await hydrateMissingReplyPreviews(in: chatId)
+        }
+    }
+
+    /// Paginates upward to load older messages in the active conversation (`getChatHistory`),
+    /// returning the exact count of newly prepended messages (`only_local: true` first -> `only_local: false` fallback)
+    /// and updating `activeMessages` in a single atomic assignment without touching `activeChatScrollGeneration`.
+    @discardableResult
 
 }
