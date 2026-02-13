@@ -774,5 +774,61 @@ extension GramgramStore {
         }
     }
 
+    internal func scheduleGlobalSearch(for query: String) {
+        searchDebounceTask?.cancel()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2, authState.isReady else {
+            if publicSearchDialogs.isEmpty == false {
+                publicSearchDialogs = []
+            }
+            return
+        }
+        searchDebounceTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(280))
+            guard Task.isCancelled == false, let self else { return }
+            await self.performGlobalChatSearch(trimmed)
+        }
+    }
+
+    /// Searches both local TDLib chats (`searchChats`) and global public usernames (`searchPublicChats`).
+    public func performGlobalChatSearch(_ query: String) async {
+        async let localResp = try? engine.send([
+            "@type": "searchChats",
+            "query": .string(query),
+            "limit": 30
+        ])
+        async let publicResp = try? engine.send([
+            "@type": "searchPublicChats",
+            "query": .string(query)
+        ])
+
+        let (local, pub) = await (localResp, publicResp)
+        var discoveredIds: [Int64] = []
+        for id in (local?["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? []) where discoveredIds.contains(id) == false {
+            discoveredIds.append(id)
+        }
+        for id in (pub?["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? []) where discoveredIds.contains(id) == false {
+            discoveredIds.append(id)
+        }
+
+        var results: [DialogSummary] = []
+        var didIngestNew = false
+        for chatId in discoveredIds {
+            if let existing = dialogsById[chatId] {
+                results.append(existing)
+            } else if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
+                ingestChatWithoutRebuild(chatJson)
+                didIngestNew = true
+                if let newlyIngested = dialogsById[chatId] {
+                    results.append(newlyIngested)
+                }
+            }
+        }
+        if didIngestNew {
+            rebuildFilteredDialogs()
+        }
+        publicSearchDialogs = results
+    }
+
 
 }
