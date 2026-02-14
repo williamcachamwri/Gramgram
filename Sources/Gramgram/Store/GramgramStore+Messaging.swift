@@ -1213,6 +1213,64 @@ extension GramgramStore {
         let canDelSelf = (json["can_be_deleted_only_for_self"].boolValue) ?? true
         let canDelAll = (json["can_be_deleted_for_all_users"].boolValue) ?? isOut
 
+        var forumTopicId: Int64?
+        var forumTopicName: String?
+        if json["topic_id"].typeName == "messageTopicForum",
+           let tid = json["topic_id"]["forum_topic_id"].int64Value, tid != 0 {
+            forumTopicId = tid
+            forumTopicName = forumTopicsByChatId[chatId]?.first(where: { $0.id == tid })?.name
+        } else if let legacyThreadId = json["message_thread_id"].int64Value,
+                  legacyThreadId != 0,
+                  dialogsById[chatId]?.isForum == true {
+            forumTopicId = legacyThreadId
+            forumTopicName = forumTopicsByChatId[chatId]?.first(where: { $0.id == legacyThreadId })?.name
+        }
+
+        harvestFilesRecursively(from: json["content"])
+
+        // Immediate priority-32 pre-download for animated emojis and stickers when in or entering the active chat
+        if chatId == selectedChatId || isOut {
+            switch payload {
+            case .sticker(let sticker), .animatedEmoji(let sticker, _):
+                if let thumbId = sticker.thumbnailFileId, localFileURLs[thumbId] == nil {
+                    downloadFile(fileId: thumbId, priority: 32)
+                }
+                if localFileURLs[sticker.fileId] == nil {
+                    downloadFile(fileId: sticker.fileId, priority: 32)
+                }
+            default:
+                break
+            }
+        }
+
+        var inlineKeyboardRows: [[InlineKeyboardButtonItem]] = []
+        switch TDLibMapper.parseReplyMarkup(json["reply_markup"]) {
+        case .inlineKeyboard(let rows):
+            inlineKeyboardRows = rows
+        case .showKeyboard(let keyboard):
+            let allowedMsgId = replyMarkupMessageIdByChatId[chatId]
+            if allowedMsgId == nil || allowedMsgId == msgId {
+                replyKeyboardsByChatId[chatId] = keyboard
+                if selectedChatId == chatId {
+                    activeReplyKeyboard = keyboard
+                }
+            }
+        case .removeKeyboard:
+            let allowedMsgId = replyMarkupMessageIdByChatId[chatId]
+            if allowedMsgId == nil || allowedMsgId == 0 || allowedMsgId == msgId {
+                replyKeyboardsByChatId.removeValue(forKey: chatId)
+                if selectedChatId == chatId {
+                    activeReplyKeyboard = nil
+                    isReplyKeyboardExpanded = false
+                }
+            }
+        case .none:
+            break
+        }
+
+        let canGetThread = (json["can_get_message_thread"].boolValue ?? false) || interaction.hasReplyInfo
+
+        // Collect & resolve all custom emoji IDs referenced by text entities, bot inline buttons, reactions, and sender status
 
 }
 }
