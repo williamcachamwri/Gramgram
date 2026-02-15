@@ -1498,5 +1498,53 @@ extension GramgramStore {
         }
     }
 
+    private func hydrateMissingReplyPreviews(in chatId: Int64) async {
+        guard let currentList = messagesByChatId[chatId] else { return }
+        let missingPairs = currentList.compactMap { msg -> (replyChatId: Int64, replyMsgId: Int64)? in
+            guard msg.replyPreview == nil, let replyId = msg.replyToMessageId, replyId != 0 else { return nil }
+            return (chatId, replyId)
+        }
+        guard missingPairs.isEmpty == false else { return }
+
+        var didMutate = false
+        for item in missingPairs.prefix(15) {
+            if Task.isCancelled { return }
+            if let cached = messagesByChatId[item.replyChatId]?.first(where: { $0.id == item.replyMsgId }) {
+                if var latest = messagesByChatId[chatId],
+                   let idx = latest.firstIndex(where: { $0.replyToMessageId == item.replyMsgId && $0.replyPreview == nil }) {
+                    latest[idx].replyPreview = ReplyPreview(
+                        chatId: cached.chatId,
+                        messageId: cached.id,
+                        senderName: cached.senderName,
+                        excerpt: cached.text.isEmpty ? (cached.content.sidebarMediaBadge ?? "Message") : cached.text,
+                        mediaBadge: cached.content.sidebarMediaBadge
+                    )
+                    messagesByChatId[chatId] = latest
+                    didMutate = true
+                }
+            } else if let fetchedJson = try? await engine.send([
+                "@type": "getMessage",
+                "chat_id": .int(item.replyChatId),
+                "message_id": .int(item.replyMsgId)
+            ]), let parsedTarget = parseMessage(fetchedJson) {
+                if var latest = messagesByChatId[chatId],
+                   let idx = latest.firstIndex(where: { $0.replyToMessageId == item.replyMsgId && $0.replyPreview == nil }) {
+                    latest[idx].replyPreview = ReplyPreview(
+                        chatId: parsedTarget.chatId,
+                        messageId: parsedTarget.id,
+                        senderName: parsedTarget.senderName,
+                        excerpt: parsedTarget.text.isEmpty ? (parsedTarget.content.sidebarMediaBadge ?? "Message") : parsedTarget.text,
+                        mediaBadge: parsedTarget.content.sidebarMediaBadge
+                    )
+                    messagesByChatId[chatId] = latest
+                    didMutate = true
+                }
+            }
+        }
+        if didMutate, selectedChatId == chatId {
+            syncActiveChatDerivedMessages()
+        }
+    }
+
 
 }
