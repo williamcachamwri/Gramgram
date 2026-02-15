@@ -1271,6 +1271,57 @@ extension GramgramStore {
         let canGetThread = (json["can_get_message_thread"].boolValue ?? false) || interaction.hasReplyInfo
 
         // Collect & resolve all custom emoji IDs referenced by text entities, bot inline buttons, reactions, and sender status
+        var discoveredCustomEmojiIds: [Int64] = []
+        for span in formatted.entities {
+            if case .customEmoji(let cid) = span.kind, cid != 0 {
+                discoveredCustomEmojiIds.append(cid)
+            }
+        }
+        for row in inlineKeyboardRows {
+            for btn in row {
+                if let iconId = btn.iconCustomEmojiId, iconId != 0 {
+                    discoveredCustomEmojiIds.append(iconId)
+                }
+            }
+        }
+        for reaction in interaction.reactions {
+            if let rCustomId = reaction.customEmojiId, rCustomId != 0 {
+                discoveredCustomEmojiIds.append(rCustomId)
+            }
+        }
+        if let senderEmojiStatusId, senderEmojiStatusId != 0 {
+            discoveredCustomEmojiIds.append(senderEmojiStatusId)
+        }
+        if discoveredCustomEmojiIds.isEmpty == false {
+            ensureCustomEmojisLoaded(discoveredCustomEmojiIds)
+        }
+
+        // Pre-download mini-avatars for recent channel post repliers (hydrating unknown replier users on demand)
+        for replierId in interaction.recentReplierPeerIds {
+            if let replierUser = usersById[replierId], let avId = replierUser.avatarFileId {
+                downloadFile(fileId: avId, priority: 10)
+            } else if let replierChat = dialogsById[replierId], let avId = replierChat.avatarFileId {
+                downloadFile(fileId: avId, priority: 10)
+            } else if replierId > 0 {
+                Task { [weak self] in
+                    guard let self else { return }
+                    if let userJson = try? await self.engine.send(["@type": "getUser", "user_id": .int(replierId)]),
+                       let parsedUser = TDLibMapper.parseUser(userJson) {
+                        self.usersById[parsedUser.id] = parsedUser
+                        if let avId = parsedUser.avatarFileId {
+                            self.downloadFile(fileId: avId, priority: 10)
+                        }
+                    }
+                }
+            }
+        }
+
+        let contentTypeName = json["content"].typeName
+        let isExpiredEphemeral = contentTypeName == "messageExpiredPhoto"
+            || contentTypeName == "messageExpiredVideo"
+            || contentTypeName == "messageExpiredVideoNote"
+            || contentTypeName == "messageExpiredVoiceNote"
+
 
 }
 }
