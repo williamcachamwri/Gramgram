@@ -1322,6 +1322,74 @@ extension GramgramStore {
             || contentTypeName == "messageExpiredVideoNote"
             || contentTypeName == "messageExpiredVoiceNote"
 
+        var parsedSelfDestructSec: Int?
+        let sdNode = json["self_destruct_type"]
+        if sdNode.typeName == "messageSelfDestructTypeImmediately" {
+            parsedSelfDestructSec = 0
+        } else if sdNode.typeName == "messageSelfDestructTypeTimer" {
+            parsedSelfDestructSec = max(1, sdNode["self_destruct_time"].intValue ?? 10)
+        } else if json["content"]["is_secret"].boolValue == true && !isExpiredEphemeral {
+            parsedSelfDestructSec = 0
+        }
+        let rawSelfDestructIn = json["self_destruct_in"].doubleValue
+        let parsedSelfDestructIn = (rawSelfDestructIn ?? 0) > 0 ? rawSelfDestructIn : nil
 
-}
+        let isChannelPost = json["is_channel_post"].boolValue ?? false
+        let rawAuthorSignature = json["author_signature"].stringValue
+        let rawSenderTag = json["sender_tag"].stringValue
+        let resolvedBadge = resolveSenderRoleBadge(
+            chatId: chatId,
+            senderUserId: senderUserId,
+            senderChatId: senderChatId,
+            isChannelPost: isChannelPost,
+            authorSignature: rawAuthorSignature,
+            senderTag: rawSenderTag
+        )
+
+        return ChatMessage(
+            id: msgId,
+            chatId: chatId,
+            senderUserId: senderUserId,
+            senderChatId: senderChatId,
+            senderName: senderName,
+            senderAvatarFileId: senderAvatarFileId,
+            senderColorSlot: senderColorSlot,
+            senderCustomTitle: resolvedBadge.title,
+            senderRoleBadgeKind: resolvedBadge.kind,
+            senderEmojiStatusId: senderEmojiStatusId,
+            senderIsPremium: senderIsPremium,
+            isOutgoing: isOut,
+            isChannelPost: isChannelPost,
+            content: payload,
+            formattedText: formatted,
+            timestamp: timestamp,
+            editedAt: editUnix > 0 ? Date(timeIntervalSince1970: TimeInterval(editUnix)) : nil,
+            isPinned: json["is_pinned"].boolValue ?? false,
+            canBeEdited: canEdit,
+            canBeForwarded: canForward,
+            canBeDeletedOnlyForSelf: canDelSelf,
+            canBeDeletedForAllUsers: canDelAll,
+            mediaAlbumId: json["media_album_id"].int64Value ?? 0,
+            replyToMessageId: replyMsgId,
+            replyPreview: replyPreview,
+            forwardInfo: forwardSummary,
+            reactions: interaction.reactions,
+            deliveryStatus: delivery,
+            viewsCount: interaction.views,
+            replyThreadCount: interaction.replies,
+            forumTopicId: forumTopicId,
+            forumTopicName: forumTopicName,
+            inlineKeyboardRows: inlineKeyboardRows,
+            replyCommentCount: interaction.replies ?? 0,
+            canGetMessageThread: canGetThread,
+            recentReplierPeerIds: interaction.recentReplierPeerIds,
+            viaBotUsername: viaBotUsername,
+            selfDestructSeconds: parsedSelfDestructSec,
+            selfDestructIn: parsedSelfDestructIn,
+            isExpiredSelfDestruct: isExpiredEphemeral ? true : nil,
+            formattedTimeShort: FastTimeFormatter.shortTime(unixSeconds: dateUnix)
+        )
+    }
+
+
 }
