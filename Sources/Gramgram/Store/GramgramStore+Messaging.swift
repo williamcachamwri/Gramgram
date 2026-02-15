@@ -1391,5 +1391,68 @@ extension GramgramStore {
         )
     }
 
+    internal func harvestFilesRecursively(from node: TDJSON) {
+        switch node {
+        case .object(let dict):
+            if dict["@type"]?.stringValue == "file", let state = TDLibMapper.parseFile(node) {
+                ingestFileState(state)
+                return
+            }
+            for value in dict.values {
+                harvestFilesRecursively(from: value)
+            }
+        case .array(let arr):
+            for item in arr {
+                harvestFilesRecursively(from: item)
+            }
+        default:
+            break
+        }
+    }
+
+    internal func upsertMessageWithoutSync(_ message: ChatMessage) {
+        var list = messagesByChatId[message.chatId] ?? []
+        if let idx = list.firstIndex(where: { $0.id == message.id }) {
+            list[idx] = message
+        } else {
+            list.append(message)
+            list.sort(by: Self.isMessageOrderedBefore)
+        }
+        if message.chatId != selectedChatId && list.count > 120 {
+            list = Array(list.suffix(120))
+        }
+        recomputeMessageClusters(&list)
+        messagesByChatId[message.chatId] = list
+    }
+
+    internal func resolveSenderRoleBadge(
+        chatId: Int64,
+        senderUserId: Int64?,
+        senderChatId: Int64?,
+        isChannelPost: Bool,
+        authorSignature: String?,
+        senderTag: String?
+    ) -> (title: String?, kind: SenderRoleBadgeKind?) {
+        if !isChannelPost, let uid = senderUserId, let adminEntry = chatAdminsByChatId[chatId]?[uid] {
+            return (adminEntry.title, adminEntry.kind)
+        }
+        let cleanSig = (authorSignature ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTag = (senderTag ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if !isChannelPost, let scId = senderChatId, scId == chatId {
+            // Anonymous group admin posting on behalf of the supergroup
+            return (cleanSig.isEmpty ? "Admin" : cleanSig, .admin)
+        }
+        if !cleanTag.isEmpty {
+            return (cleanTag, .memberTag)
+        }
+        if !cleanSig.isEmpty {
+            return (cleanSig, isChannelPost ? .memberTag : .admin)
+        }
+        return (nil, nil)
+    }
+
+    /// Fetches `getChatAdministrators(chat_id:)` for groups & supergroups and backfills `Owner` / `Admin` / custom rank pills
+    /// onto cached messages (`1:1 tdesktop` `HistoryView::Message::refreshRightBadge` in `history_view_message.cpp:1105`).
 
 }
