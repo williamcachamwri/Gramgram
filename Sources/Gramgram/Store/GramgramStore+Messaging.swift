@@ -1694,5 +1694,106 @@ extension GramgramStore {
 
     /// Sends a real text message via TDLib (`sendMessage` + `inputMessageText`) with `<1ms` optimistic bubble insertion
     /// and Forum Topic (`messageTopicForum`) routing when sending inside an active Forum topic.
+    public func sendText(_ text: String, chatId: Int64? = nil, replyToMessageId: Int64? = nil) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return }
+
+        let replySnap = (targetChatId == selectedChatId && (replyToMessageId == nil || replyToMessageId == activeReplyTarget?.messageId))
+            ? activeReplyTarget
+            : nil
+        let effectiveReplyId = replyToMessageId ?? replySnap?.messageId
+        let effectiveQuote = replySnap?.quoteText
+        if targetChatId == selectedChatId && replySnap != nil {
+            activeReplyTarget = nil
+        }
+
+        let tempId = insertOptimisticOutgoingTextMessage(
+            text: trimmed,
+            targetChatId: targetChatId,
+            replyToMessageId: effectiveReplyId,
+            replyPreview: replySnap
+        )
+        await dispatchPreparedTextRPC(
+            trimmed: trimmed,
+            targetChatId: targetChatId,
+            replyToMessageId: effectiveReplyId,
+            replyQuoteText: effectiveQuote,
+            tempId: tempId
+        )
+    }
+
+    internal func dispatchPreparedTextRPC(
+        trimmed: String,
+        targetChatId: Int64,
+        replyToMessageId: Int64?,
+        replyQuoteText: String? = nil,
+        tempId: Int64
+    ) async {
+        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
+        let formattedNode = Self.parseOutboundFormattedTextJSON(trimmed)
+
+        var req: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(targetChatId),
+            "input_message_content": [
+                "@type": "inputMessageText",
+                "text": formattedNode,
+                "clear_draft": true
+            ]
+        ]
+        if let activeTopicId {
+            req["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(activeTopicId)
+            ]
+        }
+        let replySpec = buildReplyToSpec(
+            chatId: targetChatId,
+            replyToMessageId: replyToMessageId,
+            quoteText: replyQuoteText
+        )
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
+
+        do {
+            let sent = try await engine.send(req)
+            armSlowModeCooldownIfNeeded(for: targetChatId)
+            if var list = messagesByChatId[targetChatId] {
+                list.removeAll { $0.id == tempId }
+                if var parsed = parseMessage(sent) {
+                    parsed.stableClientId = tempId
+                    if targetChatId == selectedChatId {
+                        recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                        recordOutgoingSendEntrance(renderId: parsed.id)
+                    }
+                    list.removeAll { $0.id == parsed.id }
+                    list.append(parsed)
+                    list.sort(by: Self.isMessageOrderedBefore)
+                }
+                recomputeMessageClusters(&list)
+                messagesByChatId[targetChatId] = list
+                if targetChatId == selectedChatId {
+                    syncActiveChatDerivedMessages()
+                }
+            }
+        } catch {
+            if var list = messagesByChatId[targetChatId],
+               let idx = list.firstIndex(where: { $0.id == tempId }) {
+                list[idx].deliveryStatus = .failed
+                messagesByChatId[targetChatId] = list
+                if targetChatId == selectedChatId {
+                    syncActiveChatDerivedMessages()
+                }
+            }
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Sends text with Apple Messages `+` menu options: **Send Later** (`scheduleDate`), **Send Without Sound** (`disableNotification`),
+    /// and **Message Effects / Spoiler** (`hasSpoiler`), supporting Forum Topic routing.
 
 }
