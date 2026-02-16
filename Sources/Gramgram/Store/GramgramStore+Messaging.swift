@@ -1546,5 +1546,62 @@ extension GramgramStore {
         }
     }
 
+    // MARK: - Sending, Editing, Deleting, Pinning, Reactions & Drafts
+
+    /// Commits the current composer text (sending a new message or applying an active edit).
+    public func commitComposerSubmission() {
+        let text = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.isEmpty == false, let chatId = selectedChatId else { return }
+
+        if let editId = editingMessageId {
+            editingMessageId = nil
+            composerText = ""
+            Task {
+                await editMessage(chatId: chatId, messageId: editId, newText: text)
+            }
+            return
+        }
+
+        let replySnapshot = activeReplyTarget
+        let replyId = replySnapshot?.messageId
+        let replyQuote = replySnapshot?.quoteText
+        let useSpoiler = composerSendWithSpoiler
+        composerSendWithSpoiler = false
+        composerText = ""
+        activeReplyTarget = nil
+
+        if useSpoiler {
+            saveDraft(for: chatId, text: "", replyToMessageId: nil)
+            Task {
+                await sendTextScheduledOrSilent(
+                    text,
+                    chatId: chatId,
+                    hasSpoiler: true,
+                    replyToMessageId: replyId,
+                    replyQuoteText: replyQuote
+                )
+            }
+            return
+        }
+
+        // Frame-0 synchronous optimistic bubble insertion so SwiftUI's spring & CADisplayLink start on the exact same vsync!
+        let optimisticId = insertOptimisticOutgoingTextMessage(
+            text: text,
+            targetChatId: chatId,
+            replyToMessageId: replyId,
+            replyPreview: replySnapshot
+        )
+        Task {
+            saveDraft(for: chatId, text: "", replyToMessageId: nil)
+            await dispatchPreparedTextRPC(
+                trimmed: text,
+                targetChatId: chatId,
+                replyToMessageId: replyId,
+                replyQuoteText: replyQuote,
+                tempId: optimisticId
+            )
+        }
+    }
+
 
 }
