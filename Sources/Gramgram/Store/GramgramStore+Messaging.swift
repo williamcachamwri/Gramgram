@@ -1795,5 +1795,61 @@ extension GramgramStore {
 
     /// Sends text with Apple Messages `+` menu options: **Send Later** (`scheduleDate`), **Send Without Sound** (`disableNotification`),
     /// and **Message Effects / Spoiler** (`hasSpoiler`), supporting Forum Topic routing.
+    public func sendTextScheduledOrSilent(
+        _ text: String,
+        chatId: Int64? = nil,
+        disableNotification: Bool = false,
+        scheduleDate: Date? = nil,
+        hasSpoiler: Bool = false,
+        effectEmoji: String? = nil,
+        replyToMessageId: Int64? = nil,
+        replyQuoteText: String? = nil
+    ) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return }
 
+        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+            ? selectedForumTopicId
+            : nil
+        let replySnap = (targetChatId == selectedChatId) ? activeReplyTarget : nil
+        let effectiveReplyId = replyToMessageId ?? replySnap?.messageId
+        let effectiveQuote = replyQuoteText ?? replySnap?.quoteText
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+
+        let parsedFormatted = Self.parseOutboundFormattedTextJSON(trimmed)
+        let finalTextString = parsedFormatted["text"].stringValue ?? trimmed
+        var entities = parsedFormatted["entities"].arrayValue ?? []
+        if hasSpoiler && !finalTextString.isEmpty {
+            entities.append([
+                "@type": "textEntity",
+                "offset": 0,
+                "length": .int(Int64(finalTextString.utf16.count)),
+                "type": ["@type": "textEntityTypeSpoiler"]
+            ])
+        }
+
+        var optionsObj: [String: TDJSON] = [
+            "@type": "messageSendOptions",
+            "disable_notification": .bool(disableNotification),
+            "from_background": false,
+            "update_order_of_installed_sticker_sets": false
+        ]
+        let isScheduled = (scheduleDate != nil && (scheduleDate?.timeIntervalSinceNow ?? 0) > 5)
+        if let scheduleDate, isScheduled {
+            optionsObj["scheduling_state"] = [
+                "@type": "messageSchedulingStateSendAtDate",
+                "send_date": .int(Int64(scheduleDate.timeIntervalSince1970))
+            ]
+        }
+        if dialogsById[targetChatId]?.kind == .direct,
+           let effectId = Self.builtInEffectId(for: effectEmoji)
+        {
+            optionsObj["effect_id"] = .string(String(effectId))
+        }
+
+
+}
 }
