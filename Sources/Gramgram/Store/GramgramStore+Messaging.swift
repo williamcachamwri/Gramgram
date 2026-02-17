@@ -1850,6 +1850,56 @@ extension GramgramStore {
             optionsObj["effect_id"] = .string(String(effectId))
         }
 
+        var req: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(targetChatId),
+            "options": .object(optionsObj),
+            "input_message_content": [
+                "@type": "inputMessageText",
+                "text": [
+                    "@type": "formattedText",
+                    "text": .string(finalTextString),
+                    "entities": .array(entities)
+                ],
+                "clear_draft": true
+            ]
+        ]
+        if let activeTopicId {
+            req["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(activeTopicId)
+            ]
+        }
+        let replySpec = buildReplyToSpec(
+            chatId: targetChatId,
+            replyToMessageId: effectiveReplyId,
+            quoteText: effectiveQuote
+        )
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
 
-}
+        do {
+            let sent = try await engine.send(req)
+            if isScheduled {
+                showTransientStatus("Message scheduled")
+            } else if let parsed = parseMessage(sent) {
+                if targetChatId == selectedChatId {
+                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                }
+                upsertMessage(parsed)
+                if targetChatId == selectedChatId {
+                    outgoingSendScrollTrigger &+= 1
+                }
+                if disableNotification {
+                    showTransientStatus("Sent silently")
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Queries the shareable deep link (`https://t.me/...`) for a message via TDLib `getMessageLink`.
+
 }
