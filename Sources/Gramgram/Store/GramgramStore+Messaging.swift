@@ -1901,5 +1901,49 @@ extension GramgramStore {
     }
 
     /// Queries the shareable deep link (`https://t.me/...`) for a message via TDLib `getMessageLink`.
+    public func getMessageLink(chatId: Int64, messageId: Int64) async -> String? {
+        guard messageId > 0 else { return nil }
+        let inThread = (dialogsById[chatId]?.isForum == true) && (selectedForumTopicId != nil)
+        if let resp = try? await engine.send([
+            "@type": "getMessageLink",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "media_timestamp": 0,
+            "for_album": false,
+            "in_message_thread": .bool(inThread)
+        ]),
+        let link = resp["link"].stringValue,
+        link.isEmpty == false {
+            return link
+        }
+        if let handle = dialogsById[chatId]?.handle, handle.hasPrefix("@") {
+            let cleanHandle = String(handle.dropFirst())
+            let serverMsgId = messageId >> 20
+            if serverMsgId > 0 {
+                return "https://t.me/\(cleanHandle)/\(serverMsgId)"
+            }
+        }
+        return nil
+    }
+
+    /// Resolves `getMessageLink` and copies the URL directly to the macOS clipboard.
+    public func copyMessageLink(chatId: Int64, messageId: Int64) async {
+        if let link = await getMessageLink(chatId: chatId, messageId: messageId) {
+            copyToPasteboard(link)
+        } else {
+            showTransientStatus("Message links are available in groups and channels")
+        }
+    }
+
+    /// Enters multi-message selection mode (Image 2 `Select` context action).
+    public func beginSelectingMessages(startingWith messageId: Int64? = nil) {
+        isSelectingMessages = true
+        selectedMessageIds.removeAll()
+        if let messageId {
+            selectedMessageIds.insert(messageId)
+        }
+    }
+
+    /// Toggles `messageId` in the multi-selection set.
 
 }
