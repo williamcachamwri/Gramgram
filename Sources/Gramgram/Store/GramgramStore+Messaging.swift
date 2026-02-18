@@ -2324,5 +2324,56 @@ extension GramgramStore {
     }
 
     /// Sends local files via TDLib, staging every URL safely and automatically classifying photos, GIFs, videos, audio, and documents.
+    public func sendFiles(_ urls: [URL], chatId: Int64? = nil, caption: String = "") async {
+        guard let targetChatId = chatId ?? selectedChatId, urls.isEmpty == false else { return }
+
+        let audioExts: Set<String> = ["mp3", "m4a", "flac", "wav", "aac", "ogg"]
+        let audioURLs = urls.filter { audioExts.contains($0.pathExtension.lowercased()) }
+        let nonAudioURLs = urls.filter { !audioExts.contains($0.pathExtension.lowercased()) }
+
+        if audioURLs.isEmpty == false {
+            await sendAudioFiles(audioURLs, caption: nonAudioURLs.isEmpty ? caption : "", chatId: targetChatId)
+        }
+        guard nonAudioURLs.isEmpty == false else { return }
+
+        let prepared = nonAudioURLs.map { url in
+            PreparedMediaSendItem(url: url, sendAsDocument: false, hasSpoiler: false, selfDestructSeconds: nil)
+        }
+        do {
+            try await sendPreparedMediaBatch(prepared, chatId: targetChatId, caption: caption)
+        } catch {
+            let msg = (error as? TDLibError)?.message ?? error.localizedDescription
+            lastErrorMessage = msg
+            presentToast(msg, kind: .error)
+        }
+    }
+
+    /// Convenience wrapper sending a single photo file and triggering smooth bottom scroll.
+    public func sendPhoto(_ url: URL, chatId: Int64? = nil, caption: String = "") async {
+        await sendFiles([url], chatId: chatId, caption: caption)
+    }
+
+    /// Convenience wrapper sending a single video file and triggering smooth bottom scroll.
+    public func sendVideo(_ url: URL, chatId: Int64? = nil, caption: String = "") async {
+        await sendFiles([url], chatId: chatId, caption: caption)
+    }
+
+    /// Convenience wrapper sending a single uncompressed document file and triggering smooth bottom scroll.
+    public func sendDocument(_ url: URL, chatId: Int64? = nil, caption: String = "") async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        do {
+            try await sendPreparedMediaBatch(
+                [PreparedMediaSendItem(url: url, sendAsDocument: true)],
+                chatId: targetChatId,
+                caption: caption
+            )
+        } catch {
+            let msg = (error as? TDLibError)?.message ?? error.localizedDescription
+            lastErrorMessage = msg
+            presentToast(msg, kind: .error)
+        }
+    }
+
+    /// Alias supporting drag-and-drop from Finder.
 
 }
