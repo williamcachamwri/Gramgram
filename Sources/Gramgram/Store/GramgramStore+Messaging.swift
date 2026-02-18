@@ -2086,6 +2086,243 @@ extension GramgramStore {
             : nil
         let isPrivateDirectChat = (dialogsById[chatId]?.kind == .direct)
 
+        var stagedEntries: [(item: PreparedMediaSendItem, stagedURL: URL, stagedPath: String)] = []
+        stagedEntries.reserveCapacity(items.count)
+        for item in items {
+            var stagedURL = try Self.stageUploadFile(item.url)
+            if !item.sendAsDocument {
+                stagedURL = (try? Self.transcodePhotoIfExceedingTelegramLimit(stagedURL, maxDimension: 2560, maxBytes: 9_400_000)) ?? stagedURL
+            }
+            let stagedPath = stagedURL.path(percentEncoded: false)
+            guard stagedPath.isEmpty == false, FileManager.default.isReadableFile(atPath: stagedPath) else {
+                throw TDLibError(code: 400, message: "Unable to read \(item.url.lastPathComponent).")
+            }
+            stagedEntries.append((item, stagedURL, stagedPath))
+        }
 
-}
+        var optionsDict: [String: TDJSON] = [
+            "@type": "messageSendOptions",
+            "disable_notification": .bool(disableNotification),
+            "from_background": false,
+            "update_order_of_installed_sticker_sets": false
+        ]
+        let isScheduled = (scheduleDate != nil && (scheduleDate?.timeIntervalSinceNow ?? 0) > 5)
+        if let scheduleDate, isScheduled {
+            optionsDict["scheduling_state"] = [
+                "@type": "messageSchedulingStateSendAtDate",
+                "send_date": .int(Int64(scheduleDate.timeIntervalSince1970))
+            ]
+        }
+        let resolvedEffectId = isPrivateDirectChat ? Self.builtInEffectId(for: effectEmoji) : nil
+        if let resolvedEffectId {
+            optionsDict["effect_id"] = .string(String(resolvedEffectId))
+        }
+
+        func makeInputContent(for entry: (item: PreparedMediaSendItem, stagedURL: URL, stagedPath: String), itemCaption: String) -> TDJSON {
+            let captionNode: TDJSON = Self.parseOutboundFormattedTextJSON(itemCaption)
+            let inputFile: TDJSON = [
+                "@type": "inputFileLocal",
+                "path": .string(entry.stagedPath)
+            ]
+
+            var selfDestructNode: TDJSON?
+            if isPrivateDirectChat, !entry.item.sendAsDocument, let ttl = entry.item.selfDestructSeconds {
+                if ttl == 0 {
+                    selfDestructNode = ["@type": "messageSelfDestructTypeImmediately"]
+                } else if ttl > 0 {
+                    selfDestructNode = [
+                        "@type": "messageSelfDestructTypeTimer",
+                        "self_destruct_time": .int(Int64(ttl))
+                    ]
+                }
+            }
+
+            if entry.item.sendAsDocument {
+                return [
+                    "@type": "inputMessageDocument",
+                    "document": [
+                        "@type": "inputDocument",
+                        "document": inputFile,
+                        "disable_content_type_detection": true
+                    ],
+                    "caption": captionNode
+                ]
+            }
+
+            let ext = entry.stagedURL.pathExtension.lowercased()
+            switch ext {
+            case "mp4", "mov", "m4v":
+                var dict: [String: TDJSON] = [
+                    "@type": "inputMessageVideo",
+                    "video": [
+                        "@type": "inputVideo",
+                        "video": inputFile,
+                        "duration": 0,
+                        "added_sticker_file_ids": .array([]),
+                        "width": 0,
+                        "height": 0,
+                        "supports_streaming": true
+                    ],
+                    "caption": captionNode,
+                    "show_caption_above_media": false,
+                    "has_spoiler": .bool(entry.item.hasSpoiler && selfDestructNode == nil)
+                ]
+                if let selfDestructNode {
+                    dict["self_destruct_type"] = selfDestructNode
+                }
+                return .object(dict)
+
+            case "gif":
+                return [
+                    "@type": "inputMessageAnimation",
+                    "animation": [
+                        "@type": "inputAnimation",
+                        "animation": inputFile,
+                        "added_sticker_file_ids": .array([]),
+                        "duration": 0,
+                        "width": 0,
+                        "height": 0
+                    ],
+                    "caption": captionNode,
+                    "show_caption_above_media": false,
+                    "has_spoiler": .bool(entry.item.hasSpoiler)
+                ]
+
+            case "jpg", "jpeg", "png", "heic", "heif", "webp", "bmp", "tiff", "tif":
+                let dims = Self.probeImagePixelDimensions(at: entry.stagedURL)
+                var dict: [String: TDJSON] = [
+                    "@type": "inputMessagePhoto",
+                    "photo": [
+                        "@type": "inputPhoto",
+                        "photo": inputFile,
+                        "added_sticker_file_ids": .array([]),
+                        "width": .int(Int64(dims.width)),
+                        "height": .int(Int64(dims.height))
+                    ],
+                    "caption": captionNode,
+                    "show_caption_above_media": false,
+                    "has_spoiler": .bool(entry.item.hasSpoiler && selfDestructNode == nil)
+                ]
+                if let selfDestructNode {
+                    dict["self_destruct_type"] = selfDestructNode
+                }
+                return .object(dict)
+
+            default:
+                return [
+                    "@type": "inputMessageDocument",
+                    "document": [
+                        "@type": "inputDocument",
+                        "document": inputFile,
+                        "disable_content_type_detection": false
+                    ],
+                    "caption": captionNode
+                ]
+            }
+        }
+
+        let hasAnySelfDestruct = stagedEntries.contains { $0.item.selfDestructSeconds != nil }
+        let canSendAsAlbum = stagedEntries.count >= 2 && stagedEntries.count <= 10 && !hasAnySelfDestruct && resolvedEffectId == nil
+
+        if canSendAsAlbum {
+            let albumContents: [TDJSON] = stagedEntries.enumerated().map { idx, entry in
+                makeInputContent(for: entry, itemCaption: idx == 0 ? caption : "")
+            }
+            var albumReq: [String: TDJSON] = [
+                "@type": "sendMessageAlbum",
+                "chat_id": .int(chatId),
+                "options": .object(optionsDict),
+                "input_message_contents": .array(albumContents)
+            ]
+            if let activeTopicId {
+                albumReq["topic_id"] = [
+                    "@type": "messageTopicForum",
+                    "forum_topic_id": .int(activeTopicId)
+                ]
+            }
+            let replySpec = buildReplyToSpec(
+                chatId: chatId,
+                replyToMessageId: effectiveReplyId,
+                quoteText: effectiveQuote
+            )
+            if replySpec != .null {
+                albumReq["reply_to"] = replySpec
+            }
+
+            if let resp = try? await engine.send(albumReq) {
+                if isScheduled {
+                    presentToast("Album scheduled", kind: .info)
+                } else {
+                    var recordedEntrance = false
+                    for rawMsg in resp["messages"].arrayValue ?? [] {
+                        if let parsed = parseMessage(rawMsg) {
+                            if !recordedEntrance && chatId == selectedChatId {
+                                recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                                recordedEntrance = true
+                            }
+                            upsertMessage(parsed)
+                        }
+                    }
+                    if chatId == selectedChatId {
+                        outgoingSendScrollTrigger &+= 1
+                    }
+                    if disableNotification {
+                        presentToast("Sent silently", kind: .info)
+                    }
+                }
+                return
+            }
+        }
+
+        // Single-item send (or automatic sequential fallback for mixed photo + document batches)
+        for (idx, entry) in stagedEntries.enumerated() {
+            let content = makeInputContent(for: entry, itemCaption: idx == 0 ? caption : "")
+            var req: [String: TDJSON] = [
+                "@type": "sendMessage",
+                "chat_id": .int(chatId),
+                "options": .object(optionsDict),
+                "input_message_content": content
+            ]
+            if let activeTopicId {
+                req["topic_id"] = [
+                    "@type": "messageTopicForum",
+                    "forum_topic_id": .int(activeTopicId)
+                ]
+            }
+            let replySpec = buildReplyToSpec(
+                chatId: chatId,
+                replyToMessageId: idx == 0 ? effectiveReplyId : nil,
+                quoteText: idx == 0 ? effectiveQuote : nil
+            )
+            if replySpec != .null {
+                req["reply_to"] = replySpec
+            }
+
+            let sent = try await engine.send(req)
+            if isScheduled {
+                if var dialog = dialogsById[chatId] {
+                    dialog.hasScheduledMessages = true
+                    dialogsById[chatId] = dialog
+                    rebuildFilteredDialogs()
+                }
+                if idx == stagedEntries.count - 1 {
+                    presentToast("Message scheduled", kind: .info)
+                }
+            } else if let parsed = parseMessage(sent) {
+                if chatId == selectedChatId {
+                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                }
+                upsertMessage(parsed)
+                if chatId == selectedChatId {
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+        }
+        if !isScheduled && disableNotification {
+            presentToast("Sent silently", kind: .info)
+        }
+    }
+
+    /// Sends local files via TDLib, staging every URL safely and automatically classifying photos, GIFs, videos, audio, and documents.
+
 }
