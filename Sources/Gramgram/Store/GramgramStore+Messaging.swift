@@ -2566,5 +2566,57 @@ extension GramgramStore {
     }
 
     /// Sends a quick reply directly to `chatId` (used by `MenuBarExtra`) and marks the conversation read.
+    public func sendQuickReply(_ text: String, to chatId: Int64) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return }
+        Task {
+            await sendText(trimmed, chatId: chatId)
+            if let lastId = dialogsById[chatId]?.lastMessageId {
+                await engine.sendFireAndForget([
+                    "@type": "viewMessages",
+                    "chat_id": .int(chatId),
+                    "message_ids": .array([.int(lastId)]),
+                    "source": ["@type": "messageSourceChatHistory"],
+                    "force_read": true
+                ])
+            }
+        }
+    }
+
+    /// Persists the conversation's draft message in TDLib (`setChatDraftMessage`).
+    public func saveDraft(for chatId: Int64, text: String, replyToMessageId: Int64? = nil) {
+        guard authState.isReady else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let draftPayload: TDJSON
+        if trimmed.isEmpty && replyToMessageId == nil {
+            draftPayload = .null
+        } else {
+            draftPayload = [
+                "@type": "draftMessage",
+                "reply_to": buildReplyToSpec(chatId: chatId, replyToMessageId: replyToMessageId),
+                "date": .int(Int64(Date.now.timeIntervalSince1970)),
+                "input_message_text": [
+                    "@type": "inputMessageText",
+                    "text": [
+                        "@type": "formattedText",
+                        "text": .string(text),
+                        "entities": .array([])
+                    ],
+                    "clear_draft": false
+                ]
+            ]
+        }
+
+        Task {
+            await engine.sendFireAndForget([
+                "@type": "setChatDraftMessage",
+                "chat_id": .int(chatId),
+                "message_thread_id": 0,
+                "draft_message": draftPayload
+            ])
+        }
+    }
+
+    /// Broadcasts a typing indicator (`chatActionTyping`) in `chatId`.
 
 }
