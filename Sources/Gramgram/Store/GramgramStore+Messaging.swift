@@ -2715,5 +2715,102 @@ extension GramgramStore {
     }
 
     /// Marks a newly sent bubble's `stableRenderIdentity` for a `0.42s` spring entrance animation from the composer.
+    internal func recordOutgoingSendEntrance(renderId: Int64) {
+        recentlySentRenderIds.insert(renderId)
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(460))
+            self?.recentlySentRenderIds.remove(renderId)
+        }
+    }
+
+    /// Plays the `0.95s` Telegram 1:1 slow-floating particle disintegration effect for incoming remote unsends
+    /// before collapsing the row with a smooth spring.
+    internal func animateRemoteMessageDisintegration(chatId: Int64, ids: Set<Int64>) {
+        guard !ids.isEmpty else { return }
+        deletingMessageIds.formUnion(ids)
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(940))
+            guard let self else { return }
+            self.deletingMessageIds.subtract(ids)
+            if var list = self.messagesByChatId[chatId] {
+                list.removeAll { ids.contains($0.id) }
+                self.recomputeMessageClusters(&list)
+                self.messagesByChatId[chatId] = list
+                if self.selectedChatId == chatId {
+                    self.syncActiveChatDerivedMessages()
+                }
+            }
+        }
+    }
+
+    /// Opens an ephemeral self-destructing photo/video (`openMessageContent`), starting TDLib's server countdown
+    /// and transitioning into `messageExpiredPhoto` / `messageExpiredVideo` when the timer finishes!
+    public func openEphemeralMessageContent(
+        chatId: Int64,
+        messageId: Int64,
+        fallbackAutoExpireSeconds: Int = 0,
+        lightboxItemId: String? = nil
+    ) async {
+        _ = try? await engine.send([
+            "@type": "openMessageContent",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId)
+        ])
+        let configuredTTL = messagesByChatId[chatId]?.first(where: { $0.id == messageId })?.selfDestructSeconds ?? fallbackAutoExpireSeconds
+        let waitSec = max(1, configuredTTL == 0 ? 8 : configuredTTL)
+
+        if var list = messagesByChatId[chatId],
+           let idx = list.firstIndex(where: { $0.id == messageId })
+        {
+            if list[idx].selfDestructIn == nil {
+                list[idx].selfDestructIn = Double(waitSec)
+                messagesByChatId[chatId] = list
+                if selectedChatId == chatId { syncActiveChatDerivedMessages() }
+            }
+        }
+
+        Task { [weak self] in
+            for remaining in stride(from: waitSec - 1, through: 1, by: -1) {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                if var cur = self.messagesByChatId[chatId],
+                   let i = cur.firstIndex(where: { $0.id == messageId }),
+                   cur[i].isExpiredSelfDestruct != true
+                {
+                    cur[i].selfDestructIn = Double(remaining)
+                    self.messagesByChatId[chatId] = cur
+                    if self.selectedChatId == chatId { self.syncActiveChatDerivedMessages() }
+                }
+            }
+            try? await Task.sleep(for: .seconds(1))
+            guard let self else { return }
+            if let lightboxItemId, MediaLightboxController.shared.currentItem?.id == lightboxItemId {
+                MediaLightboxController.shared.dismiss()
+            }
+            if let refreshed = try? await self.engine.send([
+                "@type": "getMessage",
+                "chat_id": .int(chatId),
+                "message_id": .int(messageId)
+            ]), let parsed = self.parseMessage(refreshed), parsed.isExpiredSelfDestruct == true {
+                self.upsertMessage(parsed)
+            } else if var cur = self.messagesByChatId[chatId],
+                      let i = cur.firstIndex(where: { $0.id == messageId })
+            {
+                let wasVideo: Bool = if case .video = cur[i].content { true } else { false }
+                let expiredTxt = FormattedTextContent(text: wasVideo ? "Video has expired" : "Photo has expired")
+                cur[i].content = .text(expiredTxt, webPage: nil)
+                cur[i].formattedText = expiredTxt
+                cur[i].isExpiredSelfDestruct = true
+                cur[i].selfDestructSeconds = nil
+                cur[i].selfDestructIn = nil
+                self.recomputeMessageClusters(&cur)
+                self.messagesByChatId[chatId] = cur
+                if self.selectedChatId == chatId { self.syncActiveChatDerivedMessages() }
+            }
+        }
+    }
+
+    /// Fetches `getMessageAddedReactions` + `getMessageViewers` for a message so right-click shows real Telegram
+    /// `Seen by N` / `Reacted` actors (`1:1 tdesktop` `HistoryView::Controls` context menu).
 
 }
