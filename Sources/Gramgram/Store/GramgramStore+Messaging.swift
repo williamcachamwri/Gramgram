@@ -3150,5 +3150,55 @@ extension GramgramStore {
 
     /// Deletes or unsends messages in TDLib (`deleteMessages`, `revoke: true` for everyone / `false` for self)
     /// while playing Telegram's signature `0.95s` slow-floating GPU dust-particle disintegration effect and smooth row collapse.
+    public func deleteMessages(chatId: Int64, messageIds: [Int64], revoke: Bool) async {
+        guard messageIds.isEmpty == false else { return }
+        let idSet = Set(messageIds)
+        if chatId == selectedChatId {
+            deletingMessageIds.formUnion(idSet)
+        }
+
+        do {
+            async let rpcResult = engine.send([
+                "@type": "deleteMessages",
+                "chat_id": .int(chatId),
+                "message_ids": .array(messageIds.map { .int($0) }),
+                "revoke": .bool(revoke)
+            ])
+            if chatId == selectedChatId {
+                try? await Task.sleep(for: .milliseconds(940))
+            }
+            _ = try await rpcResult
+
+            deletingMessageIds.subtract(idSet)
+            if var list = messagesByChatId[chatId] {
+                list.removeAll { idSet.contains($0.id) }
+                recomputeMessageClusters(&list)
+                messagesByChatId[chatId] = list
+                if chatId == selectedChatId { syncActiveChatDerivedMessages() }
+            }
+            let verb = revoke ? "Unsent" : "Deleted"
+            showTransientStatus("\(verb) \(messageIds.count == 1 ? "message" : "\(messageIds.count) messages")")
+        } catch {
+            deletingMessageIds.subtract(idSet)
+            let errMsg = (error as? TDLibError)?.message ?? error.localizedDescription
+            lastErrorMessage = errMsg
+            presentToast(errMsg, kind: .error)
+        }
+    }
+
+    /// Toggles a task inside a TDLib 1.8.71 `messageChecklist` (`markChecklistTasksAsDone`).
+    public func toggleChecklistTask(chatId: Int64, messageId: Int64, taskId: Int32, isCompleted: Bool) async {
+        let markedDone: [TDJSON] = isCompleted ? [] : [.int(Int64(taskId))]
+        let markedUndone: [TDJSON] = isCompleted ? [.int(Int64(taskId))] : []
+        _ = try? await engine.send([
+            "@type": "markChecklistTasksAsDone",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "marked_as_done_task_ids": .array(markedDone),
+            "marked_as_not_done_task_ids": .array(markedUndone)
+        ])
+    }
+
+    /// Pins or unpins a message in TDLib (`pinChatMessage` / `unpinChatMessage`).
 
 }
