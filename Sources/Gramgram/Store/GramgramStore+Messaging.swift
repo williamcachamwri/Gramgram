@@ -2975,6 +2975,78 @@ extension GramgramStore {
             return []
         }
         let rawArr = resp["messages"].arrayValue ?? []
+        var parsedList: [ChatMessage] = []
+        for raw in rawArr {
+            if let m = parseMessage(raw), m.selfDestructSeconds == nil {
+                parsedList.append(m)
+            }
+        }
+        parsedList.sort { $0.timestamp < $1.timestamp }
+        return parsedList
+    }
 
-}
+    /// P1.7 — Replaces the photo or video attachment of an already-sent message (`editMessageMedia`).
+    public func replaceEditedMessageMedia(
+        chatId: Int64,
+        messageId: Int64,
+        newMediaURL: URL,
+        caption: String
+    ) async throws {
+        var staged = try Self.stageUploadFile(newMediaURL)
+        let ext = staged.pathExtension.lowercased()
+        let isVideo = ["mp4", "mov", "m4v"].contains(ext)
+        if !isVideo {
+            staged = try Self.transcodePhotoIfExceedingTelegramLimit(staged, maxDimension: 2560, maxBytes: 9_400_000)
+        }
+        let path = staged.path(percentEncoded: false)
+        let captionNode: TDJSON = Self.parseOutboundFormattedTextJSON(caption.trimmingCharacters(in: .whitespacesAndNewlines))
+        let inputContent: TDJSON
+        if isVideo {
+            inputContent = [
+                "@type": "inputMessageVideo",
+                "video": [
+                    "@type": "inputVideo",
+                    "video": ["@type": "inputFileLocal", "path": .string(path)],
+                    "duration": 0,
+                    "added_sticker_file_ids": .array([]),
+                    "width": 0,
+                    "height": 0,
+                    "supports_streaming": true
+                ],
+                "caption": captionNode,
+                "show_caption_above_media": false,
+                "has_spoiler": false
+            ]
+        } else {
+            let dims = Self.probeImagePixelDimensions(at: staged)
+            inputContent = [
+                "@type": "inputMessagePhoto",
+                "photo": [
+                    "@type": "inputPhoto",
+                    "photo": ["@type": "inputFileLocal", "path": .string(path)],
+                    "added_sticker_file_ids": .array([]),
+                    "width": .int(Int64(dims.width)),
+                    "height": .int(Int64(dims.height))
+                ],
+                "caption": captionNode,
+                "show_caption_above_media": false,
+                "has_spoiler": false
+            ]
+        }
+
+        let updated = try await engine.send([
+            "@type": "editMessageMedia",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "reply_markup": .null,
+            "input_message_content": inputContent
+        ])
+        if let parsed = parseMessage(updated) {
+            upsertMessage(parsed)
+        }
+        cancelTransientInteraction()
+    }
+
+    /// P1.7 — Loads all pending scheduled messages in `chatId` (`getChatScheduledMessages`).
+
 }
