@@ -3289,6 +3289,49 @@ extension GramgramStore {
         else {
             return
         }
+        var updated = list[idx].reactions
+        if let rIdx = updated.firstIndex(where: { ($0.customEmojiId ?? 0) == 0 && $0.emoji == emoji }) {
+            if removing {
+                updated[rIdx].isSelectedByMe = false
+                updated[rIdx].count = max(updated[rIdx].count - 1, 0)
+                if updated[rIdx].count == 0 {
+                    updated.remove(at: rIdx)
+                }
+            } else if !updated[rIdx].isSelectedByMe {
+                updated[rIdx].isSelectedByMe = true
+                updated[rIdx].count += 1
+            }
+        } else if !removing {
+            updated.append(MessageReaction(emoji: emoji, count: 1, isSelectedByMe: true))
+        }
+        list[idx].reactions = updated
+        messagesByChatId[chatId] = list
+        if selectedChatId == chatId {
+            syncActiveChatDerivedMessages()
+        }
+    }
 
-}
+    /// Queries available quick-reaction emojis for a specific message (`getMessageAvailableReactions`).
+    public func getAvailableReactions(chatId: Int64, messageId: Int64) async -> [String] {
+        guard let resp = try? await engine.send([
+            "@type": "getMessageAvailableReactions",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "row_size": 8
+        ]) else {
+            return ["❤️", "👍", "👎", "😂", "‼️", "❓"]
+        }
+        var emojis: [String] = []
+        for groupKey in ["top_reactions", "recent_reactions", "popular_reactions"] {
+            for item in resp[groupKey].arrayValue ?? [] {
+                if let e = item["type"]["emoji"].stringValue, emojis.contains(e) == false {
+                    emojis.append(e)
+                }
+            }
+        }
+        return emojis.isEmpty ? ["❤️", "👍", "👎", "😂", "‼️", "❓"] : Array(emojis.prefix(8))
+    }
+
+    /// Submits poll option selections (`setPollAnswer`).
+
 }
