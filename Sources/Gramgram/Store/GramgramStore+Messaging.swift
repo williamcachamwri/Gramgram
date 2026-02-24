@@ -3815,5 +3815,24 @@ extension GramgramStore {
     }
 
     /// Purges disposable cached media files (`optimizeStorage`) and refreshes statistics.
-
+    public func optimizeStorage() async {
+        do {
+            _ = try await engine.send([
+                "@type": "optimizeStorage",
+                "size": -1,
+                "ttl": 0,
+                "count": -1,
+                "immunity_delay": 0,
+                "file_types": .array([]),
+                "chat_ids": .array([]),
+                "exclude_chat_ids": .array([]),
+                "return_deleted_file_statistics": false,
+                "chat_limit": 0
+            ])
+            await refreshStorageStatistics()
+            showTransientStatus("Cleared cached Telegram media")
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
 }
