@@ -3765,5 +3765,55 @@ extension GramgramStore {
     }
 
     /// Presents the full-window media lightbox for `message`.
+    public func presentMediaLightbox(for message: ChatMessage) {
+        activeMediaLightboxMessage = message
+    }
+
+    /// Dismisses the active media lightbox.
+    public func dismissMediaLightbox() {
+        activeMediaLightboxMessage = nil
+    }
+
+    /// Refreshes logged-in devices (`getActiveSessions`).
+    public func refreshActiveSessions() async {
+        guard let resp = try? await engine.send(["@type": "getActiveSessions"]) else { return }
+        activeSessions = (resp["sessions"].arrayValue ?? []).compactMap(TDLibMapper.parseSession)
+    }
+
+    /// Terminates a specific logged-in session (`terminateSession`).
+    public func terminateSession(_ sessionId: Int64) async {
+        do {
+            _ = try await engine.send([
+                "@type": "terminateSession",
+                "session_id": .int(sessionId)
+            ])
+            activeSessions.removeAll { $0.id == sessionId }
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Terminates all other active sessions (`terminateAllOtherSessions`).
+    public func terminateAllOtherSessions() async {
+        do {
+            _ = try await engine.send(["@type": "terminateAllOtherSessions"])
+            await refreshActiveSessions()
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Queries fast local cache usage (`getStorageStatisticsFast`).
+    public func refreshStorageStatistics() async {
+        guard let resp = try? await engine.send(["@type": "getStorageStatisticsFast"]) else { return }
+        storageStatistics = StorageStatisticsSummary(
+            filesByteSize: resp["files_size"].int64Value ?? 0,
+            fileCount: resp["file_count"].intValue ?? 0,
+            databaseByteSize: resp["database_size"].int64Value ?? 0,
+            logByteSize: resp["log_size"].int64Value ?? 0
+        )
+    }
+
+    /// Purges disposable cached media files (`optimizeStorage`) and refreshes statistics.
 
 }
