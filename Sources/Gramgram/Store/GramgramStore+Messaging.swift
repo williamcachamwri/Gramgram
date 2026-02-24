@@ -3533,5 +3533,173 @@ extension GramgramStore {
     }
 
     /// Navigates to the next match in `inChatSearchResults`.
+    public func selectNextSearchMatch() {
+        guard inChatSearchResults.isEmpty == false else { return }
+        inChatSearchSelectedIndex = (inChatSearchSelectedIndex + 1) % inChatSearchResults.count
+        let target = inChatSearchResults[inChatSearchSelectedIndex]
+        Task { await jumpToMessage(target.id, in: target.chatId) }
+    }
+
+    /// Navigates to the previous match in `inChatSearchResults`.
+    public func selectPreviousSearchMatch() {
+        guard inChatSearchResults.isEmpty == false else { return }
+        inChatSearchSelectedIndex = (inChatSearchSelectedIndex - 1 + inChatSearchResults.count) % inChatSearchResults.count
+        let target = inChatSearchResults[inChatSearchSelectedIndex]
+        Task { await jumpToMessage(target.id, in: target.chatId) }
+    }
+
+    /// Scrolls to and briefly highlights `messageId`, fetching a surrounding history window from TDLib if needed.
+    public func jumpToMessage(_ messageId: Int64, in chatId: Int64? = nil) async {
+        let targetChatId = chatId ?? selectedChatId
+        guard let targetChatId else { return }
+        if selectedChatId != targetChatId {
+            selectedChatId = targetChatId
+        }
+        if messagesByChatId[targetChatId]?.contains(where: { $0.id == messageId }) != true {
+            let around = await fetchHistoryBatch(chatId: targetChatId, fromMessageId: messageId, offset: -15, limit: 35)
+            for msg in around {
+                upsertMessageWithoutSync(msg)
+            }
+            if selectedChatId == targetChatId {
+                syncActiveChatDerivedMessages()
+            }
+        }
+        highlightedMessageId = messageId
+        Task {
+            try? await Task.sleep(for: .seconds(2.0))
+            if highlightedMessageId == messageId {
+                highlightedMessageId = nil
+            }
+        }
+    }
+
+    /// Loads `PeerFullInfo` (`getUserFullInfo` / `getSupergroupFullInfo` / `getBasicGroupFullInfo`) for `chatId`.
+    public func loadActivePeerFullInfo(for chatId: Int64) async {
+        guard let dialog = dialogsById[chatId] else { return }
+        Task { await loadRichPeerExtras(for: chatId) }
+
+        if let sgId = dialog.supergroupId {
+            guard let full = try? await engine.send(["@type": "getSupergroupFullInfo", "supergroup_id": .int(sgId)]) else { return }
+            let rawLinkedId = full["linked_chat_id"].int64Value ?? 0
+            let resolvedLinkedId: Int64? = rawLinkedId != 0 ? rawLinkedId : nil
+            let slowDelay = full["slow_mode_delay"].intValue ?? 0
+            let slowExpires = full["slow_mode_delay_expires_in"].doubleValue ?? 0
+            if slowDelay > 0 && slowExpires > 0.35 && !effectivePermissions(for: chatId).isExemptFromSlowMode {
+                slowModeExpiresAtByChatId[chatId] = Date().addingTimeInterval(slowExpires)
+            } else if slowDelay == 0 || slowExpires <= 0.1 {
+                slowModeExpiresAtByChatId.removeValue(forKey: chatId)
+            }
+            if var updatedDialog = dialogsById[chatId] {
+                var didChange = false
+                if updatedDialog.slowModeDelaySeconds != slowDelay {
+                    updatedDialog.slowModeDelaySeconds = slowDelay
+                    didChange = true
+                }
+                if updatedDialog.linkedDiscussionChatId != resolvedLinkedId {
+                    updatedDialog.linkedDiscussionChatId = resolvedLinkedId
+                    didChange = true
+                }
+                let nextHasLinked = (resolvedLinkedId != nil) || (supergroupsById[sgId]?["has_linked_chat"].boolValue ?? false)
+                if updatedDialog.hasLinkedDiscussion != nextHasLinked {
+                    updatedDialog.hasLinkedDiscussion = nextHasLinked
+                    didChange = true
+                }
+                if didChange {
+                    dialogsById[chatId] = updatedDialog
+                    if selectedChatId == chatId {
+                        selectedDialog = updatedDialog
+                    }
+                }
+            }
+            guard selectedChatId == chatId else { return }
+            let sg = supergroupsById[sgId] ?? .null
+            let uname = sg["usernames"]["editable_username"].stringValue
+                ?? sg["usernames"]["active_usernames"].arrayValue?.first?.stringValue
+                ?? ""
+            activePeerFullInfo = PeerFullInfo(
+                chatId: chatId,
+                peerId: dialog.peerId,
+                bioOrDescription: full["description"].stringValue ?? "",
+                username: uname,
+                phoneNumber: "",
+                inviteLink: full["invite_link"]["invite_link"].stringValue,
+                memberCount: full["member_count"].intValue,
+                onlineCount: 0,
+                administratorCount: full["administrator_count"].intValue,
+                canGetStatistics: full["can_get_statistics"].boolValue ?? false,
+                canCall: false,
+                canVideoCall: false,
+                isBlocked: false,
+                linkedChatId: resolvedLinkedId
+            )
+        } else if let bgId = dialog.basicGroupId {
+            guard let full = try? await engine.send(["@type": "getBasicGroupFullInfo", "basic_group_id": .int(bgId)]) else { return }
+            guard selectedChatId == chatId else { return }
+            let members = full["members"].arrayValue?.count
+            activePeerFullInfo = PeerFullInfo(
+                chatId: chatId,
+                peerId: dialog.peerId,
+                bioOrDescription: full["description"].stringValue ?? "",
+                username: "",
+                phoneNumber: "",
+                inviteLink: full["invite_link"]["invite_link"].stringValue,
+                memberCount: members,
+                onlineCount: 0
+            )
+        } else {
+            let uid = dialog.peerId
+            guard let full = try? await engine.send(["@type": "getUserFullInfo", "user_id": .int(uid)]) else { return }
+            guard selectedChatId == chatId else { return }
+            let user = usersById[uid]
+            let bio = full["bio"]["text"].stringValue ?? ""
+            usersById[uid]?.bio = bio
+            let commands: [BotCommandSummary] = (full["bot_info"]["commands"].arrayValue ?? []).compactMap { cmd in
+                guard let c = cmd["command"].stringValue else { return nil }
+                return BotCommandSummary(command: c, summary: cmd["description"].stringValue ?? "")
+            }
+            let rawMenu = full["bot_info"]["menu_button"]
+            let parsedMenuButton: BotMenuButtonInfo?
+            if rawMenu != .null {
+                let menuText = rawMenu["text"].stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let rawMenuURL = rawMenu["url"].stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let menuURL = Self.sanitizeBotWebAppURLString(rawMenuURL)
+                let hadMenuPrefix = rawMenuURL.lowercased().hasPrefix("menu://") || rawMenuURL.lowercased().hasPrefix("start://")
+                if menuText.isEmpty == false || menuURL.isEmpty == false || hadMenuPrefix {
+                    parsedMenuButton = BotMenuButtonInfo(
+                        text: menuText.isEmpty ? "Menu" : menuText,
+                        url: menuURL.isEmpty ? (hadMenuPrefix ? "menu://" : nil) : menuURL
+                    )
+                } else {
+                    parsedMenuButton = nil
+                }
+            } else {
+                parsedMenuButton = nil
+            }
+            if var updatedDialog = dialogsById[chatId], updatedDialog.botMenuButton != parsedMenuButton {
+                updatedDialog.botMenuButton = parsedMenuButton
+                dialogsById[chatId] = updatedDialog
+                if selectedChatId == chatId {
+                    selectedDialog = updatedDialog
+                }
+            }
+            activePeerFullInfo = PeerFullInfo(
+                chatId: chatId,
+                peerId: uid,
+                bioOrDescription: bio,
+                username: user?.username ?? "",
+                phoneNumber: user?.phoneNumber ?? "",
+                canCall: full["can_be_called"].boolValue ?? false,
+                canVideoCall: full["supports_video_calls"].boolValue ?? false,
+                isBlocked: full["block_list"] != .null,
+                botCommands: commands,
+                botMenuButton: parsedMenuButton,
+                hasMainWebApp: user?.hasMainWebApp ?? false,
+                botActiveUserCount: user?.botActiveUserCount ?? 0
+            )
+        }
+    }
+
+    /// Loads shared media items (`Media`, `GIFs`, `Files`, `Links`, `Voice`) for the Inspector via `searchChatMessages`,
+    /// deduplicated and sorted strictly newest-first with validated media dimensions.
 
 }
