@@ -3486,5 +3486,52 @@ extension GramgramStore {
     }
 
     /// Leaves a group or channel (`leaveChat`).
+    public func leaveChat(_ chatId: Int64) async {
+        do {
+            _ = try await engine.send([
+                "@type": "leaveChat",
+                "chat_id": .int(chatId)
+            ])
+            if selectedChatId == chatId {
+                selectedChatId = nil
+            }
+            showTransientStatus("Left conversation")
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    // MARK: - In-Chat Search, Jump-to-Message, Inspector & Settings
+
+    /// Searches messages inside the active conversation via TDLib `searchChatMessages`.
+    public func performInChatSearch(_ query: String) async {
+        guard let chatId = selectedChatId else { return }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else {
+            inChatSearchResults = []
+            inChatSearchSelectedIndex = 0
+            return
+        }
+
+        guard let resp = try? await engine.send([
+            "@type": "searchChatMessages",
+            "chat_id": .int(chatId),
+            "query": .string(trimmed),
+            "from_message_id": 0,
+            "offset": 0,
+            "limit": 50,
+            "filter": ["@type": "searchMessagesFilterEmpty"]
+        ]) else {
+            return
+        }
+        let matches = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        inChatSearchResults = matches
+        inChatSearchSelectedIndex = 0
+        if let first = matches.first {
+            await jumpToMessage(first.id, in: chatId)
+        }
+    }
+
+    /// Navigates to the next match in `inChatSearchResults`.
 
 }
