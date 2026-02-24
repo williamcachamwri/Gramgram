@@ -3441,5 +3441,50 @@ extension GramgramStore {
     }
 
     /// Marks a conversation as unread or read (`toggleChatIsMarkedAsUnread` + `viewMessages`).
+    public func toggleUnreadDialog(_ chatId: Int64) async {
+        guard let dialog = dialogsById[chatId] else { return }
+        let hasUnread = dialog.unreadCount > 0 || dialog.isMarkedAsUnread
+        if hasUnread {
+            if let lastId = dialog.lastMessageId {
+                await engine.sendFireAndForget([
+                    "@type": "viewMessages",
+                    "chat_id": .int(chatId),
+                    "message_ids": .array([.int(lastId)]),
+                    "source": ["@type": "messageSourceChatHistory"],
+                    "force_read": true
+                ])
+            }
+            _ = try? await engine.send([
+                "@type": "toggleChatIsMarkedAsUnread",
+                "chat_id": .int(chatId),
+                "is_marked_as_unread": false
+            ])
+        } else {
+            _ = try? await engine.send([
+                "@type": "toggleChatIsMarkedAsUnread",
+                "chat_id": .int(chatId),
+                "is_marked_as_unread": true
+            ])
+        }
+    }
+
+    /// Clears message history in `chatId` (`deleteChatHistory`).
+    public func clearChatHistory(_ chatId: Int64, removeFromChatList: Bool = false, revoke: Bool = false) async {
+        do {
+            _ = try await engine.send([
+                "@type": "deleteChatHistory",
+                "chat_id": .int(chatId),
+                "remove_from_chat_list": .bool(removeFromChatList),
+                "revoke": .bool(revoke)
+            ])
+            messagesByChatId[chatId] = []
+            if selectedChatId == chatId { syncActiveChatDerivedMessages() }
+            showTransientStatus("Cleared chat history")
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Leaves a group or channel (`leaveChat`).
 
 }
