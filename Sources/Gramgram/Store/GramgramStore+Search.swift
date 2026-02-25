@@ -333,6 +333,106 @@ extension GramgramStore {
         let allChatIds = (serverChats?["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? [])
             + (pubChats?["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? [])
 
+        var didIngestAny = false
+        for cid in allChatIds where seenChatIds.insert(cid).inserted {
+            if dialogsById[cid] == nil {
+                if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cid)]) {
+                    ingestChatWithoutRebuild(chatJson)
+                    didIngestAny = true
+                }
+            }
+            if let summary = dialogsById[cid] {
+                if summary.kind == .direct && seenUserIds.contains(summary.peerId) { continue }
+                remoteItems.append(
+                    NewMessageRecipientCandidate(
+                        id: "remote-chat:\(cid)",
+                        chatId: cid,
+                        userId: summary.kind == .direct ? summary.peerId : nil,
+                        title: summary.title,
+                        subtitle: summary.handle.isEmpty ? summary.presence.subtitle : summary.handle,
+                        avatarPeerId: summary.peerId != 0 ? summary.peerId : cid,
+                        avatarFileId: summary.avatarFileId,
+                        colorSlot: summary.colorSlot,
+                        isOnline: summary.presence == .online,
+                        isVerified: summary.isVerified
+                    )
+                )
+            }
+        }
+        if didIngestAny {
+            rebuildFilteredDialogs()
+        }
 
-}
+        guard !Task.isCancelled else { return }
+        newMessageRemoteCandidates = remoteItems
+    }
+
+    /// Resolves a candidate from the `"To:"` field into a live TDLib `chatId` and transitions into the conversation.
+    @discardableResult
+    public func activateNewMessageRecipient(
+        _ candidate: NewMessageRecipientCandidate,
+        openInspector: Bool = false
+    ) async -> Int64? {
+        var resolvedChatId: Int64? = candidate.chatId
+
+        if resolvedChatId == nil, let uid = candidate.userId {
+            resolvedChatId = await openPrivateChat(userId: uid)
+        } else if candidate.isRawLookup {
+            let raw = candidate.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanHandle = raw.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+            let digitsOnly = raw.filter { $0.isNumber || $0 == "+" }
+
+            if digitsOnly.count >= 7 && raw.allSatisfy({ $0.isNumber || $0 == "+" || $0 == " " || $0 == "-" }) {
+                if let imported = try? await engine.send([
+                    "@type": "importContacts",
+                    "contacts": .array([
+                        [
+                            "@type": "contact",
+                            "phone_number": .string(digitsOnly),
+                            "first_name": .string(digitsOnly),
+                            "last_name": "",
+                            "vcard": "",
+                            "user_id": 0
+                        ]
+                    ])
+                ]),
+                   let uid = imported["user_ids"].arrayValue?.first?.int64Value,
+                   uid != 0
+                {
+                    resolvedChatId = await openPrivateChat(userId: uid)
+                }
+            }
+
+            if resolvedChatId == nil, !cleanHandle.isEmpty {
+                if let pub = try? await engine.send([
+                    "@type": "searchPublicChat",
+                    "username": .string(cleanHandle)
+                ]),
+                   let cid = pub["id"].int64Value,
+                   cid != 0
+                {
+                    ingestChatWithoutRebuild(pub)
+                    rebuildFilteredDialogs()
+                    resolvedChatId = cid
+                }
+            }
+        }
+
+        guard let targetChatId = resolvedChatId else {
+            presentNativeAlert(title: "Recipient Not Found", message: "Could not find \"\(candidate.title)\" on Telegram.")
+            return nil
+        }
+
+        isComposingNewMessage = false
+        newMessageRecipientQuery = ""
+        newMessageLockedRecipient = nil
+        newMessageRemoteCandidates = []
+        selectedChatId = targetChatId
+        if openInspector {
+            isInspectorVisible = true
+        }
+        return targetChatId
+    }
+
+
 }
