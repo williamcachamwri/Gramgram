@@ -695,5 +695,59 @@ extension GramgramStore {
         }
     }
 
+    private func executeScopedChatSearch(
+        chatId: Int64,
+        senderUserId: Int64?,
+        trimmedQuery: String,
+        cacheToken: String,
+        expectedGeneration: UInt64,
+        isLoadMore: Bool
+    ) async {
+        var req: [String: TDJSON] = [
+            "@type": "searchChatMessages",
+            "chat_id": .int(chatId),
+            "query": .string(trimmedQuery),
+            "from_message_id": .int(isLoadMore ? sidebarSearchNextFromMessageId : 0),
+            "offset": 0,
+            "limit": 50,
+            "filter": ["@type": "searchMessagesFilterEmpty"]
+        ]
+        if let senderUserId, senderUserId != 0 {
+            req["sender_id"] = [
+                "@type": "messageSenderUser",
+                "user_id": .int(senderUserId)
+            ]
+        }
+        if selectedChatId == chatId, dialogsById[chatId]?.isForum == true, let topicId = selectedForumTopicId {
+            req["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(topicId)
+            ]
+        }
+
+        guard let resp = try? await engine.send(req),
+              !Task.isCancelled,
+              sidebarSearchGeneration == expectedGeneration
+        else { return }
+
+        let rawMessages = resp["messages"].arrayValue ?? []
+        let parsedMessages = rawMessages.compactMap { parseMessage($0) }
+        let totalCount = resp["total_count"].intValue ?? parsedMessages.count
+        let nextFromId = resp["next_from_message_id"].int64Value ?? 0
+        let mapped = parsedMessages.map {
+            makeSearchedMessageItem(from: $0, query: trimmedQuery, isSingleChatScope: true)
+        }
+
+        applyFetchedSearchPage(
+            mapped: mapped,
+            totalCount: totalCount,
+            nextFromMessageId: nextFromId,
+            nextGlobalOffset: "",
+            hasMore: nextFromId != 0 && !mapped.isEmpty,
+            cacheToken: cacheToken,
+            isLoadMore: isLoadMore
+        )
+    }
+
 
 }
