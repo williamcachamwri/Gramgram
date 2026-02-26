@@ -434,5 +434,57 @@ extension GramgramStore {
         return targetChatId
     }
 
+    // MARK: - C++ `tdesktop` Ultra-Fast Scoped & Global Message Search Engine
+
+    /// Triggered by `⌘F`, header `magnifyingglass`, Inspector `"Search"`, or `#hashtag` click:
+    /// opens Sidebar search scoped to `chatId` (`"This Group"` / `"This Chat"`), matching Images 4–6.
+    public func activateScopedSearchInChat(_ chatId: Int64, initialQuery: String = "") {
+        isComposingNewMessage = false
+        isInChatSearchVisible = false
+        sidebarSearchSenderFilter = nil
+        sidebarSearchScope = .chat(chatId)
+        if !initialQuery.isEmpty {
+            searchQuery = initialQuery
+        } else {
+            scheduleUnifiedSidebarSearch(for: searchQuery, immediate: true)
+        }
+        sidebarSearchFocusTrigger &+= 1
+        Task { await loadSearchableSenders(for: chatId) }
+    }
+
+    public func clearSidebarSearchAndScope() {
+        sidebarMessageSearchTask?.cancel()
+        sidebarMessageSearchTask = nil
+        sidebarSearchGeneration &+= 1
+        sidebarSearchSenderFilter = nil
+        sidebarSearchScope = .allConversations
+        selectedSidebarSearchResultID = nil
+        if !searchQuery.isEmpty {
+            searchQuery = ""
+        } else {
+            sidebarMessageSearchResults = []
+            sidebarMessageSearchTotalCount = 0
+            hasMoreSidebarSearchMessages = false
+            isSidebarSearchingMessages = false
+        }
+    }
+
+    internal func handleSidebarSearchScopeChanged() {
+        selectedSidebarSearchResultID = nil
+        switch sidebarSearchScope {
+        case .chat(let cid):
+            Task { await loadSearchableSenders(for: cid) }
+        case .myMessages(let inChatId):
+            sidebarSearchSenderFilter = nil
+            if let cid = inChatId {
+                Task { await loadSearchableSenders(for: cid) }
+            }
+        case .allConversations:
+            sidebarSearchSenderFilter = nil
+            sidebarSearchAvailableSenders = []
+        }
+        scheduleUnifiedSidebarSearch(for: searchQuery, immediate: true)
+    }
+
 
 }
