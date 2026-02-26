@@ -641,5 +641,59 @@ extension GramgramStore {
         return matches.prefix(30).map { makeSearchedMessageItem(from: $0, query: query, isSingleChatScope: scopedSingleChat) }
     }
 
+    private func executeSidebarMessageSearch(
+        trimmedQuery: String,
+        cacheToken: String,
+        expectedGeneration: UInt64,
+        isLoadMore: Bool
+    ) async {
+        defer {
+            if !isLoadMore && sidebarSearchGeneration == expectedGeneration {
+                isSidebarSearchingMessages = false
+            }
+        }
+
+        switch sidebarSearchScope {
+        case .chat(let chatId):
+            await executeScopedChatSearch(
+                chatId: chatId,
+                senderUserId: sidebarSearchSenderFilter?.id,
+                trimmedQuery: trimmedQuery,
+                cacheToken: cacheToken,
+                expectedGeneration: expectedGeneration,
+                isLoadMore: isLoadMore
+            )
+
+        case .myMessages(let optionalChatId):
+            if let chatId = optionalChatId {
+                await executeScopedChatSearch(
+                    chatId: chatId,
+                    senderUserId: currentUser?.id,
+                    trimmedQuery: trimmedQuery,
+                    cacheToken: cacheToken,
+                    expectedGeneration: expectedGeneration,
+                    isLoadMore: isLoadMore
+                )
+            } else if let meId = currentUser?.id, let savedChatId = await openPrivateChat(userId: meId) {
+                await executeScopedChatSearch(
+                    chatId: savedChatId,
+                    senderUserId: nil,
+                    trimmedQuery: trimmedQuery,
+                    cacheToken: cacheToken,
+                    expectedGeneration: expectedGeneration,
+                    isLoadMore: isLoadMore
+                )
+            }
+
+        case .allConversations:
+            await executeGlobalMessagesSearch(
+                trimmedQuery: trimmedQuery,
+                cacheToken: cacheToken,
+                expectedGeneration: expectedGeneration,
+                isLoadMore: isLoadMore
+            )
+        }
+    }
+
 
 }
