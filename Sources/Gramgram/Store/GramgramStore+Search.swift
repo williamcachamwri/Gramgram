@@ -486,5 +486,66 @@ extension GramgramStore {
         scheduleUnifiedSidebarSearch(for: searchQuery, immediate: true)
     }
 
+    internal func scheduleUnifiedSidebarSearch(for rawQuery: String, immediate: Bool = false) {
+        sidebarMessageSearchTask?.cancel()
+        scheduleGlobalSearch(for: rawQuery)
+
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasSenderFilter = (sidebarSearchSenderFilter != nil)
+        let isMyMessagesInChat: Bool = {
+            if case .myMessages(let cid) = sidebarSearchScope, cid != nil { return true }
+            return false
+        }()
+
+        // Allow empty query ONLY when filtering by sender or "My Messages" inside a specific chat (just like tdesktop!)
+        guard !trimmed.isEmpty || hasSenderFilter || isMyMessagesInChat else {
+            sidebarSearchGeneration &+= 1
+            sidebarMessageSearchResults = []
+            sidebarMessageSearchTotalCount = 0
+            hasMoreSidebarSearchMessages = false
+            isSidebarSearchingMessages = false
+            return
+        }
+
+        guard authState.isReady else { return }
+
+        // Tier 1: C++ tdesktop `_cacheOfStartByToken` 0ms replay if we already fetched this exact (scope, sender, query)
+        let token = makeSidebarSearchCacheToken(query: trimmed)
+        if let cached = sidebarSearchStartCache[token] {
+            sidebarMessageSearchResults = cached.items
+            sidebarMessageSearchTotalCount = cached.totalCount
+            sidebarSearchNextFromMessageId = cached.nextFromMessageId
+            sidebarSearchNextGlobalOffset = cached.nextGlobalOffset
+            hasMoreSidebarSearchMessages = cached.hasMore
+            isSidebarSearchingMessages = false
+            return
+        }
+
+        // Tier 0: 0ms synchronous local RAM scan so hits appear on Frame 0 before TDLib responds
+        let instantLocalHits = scanLocalMemoryMessagesForSearch(query: trimmed)
+        if !instantLocalHits.isEmpty {
+            sidebarMessageSearchResults = instantLocalHits
+            sidebarMessageSearchTotalCount = max(sidebarMessageSearchTotalCount, instantLocalHits.count)
+        }
+
+        // Tier 2: Cancellable 120ms debounced TDLib FTS5 + Server `searchChatMessages` / `searchMessages` (`kSearchPerPage = 50`)
+        sidebarSearchGeneration &+= 1
+        let expectedGen = sidebarSearchGeneration
+        isSidebarSearchingMessages = true
+
+        sidebarMessageSearchTask = Task { [weak self] in
+            if !immediate {
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            guard !Task.isCancelled, let self, self.sidebarSearchGeneration == expectedGen else { return }
+            await self.executeSidebarMessageSearch(
+                trimmedQuery: trimmed,
+                cacheToken: token,
+                expectedGeneration: expectedGen,
+                isLoadMore: false
+            )
+        }
+    }
+
 
 }
