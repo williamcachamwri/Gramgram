@@ -547,5 +547,56 @@ extension GramgramStore {
         }
     }
 
+    public func loadMoreSidebarSearchMessages() async {
+        guard !isSidebarSearchingMessages,
+              !isLoadingMoreSidebarSearchMessages,
+              hasMoreSidebarSearchMessages
+        else { return }
+
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = makeSidebarSearchCacheToken(query: trimmed)
+        let expectedGen = sidebarSearchGeneration
+        isLoadingMoreSidebarSearchMessages = true
+        defer { isLoadingMoreSidebarSearchMessages = false }
+
+        await executeSidebarMessageSearch(
+            trimmedQuery: trimmed,
+            cacheToken: token,
+            expectedGeneration: expectedGen,
+            isLoadMore: true
+        )
+    }
+
+    /// Steps to next/previous message in `sidebarMessageSearchResults` (`⌘G` / `⇧⌘G`).
+    public func stepSidebarMessageSearchSelection(forward: Bool) {
+        let items = sidebarMessageSearchResults
+        guard !items.isEmpty else {
+            if forward { selectNextSearchMatch() } else { selectPreviousSearchMatch() }
+            return
+        }
+        let currentIdx = items.firstIndex(where: { $0.id == selectedSidebarSearchResultID }) ?? -1
+        let nextIdx: Int = if forward {
+            (currentIdx + 1) % items.count
+        } else {
+            (currentIdx - 1 + items.count) % items.count
+        }
+        let target = items[nextIdx]
+        selectedSidebarSearchResultID = target.id
+        Task { await jumpToMessage(target.messageId, in: target.chatId) }
+    }
+
+    private func makeSidebarSearchCacheToken(query: String) -> String {
+        let scopePart: String = switch sidebarSearchScope {
+        case .allConversations:
+            "all:\(selectedChatList.id)"
+        case .chat(let cid):
+            "chat:\(cid):topic:\(selectedChatId == cid ? (selectedForumTopicId ?? 0) : 0)"
+        case .myMessages(let cid):
+            "my:\(cid ?? 0)"
+        }
+        let senderPart = sidebarSearchSenderFilter.map { "from:\($0.id)" } ?? "from:0"
+        return "\(scopePart)|\(senderPart)|\(query.lowercased())"
+    }
+
 
 }
