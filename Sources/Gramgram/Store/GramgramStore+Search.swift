@@ -598,5 +598,48 @@ extension GramgramStore {
         return "\(scopePart)|\(senderPart)|\(query.lowercased())"
     }
 
+    private func scanLocalMemoryMessagesForSearch(query: String) -> [SidebarSearchedMessageItem] {
+        let tokens = Self.prepareFoldedSearchTokens(query)
+        let requiredSenderId: Int64? = {
+            if let explicit = sidebarSearchSenderFilter { return explicit.id }
+            if case .myMessages = sidebarSearchScope { return currentUser?.id }
+            return nil
+        }()
+
+        let targetChatIds: [Int64] = switch sidebarSearchScope {
+        case .chat(let cid):
+            [cid]
+        case .myMessages(let cid):
+            if let cid { [cid] } else { Array(messagesByChatId.keys) }
+        case .allConversations:
+            Array(messagesByChatId.keys)
+        }
+
+        var matches: [ChatMessage] = []
+        for cid in targetChatIds {
+            guard let list = messagesByChatId[cid] else { continue }
+            for msg in list.reversed() {
+                if let requiredSenderId, msg.senderUserId != requiredSenderId { continue }
+                let searchable = msg.text.isEmpty ? (msg.content.sidebarMediaBadge ?? "") : msg.text
+                guard !searchable.isEmpty else { continue }
+                if tokens.isEmpty || Self.matchesAllFoldedTokens(in: searchable, tokens: tokens) {
+                    matches.append(msg)
+                    if matches.count >= 40 { break }
+                }
+            }
+            if matches.count >= 40 { break }
+        }
+
+        matches.sort { $0.timestamp > $1.timestamp }
+        let scopedSingleChat: Bool = {
+            switch sidebarSearchScope {
+            case .chat: return true
+            case .myMessages(let cid): return cid != nil
+            case .allConversations: return false
+            }
+        }()
+        return matches.prefix(30).map { makeSearchedMessageItem(from: $0, query: query, isSingleChatScope: scopedSingleChat) }
+    }
+
 
 }
