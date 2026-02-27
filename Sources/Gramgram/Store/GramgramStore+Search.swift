@@ -860,5 +860,61 @@ extension GramgramStore {
         }
     }
 
+    private func makeSearchedMessageItem(
+        from msg: ChatMessage,
+        query: String,
+        isSingleChatScope: Bool
+    ) -> SidebarSearchedMessageItem {
+        let dialog = dialogsById[msg.chatId]
+        let rawBody = (msg.text.isEmpty ? (msg.content.sidebarMediaBadge ?? "Media") : msg.text)
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let windowedSnippet = Self.makeWindowedSnippet(from: rawBody, query: query, maxChars: 96)
+
+        if isSingleChatScope {
+            // Exact match to Telegram Desktop Images 4–6: show Sender Avatar + Sender Name + Timestamp + Snippet!
+            let senderTitle = msg.senderName.isEmpty ? (dialog?.title ?? "Telegram") : msg.senderName
+            let peerId = msg.senderUserId ?? dialog?.peerId ?? msg.chatId
+            return SidebarSearchedMessageItem(
+                id: "\(msg.chatId)_\(msg.id)",
+                chatId: msg.chatId,
+                messageId: msg.id,
+                title: senderTitle,
+                senderPrefix: nil,
+                snippet: windowedSnippet,
+                formattedTime: Self.searchResultTimestampString(for: msg.timestamp),
+                timestamp: msg.timestamp,
+                avatarPeerId: peerId,
+                avatarTitle: senderTitle,
+                avatarFileId: msg.senderAvatarFileId ?? dialog?.avatarFileId,
+                colorSlot: msg.senderColorSlot
+            )
+        } else {
+            let chatTitle = dialog?.title ?? msg.senderName
+            let prefix: String? = if let dialog, dialog.kind.isGroupOrChannel, !msg.senderName.isEmpty, msg.senderName != chatTitle {
+                msg.senderName
+            } else if msg.isOutgoing {
+                "You"
+            } else {
+                nil
+            }
+            return SidebarSearchedMessageItem(
+                id: "\(msg.chatId)_\(msg.id)",
+                chatId: msg.chatId,
+                messageId: msg.id,
+                title: chatTitle,
+                senderPrefix: prefix,
+                snippet: windowedSnippet,
+                formattedTime: Self.searchResultTimestampString(for: msg.timestamp),
+                timestamp: msg.timestamp,
+                avatarPeerId: dialog?.peerId ?? msg.chatId,
+                avatarTitle: chatTitle,
+                avatarFileId: dialog?.avatarFileId ?? msg.senderAvatarFileId,
+                colorSlot: dialog?.colorSlot ?? msg.senderColorSlot
+            )
+        }
+    }
+
+    /// Populates searchable senders for the `👤` filter button inside a scoped chat (`My Messages` + members/authors).
 
 }
