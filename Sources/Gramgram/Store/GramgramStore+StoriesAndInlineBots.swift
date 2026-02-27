@@ -100,5 +100,59 @@ public struct ComposerInlineBotResultItem: Identifiable, Equatable, Sendable {
     public let width: Int
     public let height: Int
 
+    public var isVisualTile: Bool {
+        switch kind {
+        case .photo, .gif, .sticker:
+            true
+        case .video, .audio, .article:
+            false
+        }
+    }
+}
+
+public struct ComposerInlineBotSession: Equatable, Sendable {
+    public let botUserId: Int64
+    public let botUsername: String
+    public let botTitle: String
+    public let query: String
+    public let queryId: Int64
+    public let switchPmText: String?
+    public let isGalleryLayout: Bool
+    public let nextOffset: String
+    public let results: [ComposerInlineBotResultItem]
+}
+
+// MARK: - 3. GramgramStore Stories & Inline Bots Engine
+
+extension GramgramStore {
+
+    // MARK: Stories (#2)
+
+    public func loadActiveStoryRings() async {
+        guard authState.isReady else { return }
+        _ = try? await engine.send([
+            "@type": "loadActiveStories",
+            "story_list": ["@type": "storyListMain"]
+        ])
+
+        // Also check active stories for top pinned/recent chats if `storyRings` hasn't hydrated yet
+        var candidateChatIds: [Int64] = []
+        if let me = currentUser, let myChatId = await openPrivateChat(userId: me.id) {
+            candidateChatIds.append(myChatId)
+        }
+        for dialog in dialogs.prefix(16) where !candidateChatIds.contains(dialog.id) {
+            candidateChatIds.append(dialog.id)
+        }
+
+        for cid in candidateChatIds {
+            if let resp = try? await engine.send([
+                "@type": "getChatActiveStories",
+                "chat_id": .int(cid)
+            ]), resp.typeName == "chatActiveStories" {
+                await hydrateChatActiveStories(resp)
+            }
+        }
+    }
+
 
 }
