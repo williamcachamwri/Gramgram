@@ -916,5 +916,81 @@ extension GramgramStore {
     }
 
     /// Populates searchable senders for the `👤` filter button inside a scoped chat (`My Messages` + members/authors).
+    public func loadSearchableSenders(for chatId: Int64) async {
+        var options: [MessageSearchSenderOption] = []
+        var seenIds: Set<Int64> = []
+
+        if let me = currentUser {
+            seenIds.insert(me.id)
+            options.append(
+                MessageSearchSenderOption(
+                    id: me.id,
+                    title: me.fullName.isEmpty ? "My Messages" : "\(me.fullName) (Me)",
+                    subtitle: me.username.isEmpty ? "My Messages" : "@\(me.username)",
+                    avatarFileId: me.avatarFileId,
+                    colorSlot: me.colorSlot,
+                    isCurrentUser: true
+                )
+            )
+        }
+
+        // Fast-path: authors already in memory for `chatId`
+        if let msgs = messagesByChatId[chatId] {
+            for msg in msgs.reversed() {
+                guard let uid = msg.senderUserId, uid != 0, seenIds.insert(uid).inserted else { continue }
+                let cachedProfile = usersById[uid]
+                let username = cachedProfile?.username ?? ""
+                options.append(
+                    MessageSearchSenderOption(
+                        id: uid,
+                        title: msg.senderName,
+                        subtitle: username.isEmpty ? "Member" : "@\(username)",
+                        avatarFileId: msg.senderAvatarFileId ?? cachedProfile?.avatarFileId,
+                        colorSlot: msg.senderColorSlot
+                    )
+                )
+                if options.count >= 25 { break }
+            }
+        }
+
+        // Supergroup member fetch if group
+        if let dialog = dialogsById[chatId], let sgId = dialog.supergroupId, dialog.kind != .channel {
+            if let resp = try? await engine.send([
+                "@type": "getSupergroupMembers",
+                "supergroup_id": .int(sgId),
+                "filter": ["@type": "supergroupMembersFilterRecent"],
+                "offset": 0,
+                "limit": 35
+            ]) {
+                for member in resp["members"].arrayValue ?? [] {
+                    guard let uid = member["member_id"]["user_id"].int64Value,
+                          uid != 0,
+                          seenIds.insert(uid).inserted
+                    else { continue }
+                    if usersById[uid] == nil,
+                       let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+                       let parsed = TDLibMapper.parseUser(uJson)
+                    {
+                        usersById[uid] = parsed
+                    }
+                    if let parsed = usersById[uid] {
+                        options.append(
+                            MessageSearchSenderOption(
+                                id: uid,
+                                title: parsed.fullName,
+                                subtitle: parsed.username.isEmpty ? parsed.presence.subtitle : "@\(parsed.username)",
+                                avatarFileId: parsed.avatarFileId,
+                                colorSlot: parsed.colorSlot
+                            )
+                        )
+                    }
+                    if options.count >= 45 { break }
+                }
+            }
+        }
+
+        sidebarSearchAvailableSenders = options
+    }
+
 
 }
