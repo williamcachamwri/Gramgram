@@ -154,5 +154,65 @@ extension GramgramStore {
         }
     }
 
+    internal func ingestChatActiveStoriesUpdate(_ activeStoriesJson: TDJSON) {
+        guard activeStoriesJson != .null else { return }
+        Task { [weak self] in
+            await self?.hydrateChatActiveStories(activeStoriesJson)
+        }
+    }
 
+    private func hydrateChatActiveStories(_ activeJson: TDJSON) async {
+        guard let chatId = activeJson["chat_id"].int64Value, chatId != 0 else { return }
+        let rawStoryInfos = activeJson["stories"].arrayValue ?? []
+        let maxReadId = activeJson["max_read_story_id"].int32Value ?? 0
+
+        if rawStoryInfos.isEmpty {
+            storyRings.removeAll { $0.peerChatId == chatId }
+            return
+        }
+
+        if dialogsById[chatId] == nil {
+            if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
+                ingestChatWithoutRebuild(chatJson)
+            }
+        }
+        let dialog = dialogsById[chatId]
+        let isMe = (dialog?.kind == .savedMessages) || (dialog?.peerId != nil && dialog?.peerId == currentUser?.id)
+        let ringTitle = isMe ? "My Story" : (dialog?.title ?? "Story")
+        let ringAvatar = isMe ? currentUser?.avatarFileId : dialog?.avatarFileId
+        let ringColor = isMe ? (currentUser?.colorSlot ?? .blue) : (dialog?.colorSlot ?? .blue)
+
+        var loadedStories: [TelegramStoryItem] = []
+        for info in rawStoryInfos.prefix(12) {
+            let sid = info["story_id"].int32Value ?? info["id"].int32Value ?? 0
+            guard sid != 0 else { continue }
+            if let storyJson = try? await engine.send([
+                "@type": "getStory",
+                "story_poster_chat_id": .int(chatId),
+                "story_id": .int(Int64(sid)),
+                "only_local": false
+            ]), storyJson.typeName == "story" {
+                if let parsed = Self.parseStoryJSON(storyJson, fallbackChatId: chatId) {
+                    loadedStories.append(parsed)
+                }
+            }
+        }
+
+        guard !loadedStories.isEmpty else {
+            storyRings.removeAll { $0.peerChatId == chatId }
+            return
+        }
+
+        let summary = StoryPeerRingSummary(
+            peerChatId: chatId,
+            title: ringTitle,
+            avatarFileId: ringAvatar,
+            colorSlot: ringColor,
+            maxReadStoryId: maxReadId,
+            isMyStories: isMe,
+            stories: loadedStories
+        )
+
+
+}
 }
