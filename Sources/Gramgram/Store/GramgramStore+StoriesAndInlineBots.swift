@@ -467,5 +467,64 @@ extension GramgramStore {
         }
     }
 
+    internal func handleStoryPostFailedUpdate(storyJson: TDJSON, errorJson: TDJSON, errorTypeJson: TDJSON) {
+        let posterId = storyJson["poster_chat_id"].int64Value ?? 0
+        let failedId = storyJson["id"].int32Value ?? 0
+        if failedId != 0 {
+            handleStoryDeletedUpdate(posterChatId: posterId, storyId: failedId)
+        }
+        activeStoryUploadFileId = nil
+        let friendlyReason = Self.describeCanPostStoryResult(errorTypeJson)
+            ?? errorJson["message"].stringValue
+            ?? "Telegram rejected the story upload."
+        let tdErr = TDLibError(code: errorJson["code"].intValue ?? 400, message: friendlyReason)
+
+        let exactKey = "\(posterId):\(failedId)"
+        if let cont = pendingStoryPostContinuations.removeValue(forKey: exactKey) {
+            cont.resume(throwing: tdErr)
+        } else if let matchKey = pendingStoryPostContinuations.keys.first(where: { $0.hasSuffix(":\(failedId)") }),
+                  let cont = pendingStoryPostContinuations.removeValue(forKey: matchKey)
+        {
+            cont.resume(throwing: tdErr)
+        } else if let firstKey = pendingStoryPostContinuations.keys.first,
+                  let cont = pendingStoryPostContinuations.removeValue(forKey: firstKey)
+        {
+            cont.resume(throwing: tdErr)
+        }
+    }
+
+    private func upsertStoryIntoRing(_ story: TelegramStoryItem, posterChatId: Int64) {
+        let dialog = dialogsById[posterChatId]
+        let isMe = (dialog?.kind == .savedMessages)
+            || (posterChatId == currentUser?.id)
+            || (dialog?.peerId != nil && dialog?.peerId == currentUser?.id)
+        let ringTitle = isMe ? "My Story" : (dialog?.title ?? "Story")
+        let ringAvatar = isMe ? currentUser?.avatarFileId : dialog?.avatarFileId
+        let ringColor = isMe ? (currentUser?.colorSlot ?? .blue) : (dialog?.colorSlot ?? .blue)
+
+        var updated = storyRings
+        if let idx = updated.firstIndex(where: { $0.peerChatId == posterChatId || (isMe && $0.isMyStories) }) {
+            if let sIdx = updated[idx].stories.firstIndex(where: { $0.id == story.id }) {
+                updated[idx].stories[sIdx] = story
+            } else {
+                updated[idx].stories.append(story)
+            }
+        } else {
+            updated.insert(
+                StoryPeerRingSummary(
+                    peerChatId: posterChatId,
+                    title: ringTitle,
+                    avatarFileId: ringAvatar,
+                    colorSlot: ringColor,
+                    maxReadStoryId: isMe ? story.id : 0,
+                    isMyStories: isMe,
+                    stories: [story]
+                ),
+                at: 0
+            )
+        }
+        storyRings = updated
+    }
+
 
 }
