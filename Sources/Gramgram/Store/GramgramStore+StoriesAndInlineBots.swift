@@ -266,5 +266,51 @@ extension GramgramStore {
         )
     }
 
+    public func markStoryViewed(posterChatId: Int64, storyId: Int32) {
+        if let rIdx = storyRings.firstIndex(where: { $0.peerChatId == posterChatId }),
+           storyId > storyRings[rIdx].maxReadStoryId
+        {
+            storyRings[rIdx].maxReadStoryId = storyId
+        }
+        if let ring = storyRings.first(where: { $0.peerChatId == posterChatId }),
+           let story = ring.stories.first(where: { $0.id == storyId })
+        {
+            if let fid = story.videoFileId ?? story.photoFileId, fid != 0 {
+                downloadFile(fileId: fid, priority: 28)
+            }
+            if let tid = story.thumbnailFileId, tid != 0 {
+                downloadFile(fileId: tid, priority: 24)
+            }
+        }
+        Task {
+            await engine.sendFireAndForget([
+                "@type": "openStory",
+                "story_poster_chat_id": .int(posterChatId),
+                "story_id": .int(Int64(storyId))
+            ])
+        }
+    }
+
+    public func toggleStoryLike(posterChatId: Int64, storyId: Int32) async {
+        guard let rIdx = storyRings.firstIndex(where: { $0.peerChatId == posterChatId }),
+              let sIdx = storyRings[rIdx].stories.firstIndex(where: { $0.id == storyId })
+        else { return }
+
+        let nextLiked = !storyRings[rIdx].stories[sIdx].isLikedByMe
+        storyRings[rIdx].stories[sIdx].isLikedByMe = nextLiked
+
+        let reactionSpec: TDJSON = nextLiked
+            ? ["@type": "reactionTypeEmoji", "emoji": "❤️"]
+            : .null
+
+        _ = try? await engine.send([
+            "@type": "setStoryReaction",
+            "story_poster_chat_id": .int(posterChatId),
+            "story_id": .int(Int64(storyId)),
+            "reaction_type": reactionSpec,
+            "update_recent_reactions": false
+        ])
+    }
+
 
 }
