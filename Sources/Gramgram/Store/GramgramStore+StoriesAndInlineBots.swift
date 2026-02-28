@@ -312,5 +312,56 @@ extension GramgramStore {
         ])
     }
 
+    public func sendReplyToStory(posterChatId: Int64, storyId: Int32, text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        _ = try? await engine.send([
+            "@type": "sendMessage",
+            "chat_id": .int(posterChatId),
+            "reply_to": [
+                "@type": "inputMessageReplyToStory",
+                "story_poster_chat_id": .int(posterChatId),
+                "story_id": .int(Int64(storyId))
+            ],
+            "input_message_content": [
+                "@type": "inputMessageText",
+                "text": [
+                    "@type": "formattedText",
+                    "text": .string(trimmed),
+                    "entities": .array([])
+                ],
+                "clear_draft": false
+            ]
+        ])
+    }
+
+    public static func describeCanPostStoryResult(_ result: TDJSON) -> String? {
+        switch result.typeName {
+        case "canPostStoryResultOk":
+            return nil
+        case "canPostStoryResultPremiumNeeded":
+            return "Telegram Premium is required on your account to post personal stories."
+        case "canPostStoryResultBoostNeeded":
+            return "This channel needs more boosts before it can post stories."
+        case "canPostStoryResultActiveStoryLimitExceeded":
+            return "Active story limit reached. Delete one of your active stories first."
+        case "canPostStoryResultWeeklyLimitExceeded":
+            let retrySec = result["retry_after"].intValue ?? 0
+            let hours = max(1, retrySec / 3600)
+            return "Weekly story limit reached (available again in ~\(hours)h, or with Telegram Premium)."
+        case "canPostStoryResultMonthlyLimitExceeded":
+            let retrySec = result["retry_after"].intValue ?? 0
+            let days = max(1, retrySec / 86400)
+            return "Monthly story limit reached (available again in ~\(days)d, or with Telegram Premium)."
+        case "canPostStoryResultLiveStoryIsActive":
+            return "Cannot post while a live story is active."
+        default:
+            return nil
+        }
+    }
+
+    /// Loads all eligible story senders (`My Story` personal chat + any boosted channels from `getChatsToPostStories`)
+    /// and checks `canPostStory(chat_id:)` for `targetChatId`.
 
 }
