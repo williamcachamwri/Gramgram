@@ -363,5 +363,67 @@ extension GramgramStore {
 
     /// Loads all eligible story senders (`My Story` personal chat + any boosted channels from `getChatsToPostStories`)
     /// and checks `canPostStory(chat_id:)` for `targetChatId`.
+    public func loadStoryPostEligibility(for targetChatId: Int64? = nil) async -> (
+        senders: [StoryPostSenderOption],
+        selectedChatId: Int64,
+        blockReason: String?,
+        remainingCount: Int?
+    ) {
+        var senders: [StoryPostSenderOption] = []
+        var myPersonalChatId: Int64 = 0
+        if let me = currentUser {
+            myPersonalChatId = (await openPrivateChat(userId: me.id))
+                ?? dialogsById.values.first(where: { $0.kind == .savedMessages })?.id
+                ?? me.id
+            senders.append(
+                StoryPostSenderOption(
+                    chatId: myPersonalChatId,
+                    title: "\(me.fullName) (My Story)",
+                    avatarFileId: me.avatarFileId,
+                    colorSlot: me.colorSlot,
+                    isPersonal: true
+                )
+            )
+        }
+
+        if let chatsResp = try? await engine.send(["@type": "getChatsToPostStories"]),
+           let rawIds = chatsResp["chat_ids"].arrayValue?.compactMap(\.int64Value)
+        {
+            for cid in rawIds where cid != 0 && !senders.contains(where: { $0.chatId == cid }) {
+                if dialogsById[cid] == nil,
+                   let cJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cid)])
+                {
+                    ingestChatWithoutRebuild(cJson)
+                }
+                if let d = dialogsById[cid] {
+                    senders.append(
+                        StoryPostSenderOption(
+                            chatId: cid,
+                            title: d.title,
+                            avatarFileId: d.avatarFileId,
+                            colorSlot: d.colorSlot,
+                            isPersonal: false
+                        )
+                    )
+                }
+            }
+        }
+
+        let activeCid = targetChatId ?? myPersonalChatId
+        guard activeCid != 0 else {
+            return (senders, 0, "Not signed in.", nil)
+        }
+
+        if let checkResp = try? await engine.send([
+            "@type": "canPostStory",
+            "chat_id": .int(activeCid)
+        ]) {
+            let reason = Self.describeCanPostStoryResult(checkResp)
+            let count = checkResp["story_count"].intValue
+            return (senders, activeCid, reason, count)
+        }
+        return (senders, activeCid, nil, nil)
+    }
+
 
 }
