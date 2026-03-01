@@ -993,6 +993,74 @@ extension GramgramStore {
         isQueryingComposerInlineBot = true
         defer { isQueryingComposerInlineBot = false }
 
+        var botUserId = cachedInlineBotUserIdsByHandle[lowerHandle]
+        if botUserId == nil {
+            if let pubChat = try? await engine.send([
+                "@type": "searchPublicChat",
+                "username": .string(lowerHandle)
+            ]),
+               pubChat["type"]["@type"].stringValue == "chatTypePrivate",
+               let uid = pubChat["type"]["user_id"].int64Value,
+               uid != 0
+            {
+                if let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+                   let profile = TDLibMapper.parseUser(uJson),
+                   profile.isBot
+                {
+                    usersById[uid] = profile
+                    cachedInlineBotUserIdsByHandle[lowerHandle] = uid
+                    botUserId = uid
+                }
+            }
+        }
 
-}
+        guard let resolvedBotUserId = botUserId else {
+            composerInlineBotSession = nil
+            return
+        }
+
+        guard let resp = try? await engine.send([
+            "@type": "getInlineQueryResults",
+            "bot_user_id": .int(resolvedBotUserId),
+            "chat_id": .int(chatId),
+            "query": .string(query),
+            "offset": ""
+        ]), resp.typeName == "inlineQueryResults" else {
+            return
+        }
+
+        let qId = resp["inline_query_id"].int64Value ?? Int64(resp["inline_query_id"].stringValue ?? "0") ?? 0
+        let nextOffset = resp["next_offset"].stringValue ?? ""
+        let switchPm = resp["button"]["text"].stringValue
+        let rawResults = resp["results"].arrayValue ?? []
+
+        let parsedItems: [ComposerInlineBotResultItem] = rawResults.compactMap { node in
+            Self.parseInlineBotResultNode(node)
+        }
+        for item in parsedItems.prefix(16) {
+            if let tid = item.thumbFileId, tid != 0 {
+                downloadFile(fileId: tid, priority: 20)
+            }
+            if item.kind == .gif || item.kind == .sticker, let mid = item.mediaFileId, mid != 0 {
+                downloadFile(fileId: mid, priority: 18)
+            }
+        }
+
+        let isGallery = !parsedItems.isEmpty && parsedItems.allSatisfy(\.isVisualTile)
+        let botTitle = usersById[resolvedBotUserId]?.fullName ?? "@\(botHandle)"
+
+        composerInlineBotSession = ComposerInlineBotSession(
+            botUserId: resolvedBotUserId,
+            botUsername: botHandle,
+            botTitle: botTitle,
+            query: query,
+            queryId: qId,
+            switchPmText: switchPm,
+            isGalleryLayout: isGallery,
+            nextOffset: nextOffset,
+            results: parsedItems
+        )
+    }
+
+
 }
