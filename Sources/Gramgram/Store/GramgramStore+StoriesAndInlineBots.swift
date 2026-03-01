@@ -805,5 +805,93 @@ extension GramgramStore {
     }
 
     /// Loads who viewed/reacted to one of the current user's active stories (`getStoryInteractions` / `getChatStoryInteractions`).
+    public func fetchStoryViewers(posterChatId: Int64, storyId: Int32) async -> [StoryViewerInteractionItem] {
+        var rawResp: TDJSON?
+        rawResp = try? await engine.send([
+            "@type": "getStoryInteractions",
+            "story_id": .int(Int64(storyId)),
+            "query": "",
+            "only_contacts": false,
+            "prefer_forwards": false,
+            "prefer_with_reaction": true,
+            "offset": "",
+            "limit": 60
+        ])
+        if rawResp == nil {
+            rawResp = try? await engine.send([
+                "@type": "getChatStoryInteractions",
+                "story_poster_chat_id": .int(posterChatId),
+                "story_id": .int(Int64(storyId)),
+                "reaction_type": .null,
+                "prefer_forwards": false,
+                "offset": "",
+                "limit": 60
+            ])
+        }
+        guard let resp = rawResp else { return [] }
+        let rawList = resp["interactions"].arrayValue ?? []
+        var items: [StoryViewerInteractionItem] = []
+
+        for (idx, entry) in rawList.enumerated() {
+            let actor = entry["actor_id"]
+            var uid: Int64?
+            var peerChatId: Int64 = 0
+            var title = "Telegram User"
+            var avatarFid: Int32?
+            var colorSlot: PeerColorSlot = .blue
+
+            if actor.typeName == "messageSenderUser", let uId = actor["user_id"].int64Value, uId != 0 {
+                uid = uId
+                if usersById[uId] == nil,
+                   let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(uId)]),
+                   let parsed = TDLibMapper.parseUser(uJson)
+                {
+                    usersById[uId] = parsed
+                }
+                if let u = usersById[uId] {
+                    title = u.fullName
+                    avatarFid = u.avatarFileId
+                    colorSlot = u.colorSlot
+                }
+                peerChatId = uId
+            } else if let cId = actor["chat_id"].int64Value, cId != 0 {
+                peerChatId = cId
+                if dialogsById[cId] == nil,
+                   let cJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cId)])
+                {
+                    ingestChatWithoutRebuild(cJson)
+                }
+                if let d = dialogsById[cId] {
+                    title = d.title
+                    avatarFid = d.avatarFileId
+                    colorSlot = d.colorSlot
+                }
+            }
+            if let av = avatarFid, av != 0 {
+                downloadFile(fileId: av, priority: 20)
+            }
+
+            let ts = TimeInterval(entry["interaction_date"].int64Value ?? Int64(Date().timeIntervalSince1970))
+            let reactionNode = entry["type"]["chosen_reaction_type"] != .null
+                ? entry["type"]["chosen_reaction_type"]
+                : entry["reaction_type"]
+            let emoji = reactionNode["emoji"].stringValue
+
+            items.append(
+                StoryViewerInteractionItem(
+                    id: "sv-\(storyId)-\(peerChatId)-\(idx)",
+                    peerChatId: peerChatId,
+                    userId: uid,
+                    title: title,
+                    avatarFileId: avatarFid,
+                    colorSlot: colorSlot,
+                    viewedAt: Date(timeIntervalSince1970: ts),
+                    reactionEmoji: emoji
+                )
+            )
+        }
+        return items
+    }
+
 
 }
