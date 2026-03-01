@@ -948,5 +948,51 @@ extension GramgramStore {
         }
     }
 
+    public func copyImageFileToPasteboard(_ url: URL) {
+        guard let nsImage = MinithumbnailImageDecoder.loadStaticImage(at: url) ?? NSImage(contentsOf: url) else {
+            return
+        }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.writeObjects([nsImage])
+        if let tiff = nsImage.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let pngData = rep.representation(using: .png, properties: [:])
+        {
+            pb.setData(pngData, forType: .png)
+        }
+    }
 
+    // MARK: General Composer Inline Bots (`@gif`, `@pic`, `@vid`, `@bing`, `@youtube`… — #3)
+
+    /// Parses `"@botusername query"` from the composer draft. Returns `(botHandle, query)` only when a space follows `@botusername`.
+    public static func parseInlineBotInvocation(from draft: String) -> (botHandle: String, query: String)? {
+        guard draft.hasPrefix("@") else { return nil }
+        let withoutAt = draft.dropFirst()
+        guard let spaceIdx = withoutAt.firstIndex(where: \.isWhitespace) else { return nil }
+        let handle = String(withoutAt[..<spaceIdx])
+        guard handle.count >= 3,
+              handle.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" })
+        else { return nil }
+        let queryStart = withoutAt.index(after: spaceIdx)
+        let query = String(withoutAt[queryStart...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (handle, query)
+    }
+
+    public func clearComposerInlineBotSession() {
+        if composerInlineBotSession != nil {
+            composerInlineBotSession = nil
+        }
+        if isQueryingComposerInlineBot {
+            isQueryingComposerInlineBot = false
+        }
+    }
+
+    public func queryComposerInlineBot(botHandle: String, query: String, chatId: Int64) async {
+        let lowerHandle = botHandle.lowercased()
+        isQueryingComposerInlineBot = true
+        defer { isQueryingComposerInlineBot = false }
+
+
+}
 }
