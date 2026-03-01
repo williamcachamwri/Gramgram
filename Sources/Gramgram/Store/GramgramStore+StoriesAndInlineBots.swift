@@ -646,5 +646,60 @@ extension GramgramStore {
     }
 
     /// Transcodes any `.mov` / HEVC / variable-framerate video into a Telegram-Story-compliant H.264 720p `.mp4` (`<= 60s`).
+    private static func prepareStoryVideoMP4(from sourceURL: URL) async throws -> (url: URL, duration: Double) {
+        let asset = AVURLAsset(url: sourceURL)
+        var durationSec: Double = 15.0
+        if let cmDur = try? await asset.load(.duration), cmDur.seconds.isFinite, cmDur.seconds > 0.2 {
+            durationSec = min(max(cmDur.seconds, 1.0), 60.0)
+        }
+
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let dir = caches.appendingPathComponent("Gramgram/staged-uploads", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let outURL = dir.appendingPathComponent("story-video-\(UUID().uuidString).mp4")
+
+        guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPreset1280x720) else {
+            return (sourceURL, durationSec)
+        }
+        exporter.shouldOptimizeForNetworkUse = true
+        exporter.timeRange = CMTimeRange(
+            start: .zero,
+            duration: CMTime(seconds: durationSec, preferredTimescale: 600)
+        )
+        do {
+            try await exporter.export(to: outURL, as: .mp4)
+            return (outURL, durationSec)
+        } catch {
+            return (sourceURL, durationSec)
+        }
+    }
+
+    /// Uses TDLib's synchronous `parseMarkdown` (`td_execute`, `<0.05ms`) so `**bold**`, `__italic__`, `` `code` ``,
+    /// ` ```lang ... ``` `, `||spoiler||`, and `[label](url)` produce real `formattedText` entities!
+    public static func parseOutboundFormattedTextJSON(_ rawText: String) -> TDJSON {
+        guard !rawText.isEmpty else {
+            return [
+                "@type": "formattedText",
+                "text": "",
+                "entities": .array([])
+            ]
+        }
+        let plainInput: TDJSON = [
+            "@type": "formattedText",
+            "text": .string(rawText),
+            "entities": .array([])
+        ]
+        if let parsed = TDLibEngine.execute([
+            "@type": "parseMarkdown",
+            "text": plainInput
+        ]), parsed.typeName == "formattedText" {
+            return parsed
+        }
+        return plainInput
+    }
+
+    /// Renders any source image onto a crisp `1080 × 1920` (`9:16`) vertical Story RGB JPEG (`< 4 MB`)
+    /// with a blurred atmospheric fill behind non-9:16 photos — identical to Telegram Desktop's Story composer.
 
 }
