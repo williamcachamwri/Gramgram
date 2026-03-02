@@ -1062,5 +1062,135 @@ extension GramgramStore {
         )
     }
 
+    public func sendComposerInlineBotResult(queryId: Int64, resultId: String, chatId: Int64) async {
+        var req: [String: TDJSON] = [
+            "@type": "sendInlineQueryResultMessage",
+            "chat_id": .int(chatId),
+            "query_id": .int(queryId),
+            "result_id": .string(resultId),
+            "hide_via_bot": false
+        ]
+        if chatId == selectedChatId, dialogsById[chatId]?.isForum == true, let topicId = selectedForumTopicId {
+            req["topic_id"] = [
+                "@type": "messageTopicForum",
+                "forum_topic_id": .int(topicId)
+            ]
+        }
+        let replySpec = buildReplyToSpec(
+            chatId: chatId,
+            replyToMessageId: chatId == selectedChatId ? activeReplyTarget?.messageId : nil
+        )
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
+        if chatId == selectedChatId {
+            activeReplyTarget = nil
+            armOutgoingSendQuietWindow()
+        }
 
+        if let sent = try? await engine.send(req), let parsed = parseMessage(sent) {
+            if chatId == selectedChatId {
+                recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                recordOutgoingSendEntrance(renderId: parsed.id)
+            }
+            upsertMessage(parsed)
+            if chatId == selectedChatId {
+                outgoingSendScrollTrigger &+= 1
+            }
+        }
+    }
+
+    private static func parseInlineBotResultNode(_ node: TDJSON) -> ComposerInlineBotResultItem? {
+        guard let id = node["id"].stringValue, !id.isEmpty else { return nil }
+        switch node.typeName {
+        case "inlineQueryResultPhoto":
+            let sizes = node["photo"]["sizes"].arrayValue ?? []
+            let best = sizes.last
+            let thumb = sizes.first
+            return ComposerInlineBotResultItem(
+                id: id,
+                kind: .photo,
+                title: node["title"].stringValue ?? "Photo",
+                subtitle: node["description"].stringValue ?? "",
+                thumbFileId: thumb?["photo"]["id"].int32Value ?? best?["photo"]["id"].int32Value,
+                mediaFileId: best?["photo"]["id"].int32Value,
+                thumbWebURL: nil,
+                width: best?["width"].intValue ?? 160,
+                height: best?["height"].intValue ?? 160
+            )
+
+        case "inlineQueryResultAnimation":
+            let anim = node["animation"]
+            return ComposerInlineBotResultItem(
+                id: id,
+                kind: .gif,
+                title: node["title"].stringValue ?? "GIF",
+                subtitle: "",
+                thumbFileId: anim["thumbnail"]["file"]["id"].int32Value,
+                mediaFileId: anim["animation"]["id"].int32Value,
+                thumbWebURL: nil,
+                width: anim["width"].intValue ?? 160,
+                height: anim["height"].intValue ?? 120
+            )
+
+        case "inlineQueryResultSticker":
+            let st = node["sticker"]
+            return ComposerInlineBotResultItem(
+                id: id,
+                kind: .sticker,
+                title: st["emoji"].stringValue ?? "Sticker",
+                subtitle: "",
+                thumbFileId: st["thumbnail"]["file"]["id"].int32Value ?? st["sticker"]["id"].int32Value,
+                mediaFileId: st["sticker"]["id"].int32Value,
+                thumbWebURL: nil,
+                width: st["width"].intValue ?? 128,
+                height: st["height"].intValue ?? 128
+            )
+
+        case "inlineQueryResultVideo":
+            let vid = node["video"]
+            return ComposerInlineBotResultItem(
+                id: id,
+                kind: .video,
+                title: node["title"].stringValue ?? "Video",
+                subtitle: node["description"].stringValue ?? "",
+                thumbFileId: vid["thumbnail"]["file"]["id"].int32Value,
+                mediaFileId: vid["video"]["id"].int32Value,
+                thumbWebURL: nil,
+                width: vid["width"].intValue ?? 160,
+                height: vid["height"].intValue ?? 90
+            )
+
+        case "inlineQueryResultAudio":
+            let aud = node["audio"]
+            return ComposerInlineBotResultItem(
+                id: id,
+                kind: .audio,
+                title: aud["title"].stringValue ?? "Audio",
+                subtitle: aud["performer"].stringValue ?? "",
+                thumbFileId: aud["album_cover_thumbnail"]["file"]["id"].int32Value,
+                mediaFileId: aud["audio"]["id"].int32Value,
+                thumbWebURL: nil,
+                width: 64,
+                height: 64
+            )
+
+        case "inlineQueryResultArticle", "inlineQueryResultVenue", "inlineQueryResultGame", "inlineQueryResultDocument":
+            let thumbFileId = node["thumbnail"]["file"]["id"].int32Value
+            return ComposerInlineBotResultItem(
+                id: id,
+                kind: .article,
+                title: node["title"].stringValue ?? "Result",
+                subtitle: node["description"].stringValue ?? node["url"].stringValue ?? "",
+                thumbFileId: thumbFileId,
+                mediaFileId: nil,
+                thumbWebURL: (node["url"].stringValue).flatMap(URL.init(string:)),
+                width: 64,
+                height: 64
+            )
+
+        default:
+            return nil
+        }
+    }
 }
