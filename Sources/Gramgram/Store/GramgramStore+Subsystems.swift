@@ -89,5 +89,66 @@ extension GramgramStore {
 
     /// Creates a new supergroup or broadcast channel (`createNewSupergroupChat`) and optionally invites `memberUserIds`.
     @discardableResult
+    public func createSupergroupOrChannel(
+        title: String,
+        description: String,
+        isChannel: Bool,
+        isForum: Bool = false,
+        memberUserIds: [Int64] = []
+    ) async throws -> Int64 {
+        let chatJson = try await engine.send([
+            "@type": "createNewSupergroupChat",
+            "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "is_forum": .bool(isForum),
+            "is_channel": .bool(isChannel),
+            "description": .string(description.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "message_auto_delete_time": 0,
+            "for_import": false
+        ])
+        let chatId = chatJson["id"].int64Value ?? 0
+        if chatId != 0 {
+            ingestChat(chatJson)
+            if memberUserIds.isEmpty == false {
+                _ = try? await engine.send([
+                    "@type": "addChatMembers",
+                    "chat_id": .int(chatId),
+                    "user_ids": .array(memberUserIds.map { .int($0) })
+                ])
+            }
+            selectedChatId = chatId
+        }
+        return chatId
+    }
+
+    // MARK: - 2. Chat Folder Editor (`getChatFolder` / `createChatFolder` / `editChatFolder` / `deleteChatFolder`)
+
+    /// Fetches detailed criteria for `folderId` (`getChatFolder`).
+    public func fetchChatFolderDetail(folderId: Int32) async -> ChatFolderDetail? {
+        guard let resp = try? await engine.send([
+            "@type": "getChatFolder",
+            "chat_folder_id": .int(Int64(folderId))
+        ]) else {
+            return nil
+        }
+        let title = resp["name"]["text"]["text"].stringValue ?? resp["title"].stringValue ?? "Folder"
+        let icon = resp["icon"]["name"].stringValue ?? "Custom"
+        return ChatFolderDetail(
+            id: folderId,
+            title: title,
+            iconName: icon,
+            pinnedChatIds: resp["pinned_chat_ids"].arrayValue?.compactMap(\.int64Value) ?? [],
+            includedChatIds: resp["included_chat_ids"].arrayValue?.compactMap(\.int64Value) ?? [],
+            excludedChatIds: resp["excluded_chat_ids"].arrayValue?.compactMap(\.int64Value) ?? [],
+            excludeMuted: resp["exclude_muted"].boolValue ?? false,
+            excludeRead: resp["exclude_read"].boolValue ?? false,
+            excludeArchived: resp["exclude_archived"].boolValue ?? true,
+            includeContacts: resp["include_contacts"].boolValue ?? false,
+            includeNonContacts: resp["include_non_contacts"].boolValue ?? false,
+            includeBots: resp["include_bots"].boolValue ?? false,
+            includeGroups: resp["include_groups"].boolValue ?? false,
+            includeChannels: resp["include_channels"].boolValue ?? false
+        )
+    }
+
 
 }
