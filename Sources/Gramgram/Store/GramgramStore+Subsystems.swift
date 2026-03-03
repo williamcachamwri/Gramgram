@@ -245,5 +245,81 @@ extension GramgramStore {
     }
 
     /// Sends an interactive regular, multiple-answer, or quiz poll (`inputMessagePoll` in TDLib 1.8.71).
+    public func sendPoll(
+        chatId: Int64,
+        question: String,
+        options: [String],
+        isAnonymous: Bool = true,
+        allowMultipleAnswers: Bool = false,
+        isQuiz: Bool = false,
+        correctOptionIndex: Int? = nil,
+        quizExplanation: String? = nil
+    ) async throws {
+        let cleanOptions = options
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.isEmpty == false }
+        guard cleanOptions.count >= 2 else {
+            throw TDLibError(code: 400, message: "A poll requires at least 2 options.")
+        }
+
+        let pollType: TDJSON = if isQuiz {
+            [
+                "@type": "inputPollTypeQuiz",
+                "correct_option_ids": .array([.int(Int64(correctOptionIndex ?? 0))]),
+                "explanation": [
+                    "@type": "formattedText",
+                    "text": .string(quizExplanation ?? ""),
+                    "entities": .array([])
+                ]
+            ]
+        } else {
+            [
+                "@type": "inputPollTypeRegular",
+                "allow_adding_options": false
+            ]
+        }
+
+        let formattedOptions: [TDJSON] = cleanOptions.map { opt in
+            [
+                "@type": "inputPollOption",
+                "text": [
+                    "@type": "formattedText",
+                    "text": .string(opt),
+                    "entities": .array([])
+                ]
+            ]
+        }
+
+        let sent = try await engine.send([
+            "@type": "sendMessage",
+            "chat_id": .int(chatId),
+            "input_message_content": [
+                "@type": "inputMessagePoll",
+                "question": [
+                    "@type": "formattedText",
+                    "text": .string(question.trimmingCharacters(in: .whitespacesAndNewlines)),
+                    "entities": .array([])
+                ],
+                "options": .array(formattedOptions),
+                "is_anonymous": .bool(isAnonymous),
+                "allows_multiple_answers": .bool(!isQuiz && allowMultipleAnswers),
+                "allows_revoting": .bool(!isQuiz),
+                "type": pollType,
+                "open_period": 0,
+                "close_date": 0,
+                "is_closed": false
+            ]
+        ])
+        if let parsed = parseMessage(sent) {
+            if chatId == selectedChatId {
+                recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+            }
+            upsertMessage(parsed)
+            if chatId == selectedChatId {
+                outgoingSendScrollTrigger &+= 1
+            }
+        }
+    }
+
 
 }
