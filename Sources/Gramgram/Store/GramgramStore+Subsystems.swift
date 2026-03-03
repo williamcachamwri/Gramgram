@@ -150,5 +150,47 @@ extension GramgramStore {
         )
     }
 
+    private func serializeChatFolder(_ detail: ChatFolderDetail) -> TDJSON {
+        [
+            "@type": "chatFolder",
+            "name": [
+                "@type": "chatFolderName",
+                "text": [
+                    "@type": "formattedText",
+                    "text": .string(detail.title.trimmingCharacters(in: .whitespacesAndNewlines)),
+                    "entities": .array([])
+                ],
+                "animate_custom_emoji": true
+            ],
+            "title": .string(detail.title.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "icon": [
+                "@type": "chatFolderIcon",
+                "name": .string(detail.iconName)
+            ],
+            "color_id": -1,
+            "is_shareable": false,
+            "pinned_chat_ids": .array(detail.pinnedChatIds.map { .int($0) }),
+            "included_chat_ids": .array(detail.includedChatIds.map { .int($0) }),
+            "excluded_chat_ids": .array(detail.excludedChatIds.map { .int($0) }),
+            "exclude_muted": .bool(detail.excludeMuted),
+            "exclude_read": .bool(detail.excludeRead),
+            "exclude_archived": .bool(detail.excludeArchived),
+            "include_contacts": .bool(detail.includeContacts),
+            "include_non_contacts": .bool(detail.includeNonContacts),
+            "include_bots": .bool(detail.includeBots),
+            "include_groups": .bool(detail.includeGroups),
+            "include_channels": .bool(detail.includeChannels)
+        ]
+    }
+
+    /// Creates a new chat folder (`createChatFolder`).
+    public func createChatFolder(_ detail: ChatFolderDetail) async throws {
+        _ = try await engine.send([
+            "@type": "createChatFolder",
+            "folder": serializeChatFolder(detail)
+        ])
+    }
+
+    /// Updates an existing chat folder (`editChatFolder`).
 
 }
