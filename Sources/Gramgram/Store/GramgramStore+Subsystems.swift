@@ -192,5 +192,58 @@ extension GramgramStore {
     }
 
     /// Updates an existing chat folder (`editChatFolder`).
+    public func editChatFolder(folderId: Int32, _ detail: ChatFolderDetail) async throws {
+        _ = try await engine.send([
+            "@type": "editChatFolder",
+            "chat_folder_id": .int(Int64(folderId)),
+            "folder": serializeChatFolder(detail)
+        ])
+    }
+
+    /// Deletes a chat folder (`deleteChatFolder`).
+    public func deleteChatFolder(folderId: Int32) async throws {
+        _ = try await engine.send([
+            "@type": "deleteChatFolder",
+            "chat_folder_id": .int(Int64(folderId)),
+            "leave_chat_ids": .array([])
+        ])
+        if selectedChatList == .folder(id: folderId) {
+            selectedChatList = .main
+        }
+    }
+
+    // MARK: - 3. Forwarding & Polls
+
+    /// Forwards messages (`forwardMessages`) to `toChatId`, with optional comment and copy/caption controls.
+    public func forwardMessages(
+        fromChatId: Int64,
+        toChatId: Int64,
+        messageIds: [Int64],
+        sendCopy: Bool = false,
+        removeCaption: Bool = false,
+        comment: String? = nil
+    ) async throws {
+        guard messageIds.isEmpty == false else { return }
+        if let comment, comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            await sendText(comment, chatId: toChatId)
+        }
+        let resp = try await engine.send([
+            "@type": "forwardMessages",
+            "chat_id": .int(toChatId),
+            "message_thread_id": 0,
+            "from_chat_id": .int(fromChatId),
+            "message_ids": .array(messageIds.map { .int($0) }),
+            "send_copy": .bool(sendCopy),
+            "remove_caption": .bool(removeCaption)
+        ])
+        for msg in (resp["messages"].arrayValue ?? []).compactMap({ parseMessage($0) }) {
+            upsertMessage(msg)
+        }
+        forwardingMessages = []
+        isForwardSheetPresented = false
+        showTransientStatus("Forwarded to \(dialogsById[toChatId]?.title ?? "conversation")")
+    }
+
+    /// Sends an interactive regular, multiple-answer, or quiz poll (`inputMessagePoll` in TDLib 1.8.71).
 
 }
