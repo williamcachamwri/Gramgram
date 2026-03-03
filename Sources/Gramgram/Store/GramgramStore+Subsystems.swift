@@ -321,5 +321,51 @@ extension GramgramStore {
         }
     }
 
+    // MARK: - 4. Block List, Privacy Rules & Session Call Toggle
+
+    /// Loads blocked users and chats (`getBlockedMessageSenders`).
+    public func loadBlockedSenders() async {
+        guard let resp = try? await engine.send([
+            "@type": "getBlockedMessageSenders",
+            "block_list": ["@type": "blockListMain"],
+            "offset": 0,
+            "limit": 100
+        ]) else {
+            return
+        }
+
+        var entries: [BlockedSenderEntry] = []
+        for item in resp["senders"].arrayValue ?? [] {
+            let sender = item["sender_id"] != .null ? item["sender_id"] : item
+            if sender.typeName == "messageSenderUser", let uid = sender["user_id"].int64Value {
+                let user = usersById[uid]
+                entries.append(
+                    BlockedSenderEntry(
+                        peerId: uid,
+                        isChat: false,
+                        title: user?.fullName ?? "User \(uid)",
+                        handle: user.map { $0.username.isEmpty ? "" : "@\($0.username)" } ?? "",
+                        avatarFileId: user?.avatarFileId,
+                        colorSlot: .from(peerId: uid)
+                    )
+                )
+            } else if sender.typeName == "messageSenderChat", let cid = sender["chat_id"].int64Value {
+                let dialog = dialogsById[cid]
+                entries.append(
+                    BlockedSenderEntry(
+                        peerId: cid,
+                        isChat: true,
+                        title: dialog?.title ?? "Chat \(cid)",
+                        handle: dialog?.handle ?? "",
+                        avatarFileId: dialog?.avatarFileId,
+                        colorSlot: .from(peerId: cid)
+                    )
+                )
+            }
+        }
+        blockedSenders = entries
+    }
+
+    /// Blocks or unblocks a user or chat (`setMessageSenderBlockList`).
 
 }
