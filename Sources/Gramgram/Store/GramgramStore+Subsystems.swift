@@ -460,5 +460,68 @@ extension GramgramStore {
     }
 
     /// Toggles whether `sessionId` can receive incoming VoIP calls (`toggleSessionCanAcceptCalls`).
+    public func toggleSessionCanAcceptCalls(sessionId: Int64, canAcceptCalls: Bool) async throws {
+        _ = try await engine.send([
+            "@type": "toggleSessionCanAcceptCalls",
+            "session_id": .int(sessionId),
+            "can_accept_calls": .bool(canAcceptCalls)
+        ])
+        if let idx = activeSessions.firstIndex(where: { $0.id == sessionId }) {
+            activeSessions[idx].canAcceptCalls = canAcceptCalls
+        }
+    }
+
+    // MARK: - 5. Calls (`searchCallMessages`, `createCall`, `acceptCall`, `discardCall`, `updateCall`)
+
+    /// Loads real call history messages (`searchCallMessages`).
+    public func loadCallHistory(onlyMissed: Bool = false) async {
+        guard authState.isReady,
+              let resp = try? await engine.send([
+                  "@type": "searchCallMessages",
+                  "offset": "",
+                  "limit": 60,
+                  "only_missed": .bool(onlyMissed)
+              ])
+        else {
+            return
+        }
+
+        var entries: [CallHistoryEntry] = []
+        for rawMsg in resp["messages"].arrayValue ?? [] {
+            guard let msgId = rawMsg["id"].int64Value,
+                  let chatId = rawMsg["chat_id"].int64Value
+            else {
+                continue
+            }
+            let content = rawMsg["content"]
+            let isOut = rawMsg["is_outgoing"].boolValue ?? false
+            let isVideo = content["is_video"].boolValue ?? false
+            let duration = content["duration"].intValue ?? 0
+            let reasonType = content["discard_reason"]["@type"].stringValue
+            let isMissed = (isOut == false) && (reasonType == "callDiscardReasonMissed" || reasonType == "callDiscardReasonDeclined")
+            let dialog = dialogsById[chatId]
+            let peerId = dialog?.peerId ?? chatId
+            let title = dialog?.title ?? usersById[peerId]?.fullName ?? "Telegram Call"
+
+            entries.append(
+                CallHistoryEntry(
+                    id: msgId,
+                    chatId: chatId,
+                    peerId: peerId,
+                    peerTitle: title,
+                    avatarFileId: dialog?.avatarFileId ?? usersById[peerId]?.avatarFileId,
+                    colorSlot: .from(peerId: peerId),
+                    isOutgoing: isOut,
+                    isVideo: isVideo,
+                    isMissed: isMissed,
+                    discardReason: TDLibMapper.describeCallDiscardReason(reasonType),
+                    durationSeconds: duration,
+                    timestamp: Date(timeIntervalSince1970: TimeInterval(rawMsg["date"].int64Value ?? 0))
+                )
+            )
+        }
+        callHistory = entries
+    }
+
 
 }
