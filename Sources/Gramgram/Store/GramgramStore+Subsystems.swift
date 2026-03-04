@@ -701,5 +701,49 @@ extension GramgramStore {
     // MARK: - 7. Channel/Group Statistics, Export & Instant View
 
     /// Queries real channel or supergroup analytics (`getChatStatistics`).
+    public func fetchChatStatistics(chatId: Int64, isDark: Bool = false) async throws -> ChatStatisticsData {
+        let resp = try await engine.send([
+            "@type": "getChatStatistics",
+            "chat_id": .int(chatId),
+            "is_dark": .bool(isDark)
+        ])
+        return TDLibMapper.parseChatStatistics(resp)
+    }
+
+    /// Fetches up to `limit` real chronological messages in `chatId` for `ChatHistoryExportSheet`.
+    public func fetchMessagesForExport(chatId: Int64, limit: Int = 200) async -> [ChatMessage] {
+        var collected = messagesByChatId[chatId] ?? []
+        var cursor = collected.first?.id ?? 0
+        while collected.count < limit {
+            let batch = await fetchHistoryBatch(chatId: chatId, fromMessageId: cursor, offset: 0, limit: min(50, limit - collected.count))
+            if batch.isEmpty { break }
+            var added = 0
+            for item in batch where collected.contains(where: { $0.id == item.id }) == false {
+                collected.append(item)
+                added += 1
+            }
+            collected.sort { $0.id < $1.id }
+            guard added > 0, let nextOldest = collected.first?.id, nextOldest != cursor else { break }
+            cursor = nextOldest
+        }
+        return Array(collected.suffix(limit))
+    }
+
+    /// Fetches a Telegram Instant View document (`getWebPageInstantView`) for `url`, if available.
+    public func fetchInstantView(url: String) async throws -> InstantViewDocument? {
+        let resp = try await engine.send([
+            "@type": "getWebPageInstantView",
+            "url": .string(url),
+            "force_full": true
+        ])
+        guard resp.typeName == "webPageInstantView" else { return nil }
+        harvestFilesRecursively(from: resp)
+        return TDLibMapper.parseInstantView(url: url, resp)
+    }
+
+    // MARK: - 8. My Profile (`Contacts.app` Card), Profile Photo & Stories (`#111`)
+
+    /// Refreshes the authenticated user's full profile (`getMe` + `getUserFullInfo`), updating `currentUser?.bio`
+    /// and downloading `currentUser?.avatarFileId` at `priority: 32` so `currentUserAvatarURL` resolves immediately.
 
 }
