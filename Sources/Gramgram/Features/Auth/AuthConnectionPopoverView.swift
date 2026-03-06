@@ -176,3 +176,71 @@ public struct AuthConnectionPopoverView: View {
         }
     }
 
+    private var proxySection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            Text("Proxy")
+                .font(GramgramTypography.rowTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Picker("Proxy Mode", selection: $proxyChoice) {
+                ForEach(ProxyProtocolChoice.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .onChange(of: proxyChoice) {
+                validationError = nil
+                if proxyChoice == .mtproto && proxyPortText == "1080" {
+                    proxyPortText = "443"
+                } else if proxyChoice == .socks5 && proxyPortText == "443" {
+                    proxyPortText = "1080"
+                }
+            }
+
+            if proxyChoice != .direct {
+                VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        TextField("Server hostname or IP", text: $proxyServer)
+                            .textFieldStyle(.roundedBorder)
+                            .font(GramgramTypography.bodyMessage)
+                            .onChange(of: proxyServer) { validationError = nil }
+
+                        TextField("Port", text: $proxyPortText)
+                            .textFieldStyle(.roundedBorder)
+                            .font(GramgramTypography.tabularMeta)
+                            .frame(width: 72)
+                            .onChange(of: proxyPortText) { validationError = nil }
+                    }
+
+                    switch proxyChoice {
+                    case .socks5, .http:
+                        HStack(spacing: GramgramSpacing.xs) {
+                            TextField("Username (optional)", text: $proxyUsername)
+                                .textFieldStyle(.roundedBorder)
+                                .font(GramgramTypography.bodyMessage)
+
+                            SecureField("Password", text: $proxyPassword)
+                                .textFieldStyle(.roundedBorder)
+                                .font(GramgramTypography.bodyMessage)
+                        }
+
+                    case .mtproto:
+                        TextField("MTProto Secret (hex or base64)", text: $mtprotoSecret)
+                            .textFieldStyle(.roundedBorder)
+                            .font(GramgramTypography.codeBlock)
+                            .onChange(of: mtprotoSecret) { validationError = nil }
+
+                    case .direct:
+                        EmptyView()
+                    }
+                }
+                .padding(.top, GramgramSpacing.xxs)
+            } else {
+                Text("Connects directly to Telegram data centers without a proxy.")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+        }
+    }
+
