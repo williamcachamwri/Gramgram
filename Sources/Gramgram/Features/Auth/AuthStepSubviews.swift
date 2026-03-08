@@ -722,5 +722,26 @@ public struct TelegramRegistrationStepView: View {
         }
     }
 
+    private func submitIfValid() {
+        guard !trimmedFirst.isEmpty, !isSubmitting else { return }
+        onSubmitRegistration(trimmedFirst, trimmedLast)
+    }
+}
 
+/// Restrained macOS onboarding symbol badge used across secondary auth steps.
+private struct AuthStepSymbolHeader: View {
+    let symbolName: String
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(GramgramPalette.unreadBadgeFill)
+            .frame(width: 48, height: 48)
+            .overlay {
+                Image(systemName: symbolName)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .padding(.bottom, GramgramSpacing.xxs)
+            .accessibilityHidden(true)
+    }
 }
