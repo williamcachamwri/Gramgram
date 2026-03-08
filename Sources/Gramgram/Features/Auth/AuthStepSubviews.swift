@@ -604,5 +604,48 @@ public struct TelegramCloudPasswordStepView: View {
         }
     }
 
+    private func submitIfValid() {
+        guard !password.isEmpty, !isSubmitting else { return }
+        onSubmitPassword(password)
+    }
+}
+
+// MARK: - Step 5: Account Registration (`registerUser` for `.waitRegistration`)
+
+public struct TelegramRegistrationStepView: View {
+    public let isSubmitting: Bool
+    public let errorMessage: String?
+    public let onSubmitRegistration: (String, String) -> Void
+    public let onCancelRegistration: () -> Void
+
+    @State private var firstName = ""
+    @State private var lastName = ""
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case firstName
+        case lastName
+    }
+
+    public init(
+        isSubmitting: Bool,
+        errorMessage: String?,
+        onSubmitRegistration: @escaping (String, String) -> Void,
+        onCancelRegistration: @escaping () -> Void
+    ) {
+        self.isSubmitting = isSubmitting
+        self.errorMessage = errorMessage
+        self.onSubmitRegistration = onSubmitRegistration
+        self.onCancelRegistration = onCancelRegistration
+    }
+
+    private var trimmedFirst: String {
+        firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var trimmedLast: String {
+        lastName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
 
 }
