@@ -647,5 +647,80 @@ public struct TelegramRegistrationStepView: View {
         lastName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    public var body: some View {
+        VStack(spacing: GramgramSpacing.lg) {
+            VStack(spacing: GramgramSpacing.xs) {
+                AuthStepSymbolHeader(symbolName: "person.badge.plus")
+
+                Text("Your Name")
+                    .font(GramgramTypography.authTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Text("Enter your name as it will appear to contacts on Telegram.")
+                    .font(GramgramTypography.bodyMessage)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(spacing: 0) {
+                TextField("First name (required)", text: $firstName)
+                    .textFieldStyle(.plain)
+                    .font(GramgramTypography.bodyMessage)
+                    .focused($focusedField, equals: .firstName)
+                    .padding(.horizontal, GramgramSpacing.md)
+                    .padding(.vertical, GramgramSpacing.sm)
+                    .onSubmit { focusedField = .lastName }
+
+                Divider()
+                    .padding(.leading, GramgramSpacing.md)
+
+                TextField("Last name (optional)", text: $lastName)
+                    .textFieldStyle(.plain)
+                    .font(GramgramTypography.bodyMessage)
+                    .focused($focusedField, equals: .lastName)
+                    .padding(.horizontal, GramgramSpacing.md)
+                    .padding(.vertical, GramgramSpacing.sm)
+                    .onSubmit { submitIfValid() }
+            }
+            .gramgramContentCard(cornerRadius: 10)
+
+            if let errorMessage, !errorMessage.isEmpty {
+                AuthInlineErrorBanner(message: errorMessage)
+            }
+
+            VStack(spacing: GramgramSpacing.sm) {
+                Button {
+                    submitIfValid()
+                } label: {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        if isSubmitting {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text("Complete Sign Up")
+                            .font(GramgramTypography.rowTitle)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(GramgramPalette.accent)
+                .controlSize(.large)
+                .disabled(trimmedFirst.isEmpty || isSubmitting)
+                .keyboardShortcut(.defaultAction)
+
+                Button(action: onCancelRegistration) {
+                    Text("Cancel")
+                        .font(GramgramTypography.controlLabel)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+            }
+        }
+        .onAppear {
+            focusedField = .firstName
+        }
+    }
+
 
 }
