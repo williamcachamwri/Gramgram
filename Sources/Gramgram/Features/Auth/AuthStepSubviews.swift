@@ -314,5 +314,56 @@ public struct TelegramPhoneLoginStepView: View {
         return output
     }
 
+    private static func preferredDefaultCountry(in catalog: [CountryCallingCode]) -> CountryCallingCode {
+        if let regionCode = Locale.current.region?.identifier.uppercased(),
+           let match = catalog.first(where: { $0.countryCode.uppercased() == regionCode }) {
+            return match
+        }
+        return catalog.first ?? CountryCallingCode(countryCode: "US", name: "United States", callingCode: "1")
+    }
+}
+
+// MARK: - Step 3: Verification Code (`checkAuthenticationCode`)
+
+public struct TelegramVerificationCodeStepView: View {
+    public let phoneNumberDisplay: String
+    public let deliveryDescription: String
+    public let canResendCode: Bool
+    public let nextCodeTypeSummary: String?
+    public let isSubmitting: Bool
+    public let errorMessage: String?
+    public let onClearError: (() -> Void)?
+    public let onSubmitCode: (String) -> Void
+    public let onResendCode: () -> Void
+    public let onBackToPhone: () -> Void
+
+    @State private var codeText = ""
+    @State private var didRequestResend = false
+    @FocusState private var isCodeFocused: Bool
+
+    public init(
+        phoneNumberDisplay: String,
+        deliveryDescription: String,
+        canResendCode: Bool = true,
+        nextCodeTypeSummary: String? = nil,
+        isSubmitting: Bool,
+        errorMessage: String?,
+        onClearError: (() -> Void)? = nil,
+        onSubmitCode: @escaping (String) -> Void,
+        onResendCode: @escaping () -> Void,
+        onBackToPhone: @escaping () -> Void
+    ) {
+        self.phoneNumberDisplay = phoneNumberDisplay
+        self.deliveryDescription = deliveryDescription
+        self.canResendCode = canResendCode
+        self.nextCodeTypeSummary = nextCodeTypeSummary
+        self.isSubmitting = isSubmitting
+        self.errorMessage = errorMessage
+        self.onClearError = onClearError
+        self.onSubmitCode = onSubmitCode
+        self.onResendCode = onResendCode
+        self.onBackToPhone = onBackToPhone
+    }
+
 
 }
