@@ -41,5 +41,64 @@ public struct TelegramAuthView: View {
 
     private let source: BackingSource
 
+    @State private var localPrefersPhoneMode = false
+    @State private var lastSubmittedPhone = ""
+    @State private var isConnectionPopoverPresented = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Primary initializer binding directly to the live `@MainActor` `GramgramStore`.
+    public init(store: GramgramStore) {
+        self.source = .store(store)
+    }
+
+    /// Explicit decoupled initializer for isolated previews or tests.
+    public init(
+        authState: AuthState,
+        connectionState: TDLibConnectionState,
+        countries: [CountryCallingCode] = CountryCallingCode.defaultCatalog,
+        apiCredentials: TelegramAPICredentials = .openSourceDesktopDefault,
+        proxySettings: TelegramProxySettings = .disabled,
+        canResendAuthCode: Bool = true,
+        nextAuthCodeTypeSummary: String? = nil,
+        isBusy: Bool = false,
+        errorMessage: String? = nil,
+        onRequestQRCode: @escaping () -> Void,
+        onSubmitPhone: @escaping (String) -> Void,
+        onSubmitCode: @escaping (String) -> Void,
+        onResendCode: @escaping () -> Void,
+        onSubmitPassword: @escaping (String) -> Void,
+        onSubmitRegistration: @escaping (String, String) -> Void,
+        onResetToStart: @escaping () -> Void,
+        onApplyConnectionSettings: @escaping (TelegramAPICredentials, TelegramProxySettings) -> Void
+    ) {
+        self.source = .explicit(
+            ExplicitCallbacks(
+                authState: authState,
+                connectionState: connectionState,
+                countries: countries,
+                apiCredentials: apiCredentials,
+                proxySettings: proxySettings,
+                canResendAuthCode: canResendAuthCode,
+                nextAuthCodeTypeSummary: nextAuthCodeTypeSummary,
+                isBusy: isBusy,
+                errorMessage: errorMessage,
+                prefersQrLogin: true,
+                onRequestQRCode: onRequestQRCode,
+                onSwitchToPhone: {},
+                onSubmitPhone: onSubmitPhone,
+                onSubmitCode: onSubmitCode,
+                onResendCode: onResendCode,
+                onSubmitPassword: onSubmitPassword,
+                onSubmitRegistration: onSubmitRegistration,
+                onResetToStart: onResetToStart,
+                onClearError: {},
+                onApplyConnectionSettings: onApplyConnectionSettings
+            )
+        )
+    }
+
 
 }
