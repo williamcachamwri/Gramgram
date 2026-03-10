@@ -100,5 +100,49 @@ public struct TelegramAuthView: View {
         )
     }
 
+    // MARK: - Resolved State Readers
+
+    private var authState: AuthState {
+        switch source {
+        case .store(let store): store.authState
+        case .explicit(let cfg): cfg.authState
+        }
+    }
+
+    private var connectionState: TDLibConnectionState {
+        switch source {
+        case .store(let store): store.connectionState
+        case .explicit(let cfg): cfg.connectionState
+        }
+    }
+
+    private var countries: [CountryCallingCode] {
+        switch source {
+        case .store(let store): store.countries
+        case .explicit(let cfg): cfg.countries
+        }
+    }
+
+    private var apiCredentials: TelegramAPICredentials {
+        switch source {
+        case .store(let store): store.apiCredentials
+        case .explicit(let cfg): cfg.apiCredentials
+        }
+    }
+
+    private var proxySettings: TelegramProxySettings {
+        switch source {
+        case .store(let store): store.proxySettings
+        case .explicit(let cfg): cfg.proxySettings
+        }
+    }
+
+    private var isBusy: Bool {
+        switch source {
+        case .store(let store): store.isAuthBusy
+        case .explicit(let cfg): cfg.isBusy
+        }
+    }
+
 
 }
