@@ -363,5 +363,71 @@ public struct TelegramAuthView: View {
         }
     }
 
+    private func connectingStageView(title: String, subtitle: String) -> some View {
+        VStack(spacing: GramgramSpacing.md) {
+            ProgressView()
+                .controlSize(.regular)
+
+            VStack(spacing: GramgramSpacing.xxs) {
+                Text(title)
+                    .font(GramgramTypography.sectionTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Text(subtitle)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+
+            if let errorMessage, !errorMessage.isEmpty {
+                AuthInlineErrorBanner(message: errorMessage)
+            }
+        }
+        .padding(GramgramSpacing.xl)
+    }
+
+    // MARK: - Floating Functional-Layer Connection & Proxy Control
+
+    private var connectionToolbarButton: some View {
+        Button {
+            isConnectionPopoverPresented.toggle()
+        } label: {
+            HStack(spacing: GramgramSpacing.xs) {
+                Circle()
+                    .fill(connectionDotColor)
+                    .frame(width: 7, height: 7)
+
+                Text(proxySettings.isEnabled ? "Proxy · \(connectionState.title)" : connectionState.title)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Image(systemName: "gearshape")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .rotationEffect(.degrees(isConnectionPopoverPresented && !reduceMotion ? 45 : 0))
+                    .animation(GramgramMotion.resolved(GramgramMotion.symbolPop, reduceMotion: reduceMotion), value: isConnectionPopoverPresented)
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .functionalGlass(in: Capsule(), interactive: true)
+        .help("Configure Telegram API credentials or SOCKS5 / MTProto proxy")
+        .accessibilityLabel("Connection and Proxy Settings, status: \(connectionState.title)")
+        .popover(isPresented: $isConnectionPopoverPresented, arrowEdge: .bottom) {
+            AuthConnectionPopoverView(
+                connectionState: connectionState,
+                currentCredentials: apiCredentials,
+                currentProxy: proxySettings,
+                onApply: { updatedCredentials, updatedProxy in
+                    isConnectionPopoverPresented = false
+                    triggerApplyConnectionSettings(updatedCredentials, updatedProxy)
+                },
+                onCancel: {
+                    isConnectionPopoverPresented = false
+                }
+            )
+        }
+    }
+
 
 }
