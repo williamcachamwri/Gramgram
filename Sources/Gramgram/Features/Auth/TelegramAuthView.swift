@@ -429,5 +429,56 @@ public struct TelegramAuthView: View {
         }
     }
 
+    private var connectionDotColor: Color {
+        switch connectionState {
+        case .ready:
+            GramgramPalette.onlineIndicator
+        case .connecting, .updating, .connectingToProxy:
+            Color.orange
+        case .waitingForNetwork:
+            GramgramPalette.destructive
+        }
+    }
+
+    // MARK: - Action Dispatchers (Strictly Guarded Against Disrupting Existing Sessions)
+
+    /// Requests QR authentication ONLY when TDLib has explicitly entered `.waitPhoneNumber(qrCodeLink: nil)`.
+    /// Never fires during `.connecting`, `.waitTdlibParameters`, `.ready`, `.loggingOut`, or `.closed`.
+    private func requestQRCodeStrictlyIfAwaitingPhone() {
+        guard !isCaptureAuthPreview, !isShowingPhoneMode else { return }
+        guard case .waitPhoneNumber(let qrLink) = authState, qrLink == nil, !isBusy else { return }
+        triggerRequestQRCode()
+    }
+
+    private func triggerRequestQRCode() {
+        guard !isCaptureAuthPreview else { return }
+        switch source {
+        case .store(let store):
+            guard case .waitPhoneNumber = store.authState else { return }
+            Task { await store.requestQrCodeLogin() }
+        case .explicit(let cfg):
+            guard case .waitPhoneNumber = cfg.authState else { return }
+            cfg.onRequestQRCode()
+        }
+    }
+
+    private func triggerSwitchToQR() {
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            localPrefersPhoneMode = false
+        }
+        guard !isCaptureAuthPreview else { return }
+        switch source {
+        case .store(let store):
+            store.prefersQrLoginOnWaitPhone = true
+            if case .waitPhoneNumber(let qrLink) = store.authState, qrLink == nil {
+                Task { await store.requestQrCodeLogin() }
+            }
+        case .explicit(let cfg):
+            if case .waitPhoneNumber(let qrLink) = cfg.authState, qrLink == nil {
+                cfg.onRequestQRCode()
+            }
+        }
+    }
+
 
 }
