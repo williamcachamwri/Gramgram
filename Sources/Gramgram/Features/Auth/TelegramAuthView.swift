@@ -480,5 +480,54 @@ public struct TelegramAuthView: View {
         }
     }
 
+    private func triggerSwitchToPhone() {
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            localPrefersPhoneMode = true
+        }
+        switch source {
+        case .store(let store):
+            Task { await store.switchToPhoneLogin() }
+        case .explicit(let cfg):
+            cfg.onSwitchToPhone()
+        }
+    }
+
+    private func triggerSubmitPhone(_ phone: String) {
+        lastSubmittedPhone = phone
+        switch source {
+        case .store(let store):
+            Task { await store.submitPhoneNumber(phone) }
+        case .explicit(let cfg):
+            cfg.onSubmitPhone(phone)
+        }
+    }
+
+    private func triggerSubmitCode(_ code: String) {
+        switch source {
+        case .store(let store):
+            Task { await store.submitVerificationCode(code) }
+        case .explicit(let cfg):
+            cfg.onSubmitCode(code)
+        }
+    }
+
+    private func triggerResendCode() {
+        switch source {
+        case .store(let store):
+            Task { await store.resendVerificationCode() }
+        case .explicit(let cfg):
+            cfg.onResendCode()
+        }
+    }
+
+    private func triggerSubmitPassword(_ password: String) {
+        switch source {
+        case .store(let store):
+            Task { await store.submitTwoFactorPassword(password) }
+        case .explicit(let cfg):
+            cfg.onSubmitPassword(password)
+        }
+    }
+
 
 }
