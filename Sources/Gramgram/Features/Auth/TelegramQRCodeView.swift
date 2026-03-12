@@ -121,5 +121,79 @@ public struct TelegramQRCodeLoginView: View {
         .accessibilityLabel(qrLink != nil ? "Telegram login QR code ready to scan" : "Generating Telegram login QR code")
     }
 
+    // MARK: - 3-Step Instructions
+
+    private var instructionList: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            instructionStep(number: "1", text: "Open Telegram on your phone")
+            instructionStep(number: "2", text: "Go to Settings → Devices → Link Desktop Device")
+            instructionStep(number: "3", text: "Point your phone at this screen to confirm")
+        }
+        .padding(GramgramSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .gramgramContentCard(cornerRadius: 10)
+    }
+
+    private func instructionStep(number: String, text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: GramgramSpacing.sm) {
+            Text(number)
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(
+                    Circle()
+                        .fill(GramgramPalette.unreadBadgeFill)
+                )
+                .alignmentGuide(.firstTextBaseline) { dim in
+                    dim[.bottom] - 4
+                }
+
+            Text(text)
+                .font(GramgramTypography.bodyMessage)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Crisp centered app badge rendered inside the QR matrix's 25% Quartile error-correction zone.
+private struct GramgramQRCenterBadge: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white)
+                .frame(width: 42, height: 42)
+
+            if let bundleIcon = Self.loadBundledAppIcon() {
+                Image(nsImage: bundleIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 34, height: 34)
+                    .clipShape(.rect(cornerRadius: 8))
+            } else {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.16, green: 0.60, blue: 0.98),
+                                Color(red: 0.02, green: 0.42, blue: 0.85)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 34, height: 34)
+                    .overlay {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .offset(x: -0.5, y: 0.5)
+                    }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
 
 }
