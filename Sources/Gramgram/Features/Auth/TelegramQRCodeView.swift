@@ -240,3 +240,39 @@ public enum HighDPIQRCodeGenerator {
 }
 
 /// Calm inline validation/transport error callout avoiding modal alerts, with subtle attention micro-wiggle.
+public struct AuthInlineErrorBanner: View {
+    public let message: String
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(message: String) {
+        self.message = message
+    }
+
+    public var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: GramgramSpacing.xs) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(GramgramPalette.destructive)
+                .symbolEffect(.wiggle, value: message)
+                .symbolEffectsRemoved(reduceMotion)
+
+            Text(message)
+                .font(GramgramTypography.sidebarSecondary)
+                .foregroundStyle(GramgramPalette.destructive)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, GramgramSpacing.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(GramgramPalette.destructive.opacity(0.10))
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(GramgramPalette.destructive.opacity(0.28), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
