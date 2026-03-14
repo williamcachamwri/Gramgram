@@ -129,5 +129,103 @@ public struct SidebarColumnView: View {
         }
     }
 
+    private func makeCompactRailRow(for dialog: DialogSummary, in listContext: ChatListSelection) -> CompactAvatarRailRowView {
+        CompactAvatarRailRowView(
+            dialog: dialog,
+            isSelected: !store.isComposingNewMessage && store.selectedChatId == dialog.id,
+            isPinned: dialog.isPinned(in: listContext),
+            onSelect: {
+                if store.isComposingNewMessage {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        store.cancelComposingNewMessage()
+                    }
+                }
+                store.selectedChatId = dialog.id
+            },
+            onTogglePin: {
+                Task { await store.togglePinDialog(dialog.id, in: listContext) }
+            },
+            onToggleArchive: {
+                Task { await store.toggleArchiveDialog(dialog.id) }
+            },
+            onToggleUnread: {
+                Task { await store.toggleUnreadDialog(dialog.id) }
+            },
+            onToggleMute: {
+                Task { await store.toggleMuteDialog(dialog.id) }
+            },
+            onInspectInfo: {
+                store.selectedChatId = dialog.id
+                store.isInspectorVisible = true
+            },
+            onClearHistory: {
+                Task { await store.clearChatHistory(dialog.id) }
+            },
+            onLeaveChat: {
+                Task { await store.leaveChat(dialog.id) }
+            }
+        )
+    }
+
+    // MARK: - Full Floating Sidebar Mode (1:1 Match to Image 6)
+
+    private var fullSidebarBody: some View {
+        VStack(spacing: 0) {
+            topTrafficLightAndFilterBar
+                .padding(.horizontal, GramgramSpacing.sm)
+                .padding(.top, 5)
+                .padding(.bottom, GramgramSpacing.xs)
+
+            sidebarSearchPill
+                .padding(.horizontal, GramgramSpacing.sm)
+                .padding(.bottom, 6)
+
+            let isShowingSearchStack = !trimmedSearchQuery.isEmpty
+                || store.sidebarSearchScope != .allConversations
+                || store.sidebarSearchSenderFilter != nil
+
+            if !isShowingSearchStack {
+                if store.shouldPresentWorkspaceImmediately {
+                    SidebarStoryRingsStripView(store: store)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+
+                SidebarFolderChipsStripView(store: store, router: router)
+                    .padding(.horizontal, GramgramSpacing.sm)
+                    .padding(.bottom, 6)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            if store.sidebarSearchScope != .allConversations || (!trimmedSearchQuery.isEmpty && store.selectedDialog != nil) {
+                SidebarSearchScopeBarView(store: store)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            if AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        if !isShowingSearchStack {
+                            headlessConversationListStack
+                        } else {
+                            globalSearchListStack
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                    .clipped()
+                }
+            } else {
+                ScrollView {
+                    if !isShowingSearchStack {
+                        conversationListStack
+                    } else {
+                        globalSearchListStack
+                    }
+                }
+                .scrollEdgeEffectStyle(.soft, for: .top)
+            }
+        }
+    }
+
 
 }
