@@ -376,5 +376,120 @@ public struct SidebarColumnView: View {
         .accessibilityLabel("Open My Profile")
     }
 
+    private func applyFilter(list: ChatListSelection, quick: SidebarQuickFilter) {
+        filterAnimationTrigger += 1
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            if store.selectedChatList != list {
+                store.selectedChatList = list
+            }
+            if store.sidebarQuickFilter != quick {
+                store.sidebarQuickFilter = quick
+            }
+        }
+    }
+
+    private func symbolForQuickFilter(_ filter: SidebarQuickFilter) -> String {
+        switch filter {
+        case .all: "tray.full"
+        case .unread: "circle.fill"
+        case .groups: "person.2"
+        case .channels: "megaphone"
+        }
+    }
+
+    // MARK: - Full-Width Rounded Search Pill (Exact Match to Image 6)
+
+    private var sidebarSearchPill: some View {
+        let isSearchActive = !trimmedSearchQuery.isEmpty
+            || store.sidebarSearchScope != .allConversations
+            || store.sidebarSearchSenderFilter != nil
+        let canFilterBySender: Bool = {
+            switch store.sidebarSearchScope {
+            case .chat(let cid):
+                return store.dialogsById[cid]?.kind == .basicGroup || store.dialogsById[cid]?.kind == .supergroup
+            case .myMessages, .allConversations:
+                return false
+            }
+        }()
+
+        return HStack(spacing: GramgramSpacing.xs) {
+            if isSearchActive {
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        store.clearSidebarSearchAndScope()
+                        isSidebarSearchFocused = false
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .frame(width: 16, height: 16)
+                }
+                .buttonStyle(.plain)
+                .help("Back to Conversations")
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+
+            TextField("Search", text: $store.searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused($isSidebarSearchFocused)
+                .onKeyPress(.escape) {
+                    guard isSearchActive else { return .ignored }
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        if !store.searchQuery.isEmpty {
+                            store.searchQuery = ""
+                        } else {
+                            store.clearSidebarSearchAndScope()
+                            isSidebarSearchFocused = false
+                        }
+                    }
+                    return .handled
+                }
+
+            if canFilterBySender {
+                Button {
+                    isSenderFilterPopoverPresented.toggle()
+                } label: {
+                    Image(systemName: store.sidebarSearchSenderFilter != nil ? "person.fill" : "person")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(
+                            store.sidebarSearchSenderFilter != nil
+                                ? GramgramPalette.iMessageBlue
+                                : GramgramPalette.secondaryLabel
+                        )
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .help("Filter by Sender")
+                .popover(isPresented: $isSenderFilterPopoverPresented, arrowEdge: .bottom) {
+                    SidebarSearchSenderFilterPopover(
+                        store: store,
+                        onDismiss: { isSenderFilterPopoverPresented = false }
+                    )
+                }
+            }
+
+            if !store.searchQuery.isEmpty {
+                Button("Clear Search", systemImage: "xmark.circle.fill") {
+                    store.searchQuery = ""
+                }
+                .labelStyle(.iconOnly)
+                .font(.system(size: 12))
+                .buttonStyle(.plain)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06))
+        )
+    }
+
 
 }
