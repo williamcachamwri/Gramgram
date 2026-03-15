@@ -321,5 +321,60 @@ public struct SidebarColumnView: View {
     }
 
     @ViewBuilder
+    private func myProfileAvatarButton(size: CGFloat) -> some View {
+        let me = store.currentUser
+        let avatarURL = store.currentUserAvatarURL
+        let meTitle = me?.fullName.isEmpty == false ? (me?.fullName ?? "Me") : "My Profile"
+
+        Button {
+            store.isMyProfilePresented = true
+        } label: {
+            PeerAvatarView(
+                peerID: me?.id ?? 0,
+                title: meTitle,
+                avatarURL: avatarURL,
+                size: size,
+                overridePalette: me.map { TelegramPeerColor(slot: $0.colorSlot) },
+                isDecorative: true
+            )
+            .overlay {
+                Circle()
+                    .strokeBorder(
+                        Color.white.opacity(colorScheme == .dark ? 0.28 : 0.68),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.26 : 0.10), radius: 2.5, y: 1)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .contextMenu {
+            Button("My Profile & Settings…", systemImage: "person.crop.circle") {
+                store.isMyProfilePresented = true
+            }
+            Divider()
+            let mgr = AccountSessionManager.shared
+            ForEach(mgr.knownAccounts) { acc in
+                Button {
+                    mgr.switchToAccount(slot: acc.slot)
+                } label: {
+                    HStack {
+                        Text(acc.displayTitle)
+                        if acc.slot == mgr.activeSlot {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+            if mgr.nextAvailableEmptySlot != nil {
+                Button("Add Account…", systemImage: "person.badge.plus") {
+                    mgr.addNewAccountSlot()
+                }
+            }
+        }
+        .help("My Profile (⇧⌘P) · Right-click to switch accounts")
+        .accessibilityLabel("Open My Profile")
+    }
+
 
 }
