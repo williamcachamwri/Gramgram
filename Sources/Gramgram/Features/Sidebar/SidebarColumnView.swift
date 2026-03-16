@@ -614,5 +614,203 @@ public struct SidebarColumnView: View {
         .padding(.bottom, GramgramSpacing.sm)
     }
 
+    private func triggerTailPaginationIfNeeded(index: Int, totalCount: Int, dialogId: Int64) {
+        guard index == totalCount - 1 else { return }
+        let tailKey = "\(store.selectedChatList.id)-\(dialogId)-\(totalCount)"
+        if lastPaginatedTailKey != tailKey {
+            lastPaginatedTailKey = tailKey
+            Task { await store.loadMoreChats(in: store.selectedChatList) }
+        }
+    }
+
+    // MARK: - Global Search Results (`searchChats` + Contacts + `searchPublicChats`)
+
+    private var globalSearchListStack: some View {
+        let isScopedOnly = (store.sidebarSearchScope != .allConversations)
+        let messageHits = store.sidebarMessageSearchResults
+        let totalMessagesCount = store.sidebarMessageSearchTotalCount
+        let localMatches = isScopedOnly ? [] : store.filteredDialogs
+        let localChatIDs = Set(localMatches.map(\.id))
+        let localPeerIDs = Set(localMatches.map(\.peerId))
+        let selectedID = store.selectedChatId
+
+        let matchingContacts: [TelegramUserProfile] = isScopedOnly ? [] : store.contacts.filter { contact in
+            guard !localPeerIDs.contains(contact.id) else { return false }
+            return contact.fullName.localizedStandardContains(trimmedSearchQuery)
+                || contact.username.localizedStandardContains(trimmedSearchQuery)
+                || contact.phoneNumber.localizedStandardContains(trimmedSearchQuery)
+        }
+
+        let globalDialogs: [DialogSummary] = isScopedOnly ? [] : store.publicSearchDialogs.filter { !localChatIDs.contains($0.id) }
+
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            if isScopedOnly {
+                if !trimmedSearchQuery.isEmpty || store.sidebarSearchSenderFilter != nil || !messageHits.isEmpty {
+                    HStack(spacing: 6) {
+                        Text(formattedMessagesFoundTitle(count: totalMessagesCount))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .contentTransition(.numericText())
+
+                        if store.isSidebarSearchingMessages {
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, GramgramSpacing.sm)
+                    .padding(.top, 6)
+                    .padding(.bottom, 4)
+                }
+
+                ForEach(Array(messageHits.enumerated()), id: \.element.id) { index, hit in
+                    let isRowSelected = (store.selectedSidebarSearchResultID == hit.id)
+                    let nextIsSelected = (index + 1 < messageHits.count)
+                        && (store.selectedSidebarSearchResultID == messageHits[index + 1].id)
+
+                    EquatableView(
+                        content: SidebarSearchedMessageRowView(
+                            item: hit,
+                            highlightQuery: trimmedSearchQuery,
+                            isSelected: isRowSelected,
+                            showsBottomSeparator: (index + 1 < messageHits.count) && !nextIsSelected,
+                            avatarURL: store.fileURL(for: hit.avatarFileId),
+                            onSelect: {
+                                store.selectedSidebarSearchResultID = hit.id
+                                Task { await store.jumpToMessage(hit.messageId, in: hit.chatId) }
+                            }
+                        )
+                    )
+                    .onAppear {
+                        triggerMessageSearchPaginationIfNeeded(index: index, totalLoaded: messageHits.count, itemID: hit.id)
+                    }
+                }
+
+                if messageHits.isEmpty && !store.isSidebarSearchingMessages {
+                    VStack(spacing: GramgramSpacing.xs) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 22, weight: .light))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                        Text(
+                            trimmedSearchQuery.isEmpty
+                                ? "Type to Search Messages"
+                                : "No Messages Found"
+                        )
+                        .font(GramgramTypography.rowTitle)
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        Text(
+                            trimmedSearchQuery.isEmpty
+                                ? "Instant full-text search across this conversation."
+                                : "No messages matched \"\(trimmedSearchQuery)\"."
+                        )
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(GramgramSpacing.xl)
+                }
+            } else {
+                if !localMatches.isEmpty {
+                    searchSectionLabel("CONVERSATIONS")
+                    ForEach(Array(localMatches.enumerated()), id: \.element.id) { index, dialog in
+                        let nextSelected = (index + 1 < localMatches.count) && (localMatches[index + 1].id == selectedID)
+                        EquatableView(
+                            content: makeDialogRow(
+                                for: dialog,
+                                in: .main,
+                                showsBottomSeparator: (index + 1 < localMatches.count) && !nextSelected
+                            )
+                        )
+                    }
+                }
+
+                if !matchingContacts.isEmpty {
+                    searchSectionLabel("CONTACTS")
+                    ForEach(matchingContacts) { contact in
+                        contactSearchRow(contact)
+                    }
+                }
+
+                if !globalDialogs.isEmpty {
+                    searchSectionLabel("PUBLIC DIRECTORY")
+                    ForEach(Array(globalDialogs.enumerated()), id: \.element.id) { index, dialog in
+                        let nextSelected = (index + 1 < globalDialogs.count) && (globalDialogs[index + 1].id == selectedID)
+                        EquatableView(
+                            content: makeDialogRow(
+                                for: dialog,
+                                in: .main,
+                                showsBottomSeparator: (index + 1 < globalDialogs.count) && !nextSelected
+                            )
+                        )
+                    }
+                }
+
+                if !messageHits.isEmpty || store.isSidebarSearchingMessages {
+                    HStack(spacing: 6) {
+                        Text(
+                            totalMessagesCount > 0
+                                ? formattedMessagesFoundTitle(count: totalMessagesCount).uppercased()
+                                : "MESSAGES"
+                        )
+                        .font(GramgramTypography.sectionLabel)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                        if store.isSidebarSearchingMessages {
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, GramgramSpacing.sm)
+                    .padding(.top, GramgramSpacing.sm)
+                    .padding(.bottom, GramgramSpacing.xxs)
+
+                    ForEach(Array(messageHits.enumerated()), id: \.element.id) { index, hit in
+                        let isRowSelected = (store.selectedSidebarSearchResultID == hit.id)
+                        let nextIsSelected = (index + 1 < messageHits.count)
+                            && (store.selectedSidebarSearchResultID == messageHits[index + 1].id)
+
+                        EquatableView(
+                            content: SidebarSearchedMessageRowView(
+                                item: hit,
+                                highlightQuery: trimmedSearchQuery,
+                                isSelected: isRowSelected,
+                                showsBottomSeparator: (index + 1 < messageHits.count) && !nextIsSelected,
+                                avatarURL: store.fileURL(for: hit.avatarFileId),
+                                onSelect: {
+                                    store.selectedSidebarSearchResultID = hit.id
+                                    Task { await store.jumpToMessage(hit.messageId, in: hit.chatId) }
+                                }
+                            )
+                        )
+                        .onAppear {
+                            triggerMessageSearchPaginationIfNeeded(index: index, totalLoaded: messageHits.count, itemID: hit.id)
+                        }
+                    }
+                }
+
+                if localMatches.isEmpty && matchingContacts.isEmpty && globalDialogs.isEmpty && messageHits.isEmpty && !store.isSidebarSearchingMessages {
+                    VStack(spacing: GramgramSpacing.xs) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 22, weight: .light))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                        Text("No Results for \"\(trimmedSearchQuery)\"")
+                            .font(GramgramTypography.rowTitle)
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Text("Search matches messages, chats, contacts, and public @usernames.")
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(GramgramSpacing.xl)
+                }
+            }
+        }
+        .padding(.horizontal, GramgramSpacing.xs)
+        .padding(.bottom, GramgramSpacing.sm)
+    }
+
 
 }
