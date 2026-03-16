@@ -533,5 +533,86 @@ public struct SidebarColumnView: View {
 
     // MARK: - 120fps Conversation Source List
 
+    private func headlessDialogSlice(from baseDialogs: [DialogSummary], limit: Int) -> [DialogSummary] {
+        let selectedID = store.selectedChatId
+        var slice = Array(baseDialogs.prefix(limit))
+        if let selectedID,
+           !slice.contains(where: { $0.id == selectedID }),
+           let selectedDialog = baseDialogs.first(where: { $0.id == selectedID }) {
+            slice.insert(selectedDialog, at: min(1, slice.count))
+            if slice.count > limit { slice.removeLast() }
+        }
+        return slice
+    }
+
+    private var headlessConversationListStack: some View {
+        let baseDialogs = store.selectedChatList == .archive ? store.archivedDialogs : store.filteredDialogs
+        let selectedID = store.selectedChatId
+        let slice = headlessDialogSlice(from: baseDialogs, limit: 10)
+
+        return VStack(spacing: 0) {
+            ForEach(Array(slice.enumerated()), id: \.element.id) { index, dialog in
+                let nextIsSelected = (index + 1 < slice.count) && (slice[index + 1].id == selectedID)
+                let showsSeparator = (index + 1 < slice.count) && !nextIsSelected
+                makeDialogRow(
+                    for: dialog,
+                    in: store.selectedChatList,
+                    showsBottomSeparator: showsSeparator
+                )
+            }
+        }
+        .padding(.horizontal, GramgramSpacing.xs)
+    }
+
+    private var conversationListStack: some View {
+        let activeDialogs = store.selectedChatList == .archive ? store.archivedDialogs : store.filteredDialogs
+        let selectedID = store.isComposingNewMessage ? nil : store.selectedChatId
+
+        return LazyVStack(spacing: 0) {
+            if store.isComposingNewMessage {
+                NewMessageSidebarActiveRowView(
+                    recipientTitle: store.newMessageLockedRecipient?.title
+                        ?? (store.newMessageRecipientQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? nil
+                            : store.newMessageRecipientQuery),
+                    onCancel: {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            store.cancelComposingNewMessage()
+                        }
+                    }
+                )
+                .padding(.bottom, 2)
+                .transition(
+                    .asymmetric(
+                        insertion: .move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.96, anchor: .top)),
+                        removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                    )
+                )
+            }
+
+            if activeDialogs.isEmpty && !store.isComposingNewMessage {
+                emptyChatListPlaceholder
+            } else {
+                ForEach(Array(activeDialogs.enumerated()), id: \.element.id) { index, dialog in
+                    let nextIsSelected = (index + 1 < activeDialogs.count) && (activeDialogs[index + 1].id == selectedID)
+                    let showsSeparator = (index + 1 < activeDialogs.count) && !nextIsSelected
+
+                    EquatableView(
+                        content: makeDialogRow(
+                            for: dialog,
+                            in: store.selectedChatList,
+                            showsBottomSeparator: showsSeparator
+                        )
+                    )
+                    .onAppear {
+                        triggerTailPaginationIfNeeded(index: index, totalCount: activeDialogs.count, dialogId: dialog.id)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, GramgramSpacing.xs)
+        .padding(.bottom, GramgramSpacing.sm)
+    }
+
 
 }
