@@ -812,5 +812,85 @@ public struct SidebarColumnView: View {
         .padding(.bottom, GramgramSpacing.sm)
     }
 
+    private func formattedMessagesFoundTitle(count: Int) -> String {
+        let formatted = count.formatted(.number)
+        return count == 1 ? "1 message found" : "\(formatted) messages found"
+    }
+
+    private func triggerMessageSearchPaginationIfNeeded(index: Int, totalLoaded: Int, itemID: String) {
+        guard index >= max(0, totalLoaded - 4), store.hasMoreSidebarSearchMessages else { return }
+        let key = "\(itemID)-\(totalLoaded)"
+        if lastPaginatedSearchTailKey != key {
+            lastPaginatedSearchTailKey = key
+            Task { await store.loadMoreSidebarSearchMessages() }
+        }
+    }
+
+    private func searchSectionLabel(_ title: String) -> some View {
+        Text(title)
+            .font(GramgramTypography.sectionLabel)
+            .foregroundStyle(GramgramPalette.secondaryLabel)
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.top, GramgramSpacing.sm)
+            .padding(.bottom, GramgramSpacing.xxs)
+    }
+
+    private func contactSearchRow(_ contact: TelegramUserProfile) -> some View {
+        Button {
+            Task {
+                if let chatId = await store.openPrivateChat(userId: contact.id) {
+                    store.selectedChatId = chatId
+                    store.searchQuery = ""
+                }
+            }
+        } label: {
+            HStack(spacing: GramgramSpacing.xs) {
+                Color.clear.frame(width: 10, height: 8)
+
+                PeerAvatarView(
+                    peerID: contact.id,
+                    title: contact.fullName,
+                    avatarURL: store.fileURL(for: contact.avatarFileId),
+                    size: 40,
+                    isOnline: contact.presence.isOnlineIndicatorVisible,
+                    overridePalette: TelegramPeerColor(slot: contact.colorSlot),
+                    isDecorative: true
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(contact.fullName)
+                            .font(GramgramTypography.dialogRowTitle)
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+
+                        if let customEmojiId = contact.emojiStatusCustomEmojiId {
+                            CustomEmojiInlineIconView(
+                                store: store,
+                                customEmojiId: customEmojiId,
+                                size: 13.5,
+                                allowsAnimation: false
+                            )
+                        } else if contact.isPremium {
+                            TelegramPremiumStarBadge(size: 12)
+                        }
+                    }
+
+                    Text(contact.username.isEmpty ? contact.presence.subtitle : "@\(contact.username)")
+                        .font(GramgramTypography.sidebarSecondary)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, GramgramSpacing.sm)
+            .padding(.vertical, 8)
+            .contentShape(.rect(cornerRadius: GramgramPalette.sidebarSelectionCornerRadius))
+        }
+        .buttonStyle(.plain)
+    }
+
 
 }
