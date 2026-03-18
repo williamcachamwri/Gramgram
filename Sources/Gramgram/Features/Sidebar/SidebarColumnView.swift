@@ -995,5 +995,110 @@ private struct CompactAvatarRailRowView: View, Equatable {
     let onLeaveChat: () -> Void
 
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
+    nonisolated static func == (lhs: CompactAvatarRailRowView, rhs: CompactAvatarRailRowView) -> Bool {
+        lhs.dialog == rhs.dialog
+            && lhs.isSelected == rhs.isSelected
+            && lhs.isPinned == rhs.isPinned
+    }
+
+    private var hasUnread: Bool {
+        dialog.unreadCount > 0 || dialog.isMarkedAsUnread
+    }
+
+    var body: some View {
+        let highContrast = contrast == .increased
+        let selectionFill = GramgramPalette.sidebarSelectionFill(colorScheme: colorScheme, highContrast: highContrast)
+        let cutoutColor: Color = isSelected
+            ? selectionFill
+            : (colorScheme == .dark ? Color(red: 0.12, green: 0.12, blue: 0.14) : .white)
+
+        Button(action: onSelect) {
+            ZStack {
+                RoundedRectangle(
+                    cornerRadius: GramgramPalette.compactRailSelectionCornerRadius,
+                    style: .continuous
+                )
+                .fill(
+                    isSelected
+                        ? AnyShapeStyle(selectionFill)
+                        : (isHovered ? AnyShapeStyle(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05)) : AnyShapeStyle(.clear))
+                )
+                .frame(width: 56, height: 56)
+
+                PeerAvatarView(
+                    dialog: dialog,
+                    avatarURL: dialog.avatarLocalURL,
+                    size: 44,
+                    badgeCutoutColor: cutoutColor,
+                    isDecorative: true
+                )
+                .overlay(alignment: .topTrailing) {
+                    if hasUnread && !isSelected {
+                        Circle()
+                            .fill(dialog.isMuted ? GramgramPalette.secondaryLabel : GramgramPalette.iMessageBlue)
+                            .frame(width: 10, height: 10)
+                            .overlay {
+                                Circle()
+                                    .strokeBorder(cutoutColor, lineWidth: 1.5)
+                            }
+                            .offset(x: 1, y: -1)
+                    }
+                }
+            }
+            .frame(width: 56, height: 56)
+            .contentShape(.rect(cornerRadius: GramgramPalette.compactRailSelectionCornerRadius))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if isHovered != hovering {
+                isHovered = hovering
+            }
+        }
+        .help(
+            dialog.formattedUnreadCount.isEmpty
+                ? dialog.title
+                : "\(dialog.title) (\(dialog.formattedUnreadCount))"
+        )
+        .contextMenu {
+            Button(
+                isPinned ? "Unpin Conversation" : "Pin Conversation",
+                systemImage: isPinned ? "pin.slash" : "pin",
+                action: onTogglePin
+            )
+            if dialog.kind != .savedMessages {
+                Button(
+                    dialog.isArchived ? "Unarchive Conversation" : "Archive Conversation",
+                    systemImage: dialog.isArchived ? "tray.and.arrow.up" : "archivebox",
+                    action: onToggleArchive
+                )
+            }
+            Button(
+                hasUnread ? "Mark as Read" : "Mark as Unread",
+                systemImage: hasUnread ? "envelope.open" : "envelope.badge",
+                action: onToggleUnread
+            )
+            if dialog.kind != .savedMessages {
+                Button(
+                    dialog.isMuted ? "Unmute Notifications" : "Mute Notifications",
+                    systemImage: dialog.isMuted ? "bell" : "bell.slash",
+                    action: onToggleMute
+                )
+            }
+            Divider()
+            Button("Conversation Info", systemImage: "info.circle", action: onInspectInfo)
+            Divider()
+            Button("Clear History…", systemImage: "trash", role: .destructive, action: onClearHistory)
+            if dialog.kind.isGroupOrChannel {
+                Button(
+                    dialog.kind == .channel ? "Leave Channel…" : "Leave Group…",
+                    systemImage: "rectangle.portrait.and.arrow.right",
+                    role: .destructive,
+                    action: onLeaveChat
+                )
+            }
+        }
+    }
 }
