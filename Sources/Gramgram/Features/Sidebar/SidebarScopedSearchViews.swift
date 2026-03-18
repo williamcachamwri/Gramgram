@@ -102,5 +102,88 @@ struct SidebarFolderChipsStripView: View {
         return items
     }
 
+    private func isChipSelected(_ chip: FolderChipItem) -> Bool {
+        store.selectedChatList == chip.targetList && store.sidebarQuickFilter == chip.targetQuick
+    }
 
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 3) {
+                    ForEach(chipItems) { chip in
+                        let selected = isChipSelected(chip)
+                        Button {
+                            withAnimation(
+                                GramgramMotion.resolved(
+                                    .spring(response: 0.30, dampingFraction: 0.84),
+                                    reduceMotion: reduceMotion
+                                )
+                            ) {
+                                store.selectedChatList = chip.targetList
+                                store.sidebarQuickFilter = chip.targetQuick
+                                proxy.scrollTo(chip.id, anchor: .center)
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(chip.title)
+                                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(
+                                        selected
+                                            ? GramgramPalette.primaryLabel
+                                            : GramgramPalette.secondaryLabel
+                                    )
+                                    .lineLimit(1)
+
+                                if chip.badgeCount > 0 {
+                                    Text(DialogSummary.formatCompactCount(chip.badgeCount))
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 5.5)
+                                        .padding(.vertical, 1.5)
+                                        .background(
+                                            Capsule()
+                                                .fill(selected ? GramgramPalette.iMessageBlue : GramgramPalette.secondaryLabel.opacity(0.65))
+                                        )
+                                }
+                            }
+                            .padding(.horizontal, 11)
+                            .frame(height: 26)
+                            .background {
+                                if selected {
+                                    Capsule()
+                                        .fill(
+                                            colorScheme == .dark
+                                                ? Color.white.opacity(0.16)
+                                                : Color.white.opacity(0.92)
+                                        )
+                                        .matchedGeometryEffect(id: "activeFolderPill", in: folderCapsuleNamespace)
+                                }
+                            }
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .id(chip.id)
+                        .contextMenu {
+                            if let fid = chip.folderId {
+                                Button("Edit \"\(chip.title)\"…", systemImage: "slider.horizontal.3") {
+                                    router.present(.chatFolderEditor(folderId: fid))
+                                }
+                            }
+                            Button("New Chat Folder…", systemImage: "folder.badge.plus") {
+                                router.present(.chatFolderEditor(folderId: nil))
+                            }
+                        }
+                    }
+                }
+                .padding(3)
+            }
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+        }
+    }
 }
+
