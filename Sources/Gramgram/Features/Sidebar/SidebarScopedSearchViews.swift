@@ -400,5 +400,169 @@ struct SidebarSearchScopeBarView: View {
     }
 
     @ViewBuilder
+    private func scopeLeadingIcon(size: CGFloat) -> some View {
+        switch store.sidebarSearchScope {
+        case .chat(let cid):
+            if let chat = store.dialogsById[cid] {
+                PeerAvatarView(
+                    dialog: chat,
+                    avatarURL: chat.avatarLocalURL,
+                    size: size,
+                    isDecorative: true
+                )
+            } else {
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.system(size: size * 0.62, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+            }
+        case .myMessages:
+            Image(systemName: "bubble.left.and.text.bubble.right")
+                .font(.system(size: size * 0.64, weight: .semibold))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+                .frame(width: size, height: size)
+        case .allConversations:
+            Image(systemName: "tray.full")
+                .font(.system(size: size * 0.62, weight: .semibold))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+                .frame(width: size, height: size)
+        }
+    }
 
+    private var scopePickerPopoverContent: some View {
+        let refChat = referenceChat
+
+        return VStack(alignment: .leading, spacing: 3) {
+            if let chat = refChat {
+                let thisChatLabel: String = switch chat.kind {
+                case .basicGroup, .supergroup: "This Group"
+                case .channel: "This Channel"
+                case .direct, .bot, .savedMessages, .replies, .secretChat: "This Chat"
+                }
+                let isSelected = (store.sidebarSearchScope == .chat(chat.id))
+
+                Button {
+                    isScopeMenuPresented = false
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        store.sidebarSearchScope = .chat(chat.id)
+                    }
+                } label: {
+                    HStack(spacing: 9) {
+                        PeerAvatarView(
+                            dialog: chat,
+                            avatarURL: chat.avatarLocalURL,
+                            size: 24,
+                            isDecorative: true
+                        )
+
+                        VStack(alignment: .leading, spacing: 0.5) {
+                            Text(thisChatLabel)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Text(chat.title)
+                                .font(.system(size: 11))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+
+            let myScopeTarget: SidebarMessageSearchScope = {
+                if let chat = refChat, chat.kind.isGroupOrChannel {
+                    return .myMessages(inChatId: chat.id)
+                }
+                return .myMessages(inChatId: nil)
+            }()
+            let isMySelected: Bool = {
+                if case .myMessages = store.sidebarSearchScope { return true }
+                return false
+            }()
+
+            Button {
+                isScopeMenuPresented = false
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.sidebarSearchScope = myScopeTarget
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    ZStack {
+                        Circle()
+                            .fill(GramgramPalette.iMessageBlue.opacity(0.14))
+                        Image(systemName: "bubble.left.and.bubble.right")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                    .frame(width: 24, height: 24)
+
+                    Text("My Messages")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    Spacer(minLength: 8)
+
+                    if isMySelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            Divider()
+                .padding(.vertical, 2)
+
+            Button {
+                isScopeMenuPresented = false
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.sidebarSearchScope = .allConversations
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.primary.opacity(0.08))
+                        Image(systemName: "tray.full")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                    }
+                    .frame(width: 24, height: 24)
+
+                    Text("All Conversations")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    Spacer(minLength: 8)
+
+                    if store.sidebarSearchScope == .allConversations {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(6)
+        .frame(width: 236)
+    }
 }
+
