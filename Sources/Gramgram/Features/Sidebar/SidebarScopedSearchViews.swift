@@ -303,5 +303,102 @@ struct SidebarSearchScopeBarView: View {
         }
     }
 
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Search messages in")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .padding(.horizontal, 4)
+
+            HStack(spacing: 6) {
+                Button {
+                    isScopeMenuPresented.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        scopeLeadingIcon(size: 20)
+
+                        Text(currentScopeLabel)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    .padding(.leading, 6)
+                    .padding(.trailing, 9)
+                    .padding(.vertical, 4.5)
+                    .adaptiveFunctionalGlass(
+                        in: Capsule(),
+                        interactive: true,
+                        reduceTransparency: reduceTransparency,
+                        highContrast: contrast == .increased
+                    )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .popover(isPresented: $isScopeMenuPresented, arrowEdge: .bottom) {
+                    scopePickerPopoverContent
+                }
+
+                if let sender = store.sidebarSearchSenderFilter {
+                    HStack(spacing: 4) {
+                        PeerAvatarView(
+                            peerID: sender.id,
+                            title: sender.title,
+                            avatarURL: store.fileURL(for: sender.avatarFileId),
+                            size: 16,
+                            overridePalette: TelegramPeerColor(slot: sender.colorSlot),
+                            isDecorative: true
+                        )
+
+                        Text(sender.isCurrentUser ? "Me" : sender.title)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+
+                        Button {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                store.sidebarSearchSenderFilter = nil
+                            }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.white.opacity(0.84))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.leading, 4)
+                    .padding(.trailing, 6)
+                    .padding(.vertical, 3.5)
+                    .background(Capsule().fill(GramgramPalette.iMessageBlue))
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
+
+                Spacer(minLength: 2)
+
+                if store.sidebarSearchScope != .allConversations || store.sidebarSearchSenderFilter != nil {
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            store.clearSidebarSearchAndScope()
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .help("Exit Scoped Search")
+                }
+            }
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
 
 }
