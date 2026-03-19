@@ -260,3 +260,48 @@ struct NewMessageSidebarActiveRowView: View {
     }
 }
 
+// MARK: - 2. "Search messages in" Scope Selector Strip & Liquid Glass Menu (Images 4, 5, 6)
+
+struct SidebarSearchScopeBarView: View {
+    @Bindable var store: GramgramStore
+
+    @State private var isScopeMenuPresented = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var referenceChat: DialogSummary? {
+        switch store.sidebarSearchScope {
+        case .chat(let cid):
+            return store.dialogsById[cid] ?? store.selectedDialog
+        case .myMessages(let cid):
+            if let cid { return store.dialogsById[cid] }
+            return store.selectedDialog
+        case .allConversations:
+            return store.selectedDialog
+        }
+    }
+
+    private var currentScopeLabel: String {
+        switch store.sidebarSearchScope {
+        case .chat(let cid):
+            guard let chat = store.dialogsById[cid] else { return "This Chat" }
+            switch chat.kind {
+            case .basicGroup, .supergroup:
+                return "This Group"
+            case .channel:
+                return "This Channel"
+            case .direct, .bot, .savedMessages, .replies, .secretChat:
+                return chat.title
+            }
+        case .myMessages:
+            return "My Messages"
+        case .allConversations:
+            return "All Chats"
+        }
+    }
+
+
+}
