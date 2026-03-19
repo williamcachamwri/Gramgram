@@ -748,5 +748,51 @@ struct SidebarSearchedMessageRowView: View, Equatable {
         .buttonStyle(.plain)
     }
 
+    private func makeHighlightedSnippet() -> AttributedString {
+        let baseColor: Color = isSelected ? .white.opacity(0.86) : GramgramPalette.secondaryLabel
+        let matchColor: Color = isSelected ? .white : GramgramPalette.iMessageBlue
 
+        var fullString = ""
+        if let prefix = item.senderPrefix, !prefix.isEmpty {
+            fullString = "\(prefix): \(item.snippet)"
+        } else {
+            fullString = item.snippet
+        }
+
+        var attr = AttributedString(fullString)
+        attr.font = .system(size: 12.5, weight: .regular)
+        attr.foregroundColor = baseColor
+
+        if let prefix = item.senderPrefix, !prefix.isEmpty {
+            let prefixLabel = "\(prefix):"
+            if let r = attr.range(of: prefixLabel) {
+                attr[r].font = .system(size: 12.5, weight: .medium)
+                attr[r].foregroundColor = isSelected ? .white.opacity(0.95) : GramgramPalette.primaryLabel.opacity(0.82)
+            }
+        }
+
+        let rawTokens = highlightQuery
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+            .filter { !$0.isEmpty }
+
+        for token in rawTokens {
+            var searchRange = fullString.startIndex..<fullString.endIndex
+            while let found = fullString.range(
+                of: token,
+                options: [.caseInsensitive, .diacriticInsensitive],
+                range: searchRange
+            ) {
+                if let attrLower = AttributedString.Index(found.lowerBound, within: attr),
+                   let attrUpper = AttributedString.Index(found.upperBound, within: attr)
+                {
+                    attr[attrLower..<attrUpper].foregroundColor = matchColor
+                    attr[attrLower..<attrUpper].font = .system(size: 12.5, weight: .semibold)
+                }
+                searchRange = found.upperBound..<fullString.endIndex
+            }
+        }
+
+        return attr
+    }
 }
