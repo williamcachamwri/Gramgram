@@ -671,3 +671,82 @@ struct SidebarSearchSenderFilterPopover: View {
     }
 }
 
+// MARK: - 4. 1:1 Apple Messages Search Result Row with `#0A84FF` Highlighted Tokens
+
+struct SidebarSearchedMessageRowView: View, Equatable {
+    let item: SidebarSearchedMessageItem
+    let highlightQuery: String
+    let isSelected: Bool
+    let showsBottomSeparator: Bool
+    let avatarURL: URL?
+    let onSelect: () -> Void
+
+    nonisolated static func == (lhs: SidebarSearchedMessageRowView, rhs: SidebarSearchedMessageRowView) -> Bool {
+        lhs.item == rhs.item
+            && lhs.highlightQuery == rhs.highlightQuery
+            && lhs.isSelected == rhs.isSelected
+            && lhs.showsBottomSeparator == rhs.showsBottomSeparator
+            && lhs.avatarURL == rhs.avatarURL
+    }
+
+    var body: some View {
+        Button(action: onSelect) {
+            VStack(spacing: 0) {
+                HStack(alignment: .center, spacing: GramgramSpacing.xs) {
+                    Color.clear
+                        .frame(width: 10, height: 8)
+
+                    PeerAvatarView(
+                        peerID: item.avatarPeerId,
+                        title: item.avatarTitle,
+                        avatarURL: avatarURL,
+                        size: 40,
+                        overridePalette: TelegramPeerColor(slot: item.colorSlot),
+                        isDecorative: true
+                    )
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(item.title)
+                                .font(GramgramTypography.dialogRowTitle)
+                                .foregroundStyle(isSelected ? Color.white : GramgramPalette.primaryLabel)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 4)
+
+                            Text(item.formattedTime)
+                                .font(.system(size: 11.5, weight: .regular))
+                                .foregroundStyle(isSelected ? Color.white.opacity(0.84) : GramgramPalette.secondaryLabel)
+                                .monospacedDigit()
+                        }
+
+                        Text(makeHighlightedSnippet())
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, GramgramSpacing.sm)
+                .padding(.vertical, 8)
+                .background {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: GramgramPalette.sidebarSelectionCornerRadius, style: .continuous)
+                            .fill(GramgramPalette.iMessageBlue)
+                    }
+                }
+
+                if showsBottomSeparator && !isSelected {
+                    Rectangle()
+                        .fill(GramgramPalette.separator.opacity(0.45))
+                        .frame(height: 0.5)
+                        .padding(.leading, 66)
+                        .padding(.trailing, GramgramSpacing.sm)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: GramgramPalette.sidebarSelectionCornerRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+
+}
