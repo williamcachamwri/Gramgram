@@ -88,6 +88,63 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
 
         private static var savedDistFromBottomByChatKey: [String: CGFloat] = [:]
 
+        private static func chatKey(chatId: Int64, topicId: Int64?) -> String {
+            "\(chatId):\(topicId ?? 0)"
+        }
+
+        var parent: ChatScrollCoordinatorRepresentable
+        private weak var scrollView: NSScrollView?
+        private weak var observedClipView: NSClipView?
+        private weak var observedDocView: NSView?
+
+        // Display-synced `HistoryWidget::animatedScrollToY` flight state
+        private var displayLink: CADisplayLink?
+        private var animStartTime: CFTimeInterval = 0
+        private var animDuration: CFTimeInterval = 0.24
+        private var animInitialDistFromBottom: CGFloat = 0
+
+        private var lastGeneration: Int
+        private var lastHistoryPrependGeneration: Int
+        private var lastOutgoingSendScrollTrigger: Int
+        private var lastHighlightedMessageId: Int64?
+        private var lastChatId: Int64
+        private var lastTopicId: Int64?
+        private var lastSettled: Bool
+        private var lastTailMessageId: Int64?
+        private var lastExplicitBottomTrigger: Int
+
+        private var lastOriginY: CGFloat = 0
+        private var lastObservedDocHeight: CGFloat = 0
+        private var lockedDistFromBottom: CGFloat = 0
+        private var lockedOriginY: CGFloat = 0
+        private var isNearBottomReported = true
+        private var isUserLiveScrolling = false
+        private var isProgrammaticAnimating = false
+        private var isRestoringBoundsInternally = false
+        private var allowMidChatJumpUntil: CFAbsoluteTime = 0
+        private var prependCompensationUntil: CFAbsoluteTime = 0
+        private var recentBottomAppendUntil: CFAbsoluteTime = 0
+        private var lastPaginationRequestAt: CFAbsoluteTime = 0
+        private var pendingSavedRestoreDistFromBottom: CGFloat?
+        private var keepPinnedDuringInitialHydration = true
+        private var isFetchingOlder = false
+        private var lastAttemptedHeadCount: Int = -1
+        private var pendingPrependAnchor: PrependAnchor?
+
+        init(parent: ChatScrollCoordinatorRepresentable) {
+            self.parent = parent
+            self.lastGeneration = parent.chatScrollGeneration
+            self.lastHistoryPrependGeneration = parent.historyPrependGeneration
+            self.lastOutgoingSendScrollTrigger = parent.outgoingSendScrollTrigger
+            self.lastHighlightedMessageId = parent.highlightedMessageId
+            self.lastChatId = parent.chatId
+            self.lastTopicId = parent.topicId
+            self.lastSettled = parent.isInitialHistorySettled
+            self.lastTailMessageId = parent.tailMessageId
+            self.lastExplicitBottomTrigger = parent.explicitBottomTrigger
+            super.init()
+        }
+
 
 }
 }
