@@ -101,5 +101,100 @@ struct ChannelCommentsThreadSheet: View {
     }
 
     @ViewBuilder
+    private var commentsScrollArea: some View {
+        if isLoading && comments.isEmpty {
+            VStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Loading comments…")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if comments.isEmpty {
+            VStack(spacing: 6) {
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(.system(size: 26, weight: .regular))
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+                Text("No Comments Yet")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                Text("Be the first to reply to this post.")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(comments) { comment in
+                        commentRow(comment)
+                    }
+                }
+                .padding(16)
+            }
+            .defaultScrollAnchor(.bottom)
+        }
+    }
+
+    private func commentRow(_ comment: ChatMessage) -> some View {
+        let avatarURL = comment.senderAvatarFileId.flatMap { store.fileURL(for: $0) }
+
+        return HStack(alignment: .top, spacing: 10) {
+            PeerAvatarView(
+                peerID: comment.senderUserId ?? comment.senderChatId ?? comment.chatId,
+                title: comment.senderName,
+                avatarURL: avatarURL,
+                size: 28,
+                overridePalette: TelegramPeerColor(slot: comment.senderColorSlot),
+                isDecorative: true
+            )
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(comment.senderName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(
+                            GramgramPalette.senderTitleColor(
+                                for: comment.senderColorSlot,
+                                colorScheme: colorScheme,
+                                highContrast: contrast == .increased
+                            )
+                        )
+                        .lineLimit(1)
+
+                    if !comment.formattedTimeShort.isEmpty {
+                        Text(comment.formattedTimeShort)
+                            .font(.system(size: 10.5).monospacedDigit())
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+                }
+
+                if !comment.formattedText.text.isEmpty {
+                    FormattedTextView(
+                        content: comment.formattedText,
+                        isOutgoingBubble: false,
+                        baseFont: GramgramTypography.bodyMessage,
+                        baseFontSize: 13,
+                        lineSpacing: 2,
+                        cacheKey: "comment-\(comment.id)"
+                    )
+                } else if let badge = comment.content.sidebarMediaBadge {
+                    Text(badge)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: contrast == .increased))
+            )
+
+            Spacer(minLength: 24)
+        }
+    }
+
 
 }
