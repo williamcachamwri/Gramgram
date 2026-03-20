@@ -45,5 +45,49 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
         return probe
     }
 
+    func updateNSView(_ nsView: ScrollHookProbeView, context: Context) {
+        nsView.coordinator = context.coordinator
+        context.coordinator.applyUpdate(from: self, probeView: nsView)
+    }
 
+    static func dismantleNSView(_ nsView: ScrollHookProbeView, coordinator: Coordinator) {
+        coordinator.teardownAll()
+        nsView.coordinator = nil
+    }
+
+    // MARK: - Zero-Size AppKit Probe View
+
+    final class ScrollHookProbeView: NSView {
+        weak var coordinator: Coordinator?
+
+        override var acceptsFirstResponder: Bool { false }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            coordinator?.attachIfNeeded(from: self)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            coordinator?.attachIfNeeded(from: self)
+        }
+    }
+
+    // MARK: - AppKit + CADisplayLink Scroll Coordinator
+
+    @MainActor
+    final class Coordinator: NSObject {
+        private struct PrependAnchor {
+            let chatId: Int64
+            let prevOriginY: CGFloat
+            let prevDocHeight: CGFloat
+            let armedAt: CFAbsoluteTime
+        }
+
+        private static var savedDistFromBottomByChatKey: [String: CGFloat] = [:]
+
+
+}
 }
