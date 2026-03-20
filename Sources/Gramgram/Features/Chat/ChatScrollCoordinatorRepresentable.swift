@@ -145,6 +145,58 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             super.init()
         }
 
+        func attachIfNeeded(from probe: NSView) {
+            guard let foundScrollView = findEnclosingScrollView(from: probe) else { return }
+            if scrollView !== foundScrollView {
+                teardownAll()
+                scrollView = foundScrollView
+                setupObservers(for: foundScrollView)
+                lockedDistFromBottom = 0
+                scheduleTwoPassImmediateBottomSnap()
+            } else if observedDocView !== foundScrollView.documentView {
+                rebindDocumentObserver(for: foundScrollView)
+            }
+        }
+
+        private func findEnclosingScrollView(from view: NSView) -> NSScrollView? {
+            var cursor: NSView? = view
+            while let current = cursor {
+                if let sv = current as? NSScrollView {
+                    return sv
+                }
+                cursor = current.superview
+            }
+            return nil
+        }
+
+        private func setupObservers(for sv: NSScrollView) {
+            let nc = NotificationCenter.default
+            let clip = sv.contentView
+            clip.postsBoundsChangedNotifications = true
+            observedClipView = clip
+
+            nc.addObserver(
+                self,
+                selector: #selector(clipBoundsDidChange(_:)),
+                name: NSView.boundsDidChangeNotification,
+                object: clip
+            )
+            nc.addObserver(
+                self,
+                selector: #selector(willStartLiveScroll(_:)),
+                name: NSScrollView.willStartLiveScrollNotification,
+                object: sv
+            )
+            nc.addObserver(
+                self,
+                selector: #selector(didEndLiveScroll(_:)),
+                name: NSScrollView.didEndLiveScrollNotification,
+                object: sv
+            )
+
+            rebindDocumentObserver(for: sv)
+        }
+
 
 }
 }
