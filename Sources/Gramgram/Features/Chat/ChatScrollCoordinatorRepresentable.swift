@@ -254,6 +254,162 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
         }
 
+        private func originYForDistFromBottom(
+            _ targetDistFromBottom: CGFloat,
+            sv: NSScrollView,
+            doc: NSView,
+            maxBottomOriginY: CGFloat
+        ) -> CGFloat {
+            let topInset = sv.contentInsets.top
+            if doc.isFlipped {
+                let minTopY = -topInset
+                return max(minTopY, maxBottomOriginY - targetDistFromBottom)
+            } else {
+                return maxBottomOriginY + targetDistFromBottom
+            }
+        }
+
+        func applyUpdate(from next: ChatScrollCoordinatorRepresentable, probeView: NSView) {
+            attachIfNeeded(from: probeView)
+            let prev = self.parent
+            self.parent = next
+
+            // 0. Explicit jump to highlighted reply / pinned / search message
+            if next.highlightedMessageId != lastHighlightedMessageId {
+                lastHighlightedMessageId = next.highlightedMessageId
+                if next.highlightedMessageId != nil {
+                    cancelScrollAnimation()
+                    pendingPrependAnchor = nil
+                    keepPinnedDuringInitialHydration = false
+                    allowMidChatJumpUntil = CFAbsoluteTimeGetCurrent() + 0.55
+                }
+            }
+
+            // 1. Chat switch or Forum Topic switch (saves & restores per-chat reading position — P1.8!)
+            if next.chatScrollGeneration != lastGeneration
+                || next.chatId != lastChatId
+                || next.topicId != lastTopicId {
+                // Persist previous chat's reading offset when user was reading older messages
+                let prevKey = Self.chatKey(chatId: lastChatId, topicId: lastTopicId)
+                if !isNearBottomReported && lockedDistFromBottom > 240 {
+                    Self.savedDistFromBottomByChatKey[prevKey] = lockedDistFromBottom
+                } else {
+                    Self.savedDistFromBottomByChatKey.removeValue(forKey: prevKey)
+                }
+
+                cancelScrollAnimation()
+                lastGeneration = next.chatScrollGeneration
+                lastHistoryPrependGeneration = next.historyPrependGeneration
+                lastOutgoingSendScrollTrigger = next.outgoingSendScrollTrigger
+                lastExplicitBottomTrigger = next.explicitBottomTrigger
+                lastChatId = next.chatId
+                lastTopicId = next.topicId
+                lastSettled = next.isInitialHistorySettled
+                lastTailMessageId = next.tailMessageId
+                if isUserLiveScrolling {
+                    isUserLiveScrolling = false
+                    reportLiveScrollState(false)
+                }
+                pendingPrependAnchor = nil
+                prependCompensationUntil = 0
+                recentBottomAppendUntil = 0
+                isFetchingOlder = false
+                lastAttemptedHeadCount = -1
+
+                let nextKey = Self.chatKey(chatId: next.chatId, topicId: next.topicId)
+                if next.highlightedMessageId == nil,
+                   let savedDist = Self.savedDistFromBottomByChatKey[nextKey],
+                   savedDist > 240
+                {
+                    pendingSavedRestoreDistFromBottom = savedDist
+                    lockedDistFromBottom = savedDist
+                    keepPinnedDuringInitialHydration = false
+                    reportNearBottomIfNeeded(false)
+                    DispatchQueue.main.async { [weak self] in
+                        self?.restoreSavedScrollPositionIfNeeded()
+                    }
+                } else {
+                    pendingSavedRestoreDistFromBottom = nil
+                    lockedDistFromBottom = 0
+                    keepPinnedDuringInitialHydration = true
+                    reportNearBottomIfNeeded(true)
+                    scheduleTwoPassImmediateBottomSnap()
+                }
+                return
+            }
+
+            // 2. Outgoing message send (`outgoingSendScrollTrigger`) or `[⌄]` Back-to-Latest (`explicitBottomTrigger`)
+            if next.outgoingSendScrollTrigger != lastOutgoingSendScrollTrigger
+                || next.explicitBottomTrigger != lastExplicitBottomTrigger {
+                lastOutgoingSendScrollTrigger = next.outgoingSendScrollTrigger
+                lastExplicitBottomTrigger = next.explicitBottomTrigger
+                lastHistoryPrependGeneration = next.historyPrependGeneration
+                lastTailMessageId = next.tailMessageId
+                pendingPrependAnchor = nil
+                prependCompensationUntil = 0
+                pendingSavedRestoreDistFromBottom = nil
+                Self.savedDistFromBottomByChatKey.removeValue(forKey: Self.chatKey(chatId: next.chatId, topicId: next.topicId))
+                keepPinnedDuringInitialHydration = false
+                lockedDistFromBottom = 0
+                reportNearBottomIfNeeded(true)
+
+                // Run on next main-loop turn after SwiftUI commits the newly inserted outgoing bubble into `LazyVStack`
+                DispatchQueue.main.async { [weak self] in
+                    self?.animatedScrollToBottomTDesktop()
+                }
+                return
+            }
+
+            // 3. Upward history prepend committed (`historyPrependGeneration` increments ONLY when `addedCount > 0`)
+            if next.historyPrependGeneration != lastHistoryPrependGeneration {
+                lastHistoryPrependGeneration = next.historyPrependGeneration
+                // Keep top-growth compensation active across ALL subsequent `LazyVStack` realization passes (`0.65s`),
+                // whether the user is standing still OR actively live-scrolling up/down!
+                prependCompensationUntil = CFAbsoluteTimeGetCurrent() + 0.65
+                if let sv = scrollView, let doc = sv.documentView {
+                    _ = compensateDocHeightChangeIfNeeded(sv: sv, doc: doc)
+                }
+            }
+
+            // 4. Initial history settled transition
+            if !lastSettled && next.isInitialHistorySettled {
+                lastSettled = true
+                lastTailMessageId = next.tailMessageId
+                if pendingSavedRestoreDistFromBottom != nil && !isUserLiveScrolling {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.restoreSavedScrollPositionIfNeeded()
+                    }
+                } else if keepPinnedDuringInitialHydration && !isUserLiveScrolling {
+                    lockedDistFromBottom = 0
+                    scheduleTwoPassImmediateBottomSnap()
+                }
+                return
+            }
+            lastSettled = next.isInitialHistorySettled
+
+            // 5. New incoming tail message arrived
+            if let newTailId = next.tailMessageId {
+                let prevTail = lastTailMessageId
+                lastTailMessageId = newTailId
+                if next.isInitialHistorySettled,
+                   let prevTail,
+                   newTailId != prevTail,
+                   prev.messageCount <= next.messageCount {
+                    let shouldFollow = (isNearBottomReported && !isUserLiveScrolling && CFAbsoluteTimeGetCurrent() >= prependCompensationUntil)
+                        || next.tailMessageIsOutgoing
+                    if shouldFollow {
+                        lockedDistFromBottom = 0
+                        DispatchQueue.main.async { [weak self] in
+                            self?.animatedScrollToBottomTDesktop()
+                        }
+                    } else {
+                        // User is reading older messages above: mark bottom growth so `originY` stays 100% still!
+                        recentBottomAppendUntil = CFAbsoluteTimeGetCurrent() + 0.45
+                    }
+                }
+            }
+        }
+
 
 }
 }
