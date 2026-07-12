@@ -84,5 +84,73 @@ public struct ConversationDetailView: View {
         )
     }
 
+    public var body: some View {
+        ZStack {
+            Color.clear
+                .ignoresSafeArea()
+
+            if store.isComposingNewMessage {
+                NewMessageComposeStageView(
+                    store: store,
+                    router: router,
+                    isSidebarVisible: $isSidebarVisible,
+                    composerFocusTick: $composerFocusTick
+                )
+                .transition(.opacity)
+            } else if let dialog = store.selectedDialog {
+                HStack(spacing: 0) {
+                    if dialog.isForum && isForumTopicsColumnVisible && !store.activeForumTopics.isEmpty {
+                        ForumTopicsSideColumnView(
+                            store: store,
+                            isVisible: $isForumTopicsColumnVisible
+                        )
+                        .padding(.leading, isSidebarVisible ? 4 : 8)
+                        .padding(.vertical, 8)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+
+                    activeConversationBody(for: dialog)
+                }
+                .task(id: dialog.id) {
+                    if dialog.isForum {
+                        await store.loadForumTopics(for: dialog.id)
+                    }
+                    if dialog.kind == .savedMessages {
+                        await store.loadSavedMessagesReactionTags()
+                    }
+                }
+            } else {
+                emptySelectionStage
+            }
+
+            if isDropTargeted {
+                finderDropOverlay
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !urls.isEmpty, store.selectedChatId != nil else { return false }
+            let imageOrVideoExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "webp", "mp4", "mov"]
+            if NSEvent.modifierFlags.contains(.option),
+               let chatId = store.selectedChatId,
+               urls.contains(where: { imageOrVideoExtensions.contains($0.pathExtension.lowercased()) }) {
+                let staged = urls.map { (try? GramgramStore.stageUploadFile($0)) ?? $0 }
+                router.presentMediaEditor(
+                    chatId: chatId,
+                    urls: staged,
+                    initialCaption: store.composerText
+                )
+            } else {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.sendDroppedFiles(urls)
+                }
+            }
+            return true
+        } isTargeted: { targeted in
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                isDropTargeted = targeted
+            }
+        }
+    }
+
 
 }
