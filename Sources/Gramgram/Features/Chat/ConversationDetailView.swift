@@ -40,5 +40,49 @@ public struct ConversationDetailView: View {
     public var router: WorkspaceSheetRouter
     @Binding public var composerFocusTick: Int
     @Binding public var isSidebarVisible: Bool
+    @Binding public var isForumTopicsColumnVisible: Bool
+
+    @State private var isNearBottom = true
+    @State private var explicitBottomTrigger = 0
+    @State private var headerOverlayHeight: CGFloat = 86
+    @State private var bottomOverlayHeight: CGFloat = 62
+    @State private var timelineMemo = TimelineMemoBox()
+    @State private var rightClickRegistry = StageBubbleRightClickRegistry()
+    @State private var activeContextOverlayTarget: MessageContextOverlayTarget?
+    @State private var isDropTargeted = false
+    @State private var composeTapTrigger = 0
+    @State private var pinActionTrigger = 0
+    @State private var searchDebounceTask: Task<Void, Never>?
+    @FocusState private var isSearchFieldFocused: Bool
+    @Namespace private var detailGlassNamespace
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private let isHeadlessCapture = AppWindowScreenshotExporter.isCaptureEnvironmentEnabled
+
+    public init(
+        store: GramgramStore,
+        router: WorkspaceSheetRouter,
+        composerFocusTick: Binding<Int> = .constant(0),
+        isSidebarVisible: Binding<Bool> = .constant(true),
+        isForumTopicsColumnVisible: Binding<Bool> = .constant(false)
+    ) {
+        self.store = store
+        self.router = router
+        self._composerFocusTick = composerFocusTick
+        self._isSidebarVisible = isSidebarVisible
+        self._isForumTopicsColumnVisible = isForumTopicsColumnVisible
+    }
+
+    private var canvasColor: Color {
+        GramgramPalette.conversationCanvas(
+            colorScheme: colorScheme,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
