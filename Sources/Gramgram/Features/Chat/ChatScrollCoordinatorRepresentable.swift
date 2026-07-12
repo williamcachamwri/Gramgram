@@ -674,6 +674,98 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             evaluateScrollMetrics(allowPagination: isUserLiveScrolling)
         }
 
+        @objc private func documentFrameDidChange(_ notification: Notification) {
+            guard !isRestoringBoundsInternally else { return }
+            guard let sv = scrollView, let doc = sv.documentView else { return }
+            if pendingSavedRestoreDistFromBottom != nil && !isUserLiveScrolling {
+                restoreSavedScrollPositionIfNeeded()
+                return
+            }
+            _ = compensateDocHeightChangeIfNeeded(sv: sv, doc: doc)
+        }
+
+        private func applyImmediateBoundsOriginY(
+            _ targetY: CGFloat,
+            in sv: NSScrollView,
+            doc: NSView,
+            updateLockedDist: Bool
+        ) {
+            let clip = sv.contentView
+            isRestoringBoundsInternally = true
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            clip.setBoundsOrigin(NSPoint(x: clip.bounds.origin.x, y: targetY))
+            sv.reflectScrolledClipView(clip)
+            CATransaction.commit()
+            isRestoringBoundsInternally = false
+
+            let g = computeGeometry(sv: sv, doc: doc)
+            lastOriginY = g.originY
+            lockedOriginY = g.originY
+            lastObservedDocHeight = g.docHeight
+            if updateLockedDist {
+                lockedDistFromBottom = g.distFromBottom
+            }
+        }
+
+        private func evaluateScrollMetrics(allowPagination: Bool) {
+            guard let sv = scrollView, let doc = sv.documentView else { return }
+            let g = computeGeometry(sv: sv, doc: doc)
+
+            let scrolledUpward = doc.isFlipped ? (g.originY < lastOriginY - 0.5) : (g.originY > lastOriginY + 0.5)
+            lastOriginY = g.originY
+            lastObservedDocHeight = g.docHeight
+
+            let now = CFAbsoluteTimeGetCurrent()
+            if isUserLiveScrolling || now < allowMidChatJumpUntil {
+                lockedDistFromBottom = g.distFromBottom
+                lockedOriginY = g.originY
+            }
+
+            // Hysteresis threshold (`<= 120pt` near bottom, `>= 180pt` away from bottom)
+            if isNearBottomReported {
+                if g.distFromBottom > 180 {
+                    reportNearBottomIfNeeded(false)
+                }
+            } else {
+                if g.distFromBottom <= 120 {
+                    reportNearBottomIfNeeded(true)
+                }
+            }
+
+            // Strict user-driven upward history fetch (`distFromTop < 340pt`, `0.35s` cooldown)
+            guard allowPagination,
+                  isUserLiveScrolling,
+                  scrolledUpward,
+                  g.distFromTop < 340,
+                  now - lastPaginationRequestAt > 0.35,
+                  parent.isInitialHistorySettled,
+                  parent.canLoadOlderMessages,
+                  !parent.isLoadingOlderMessages,
+                  !isFetchingOlder,
+                  parent.messageCount > 0,
+                  lastAttemptedHeadCount != parent.messageCount else {
+                return
+            }
+
+            lastPaginationRequestAt = now
+            lastAttemptedHeadCount = parent.messageCount
+            isFetchingOlder = true
+            prependCompensationUntil = now + 2.0
+
+            let loadAction = parent.onLoadOlderMessages
+            Task { @MainActor [weak self] in
+                let added = await loadAction()
+                guard let self else { return }
+                self.isFetchingOlder = false
+                if added > 0 {
+                    self.prependCompensationUntil = CFAbsoluteTimeGetCurrent() + 0.65
+                } else {
+                    self.prependCompensationUntil = 0
+                }
+            }
+        }
+
 
 }
 }
