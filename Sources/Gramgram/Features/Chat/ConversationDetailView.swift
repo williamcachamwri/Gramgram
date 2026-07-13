@@ -310,5 +310,111 @@ public struct ConversationDetailView: View {
         }
     }
 
+    private func conversationScrollCore(
+        dialog: DialogSummary,
+        messages: [ChatMessage],
+        timelineItems: [ConversationDisplayItem],
+        topClearance: CGFloat,
+        bottomClearance: CGFloat
+    ) -> some View {
+        let isMultiAuthor = dialog.kind.isGroupOrChannel
+        let tailMessage = messages.last
+        let tailId = tailMessage?.id
+        let scrollIdentity = "\(dialog.id)-\(store.selectedForumTopicId ?? 0)"
+
+        return ScrollViewReader { scrollProxy in
+            let baseScroll = ScrollView {
+                scrollTimelineLazyStack(
+                    dialog: dialog,
+                    messages: messages,
+                    timelineItems: timelineItems,
+                    isMultiAuthor: isMultiAuthor,
+                    tailMessage: tailMessage,
+                    topClearance: topClearance,
+                    bottomClearance: bottomClearance
+                )
+            }
+            .id(scrollIdentity)
+
+            attachScrollLifecycleObservers(
+                to: baseScroll,
+                scrollProxy: scrollProxy,
+                messages: messages,
+                timelineItems: timelineItems,
+                tailId: tailId
+            )
+        }
+    }
+
+    private func scrollTimelineLazyStack(
+        dialog: DialogSummary,
+        messages: [ChatMessage],
+        timelineItems: [ConversationDisplayItem],
+        isMultiAuthor: Bool,
+        tailMessage: ChatMessage?,
+        topClearance: CGFloat,
+        bottomClearance: CGFloat
+    ) -> some View {
+        LazyVStack(spacing: 0) {
+            if store.isLoadingOlderMessages && !messages.isEmpty {
+                ProgressView()
+                    .controlSize(.small)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+            }
+
+            if timelineItems.isEmpty {
+                emptyConversationHistoryNotice(for: dialog)
+            } else {
+                ForEach(timelineItems) { item in
+                    renderTimelineItem(item, dialog: dialog, isMultiAuthor: isMultiAuthor)
+                        .id(item.id)
+                }
+            }
+
+            Color.clear
+                .frame(height: 1)
+                .id("conversation-bottom-anchor")
+        }
+        .padding(.horizontal, GramgramSpacing.md)
+        .padding(.top, topClearance)
+        .padding(.bottom, bottomClearance)
+        .background {
+            ChatScrollCoordinatorRepresentable(
+                chatId: dialog.id,
+                topicId: store.selectedForumTopicId,
+                chatScrollGeneration: store.activeChatScrollGeneration,
+                historyPrependGeneration: store.historyPrependGeneration,
+                outgoingSendScrollTrigger: store.outgoingSendScrollTrigger,
+                highlightedMessageId: store.highlightedMessageId,
+                isInitialHistorySettled: store.isInitialHistorySettled,
+                canLoadOlderMessages: store.canLoadOlderMessages,
+                isLoadingOlderMessages: store.isLoadingOlderMessages,
+                messageCount: messages.count,
+                tailMessageId: tailMessage?.id,
+                tailMessageIsOutgoing: tailMessage?.isOutgoing ?? false,
+                explicitBottomTrigger: explicitBottomTrigger,
+                onNearBottomChanged: { nowNearBottom in
+                    if isNearBottom != nowNearBottom {
+                        isNearBottom = nowNearBottom
+                    }
+                    if nowNearBottom && !store.isUserLiveScrolling {
+                        markRecentIncomingViewed(in: store.activeMessages)
+                    }
+                },
+                onLiveScrollStateChanged: { liveScrolling in
+                    store.isUserLiveScrolling = liveScrolling
+                    if !liveScrolling && isNearBottom {
+                        markRecentIncomingViewed(in: store.activeMessages)
+                    }
+                },
+                onLoadOlderMessages: {
+                    await store.loadOlderMessages()
+                }
+            )
+            .frame(width: 0, height: 0)
+        }
+    }
+
 
 }
