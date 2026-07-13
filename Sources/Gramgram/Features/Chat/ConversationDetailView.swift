@@ -152,5 +152,163 @@ public struct ConversationDetailView: View {
         }
     }
 
+    // MARK: - Active 120fps Conversation Timeline (Sibling `ZStack` Overlays, `sv.contentInsets == 0`)
+
+    @ViewBuilder
+    private func activeConversationBody(for dialog: DialogSummary) -> some View {
+        let messages = store.activeMessages
+        let currentKey = TimelineCacheKey(
+            chatId: dialog.id,
+            openedLastReadInboxMessageId: store.activeChatOpenedLastReadInboxId,
+            openedUnreadCount: store.activeChatOpenedUnreadCount,
+            messages: messages
+        )
+        let timelineItems = timelineMemo.resolve(for: currentKey)
+        let showsFloatingForumStrip = dialog.isForum && !store.activeForumTopics.isEmpty && !isForumTopicsColumnVisible
+
+        if isHeadlessCapture {
+            let topClearance: CGFloat = 96
+                + (showsFloatingForumStrip ? 40 : 0)
+                + (store.pinnedMessageInActiveDialog != nil ? 42 : 0)
+                + (store.isInChatSearchVisible ? 42 : 0)
+            let bottomClearance: CGFloat = 82
+                + ((store.activeReplyTarget != nil || store.editingMessageId != nil) ? 48 : 0)
+
+            ZStack {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+
+                        if timelineItems.isEmpty {
+                            emptyConversationHistoryNotice(for: dialog)
+                        } else {
+                            ForEach(Array(timelineItems.suffix(6))) { item in
+                                renderTimelineItem(item, dialog: dialog, isMultiAuthor: dialog.kind.isGroupOrChannel)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, GramgramSpacing.md)
+                    .frame(
+                        width: geo.size.width,
+                        height: max(120, geo.size.height - topClearance - bottomClearance),
+                        alignment: .bottom
+                    )
+                    .clipped()
+                    .padding(.top, topClearance)
+                    .padding(.bottom, bottomClearance)
+                }
+
+                VStack(spacing: 0) {
+                    floatingAppleMessagesHeaderOverlay(for: dialog, showsForumStrip: showsFloatingForumStrip)
+                    Spacer(minLength: 0)
+                    bottomAccessoryAndComposerOverlay(for: dialog, messages: messages)
+                }
+            }
+            .coordinateSpace(name: "conversation-stage")
+        } else {
+            ZStack {
+                conversationScrollCore(
+                    dialog: dialog,
+                    messages: messages,
+                    timelineItems: timelineItems,
+                    topClearance: headerOverlayHeight + 14,
+                    bottomClearance: bottomOverlayHeight + 16
+                )
+
+                StageRightClickMonitorRepresentable(
+                    registry: rightClickRegistry,
+                    isSelectionMode: store.isSelectingMessages,
+                    onRightClickCluster: { targetMessages, stagePoint in
+                        rightClickRegistry.isOverlayCurrentlyPresented = true
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            activeContextOverlayTarget = MessageContextOverlayTarget(
+                                messages: targetMessages,
+                                anchorPoint: stagePoint,
+                                isForumChat: dialog.isForum
+                            )
+                        }
+                    }
+                )
+                .allowsHitTesting(false)
+                .zIndex(1)
+            }
+            .overlay(alignment: .top) {
+                floatingAppleMessagesHeaderOverlay(for: dialog, showsForumStrip: showsFloatingForumStrip)
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height
+                    } action: { measuredHeight in
+                        if measuredHeight > 20 && abs(headerOverlayHeight - measuredHeight) > 1.5 {
+                            DispatchQueue.main.async {
+                                if abs(headerOverlayHeight - measuredHeight) > 1.5 {
+                                    headerOverlayHeight = measuredHeight
+                                }
+                            }
+                        }
+                    }
+            }
+            .overlay(alignment: .bottom) {
+                bottomAccessoryAndComposerOverlay(for: dialog, messages: messages)
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height
+                    } action: { measuredHeight in
+                        let previousHeight = bottomOverlayHeight
+                        if measuredHeight > 20 && abs(previousHeight - measuredHeight) > 1.5 {
+                            DispatchQueue.main.async {
+                                let prev = bottomOverlayHeight
+                                if abs(prev - measuredHeight) > 1.5 {
+                                    bottomOverlayHeight = measuredHeight
+                                    if isNearBottom && measuredHeight > prev && !store.isUserLiveScrolling {
+                                        explicitBottomTrigger &+= 1
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            .overlay {
+                if let overlayTarget = activeContextOverlayTarget {
+                    MessageContextReactionOverlayView(
+                        target: overlayTarget,
+                        store: store,
+                        onReply: { targetMsg in
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.beginReply(to: targetMsg)
+                                composerFocusTick &+= 1
+                            }
+                        },
+                        onEdit: { targetMsg in
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.beginEditing(targetMsg)
+                                composerFocusTick &+= 1
+                            }
+                        },
+                        onDismiss: {
+                            rightClickRegistry.isOverlayCurrentlyPresented = false
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                activeContextOverlayTarget = nil
+                            }
+                        }
+                    )
+                    .transition(.opacity)
+                    .zIndex(500)
+                }
+            }
+            .coordinateSpace(name: "conversation-stage")
+            .onChange(of: activeContextOverlayTarget) { _, next in
+                rightClickRegistry.isOverlayCurrentlyPresented = (next != nil)
+            }
+            .onChange(of: dialog.id) { _, _ in
+                activeContextOverlayTarget = nil
+                rightClickRegistry.isOverlayCurrentlyPresented = false
+                rightClickRegistry.clearAll()
+            }
+            .onChange(of: store.selectedForumTopicId) { _, _ in
+                activeContextOverlayTarget = nil
+                rightClickRegistry.isOverlayCurrentlyPresented = false
+                rightClickRegistry.clearAll()
+            }
+        }
+    }
+
 
 }
