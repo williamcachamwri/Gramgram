@@ -470,5 +470,102 @@ public struct ConversationDetailView: View {
             }
     }
 
+    private func scrollToBottomWithoutAnimation(_ scrollProxy: ScrollViewProxy) {
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            scrollProxy.scrollTo("conversation-bottom-anchor", anchor: .bottom)
+        }
+    }
+
+    private func scrollToBottomSmoothly(_ scrollProxy: ScrollViewProxy) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) {
+            scrollProxy.scrollTo("conversation-bottom-anchor", anchor: .bottom)
+        }
+    }
+
+    private func renderTimelineItem(
+        _ item: ConversationDisplayItem,
+        dialog: DialogSummary,
+        isMultiAuthor: Bool
+    ) -> some View {
+        VStack(spacing: 0) {
+            switch item {
+            case .unreadDivider(_, let count):
+                unreadMessagesDivider(count: count)
+
+            case .messageCluster(
+                let clusterMessages,
+                let isFirstInGroup,
+                let isLastInGroup,
+                let showsDateHeader,
+                let isLatestOutgoingInChat
+            ):
+                let isHighlighted = store.highlightedMessageId.map { targetId in
+                    clusterMessages.contains { $0.id == targetId }
+                } ?? false
+                let isSelectionMode = store.isSelectingMessages
+                let isSelectedForBatch = isSelectionMode && clusterMessages.contains { msg in
+                    store.selectedMessageIds.contains(msg.id)
+                }
+                let isDisintegrating = !store.deletingMessageIds.isEmpty && clusterMessages.contains { msg in
+                    store.deletingMessageIds.contains(msg.id)
+                }
+                let isRecentlySentEntrance = (!store.recentlySentRenderIds.isEmpty || !store.recentlyReceivedRenderIds.isEmpty)
+                    && clusterMessages.contains { msg in
+                        store.recentlySentRenderIds.contains(msg.stableRenderIdentity)
+                            || store.recentlySentRenderIds.contains(msg.id)
+                            || store.recentlyReceivedRenderIds.contains(msg.stableRenderIdentity)
+                            || store.recentlyReceivedRenderIds.contains(msg.id)
+                    }
+                let primaryTranslated: String? = store.translatedTextByMessageId.isEmpty
+                    ? nil
+                    : clusterMessages.first.flatMap { store.translatedTextByMessageId[$0.id] }
+
+                EquatableView(
+                    content: MessageBubbleRowView(
+                        messages: clusterMessages,
+                        isFirstInGroup: isFirstInGroup,
+                        isLastInGroup: isLastInGroup,
+                        showsDateHeader: showsDateHeader,
+                        isLatestOutgoingInChat: isLatestOutgoingInChat,
+                        isGroupOrChannel: isMultiAuthor,
+                        isForumChat: dialog.isForum,
+                        selectedForumTopicId: store.selectedForumTopicId,
+                        isHighlighted: isHighlighted,
+                        isSelectionMode: isSelectionMode,
+                        isSelectedForBatch: isSelectedForBatch,
+                        isDisintegrating: isDisintegrating,
+                        isRecentlySentEntrance: isRecentlySentEntrance,
+                        translatedText: primaryTranslated,
+                        showCompactTimestamps: store.showCompactTimestamps,
+                        chatHandle: dialog.handle,
+                        store: store,
+                        router: router,
+                        rightClickRegistry: rightClickRegistry,
+                        onReply: { target in
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.beginReply(to: target)
+                                composerFocusTick &+= 1
+                            }
+                        },
+                        onEdit: { target in
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.beginEditing(target)
+                                composerFocusTick &+= 1
+                            }
+                        },
+                        onJumpToMessage: { msgId, targetChatId in
+                            Task { await store.jumpToMessage(msgId, in: targetChatId) }
+                        },
+                        onOpenComments: { channelPost in
+                            store.activeCommentsChannelPost = channelPost
+                        }
+                    )
+                )
+            }
+        }
+    }
+
 
 }
