@@ -416,5 +416,59 @@ public struct ConversationDetailView: View {
         }
     }
 
+    private func attachScrollLifecycleObservers<Content: View>(
+        to content: Content,
+        scrollProxy: ScrollViewProxy,
+        messages: [ChatMessage],
+        timelineItems: [ConversationDisplayItem],
+        tailId: Int64?
+    ) -> some View {
+        content
+            .onAppear {
+                markRecentIncomingViewed(in: messages)
+            }
+            .onDisappear {
+                if store.isUserLiveScrolling {
+                    store.isUserLiveScrolling = false
+                }
+            }
+            .onChange(of: store.activeChatScrollGeneration) { _, _ in
+                isNearBottom = true
+                activeContextOverlayTarget = nil
+                rightClickRegistry.isOverlayCurrentlyPresented = false
+            }
+            .onChange(of: store.outgoingSendScrollTrigger) { _, _ in
+                isNearBottom = true
+            }
+            .onChange(of: explicitBottomTrigger) { _, _ in
+                isNearBottom = true
+            }
+            .onChange(of: store.isInitialHistorySettled) { _, settled in
+                if settled && isNearBottom && !store.isUserLiveScrolling {
+                    markRecentIncomingViewed(in: messages)
+                }
+            }
+            .onChange(of: tailId) { _, _ in
+                if store.isInitialHistorySettled && isNearBottom {
+                    markRecentIncomingViewed(in: messages)
+                }
+            }
+            .onChange(of: store.highlightedMessageId) { _, highlightedId in
+                guard let highlightedId else { return }
+                let targetClusterId = timelineItems.first(where: { $0.contains(messageId: highlightedId) })?.id
+                    ?? highlightedId
+                DispatchQueue.main.async {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        scrollProxy.scrollTo(targetClusterId, anchor: .center)
+                    }
+                }
+            }
+            .onChange(of: store.isInChatSearchVisible) { _, visible in
+                if visible {
+                    isSearchFieldFocused = true
+                }
+            }
+    }
+
 
 }
