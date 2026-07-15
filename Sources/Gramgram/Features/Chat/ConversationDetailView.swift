@@ -860,5 +860,95 @@ public struct ConversationDetailView: View {
         .accessibilityLabel("New Message")
     }
 
+    private func floatingCenterPeerIdentityBadge(for dialog: DialogSummary) -> some View {
+        let microSubtitle = centerHeaderSubtitle(for: dialog)
+        let titleFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
+        let chevronFg = GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme)
+
+        return Button {
+            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                store.isInspectorVisible.toggle()
+            }
+        } label: {
+            VStack(spacing: -4) {
+                PeerAvatarView(
+                    dialog: dialog,
+                    avatarURL: dialog.avatarLocalURL,
+                    size: 36,
+                    isDecorative: true
+                )
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.26 : 0.08), radius: 3, y: 1)
+                .zIndex(2)
+
+                VStack(spacing: 0.5) {
+                    HStack(spacing: 3) {
+                        Text(dialog.title)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(titleFg)
+                            .lineLimit(1)
+
+                        if dialog.isVerified {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                        }
+
+                        if let customEmojiId = dialog.emojiStatusCustomEmojiId {
+                            CustomEmojiInlineIconView(
+                                store: store,
+                                customEmojiId: customEmojiId,
+                                size: 12.5,
+                                allowsAnimation: true
+                            )
+                        } else if dialog.isPremium {
+                            TelegramPremiumStarBadge(size: 10.5)
+                        }
+
+                        if dialog.isScam || dialog.isFake {
+                            Text(dialog.isScam ? "SCAM" : "FAKE")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 0.5)
+                                .background(Capsule().fill(GramgramPalette.destructive))
+                        }
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(chevronFg)
+                    }
+
+                    if let microSubtitle {
+                        Text(microSubtitle)
+                            .font(.system(size: 9, weight: .regular))
+                            .foregroundStyle(
+                                store.activeChatTypingSubtitle != nil
+                                    || dialog.presence.isActiveChatAction
+                                    || store.selectedForumTopicId != nil
+                                    ? GramgramPalette.iMessageBlue
+                                    : chevronFg
+                            )
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.top, 5)
+                .padding(.bottom, 3)
+                .padding(.horizontal, 9.5)
+                .adaptiveFunctionalGlass(
+                    in: Capsule(),
+                    interactive: true,
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                )
+                .zIndex(1)
+            }
+            .frame(maxWidth: 268)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .help("Show Conversation Details (⌥⌘I)")
+        .accessibilityLabel("\(dialog.title), show conversation inspector")
+    }
+
 
 }
