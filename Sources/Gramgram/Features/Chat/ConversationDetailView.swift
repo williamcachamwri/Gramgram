@@ -1177,5 +1177,57 @@ public struct ConversationDetailView: View {
         .glassEffectTransition(.materialize)
     }
 
+    private func closeInChatSearch() {
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            store.isInChatSearchVisible = false
+            store.inChatSearchQuery = ""
+        }
+    }
+
+    // MARK: - Floating Jump-to-Bottom & Unread Pill (`12pt` Above Composer)
+
+    private func floatingJumpToBottomPill(dialog: DialogSummary) -> some View {
+        let compactUnread = dialog.formattedUnreadCount
+
+        return Button {
+            explicitBottomTrigger &+= 1
+            isNearBottom = true
+            markRecentIncomingViewed(in: store.activeMessages)
+        } label: {
+            HStack(spacing: GramgramSpacing.xxs) {
+                if dialog.unreadCount > 0 && !compactUnread.isEmpty {
+                    Text(compactUnread)
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(GramgramPalette.iMessageBlue))
+                }
+
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                    .frame(width: 26, height: 26)
+            }
+            .padding(.horizontal, dialog.unreadCount > 0 ? GramgramSpacing.xs : 4)
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .help("Jump to Latest Messages")
+        .accessibilityLabel(
+            dialog.unreadCount > 0
+                ? "Jump to bottom, \(dialog.unreadCount) unread messages"
+                : "Jump to bottom"
+        )
+    }
+
 
 }
