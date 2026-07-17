@@ -1229,5 +1229,53 @@ public struct ConversationDetailView: View {
         )
     }
 
+    // MARK: - Empty States (Including Bot `Start` Pill) & Drop Overlay
+
+    private func emptyConversationHistoryNotice(for dialog: DialogSummary) -> some View {
+        let botBio = store.activePeerFullInfo?.bioOrDescription
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        return VStack(spacing: GramgramSpacing.sm) {
+            PeerAvatarView(
+                dialog: dialog,
+                avatarURL: dialog.avatarLocalURL,
+                size: 60
+            )
+
+            Text(dialog.kind == .savedMessages ? "Saved Messages" : dialog.title)
+                .font(GramgramTypography.headerTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Text(
+                dialog.kind == .savedMessages
+                    ? "Forward messages, store files, or write notes synced across all your devices."
+                    : (dialog.kind == .bot
+                        ? (botBio.isEmpty ? "Tap Start below to begin interacting with this Telegram bot." : botBio)
+                        : "Send a message, photo, GIF, or voice note below to start chatting.")
+            )
+            .font(GramgramTypography.bodyMessage)
+            .foregroundStyle(GramgramPalette.secondaryLabel)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 320)
+
+            if dialog.kind == .bot {
+                Button {
+                    Task { await store.startBot() }
+                } label: {
+                    Text("Start")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(GramgramPalette.iMessageBlue)
+                .focusEffectDisabled()
+                .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, GramgramSpacing.xxl)
+    }
+
 
 }
