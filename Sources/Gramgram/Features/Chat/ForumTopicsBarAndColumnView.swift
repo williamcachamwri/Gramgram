@@ -282,5 +282,81 @@ public struct ForumTopicsSideColumnView: View {
         .messagesFloatingSidebarGlass(cornerRadius: 18)
     }
 
+    private func topicSideRow(
+        id: Int64?,
+        title: String,
+        subtitle: String,
+        symbolName: String,
+        tint: Color,
+        unreadBadge: String,
+        isClosed: Bool
+    ) -> some View {
+        let isSelected = (store.selectedForumTopicId == id)
+        let selectionFill = GramgramPalette.sidebarSelectionFill(
+            colorScheme: colorScheme,
+            highContrast: contrast == .increased
+        )
 
+        return Button {
+            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                store.selectForumTopic(id)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(isSelected ? Color.white.opacity(0.22) : tint.opacity(0.16))
+                        .frame(width: 28, height: 28)
+
+                    Image(systemName: symbolName)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(isSelected ? .white : tint)
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 3) {
+                        Text(title)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(isSelected ? .white : GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+
+                        if isClosed {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(isSelected ? .white.opacity(0.8) : GramgramPalette.tertiaryLabel)
+                        }
+                    }
+
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(isSelected ? .white.opacity(0.82) : GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 2)
+
+                if !unreadBadge.isEmpty {
+                    Text(unreadBadge)
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(isSelected ? GramgramPalette.iMessageBlue : .white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule()
+                                .fill(isSelected ? Color.white : GramgramPalette.iMessageBlue)
+                        )
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isSelected ? AnyShapeStyle(selectionFill) : AnyShapeStyle(.clear))
+            )
+            .contentShape(.rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
 }
