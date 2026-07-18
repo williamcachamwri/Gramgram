@@ -110,5 +110,55 @@ public struct ForumTopicsFloatingBar: View {
         }
     }
 
+    private func topicChip(
+        id: Int64?,
+        title: String,
+        symbolName: String,
+        iconColor: Color,
+        unreadBadge: String
+    ) -> some View {
+        let isSelected = (store.selectedForumTopicId == id)
+
+        return Button {
+            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                store.selectForumTopic(id)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: symbolName)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(isSelected ? .white : iconColor)
+
+                Text(title)
+                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .white : GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                if !unreadBadge.isEmpty {
+                    Text(unreadBadge)
+                        .font(.system(size: 9.5, weight: .bold).monospacedDigit())
+                        .foregroundStyle(isSelected ? GramgramPalette.iMessageBlue : .white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(
+                            Capsule()
+                                .fill(isSelected ? Color.white : GramgramPalette.iMessageBlue)
+                        )
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background {
+                if isSelected {
+                    Capsule()
+                        .fill(GramgramPalette.iMessageBlue)
+                        .matchedGeometryEffect(id: "active-forum-topic-chip", in: topicPillNamespace)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
 
 }
