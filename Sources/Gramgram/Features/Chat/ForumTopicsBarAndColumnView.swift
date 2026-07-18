@@ -160,5 +160,127 @@ public struct ForumTopicsFloatingBar: View {
         .buttonStyle(.plain)
     }
 
+    static func topicTintColor(rgb: Int32) -> Color {
+        guard rgb > 0 else { return GramgramPalette.iMessageBlue }
+        let r = Double((rgb >> 16) & 0xFF) / 255.0
+        let g = Double((rgb >> 8) & 0xFF) / 255.0
+        let b = Double(rgb & 0xFF) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
+}
+
+/// `tdesktop`-style collapsible vertical Forum Topics side column (`Zalo` supergroup in Image 3).
+public struct ForumTopicsSideColumnView: View {
+    @Bindable public var store: GramgramStore
+    @Binding public var isVisible: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        store: GramgramStore,
+        isVisible: Binding<Bool>
+    ) {
+        self.store = store
+        self._isVisible = isVisible
+    }
+
+    public var body: some View {
+        let topics = store.activeForumTopics
+        let chatId = store.selectedChatId ?? 0
+        let canManageTopics = chatId != 0 && store.effectivePermissions(for: chatId).canManageTopics
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Label("Topics", systemImage: "bubble.left.and.bubble.right.fill")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                if canManageTopics {
+                    Button {
+                        store.editingForumTopic = nil
+                        store.forumTopicEditorChatId = chatId
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                    .buttonStyle(.plain)
+                    .help("New Forum Topic")
+                }
+
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isVisible = false
+                    }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+                .buttonStyle(.plain)
+                .help("Collapse Topics Column")
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    topicSideRow(
+                        id: nil,
+                        title: "All Messages",
+                        subtitle: "\(topics.count) topics",
+                        symbolName: "tray.full.fill",
+                        tint: GramgramPalette.iMessageBlue,
+                        unreadBadge: "",
+                        isClosed: false
+                    )
+
+                    ForEach(topics) { topic in
+                        topicSideRow(
+                            id: topic.id,
+                            title: topic.name,
+                            subtitle: topic.lastMessagePreview,
+                            symbolName: topic.isGeneral ? "number" : "bubble.left.fill",
+                            tint: ForumTopicsFloatingBar.topicTintColor(rgb: topic.iconColorRGB),
+                            unreadBadge: topic.formattedUnreadCount,
+                            isClosed: topic.isClosed
+                        )
+                        .contextMenu {
+                            if canManageTopics {
+                                Button(topic.isPinned ? "Unpin Topic" : "Pin Topic", systemImage: topic.isPinned ? "pin.slash" : "pin") {
+                                    Task { await store.toggleForumTopicPinnedState(chatId: chatId, topic: topic) }
+                                }
+                                if !topic.isGeneral {
+                                    Button("Edit Topic…", systemImage: "pencil") {
+                                        store.editingForumTopic = topic
+                                        store.forumTopicEditorChatId = chatId
+                                    }
+                                }
+                                Button(topic.isClosed ? "Reopen Topic" : "Close Topic", systemImage: topic.isClosed ? "lock.open" : "lock") {
+                                    Task { await store.toggleForumTopicClosedState(chatId: chatId, topic: topic) }
+                                }
+                                if !topic.isGeneral {
+                                    Divider()
+                                    Button("Delete Topic", systemImage: "trash", role: .destructive) {
+                                        Task { await store.deleteForumTopic(chatId: chatId, topicId: topic.id) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.bottom, 10)
+            }
+        }
+        .frame(width: 184)
+        .messagesFloatingSidebarGlass(cornerRadius: 18)
+    }
+
 
 }
