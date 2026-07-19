@@ -42,5 +42,141 @@ public struct MessageBubbleRowView: View, Equatable {
     public let onJumpToMessage: (Int64, Int64?) -> Void
     public let onOpenComments: (ChatMessage) -> Void
 
+    @State private var isHovered = false
+    @State private var dragOffsetX: CGFloat = 0
+    @State private var didTriggerDragReply = false
+    @State private var reactionPopTrigger = 0
+    @State private var quickForwardTrigger = 0
+    @State private var isFailedRetryPopoverPresented = false
+    @State private var pendingEphemeralOpenAfterDownload = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        messages: [ChatMessage],
+        isFirstInGroup: Bool,
+        isLastInGroup: Bool,
+        showsDateHeader: String?,
+        isLatestOutgoingInChat: Bool,
+        isGroupOrChannel: Bool,
+        isForumChat: Bool = false,
+        selectedForumTopicId: Int64? = nil,
+        isHighlighted: Bool,
+        isSelectionMode: Bool = false,
+        isSelectedForBatch: Bool = false,
+        isDisintegrating: Bool = false,
+        isRecentlySentEntrance: Bool = false,
+        translatedText: String? = nil,
+        showCompactTimestamps: Bool,
+        chatHandle: String,
+        store: GramgramStore,
+        router: WorkspaceSheetRouter,
+        onReply: @escaping (ChatMessage) -> Void,
+        onEdit: @escaping (ChatMessage) -> Void,
+        onJumpToMessage: @escaping (Int64, Int64?) -> Void,
+        onOpenComments: @escaping (ChatMessage) -> Void = { _ in }
+    ) {
+        self.messages = messages
+        self.isFirstInGroup = isFirstInGroup
+        self.isLastInGroup = isLastInGroup
+        self.showsDateHeader = showsDateHeader
+        self.isLatestOutgoingInChat = isLatestOutgoingInChat
+        self.isGroupOrChannel = isGroupOrChannel
+        self.isForumChat = isForumChat
+        self.selectedForumTopicId = selectedForumTopicId
+        self.isHighlighted = isHighlighted
+        self.isSelectionMode = isSelectionMode
+        self.isSelectedForBatch = isSelectedForBatch
+        self.isDisintegrating = isDisintegrating
+        self.isRecentlySentEntrance = isRecentlySentEntrance
+        self.translatedText = translatedText
+        self.showCompactTimestamps = showCompactTimestamps
+        self.chatHandle = chatHandle
+        self.store = store
+        self.router = router
+        self.rightClickRegistry = nil
+        self.onReply = onReply
+        self.onEdit = onEdit
+        self.onJumpToMessage = onJumpToMessage
+        self.onOpenComments = onOpenComments
+    }
+
+    init(
+        messages: [ChatMessage],
+        isFirstInGroup: Bool,
+        isLastInGroup: Bool,
+        showsDateHeader: String?,
+        isLatestOutgoingInChat: Bool,
+        isGroupOrChannel: Bool,
+        isForumChat: Bool = false,
+        selectedForumTopicId: Int64? = nil,
+        isHighlighted: Bool,
+        isSelectionMode: Bool = false,
+        isSelectedForBatch: Bool = false,
+        isDisintegrating: Bool = false,
+        isRecentlySentEntrance: Bool = false,
+        translatedText: String? = nil,
+        showCompactTimestamps: Bool,
+        chatHandle: String,
+        store: GramgramStore,
+        router: WorkspaceSheetRouter,
+        rightClickRegistry: StageBubbleRightClickRegistry?,
+        onReply: @escaping (ChatMessage) -> Void,
+        onEdit: @escaping (ChatMessage) -> Void,
+        onJumpToMessage: @escaping (Int64, Int64?) -> Void,
+        onOpenComments: @escaping (ChatMessage) -> Void
+    ) {
+        self.messages = messages
+        self.isFirstInGroup = isFirstInGroup
+        self.isLastInGroup = isLastInGroup
+        self.showsDateHeader = showsDateHeader
+        self.isLatestOutgoingInChat = isLatestOutgoingInChat
+        self.isGroupOrChannel = isGroupOrChannel
+        self.isForumChat = isForumChat
+        self.selectedForumTopicId = selectedForumTopicId
+        self.isHighlighted = isHighlighted
+        self.isSelectionMode = isSelectionMode
+        self.isSelectedForBatch = isSelectedForBatch
+        self.isDisintegrating = isDisintegrating
+        self.isRecentlySentEntrance = isRecentlySentEntrance
+        self.translatedText = translatedText
+        self.showCompactTimestamps = showCompactTimestamps
+        self.chatHandle = chatHandle
+        self.store = store
+        self.router = router
+        self.rightClickRegistry = rightClickRegistry
+        self.onReply = onReply
+        self.onEdit = onEdit
+        self.onJumpToMessage = onJumpToMessage
+        self.onOpenComments = onOpenComments
+    }
+
+    nonisolated public static func == (lhs: MessageBubbleRowView, rhs: MessageBubbleRowView) -> Bool {
+        // Fast scalar checks first before touching `messages` array on `x86_64`
+        guard lhs.isDisintegrating == rhs.isDisintegrating,
+              lhs.isRecentlySentEntrance == rhs.isRecentlySentEntrance,
+              lhs.translatedText == rhs.translatedText,
+              lhs.isHighlighted == rhs.isHighlighted,
+              lhs.isSelectionMode == rhs.isSelectionMode,
+              lhs.isSelectedForBatch == rhs.isSelectedForBatch,
+              lhs.isFirstInGroup == rhs.isFirstInGroup,
+              lhs.isLastInGroup == rhs.isLastInGroup,
+              lhs.isLatestOutgoingInChat == rhs.isLatestOutgoingInChat,
+              lhs.messages.count == rhs.messages.count,
+              lhs.messages.first?.stableRenderIdentity == rhs.messages.first?.stableRenderIdentity,
+              lhs.showsDateHeader == rhs.showsDateHeader,
+              lhs.isGroupOrChannel == rhs.isGroupOrChannel,
+              lhs.isForumChat == rhs.isForumChat,
+              lhs.selectedForumTopicId == rhs.selectedForumTopicId,
+              lhs.showCompactTimestamps == rhs.showCompactTimestamps,
+              lhs.chatHandle == rhs.chatHandle
+        else {
+            return false
+        }
+        return lhs.messages == rhs.messages
+    }
+
 
 }
