@@ -634,5 +634,57 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    // MARK: - Bot Liquid Glass Inline Keyboard Row (with Custom Emoji Icons & Mini WebApp Badge)
+
+    private func inlineKeyboardRowView(
+        row: [InlineKeyboardButtonItem],
+        message: ChatMessage
+    ) -> some View {
+        HStack(spacing: 4) {
+            ForEach(row) { button in
+                Button {
+                    Task { await store.activateInlineKeyboardButton(button, in: message) }
+                } label: {
+                    HStack(spacing: 5) {
+                        if let iconId = button.iconCustomEmojiId {
+                            CustomEmojiInlineIconView(
+                                store: store,
+                                customEmojiId: iconId,
+                                size: 16,
+                                allowsAnimation: true
+                            )
+                        }
+
+                        Text(button.text)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                            .lineLimit(1)
+
+                        if button.isWebAppAction {
+                            Image(systemName: "macwindow")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                        } else if button.opensExternalURL {
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                        } else if button.isCopyAction {
+                            Image(systemName: "doc.on.doc")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 32)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .messagesBotInlineGlassButton(cornerRadius: 11)
+            }
+        }
+    }
+
+    @ViewBuilder
 
 }
