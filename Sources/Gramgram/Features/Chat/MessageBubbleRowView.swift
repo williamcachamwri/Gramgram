@@ -822,5 +822,51 @@ public struct MessageBubbleRowView: View, Equatable {
         .help("Filter by topic #\(topicName)")
     }
 
+    private func sideHoverAccessoryCluster(for inter: ChatMessage, isOutgoing: Bool) -> some View {
+        VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 4) {
+            if showsQuickForwardCircleOnHover {
+                Button {
+                    quickForwardTrigger &+= 1
+                    store.beginForwarding(messages)
+                } label: {
+                    AnimatedSymbolIcon(
+                        systemName: "arrowshape.turn.up.right.fill",
+                        preset: .sendLaunch,
+                        trigger: quickForwardTrigger,
+                        size: 11.5,
+                        weight: .semibold,
+                        foreground: GramgramPalette.floatingChromeIcon(for: colorScheme)
+                    )
+                    .frame(width: 28, height: 28)
+                    .background(
+                        Circle()
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.065))
+                            .overlay {
+                                Circle()
+                                    .strokeBorder(
+                                        Color.primary.opacity(colorScheme == .dark ? 0.20 : 0.11),
+                                        lineWidth: 0.8
+                                    )
+                            }
+                    )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .help("Forward…")
+                .accessibilityLabel("Forward message")
+            }
+
+            if showCompactTimestamps && !inter.formattedTimeShort.isEmpty {
+                Text(inter.formattedTimeShort)
+                    .font(.system(size: 10.5, weight: .regular).monospacedDigit())
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    .fixedSize()
+                    .allowsHitTesting(false)
+            }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
 
 }
