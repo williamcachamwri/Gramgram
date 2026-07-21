@@ -868,5 +868,115 @@ public struct MessageBubbleRowView: View, Equatable {
     }
 
     @ViewBuilder
+    private func latestOutgoingStatusLabel(for status: DeliveryStatus) -> some View {
+        let labelText: String = switch status {
+        case .sending: "Sending…"
+        case .sent: "Delivered"
+        case .read: "Read"
+        case .failed: "Not Delivered"
+        }
+
+        Text(labelText)
+            .font(GramgramTypography.captionMeta)
+            .foregroundStyle(GramgramPalette.secondaryLabel)
+    }
+
+    // MARK: - All 6 `tdesktop` Media / Album / File Bubble Cases Dispatch (`#100` Item 2 + `#103` Item 2)
+
+    private func showsInsideBubbleSenderHeader(for msg: ChatMessage) -> Bool {
+        msg.isChannelPost || (!msg.isOutgoing && isGroupOrChannel && isFirstInGroup)
+    }
+
+    @ViewBuilder
+    private func bubbleOrMediaContent(
+        for message: ChatMessage,
+        inter: ChatMessage,
+        expandsToUnifiedMarkupWidth: Bool = false
+    ) -> some View {
+        let hasTopHeaderChrome = showsInsideBubbleSenderHeader(for: message)
+            || (message.forwardInfo != nil)
+            || (message.replyPreview != nil)
+        let hasChannelBottomChrome = message.isChannelPost
+            && (!inter.reactions.isEmpty || hasChannelCommentsRow || (inter.viewsCount ?? 0) > 0)
+
+        if isFramelessPayload {
+            framelessContentSurface(for: message)
+        } else if isVisualMediaAlbum {
+            // Case 1 (Standalone Visual Album) vs Case 4 (Captioned / Channel Visual Album)
+            let hasCaption = messages.contains { !$0.formattedText.text.isEmpty }
+            if !hasCaption && !hasTopHeaderChrome && !hasChannelBottomChrome {
+                let maxAllowedAlbumW: CGFloat = message.isChannelPost ? 412 : 392
+                let baseStandaloneW: CGFloat = message.isChannelPost ? 396 : 360
+                let standaloneAlbumWidth = expandsToUnifiedMarkupWidth
+                    ? min(maxAllowedAlbumW, max(baseStandaloneW, estimatedInlineMarkupMinWidth))
+                    : baseStandaloneW
+                PhotoAlbumGridView(
+                    store: store,
+                    messages: messages,
+                    maxWidth: standaloneAlbumWidth,
+                    fillsMaxWidth: true,
+                    topCorners: 18,
+                    bottomCorners: 18
+                )
+                .overlay(alignment: .bottomTrailing) {
+                    floatingMediaTimestampPill(for: inter)
+                        .padding(8)
+                }
+            } else {
+                unifiedVisualAlbumCard(
+                    message: message,
+                    inter: inter,
+                    expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+                )
+            }
+        } else if isFileOrAudioAlbum {
+            // Case 6 (Grouped Files / Audio + Optional Caption)
+            unifiedFileOrAudioBatchBubble(
+                message: message,
+                inter: inter,
+                expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+            )
+        } else if isSingleVisualMediaPayload(message) {
+            let captionText = message.formattedText.text
+            if captionText.isEmpty
+                && !hasTopHeaderChrome
+                && !hasChannelBottomChrome
+                && message.selfDestructSeconds == nil {
+                // Case 2 — Single Photo / Video / GIF ONLY (`📌` pin & `Edited` render directly inside the photo's bottom-right frosted pill, 1:1 `tdesktop`!)
+                standaloneVisualMediaSurface(
+                    for: message,
+                    inter: inter,
+                    expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+                )
+            } else {
+                // Case 3 — Single Photo / Video / GIF + Text (or Channel Header/Footer)
+                unifiedSingleVisualMediaCard(
+                    message: message,
+                    inter: inter,
+                    expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+                )
+            }
+        } else if isSingleDocumentOrAudioWithCaption(message) {
+            // Case 6 — Single File / Audio + Text Caption in Unified Card (`308...356pt`)
+            unifiedFileOrAudioBatchBubble(
+                message: message,
+                inter: inter,
+                expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+            )
+        } else {
+            // Text, Link Preview, Case 5 (Single File ONLY), Voice Note, Poll, Location, Contact, Call
+            let isFlushMap = hasFlushMapAttachment(message)
+            styledIMessageBubble(
+                for: message,
+                inter: inter,
+                mediaFlushPadding: isFlushMap,
+                expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+            ) {
+                let secondaryFg: Color = message.isOutgoing ? .white.opacity(0.80) : GramgramPalette.secondaryLabel
+                singlePayloadBody(for: message, secondaryFg: secondaryFg)
+            }
+        }
+    }
+
 
 }
