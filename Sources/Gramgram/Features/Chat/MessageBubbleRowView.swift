@@ -1062,5 +1062,178 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    // MARK: - Case 3: Single Photo / Video / GIF + Text (`100%` Edge-to-Edge Media, `0pt` Side Void)
+
+    private func unifiedSingleVisualMediaCard(
+        message msg: ChatMessage,
+        inter: ChatMessage,
+        expandsToUnifiedMarkupWidth: Bool
+    ) -> some View {
+        let maxMediaW: CGFloat = msg.isChannelPost ? 396 : 348
+        let minCardW: CGFloat = msg.isChannelPost ? 236 : 188
+        let computedMediaWidth: CGFloat = {
+            switch msg.content {
+            case .photo(let photo, _):
+                let best = photo.bestDisplayVariant
+                return ProgressivePhotoMediaView.fittedBubbleSize(
+                    pixelWidth: best?.width ?? photo.minithumbnail?.width ?? 1280,
+                    pixelHeight: best?.height ?? photo.minithumbnail?.height ?? 960,
+                    minWidth: 148,
+                    maxWidth: maxMediaW,
+                    maxHeight: 460
+                ).width
+            case .video(let video, _):
+                return ProgressivePhotoMediaView.fittedBubbleSize(
+                    pixelWidth: video.width,
+                    pixelHeight: video.height,
+                    minWidth: 148,
+                    maxWidth: maxMediaW,
+                    maxHeight: 460
+                ).width
+            case .animation(let anim, _):
+                return ProgressivePhotoMediaView.fittedBubbleSize(
+                    pixelWidth: anim.width,
+                    pixelHeight: anim.height,
+                    minWidth: 148,
+                    maxWidth: 320,
+                    maxHeight: 320
+                ).width
+            default:
+                return 320
+            }
+        }()
+
+        let maxAllowedCardW: CGFloat = msg.isChannelPost ? 412 : 392
+        let baseCardWidth = max(minCardW, computedMediaWidth)
+        let cardWidth: CGFloat = expandsToUnifiedMarkupWidth
+            ? min(maxAllowedCardW, max(baseCardWidth, estimatedInlineMarkupMinWidth))
+            : baseCardWidth
+        let hasTopHeader = showsInsideBubbleSenderHeader(for: msg) || msg.forwardInfo != nil || msg.replyPreview != nil
+        let captionContent = msg.formattedText
+        let hasCaption = !captionContent.text.isEmpty
+        let showsFooterMeta = msg.isChannelPost || store.showCompactTimestamps || inter.editedAt != nil || inter.isPinned || !inter.reactions.isEmpty
+        let hasBottomSection = hasCaption || showsFooterMeta || hasChannelCommentsRow
+        let secondaryFg: Color = msg.isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if hasTopHeader {
+                BubbleInnerColumnLayout(spacing: 4) {
+                    if showsInsideBubbleSenderHeader(for: msg) {
+                        senderHeaderLine(for: msg)
+                    }
+                    if let forwardInfo = msg.forwardInfo {
+                        forwardedHeaderLine(forwardInfo, isOutgoing: msg.isOutgoing)
+                    }
+                    if let reply = msg.replyPreview {
+                        replyHeaderButton(reply, isOutgoing: msg.isOutgoing)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 7)
+            }
+
+            // 100% Edge-to-Edge Visual Media (`0pt` side void — media width ALWAYS equals `cardWidth`!)
+            Group {
+                if let ttl = msg.selfDestructSeconds {
+                    ephemeralSelfDestructMediaCard(
+                        for: msg,
+                        ttlSeconds: ttl,
+                        cardWidth: cardWidth,
+                        topCorners: hasTopHeader ? 0 : 18,
+                        bottomCorners: hasBottomSection ? 0 : 18
+                    )
+                } else {
+                    switch msg.content {
+                    case .photo(let photo, _):
+                        ProgressivePhotoMediaView(
+                            store: store,
+                            message: msg,
+                            photo: photo,
+                            maxBubbleWidth: cardWidth,
+                            maxBubbleHeight: 460,
+                            fillsMaxBubbleWidth: true,
+                            topCorners: hasTopHeader ? 0 : 18,
+                            bottomCorners: hasBottomSection ? 0 : 18
+                        )
+
+                    case .video(let video, _):
+                        VideoAttachmentView(
+                            store: store,
+                            message: msg,
+                            video: video,
+                            maxBubbleWidth: cardWidth,
+                            maxBubbleHeight: 460,
+                            fillsMaxBubbleWidth: true,
+                            topCorners: hasTopHeader ? 0 : 18,
+                            bottomCorners: hasBottomSection ? 0 : 18
+                        )
+
+                    case .animation(let anim, _):
+                        NativeLoopingGifView(
+                            store: store,
+                            animation: anim,
+                            contentMode: .fill,
+                            showsGifBadge: true
+                        )
+                        .frame(width: cardWidth)
+                        .clipShape(
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: hasTopHeader ? 0 : 18,
+                                bottomLeadingRadius: hasBottomSection ? 0 : 18,
+                                bottomTrailingRadius: hasBottomSection ? 0 : 18,
+                                topTrailingRadius: hasTopHeader ? 0 : 18,
+                                style: .continuous
+                            )
+                        )
+
+                    default:
+                        EmptyView()
+                    }
+                }
+            }
+
+            if hasCaption || showsFooterMeta {
+                VStack(alignment: .leading, spacing: 6) {
+                    if hasCaption {
+                        formattedMessageText(
+                            captionContent,
+                            message: msg,
+                            isOutgoing: msg.isOutgoing
+                        )
+                    }
+
+                    if msg.isChannelPost {
+                        channelInlineReactionsAndViewsRow(for: inter, secondaryFg: secondaryFg)
+                    } else if store.showCompactTimestamps || inter.editedAt != nil || inter.isPinned {
+                        HStack(spacing: 4) {
+                            Spacer(minLength: 4)
+                            inlineBubbleMetadata(for: inter, secondaryFg: secondaryFg)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, hasChannelCommentsRow ? 8 : 9)
+                .frame(width: cardWidth, alignment: .leading)
+            }
+
+            if hasChannelCommentsRow {
+                integratedChannelCommentsFooterRow(for: inter)
+            }
+        }
+        .frame(width: cardWidth, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .clipShape(.rect(cornerRadius: 18))
+        .iMessageBubbleBackground(
+            isOutgoing: msg.isOutgoing,
+            hasTail: isLastInGroup && !msg.isChannelPost && !expandsToUnifiedMarkupWidth,
+            mergesWithPrevious: !isFirstInGroup,
+            mergesWithNext: !isLastInGroup || expandsToUnifiedMarkupWidth,
+            colorScheme: colorScheme,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
