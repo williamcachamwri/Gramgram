@@ -1393,5 +1393,113 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func floatingMediaTimestampPill(for inter: ChatMessage) -> some View {
+        HStack(spacing: 4) {
+            if inter.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 8.5, weight: .bold))
+            }
+            if !inter.formattedViewsCount.isEmpty {
+                Label(inter.formattedViewsCount, systemImage: "eye")
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+            }
+            if inter.editedAt != nil {
+                Text("Edited")
+                    .font(.system(size: 9.5, weight: .medium))
+            }
+            if !inter.formattedTimeShort.isEmpty {
+                Text(inter.formattedTimeShort)
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+            }
+            if inter.isOutgoing {
+                TelegramReadCheckmarksView(
+                    status: tailMessage.deliveryStatus,
+                    size: 9.5,
+                    tint: .white
+                )
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(
+            Capsule()
+                .fill(Color.black.opacity(0.52))
+        )
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - Frameless Media Surface (Stickers, `104pt` Animated Emojis, Circular Video Notes, Dice)
+
+    @ViewBuilder
+    private func framelessContentSurface(for message: ChatMessage) -> some View {
+        VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: GramgramSpacing.xxs) {
+            if showsInsideBubbleSenderHeader(for: message) {
+                senderHeaderLine(for: message)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule()
+                            .fill(GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: contrast == .increased))
+                    )
+            }
+
+            if let reply = message.replyPreview {
+                replyHeaderButton(reply, isOutgoing: false)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: contrast == .increased))
+                    )
+            }
+
+            switch message.content {
+            case .sticker(let sticker):
+                StickerBubbleView(
+                    store: store,
+                    sticker: sticker,
+                    isAnimatedEmojiOverride: false,
+                    timestampText: nil,
+                    onInspectStickerSet: {
+                        if sticker.setId != 0 {
+                            store.presentStickerSetPreview(setId: sticker.setId)
+                        }
+                    }
+                )
+
+            case .animatedEmoji(let sticker, _):
+                StickerBubbleView(
+                    store: store,
+                    sticker: sticker,
+                    isAnimatedEmojiOverride: true,
+                    timestampText: nil,
+                    onInspectStickerSet: {
+                        if sticker.setId != 0 {
+                            store.presentStickerSetPreview(setId: sticker.setId)
+                        }
+                    }
+                )
+
+            case .videoNote(let videoNote):
+                RoundVideoNoteView(
+                    store: store,
+                    message: message,
+                    videoNote: videoNote
+                )
+
+            case .dice(let emoji, let value):
+                DiceAttachmentView(
+                    emoji: emoji,
+                    value: value,
+                    isOutgoing: false
+                )
+
+            default:
+                EmptyView()
+            }
+        }
+    }
+
 
 }
