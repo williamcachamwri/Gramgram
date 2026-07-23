@@ -1613,5 +1613,66 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func senderRoleCapsulePill(title: String, kind: SenderRoleBadgeKind) -> some View {
+        let isGreenAdminPill = (kind == .admin || kind == .owner)
+        let pillFg: Color = if isGreenAdminPill {
+            colorScheme == .dark
+                ? Color(red: 0.30, green: 0.85, blue: 0.44)
+                : Color(red: 0.16, green: 0.58, blue: 0.25)
+        } else {
+            GramgramPalette.secondaryLabel
+        }
+        let pillBg: Color = if isGreenAdminPill {
+            colorScheme == .dark
+                ? Color(red: 0.22, green: 0.78, blue: 0.38).opacity(0.18)
+                : Color(red: 0.20, green: 0.72, blue: 0.34).opacity(0.14)
+        } else {
+            Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.07)
+        }
+
+        return Text(title)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(pillFg)
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 1.5)
+            .background(Capsule().fill(pillBg))
+    }
+
+    private func viaBotHeaderLine(_ viaBot: String, isOutgoing: Bool) -> some View {
+        Button {
+            store.composerText = "\(viaBot) "
+        } label: {
+            Text("via \(viaBot)")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(isOutgoing ? .white.opacity(0.86) : GramgramPalette.iMessageBlue)
+                .lineLimit(1)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+    }
+
+    private func forwardedHeaderLine(_ forward: ForwardOriginSummary, isOutgoing: Bool) -> some View {
+        Button {
+            if let fromChatId = forward.fromChatId, let fromMsgId = forward.fromMessageId {
+                onJumpToMessage(fromMsgId, fromChatId)
+            } else if let fromChatId = forward.fromChatId {
+                store.selectedChatId = fromChatId
+            }
+        } label: {
+            HStack(spacing: GramgramSpacing.xxs) {
+                Image(systemName: "arrowshape.turn.up.right.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("Forwarded from \(forward.senderTitle)")
+                    .font(GramgramTypography.sectionLabel)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isOutgoing ? .white.opacity(0.90) : GramgramPalette.iMessageBlue)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .disabled(forward.fromChatId == nil)
+    }
+
 
 }
