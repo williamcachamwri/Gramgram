@@ -1674,5 +1674,56 @@ public struct MessageBubbleRowView: View, Equatable {
         .disabled(forward.fromChatId == nil)
     }
 
+    private func replyHeaderButton(_ reply: ReplyPreview, isOutgoing: Bool) -> some View {
+        let barColor: Color = isOutgoing ? .white.opacity(0.92) : GramgramPalette.iMessageBlue
+        let titleColor: Color = isOutgoing ? .white : GramgramPalette.iMessageBlue
+        let excerptColor: Color = isOutgoing ? .white.opacity(0.90) : GramgramPalette.primaryLabel.opacity(0.86)
+        let boxFill: Color = isOutgoing
+            ? Color.white.opacity(0.16)
+            : GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.14 : 0.09)
+
+        return Button {
+            onJumpToMessage(reply.messageId, reply.chatId)
+        } label: {
+            StretchToPlacedColumnWidthLayout {
+                HStack(spacing: 7) {
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        .fill(barColor)
+                        .frame(width: 3, height: 28)
+
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        HStack(spacing: 4) {
+                            Text(reply.senderName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(titleColor)
+                                .lineLimit(1)
+
+                            if reply.quoteText != nil {
+                                Image(systemName: "quote.opening")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundStyle(titleColor.opacity(0.85))
+                            }
+                        }
+
+                        Text(reply.quoteText ?? reply.excerpt)
+                            .font(.system(size: 12))
+                            .foregroundStyle(excerptColor)
+                            .lineLimit(reply.quoteText != nil ? 2 : 1)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(boxFill)
+            )
+            .contentShape(.rect(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help("Jump to original message")
+    }
+
 
 }
