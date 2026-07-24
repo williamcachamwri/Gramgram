@@ -1962,5 +1962,143 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func handleEntityAction(_ action: FormattedEntityAction) {
+        switch action {
+        case .url(let url):
+            Task { await store.openTelegramOrExternalURL(url) }
+        case .mention(let handle):
+            let clean = handle.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+            Task { await store.openTelegramUsernameInApp(clean) }
+        case .mentionUser(let userID, _):
+            Task { _ = await store.openPrivateChat(userId: userID) }
+        case .hashtag(let tag), .cashtag(let tag):
+            store.activateScopedSearchInChat(primaryMessage.chatId, initialQuery: tag)
+        case .botCommand(let command):
+            Task { await store.sendText(command, chatId: primaryMessage.chatId) }
+        case .email(let email):
+            if let mailURL = URL(string: "mailto:\(email)") {
+                NSWorkspace.shared.open(mailURL)
+            }
+        case .phoneNumber(let phone):
+            let digits = phone.filter { $0.isNumber || $0 == "+" }
+            if let telURL = URL(string: "tel:\(digits)") {
+                NSWorkspace.shared.open(telURL)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func ephemeralSelfDestructMediaCard(
+        for msg: ChatMessage,
+        ttlSeconds: Int,
+        cardWidth: CGFloat,
+        topCorners: CGFloat,
+        bottomCorners: CGFloat
+    ) -> some View {
+        let isVideo: Bool = if case .video = msg.content { true } else { false }
+        let miniData: Data? = switch msg.content {
+        case .photo(let p, _): p.minithumbnail?.jpegData
+        case .video(let v, _): v.minithumbnail?.jpegData
+        default: nil
+        }
+        let mediaFileId: Int32? = switch msg.content {
+        case .photo(let p, _): p.bestDisplayVariant?.fileId ?? p.previewVariant?.fileId
+        case .video(let v, _): v.fileId
+        default: nil
+        }
+        let slot = mediaFileId.map { store.fileSlot(for: $0) }
+        let resolvedURL = slot?.localURL ?? store.fileURL(for: mediaFileId)
+        let blurredPreview = MinithumbnailImageDecoder.cachedBlurredDataImage(
+            miniData,
+            radius: 15,
+            cacheKey: "ephem-\(msg.stableRenderIdentity)"
+        ) ?? (miniData.flatMap { NSImage(data: $0) })
+
+        let clip = UnevenRoundedRectangle(
+            topLeadingRadius: topCorners,
+            bottomLeadingRadius: bottomCorners,
+            bottomTrailingRadius: bottomCorners,
+            topTrailingRadius: topCorners,
+            style: .continuous
+        )
+        let timerBadge: String = if let activeRem = msg.selfDestructIn, activeRem > 0 {
+            "\(max(1, Int(ceil(activeRem))))s"
+        } else if ttlSeconds == 0 {
+            "View Once"
+        } else {
+            "\(ttlSeconds)s"
+        }
+
+        Button {
+            if let url = resolvedURL {
+                presentAndStartEphemeralViewer(for: msg, url: url, isVideo: isVideo, mediaFileId: mediaFileId, miniData: miniData, slot: slot, ttlSeconds: ttlSeconds)
+            } else if let fid = mediaFileId {
+                pendingEphemeralOpenAfterDownload = true
+                store.downloadFile(fileId: fid, priority: 32)
+            }
+        } label: {
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.14, green: 0.15, blue: 0.19),
+                        Color(red: 0.08, green: 0.09, blue: 0.12)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                if let blurredPreview {
+                    Image(nsImage: blurredPreview)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: cardWidth, height: 220)
+                        .overlay(Color.black.opacity(0.34))
+                        .clipped()
+                }
+
+                VStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.black.opacity(0.45))
+                            .frame(width: 52, height: 52)
+                        if pendingEphemeralOpenAfterDownload && resolvedURL == nil {
+                            ProgressView().controlSize(.regular).tint(.white)
+                        } else {
+                            Image(systemName: ttlSeconds == 0 ? "1.circle.fill" : "flame.fill")
+                                .font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+
+                    Text("\(isVideo ? "Video" : "Photo") · \(timerBadge)")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.black.opacity(0.45)))
+
+                    Text(resolvedURL != nil ? "Click to view" : "Downloading…")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.76))
+                }
+            }
+            .frame(width: cardWidth, height: 220)
+            .clipShape(clip)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onChange(of: resolvedURL) { _, newURL in
+            if pendingEphemeralOpenAfterDownload, let newURL {
+                pendingEphemeralOpenAfterDownload = false
+                presentAndStartEphemeralViewer(for: msg, url: newURL, isVideo: isVideo, mediaFileId: mediaFileId, miniData: miniData, slot: slot, ttlSeconds: ttlSeconds)
+            }
+        }
+        .task(id: mediaFileId) {
+            if let fid = mediaFileId, resolvedURL == nil {
+                store.downloadFile(fileId: fid, priority: 32)
+            }
+        }
+    }
+
 
 }
