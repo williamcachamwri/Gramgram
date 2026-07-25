@@ -2100,5 +2100,157 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func presentAndStartEphemeralViewer(
+        for msg: ChatMessage,
+        url: URL,
+        isVideo: Bool,
+        mediaFileId: Int32?,
+        miniData: Data?,
+        slot: FileTransferSlot?,
+        ttlSeconds: Int
+    ) {
+        let itemId = "ephem-\(msg.id)"
+        let item = MediaLightboxItem(
+            id: itemId,
+            fileID: mediaFileId,
+            kind: isVideo ? .video : .photo,
+            localFileURL: url,
+            minithumbnailData: miniData,
+            pixelWidth: 1080,
+            pixelHeight: 1080,
+            caption: msg.text,
+            senderName: msg.senderName,
+            timestamp: msg.timestamp
+        )
+        MediaLightboxController.shared.present(
+            items: [item],
+            initialID: itemId,
+            slots: slot.map { [$0] } ?? []
+        )
+        let effectiveSeconds = ttlSeconds > 0 ? ttlSeconds : 8
+        Task { @MainActor in
+            await store.openEphemeralMessageContent(
+                chatId: msg.chatId,
+                messageId: msg.id,
+                fallbackAutoExpireSeconds: effectiveSeconds,
+                lightboxItemId: itemId
+            )
+        }
+    }
+
+    // MARK: - Crisp Apple iMessage Link Preview Card
+
+    private func webPagePreviewCard(
+        _ preview: WebPagePreview,
+        message: ChatMessage,
+        isOutgoing: Bool,
+        secondaryFg: Color
+    ) -> some View {
+        let accentFg: Color = isOutgoing ? .white.opacity(0.92) : GramgramPalette.iMessageBlue
+        let primaryFg: Color = isOutgoing ? .white : GramgramPalette.primaryLabel
+        let siteHeader: String = if !preview.siteName.isEmpty {
+            preview.author.isEmpty ? preview.siteName : "\(preview.siteName) · \(preview.author)"
+        } else {
+            preview.displayUrl.isEmpty ? preview.url : preview.displayUrl
+        }
+        let hasInstantViewCandidate = preview.instantViewVersion > 0
+            || (!preview.summary.isEmpty && preview.summary.count > 90 && !preview.url.contains("/call/"))
+        let showLargeBanner = preview.photo != nil && preview.hasLargeMedia
+
+        return VStack(alignment: .leading, spacing: 7) {
+            if showLargeBanner, let photo = preview.photo {
+                ProgressivePhotoMediaView(
+                    store: store,
+                    message: message,
+                    photo: photo,
+                    maxBubbleWidth: 314,
+                    maxBubbleHeight: 164,
+                    fillsMaxBubbleWidth: true,
+                    topCorners: 10,
+                    bottomCorners: 10
+                )
+            }
+
+            HStack(alignment: .top, spacing: 10) {
+                Capsule()
+                    .fill(accentFg)
+                    .frame(width: 2.5)
+
+                VStack(alignment: .leading, spacing: 2.5) {
+                    if !siteHeader.isEmpty {
+                        Text(siteHeader)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(accentFg)
+                            .lineLimit(1)
+                    }
+
+                    if !preview.title.isEmpty {
+                        Text(preview.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(primaryFg)
+                            .lineLimit(2)
+                    }
+
+                    if !preview.summary.isEmpty {
+                        Text(preview.summary)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(secondaryFg)
+                            .lineLimit(showLargeBanner ? 3 : 2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if !showLargeBanner, let photo = preview.photo {
+                    ProgressivePhotoMediaView(
+                        store: store,
+                        message: message,
+                        photo: photo,
+                        maxBubbleWidth: 52,
+                        maxBubbleHeight: 52,
+                        fillsMaxBubbleWidth: true,
+                        topCorners: 9,
+                        bottomCorners: 9
+                    )
+                    .frame(width: 52, height: 52)
+                    .clipShape(.rect(cornerRadius: 9))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            if hasInstantViewCandidate {
+                Button {
+                    router.present(.instantView(url: preview.url))
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 9.5, weight: .bold))
+                        Text("Instant View")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(accentFg)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(isOutgoing ? Color.white.opacity(0.16) : GramgramPalette.iMessageBlue.opacity(0.11))
+                    )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: 328, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isOutgoing ? Color.white.opacity(0.13) : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05))
+        )
+        .contentShape(.rect(cornerRadius: 12))
+        .onTapGesture {
+            if let url = URL(string: preview.url) {
+                Task { await store.openTelegramOrExternalURL(url) }
+            }
+        }
+    }
+
 
 }
