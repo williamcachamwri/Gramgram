@@ -2466,5 +2466,50 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func reactionStrip(for inter: ChatMessage) -> some View {
+        FlowingReactionWrapLayout(spacing: 4) {
+            ForEach(inter.reactions.prefix(8)) { reaction in
+                reactionCapsuleButton(
+                    reaction: reaction,
+                    targetMessage: inter,
+                    insideBubble: false
+                )
+            }
+        }
+    }
+
+    private func reactionCapsuleButton(
+        reaction: MessageReaction,
+        targetMessage: ChatMessage,
+        insideBubble: Bool
+    ) -> some View {
+        let unselectedFill: Color = insideBubble
+            ? Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.065)
+            : GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: contrast == .increased)
+
+        return Button {
+            triggerReactionToggle(reaction, on: targetMessage)
+        } label: {
+            HStack(spacing: 3.5) {
+                reactionIconView(for: reaction, size: 14)
+
+                if reaction.count > 0 {
+                    Text(GramgramStore.formatCompactCount(reaction.count))
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .foregroundStyle(reaction.isSelectedByMe ? .white : GramgramPalette.secondaryLabel)
+                }
+            }
+            .padding(.horizontal, 7.5)
+            .padding(.vertical, 3.5)
+            .background(
+                Capsule()
+                    .fill(reaction.isSelectedByMe ? GramgramPalette.iMessageBlue : unselectedFill)
+            )
+        }
+        .buttonStyle(TactilePressButtonStyle())
+    }
+
+    @ViewBuilder
 
 }
