@@ -2301,5 +2301,88 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    // MARK: - Channel Post Inline Reactions + `👁 2.3K 22:13` + Integrated `[Mini-Avatars] 5 comments ›` Footer (`#103` Item 2)
+
+    @ViewBuilder
+    private func channelInlineReactionsAndViewsRow(for inter: ChatMessage, secondaryFg: Color) -> some View {
+        if inter.reactions.isEmpty {
+            HStack(spacing: 5) {
+                Spacer(minLength: 0)
+                inlineBubbleMetadata(for: inter, secondaryFg: secondaryFg)
+            }
+        } else {
+            HStack(alignment: .bottom, spacing: 8) {
+                FlowingReactionWrapLayout(spacing: 4) {
+                    ForEach(inter.reactions.prefix(8)) { reaction in
+                        reactionCapsuleButton(
+                            reaction: reaction,
+                            targetMessage: inter,
+                            insideBubble: true
+                        )
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                inlineBubbleMetadata(for: inter, secondaryFg: secondaryFg)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private func integratedChannelCommentsFooterRow(for inter: ChatMessage) -> some View {
+        let count = inter.replyCommentCount
+        let countLabel: String = if count > 0 {
+            count == 1 ? "1 comment" : "\(GramgramStore.formatCompactCount(count)) comments"
+        } else {
+            "Leave a comment"
+        }
+        let bubbleSurfaceCutout = GramgramPalette.incomingBubbleFill(
+            colorScheme: colorScheme,
+            highContrast: contrast == .increased
+        )
+
+        return VStack(spacing: 0) {
+            Rectangle()
+                .fill(GramgramPalette.separator.opacity(0.65))
+                .frame(height: 0.5)
+
+            Button {
+                onOpenComments(inter)
+            } label: {
+                HStack(spacing: 8) {
+                    if !inter.recentReplierPeerIds.isEmpty {
+                        ReplierMiniAvatarsClusterView(
+                            store: store,
+                            peerIds: Array(inter.recentReplierPeerIds.prefix(3)),
+                            cutoutColor: bubbleSurfaceCutout
+                        )
+                    } else {
+                        Image(systemName: "bubble.left.and.bubble.right.fill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+
+                    Text(countLabel)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 8)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                }
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity)
+                .frame(height: 34)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+        }
+    }
+
 
 }
