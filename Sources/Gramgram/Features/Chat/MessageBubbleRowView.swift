@@ -2384,5 +2384,87 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func inlineBubbleMetadata(for message: ChatMessage, secondaryFg: Color) -> some View {
+        HStack(spacing: 4) {
+            if message.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(secondaryFg)
+            }
+
+            if message.isChannelPost {
+                let compactViews = message.formattedViewsCount
+                if !compactViews.isEmpty && compactViews != "0" {
+                    Label(compactViews, systemImage: "eye")
+                        .font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(secondaryFg)
+                }
+            }
+
+            if message.editedAt != nil {
+                Text("Edited")
+                    .font(.system(size: 10))
+                    .foregroundStyle(secondaryFg)
+            }
+
+            if (message.isChannelPost || store.showCompactTimestamps) && !message.formattedTimeShort.isEmpty {
+                Text(message.formattedTimeShort)
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle(secondaryFg)
+            }
+
+            if message.isOutgoing && !message.isChannelPost && store.showCompactTimestamps {
+                TelegramReadCheckmarksView(
+                    status: tailMessage.deliveryStatus,
+                    size: 9.5,
+                    tint: secondaryFg
+                )
+            }
+        }
+    }
+
+    // MARK: - Tightly Anchored iMessage Corner Tapback Pill & Reaction Capsules (Unicode + Custom VIP Emoji)
+
+    private func cornerTapbackOverlay(for inter: ChatMessage) -> some View {
+        HStack(spacing: 3) {
+            ForEach(inter.reactions) { reaction in
+                Button {
+                    triggerReactionToggle(reaction, on: inter)
+                } label: {
+                    HStack(spacing: 2.5) {
+                        reactionIconView(for: reaction, size: 13)
+                        if reaction.count > 1 {
+                            Text(GramgramStore.formatCompactCount(reaction.count))
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(reaction.isSelectedByMe ? .white : GramgramPalette.secondaryLabel)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule()
+                            .fill(
+                                reaction.isSelectedByMe
+                                    ? GramgramPalette.iMessageBlue
+                                    : GramgramPalette.controlBackground
+                            )
+                    )
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(
+                                reaction.isSelectedByMe
+                                    ? Color.white.opacity(colorScheme == .dark ? 0.22 : 0.65)
+                                    : GramgramPalette.separator,
+                                lineWidth: 1
+                            )
+                    }
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.10), radius: 3, y: 1)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .accessibilityLabel("Reaction \(reaction.emoji), count \(reaction.count)")
+            }
+        }
+    }
+
 
 }
