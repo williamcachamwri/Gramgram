@@ -2706,6 +2706,52 @@ private struct UnifiedBubbleAndMarkupStackLayout: Layout {
 
         let unifiedWidth = min(cappedMaxWidth, max(naturalBubbleWidth, maxMarkupNaturalWidth))
 
+        var totalHeight: CGFloat = 0
+        for index in subviews.indices {
+            let childSize = subviews[index].sizeThatFits(ProposedViewSize(width: unifiedWidth, height: nil))
+            totalHeight += childSize.height
+            if index > 0 {
+                totalHeight += spacing
+            }
+        }
+        return CGSize(width: unifiedWidth, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let unifiedWidth = bounds.width
+        var cursorY = bounds.minY
+
+        for index in subviews.indices {
+            let childSize = subviews[index].sizeThatFits(ProposedViewSize(width: unifiedWidth, height: nil))
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX, y: cursorY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: unifiedWidth, height: childSize.height)
+            )
+            cursorY += childSize.height + spacing
+        }
+    }
+}
+
+/// `tdesktop`-style unified envelope layout (`HistoryView::Message::performCountOptimalSize` in `history_view_message.cpp:1399`)
+/// computing exact intrinsic bubble width from `(mainContent, optionalMetaRow, optionalCommentsFooter)` without
+/// greedy `Spacer()` rows stretching narrow text or music cards out to `maxWidth`.
+private struct TDesktopBubbleEnvelopeLayout: Layout {
+    let horizontalPad: CGFloat
+    let topPad: CGFloat
+    let bottomPad: CGFloat
+    let maxWidth: CGFloat
+    let hasMetaRow: Bool
+    let hasCommentsFooter: Bool
+    let expandsToProposal: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let cappedOuterW = min(proposal.width ?? maxWidth, maxWidth)
+        let maxInnerW = max(80, cappedOuterW - horizontalPad * 2)
+
+        let mainSize = subviews[0].sizeThatFits(ProposedViewSize(width: maxInnerW, height: nil))
 
 }
 }
