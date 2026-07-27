@@ -2565,3 +2565,54 @@ public struct MessageBubbleRowView: View, Equatable {
 }
 
 /// Wrapping horizontal layout for reaction pills so 4..8 reactions wrap cleanly without overflowing narrow cards.
+private struct FlowingReactionWrapLayout: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let maxW = proposal.width ?? 360
+        var lineX: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        var totalHeight: CGFloat = 0
+        var usedMaxW: CGFloat = 0
+
+        for sub in subviews {
+            let size = sub.sizeThatFits(.unspecified)
+            if lineX > 0 && lineX + size.width > maxW {
+                usedMaxW = max(usedMaxW, lineX - spacing)
+                totalHeight += lineHeight + spacing
+                lineX = 0
+                lineHeight = 0
+            }
+            lineX += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        usedMaxW = max(usedMaxW, max(0, lineX - spacing))
+        totalHeight += lineHeight
+        return CGSize(width: usedMaxW, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var cursorX = bounds.minX
+        var cursorY = bounds.minY
+        var lineHeight: CGFloat = 0
+
+        for sub in subviews {
+            let size = sub.sizeThatFits(.unspecified)
+            if cursorX > bounds.minX && cursorX + size.width > bounds.maxX + 0.5 {
+                cursorX = bounds.minX
+                cursorY += lineHeight + spacing
+                lineHeight = 0
+            }
+            sub.place(
+                at: CGPoint(x: cursorX, y: cursorY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(size)
+            )
+            cursorX += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+    }
+}
+
+/// Overlapping `18×18pt` circular mini-avatars for up to 3 recent channel comment repliers (`#103` Item 2).
