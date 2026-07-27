@@ -2752,6 +2752,48 @@ private struct TDesktopBubbleEnvelopeLayout: Layout {
         let maxInnerW = max(80, cappedOuterW - horizontalPad * 2)
 
         let mainSize = subviews[0].sizeThatFits(ProposedViewSize(width: maxInnerW, height: nil))
+        var requiredInnerW = min(maxInnerW, mainSize.width)
 
-}
+        var metaIdx: Int?
+        var commentsIdx: Int?
+        if hasMetaRow && subviews.count >= 2 {
+            metaIdx = 1
+            if hasCommentsFooter && subviews.count >= 3 {
+                commentsIdx = 2
+            }
+        } else if hasCommentsFooter && subviews.count >= 2 {
+            commentsIdx = 1
+        }
+
+        if let mIdx = metaIdx {
+            let metaIdeal = subviews[mIdx].sizeThatFits(.unspecified)
+            requiredInnerW = max(requiredInnerW, min(maxInnerW, metaIdeal.width))
+        }
+        if let cIdx = commentsIdx {
+            let commentsIdeal = subviews[cIdx].sizeThatFits(.unspecified)
+            let commentsInnerNeed = max(148, commentsIdeal.width - horizontalPad * 2)
+            requiredInnerW = max(requiredInnerW, min(maxInnerW, commentsInnerNeed))
+        }
+
+        let resolvedInnerW = expandsToProposal ? maxInnerW : requiredInnerW
+        let resolvedOuterW = resolvedInnerW + horizontalPad * 2
+
+        let finalMainH = subviews[0].sizeThatFits(ProposedViewSize(width: resolvedInnerW, height: nil)).height
+        var totalH = topPad + finalMainH
+
+        if let mIdx = metaIdx {
+            let metaH = subviews[mIdx].sizeThatFits(ProposedViewSize(width: resolvedInnerW, height: nil)).height
+            totalH += 5 + metaH
+        }
+        totalH += bottomPad
+
+        if let cIdx = commentsIdx {
+            let commentsH = subviews[cIdx].sizeThatFits(ProposedViewSize(width: resolvedOuterW, height: nil)).height
+            totalH += commentsH
+        }
+
+        return CGSize(width: ceil(resolvedOuterW), height: ceil(totalH))
+    }
+
+
 }
