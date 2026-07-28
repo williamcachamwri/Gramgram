@@ -40,5 +40,52 @@ public struct MessageContextReactionOverlayView: View {
     @State private var interactionActors: [MessageInteractionActorItem] = []
     @State private var isLoadingActors = false
     @State private var capturedSelectedQuote: String?
+    @State private var hoveredActionID: String?
+    @State private var hasAppeared = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        target: MessageContextOverlayTarget,
+        store: GramgramStore,
+        onReply: @escaping (ChatMessage) -> Void,
+        onEdit: @escaping (ChatMessage) -> Void,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.target = target
+        self.store = store
+        self.onReply = onReply
+        self.onEdit = onEdit
+        self.onDismiss = onDismiss
+    }
+
+    private var primaryMessage: ChatMessage {
+        target.messages[0]
+    }
+
+    private var tailMessage: ChatMessage {
+        target.messages[target.messages.count - 1]
+    }
+
+    /// Root captioned/interactive message in multi-photo albums (`messages[0]`), where TDLib attaches
+    /// reactions, comment threads, and views (`#103` Item 1).
+    private var interactionMessage: ChatMessage {
+        target.messages.first(where: {
+            !$0.reactions.isEmpty || $0.replyCommentCount > 0 || $0.canGetMessageThread
+        }) ?? primaryMessage
+    }
+
+    private var isOutgoing: Bool {
+        primaryMessage.isOutgoing
+    }
+
+    private var combinedCopyText: String {
+        target.messages
+            .map(\.text)
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
 
 }
