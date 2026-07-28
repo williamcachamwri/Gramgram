@@ -199,5 +199,50 @@ public struct MessageContextReactionOverlayView: View {
         }
     }
 
+    // MARK: - Clamped Stage Placement
+
+    private func computeOverlayPlacement(in stageSize: CGSize) -> (origin: CGPoint, width: CGFloat) {
+        let containerWidth: CGFloat = isReactionGridExpanded ? 316 : 292
+        let estimatedMenuHeight: CGFloat = isReactionGridExpanded ? 364 : estimatedCollapsedHeight
+        let sideMargin: CGFloat = 14
+        let topMargin: CGFloat = 62
+        let bottomMargin: CGFloat = 18
+
+        let rawX: CGFloat = isOutgoing
+            ? (target.anchorPoint.x - containerWidth + 24)
+            : (target.anchorPoint.x - 24)
+
+        let rawY: CGFloat = target.anchorPoint.y - 46
+
+        let maxX = max(sideMargin, stageSize.width - containerWidth - sideMargin)
+        let maxY = max(topMargin, stageSize.height - estimatedMenuHeight - bottomMargin)
+
+        let clampedX = min(max(rawX, sideMargin), maxX)
+        let clampedY = min(max(rawY, topMargin), maxY)
+        return (CGPoint(x: clampedX, y: clampedY), containerWidth)
+    }
+
+    private var estimatedCollapsedHeight: CGFloat {
+        if isConfirmingDeleteSubmenu {
+            return 46 + 8 + 138
+        }
+        var rowCount = 5 // Reply, Pin, Copy Link, Select, Delete
+        if showsViewInTopicRow { rowCount += 1 }
+        if interactionMessage.canBeEdited && target.messages.count == 1 { rowCount += 1 }
+        if !combinedCopyText.isEmpty { rowCount += 1 }
+        if primaryMessage.canBeForwarded { rowCount += 1 }
+        if case .animation = primaryMessage.content { rowCount += 1 }
+        if case .sticker(let st) = primaryMessage.content, st.setId != 0 { rowCount += 1 }
+        if case .photo = primaryMessage.content, primaryLocalMediaURL != nil { rowCount += 2 }
+        if primaryLocalMediaURL != nil { rowCount += 1 }
+        return 46 + 8 + CGFloat(rowCount) * 31 + 22
+    }
+
+    private var showsViewInTopicRow: Bool {
+        target.isForumChat
+            && store.selectedForumTopicId == nil
+            && primaryMessage.forumTopicId != nil
+    }
+
 
 }
