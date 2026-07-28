@@ -2992,3 +2992,58 @@ private struct BubbleInnerColumnLayout: Layout {
 
 /// Spreads `[senderNameCluster]` on the left and `[roleBadgeCapsule]` flush on the right (`1:1 Image 1`)
 /// without using a greedy `Spacer()` that would inflate short bubbles out to `maxWidth`.
+private struct BubbleHeaderSpreadLayout: Layout {
+    let minGap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let left = subviews[0].sizeThatFits(.unspecified)
+        let right = subviews.count > 1 ? subviews[1].sizeThatFits(.unspecified) : .zero
+        let naturalW = left.width + (right.width > 0 ? minGap + right.width : 0)
+        let cappedW = min(proposal.width ?? naturalW, naturalW)
+        let maxH = max(left.height, right.height)
+        return CGSize(width: ceil(cappedW), height: ceil(maxH))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let rightSize = subviews.count > 1 ? subviews[1].sizeThatFits(.unspecified) : .zero
+        if subviews.count > 1 {
+            subviews[1].place(
+                at: CGPoint(x: bounds.maxX, y: bounds.midY),
+                anchor: .trailing,
+                proposal: ProposedViewSize(rightSize)
+            )
+        }
+        let availableLeftW = max(24, bounds.width - (rightSize.width > 0 ? rightSize.width + minGap : 0))
+        let leftSize = subviews[0].sizeThatFits(ProposedViewSize(width: availableLeftW, height: nil))
+        subviews[0].place(
+            at: CGPoint(x: bounds.minX, y: bounds.midY),
+            anchor: .leading,
+            proposal: ProposedViewSize(width: min(leftSize.width, availableLeftW), height: leftSize.height)
+        )
+    }
+}
+
+/// Reports natural content width during column width measurement (`proposal.height == nil`), then expands to
+/// the full placed column width (`proposal.height != nil`) so reply quote backgrounds fill `100%` of the bubble width!
+private struct StretchToPlacedColumnWidthLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let first = subviews.first else { return .zero }
+        let child = first.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        if proposal.height != nil, let placedW = proposal.width, placedW.isFinite {
+            return CGSize(width: max(child.width, placedW), height: child.height)
+        }
+        return child
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let first = subviews.first else { return }
+        let child = first.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        first.place(
+            at: CGPoint(x: bounds.minX, y: bounds.midY),
+            anchor: .leading,
+            proposal: ProposedViewSize(width: min(bounds.width, child.width), height: child.height)
+        )
+    }
+}
