@@ -516,5 +516,80 @@ public struct MessageContextReactionOverlayView: View {
     }
 
     @ViewBuilder
+    private var interactionActorsSubmenuRows: some View {
+        contextActionRow(
+            id: "actors-back",
+            title: actorsSummaryTitle,
+            systemImage: "chevron.left"
+        ) {
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                isShowingActorsSubmenu = false
+            }
+        }
+
+        menuDivider
+
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(interactionActors) { actor in
+                    Button {
+                        onDismiss()
+                        if actor.isUser {
+                            Task { _ = await store.openPrivateChat(userId: actor.peerId) }
+                        } else {
+                            store.selectedChatId = actor.peerId
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            PeerAvatarView(
+                                peerID: actor.peerId,
+                                title: actor.displayName,
+                                avatarURL: store.fileURL(for: actor.avatarFileId),
+                                size: 24,
+                                overridePalette: TelegramPeerColor(slot: actor.colorSlot),
+                                isDecorative: true
+                            )
+
+                            VStack(alignment: .leading, spacing: 0.5) {
+                                Text(actor.displayName)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                    .lineLimit(1)
+                                if let ts = actor.timestamp {
+                                    Text(ts.formatted(date: .omitted, time: .shortened))
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                }
+                            }
+
+                            Spacer(minLength: 4)
+
+                            if let customId = actor.customEmojiId, customId != 0 {
+                                CustomEmojiInlineIconView(
+                                    store: store,
+                                    customEmojiId: customId,
+                                    size: 16,
+                                    allowsAnimation: true
+                                )
+                            } else if let emoji = actor.reactionEmoji {
+                                Text(emoji)
+                                    .font(.system(size: 15))
+                            } else {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxHeight: 220)
+    }
+
 
 }
