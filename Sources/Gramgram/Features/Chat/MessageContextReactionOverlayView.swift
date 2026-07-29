@@ -591,5 +591,63 @@ public struct MessageContextReactionOverlayView: View {
         .frame(maxHeight: 220)
     }
 
+    private var menuDivider: some View {
+        Rectangle()
+            .fill(GramgramPalette.separator)
+            .frame(height: 0.5)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+    }
 
+    private func contextActionRow(
+        id: String,
+        title: String,
+        systemImage: String,
+        isDestructive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        let isHovered = (hoveredActionID == id)
+        let fgColor: Color = isDestructive
+            ? GramgramPalette.destructive
+            : GramgramPalette.primaryLabel
+
+        return Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(fgColor)
+                    .frame(width: 18, alignment: .center)
+
+                Text(title)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(fgColor)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 29)
+            .background {
+                if isHovered {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(
+                            isDestructive
+                                ? GramgramPalette.destructive.opacity(colorScheme == .dark ? 0.18 : 0.12)
+                                : (colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.06))
+                        )
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if hovering {
+                hoveredActionID = id
+            } else if hoveredActionID == id {
+                hoveredActionID = nil
+            }
+        }
+    }
 }
+
+/// Catches secondary (right) clicks on the backdrop so right-clicking outside dismisses the active context overlay cleanly.
