@@ -87,5 +87,113 @@ struct NewMessageComposeStageView: View {
         }
     }
 
+    // MARK: - Top `"To:"` Liquid Glass Capsule Bar (1:1 Apple Messages Image 2 & Image 3)
+
+    private var topToRecipientBar: some View {
+        let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
+
+        return HStack(spacing: 8) {
+            if !isSidebarVisible {
+                Color.clear
+                    .frame(width: 66, height: 32)
+
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isSidebarVisible = true
+                    }
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(chromeFg)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .adaptiveFunctionalGlass(
+                    in: Circle(),
+                    interactive: true,
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                )
+            }
+
+            HStack(spacing: 8) {
+                Text("To:")
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                if let locked = store.newMessageLockedRecipient {
+                    lockedRecipientChip(locked)
+                }
+
+                TextField("", text: $store.newMessageRecipientQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .focused($isToFieldFocused)
+                    .onKeyPress(.downArrow) {
+                        guard shouldShowDropdown else { return .ignored }
+                        withAnimation(.interactiveSpring(response: 0.20, dampingFraction: 0.88)) {
+                            highlightedIndex = min(candidates.count - 1, highlightedIndex + 1)
+                        }
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow) {
+                        guard shouldShowDropdown else { return .ignored }
+                        withAnimation(.interactiveSpring(response: 0.20, dampingFraction: 0.88)) {
+                            highlightedIndex = max(0, highlightedIndex - 1)
+                        }
+                        return .handled
+                    }
+                    .onKeyPress(.return) {
+                        guard !candidates.isEmpty else { return .ignored }
+                        let clamped = min(max(0, highlightedIndex), candidates.count - 1)
+                        selectCandidate(candidates[clamped], openInspector: false)
+                        return .handled
+                    }
+                    .onKeyPress(.escape) {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            if !store.newMessageRecipientQuery.isEmpty {
+                                store.newMessageRecipientQuery = ""
+                            } else {
+                                store.cancelComposingNewMessage()
+                            }
+                        }
+                        return .handled
+                    }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    isPlusDirectoryPopoverPresented.toggle()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(chromeFg)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            Circle()
+                                .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.07))
+                        )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .help("Choose Contact, New Group, or New Channel")
+                .popover(isPresented: $isPlusDirectoryPopoverPresented, arrowEdge: .bottom) {
+                    plusDirectoryPopover
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 7)
+            .frame(height: 38)
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                interactive: true,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+        }
+    }
+
 
 }
