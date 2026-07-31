@@ -534,5 +534,42 @@ struct NewMessageComposeStageView: View {
         }
     }
 
+    // MARK: - Recipient Activation & Direct Send
 
+    private func selectCandidate(_ candidate: NewMessageRecipientCandidate, openInspector: Bool) {
+        let carryDraft = draftMessageText
+        Task {
+            if let chatId = await store.activateNewMessageRecipient(candidate, openInspector: openInspector) {
+                if !carryDraft.isEmpty && store.composerText.isEmpty {
+                    store.composerText = carryDraft
+                }
+                if store.selectedChatId == chatId {
+                    composerFocusTick &+= 1
+                }
+            }
+        }
+    }
+
+    private func sendDraftToActiveCandidate() {
+        let messageToSend = draftMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !messageToSend.isEmpty, !isResolvingAndSending else { return }
+
+        let targetCandidate: NewMessageRecipientCandidate? = store.newMessageLockedRecipient
+            ?? (!candidates.isEmpty ? candidates[min(max(0, highlightedIndex), candidates.count - 1)] : nil)
+
+        guard let targetCandidate else {
+            isToFieldFocused = true
+            return
+        }
+
+        isResolvingAndSending = true
+        Task {
+            defer { isResolvingAndSending = false }
+            if let chatId = await store.activateNewMessageRecipient(targetCandidate, openInspector: false) {
+                draftMessageText = ""
+                await store.sendText(messageToSend, chatId: chatId)
+                composerFocusTick &+= 1
+            }
+        }
+    }
 }
