@@ -432,5 +432,107 @@ struct NewMessageComposeStageView: View {
         .frame(width: 268)
     }
 
+    private func popoverActionLabel(title: String, symbol: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+                .frame(width: 22)
+
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    // MARK: - Bottom Composer Bar (`+` `[Message]` `😄` — 1:1 Apple Messages Image 2)
+
+    private var bottomDraftComposerBar: some View {
+        let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
+        let hasText = !draftMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return HStack(alignment: .bottom, spacing: 8) {
+            Button {
+                isPlusDirectoryPopoverPresented.toggle()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 15.5, weight: .medium))
+                    .foregroundStyle(chromeFg)
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .focusEffectDisabled()
+            .adaptiveFunctionalGlass(
+                in: Circle(),
+                interactive: true,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+
+            HStack(spacing: 8) {
+                TextField("Message", text: $draftMessageText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5))
+                    .focused($isDraftFieldFocused)
+                    .onSubmit {
+                        sendDraftToActiveCandidate()
+                    }
+
+                Button {
+                    if hasText {
+                        sendDraftToActiveCandidate()
+                    }
+                } label: {
+                    if hasText {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, GramgramPalette.iMessageBlue)
+                            .font(.system(size: 22, weight: .semibold))
+                    } else {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                            .frame(width: 22, height: 22)
+                    }
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .disabled(isResolvingAndSending)
+            }
+            .padding(.leading, 13)
+            .padding(.trailing, 6)
+            .padding(.vertical, 5)
+            .frame(minHeight: 34)
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                interactive: true,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+
+            Button {
+                isDraftFieldFocused = true
+                NSApp.orderFrontCharacterPalette(nil)
+            } label: {
+                Image(systemName: "face.smiling")
+                    .font(.system(size: 16.5, weight: .medium))
+                    .foregroundStyle(chromeFg)
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .focusEffectDisabled()
+            .adaptiveFunctionalGlass(
+                in: Circle(),
+                interactive: true,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+        }
+    }
+
 
 }
