@@ -90,6 +90,32 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
         }
 
         @MainActor
+        private func handlePotentialSecondaryClick(
+            windowNumber: Int,
+            locationInWindow: NSPoint
+        ) -> Bool {
+            guard !isSelectionMode,
+                  let win = self.window,
+                  windowNumber == win.windowNumber,
+                  let registry,
+                  !registry.isOverlayCurrentlyPresented else {
+                return false
+            }
 
-}
+            let stagePoint = convert(locationInWindow, from: nil)
+            // Ignore clicks outside stage, inside top floating header (`y <= 56`), or inside bottom composer (`y >= height - 58`)
+            guard bounds.contains(stagePoint),
+                  stagePoint.y > 56,
+                  stagePoint.y < bounds.height - 58 else {
+                return false
+            }
+
+            guard let cluster = registry.hoveredMessages else {
+                return false
+            }
+
+            onRightClickCluster?(cluster, stagePoint)
+            return true
+        }
+    }
 }
