@@ -40,6 +40,56 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
 
     final class StageMonitorNSView: NSView {
         weak var registry: StageBubbleRightClickRegistry?
+        var isSelectionMode: Bool = false
+        var onRightClickCluster: (@MainActor ([ChatMessage], CGPoint) -> Void)?
+        nonisolated(unsafe) private var eventMonitor: Any?
+
+        override var isFlipped: Bool { true }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil {
+                installMonitorIfNeeded()
+            } else {
+                teardownMonitor()
+            }
+        }
+
+        private func installMonitorIfNeeded() {
+            guard eventMonitor == nil else { return }
+            eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+                guard let self else { return event }
+                let isSecondary = (event.type == .rightMouseDown)
+                    || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+                guard isSecondary else { return event }
+                let eventWindowNumber = event.windowNumber
+                let locationInWindow = event.locationInWindow
+                let didConsume: Bool = MainActor.assumeIsolated {
+                    self.handlePotentialSecondaryClick(
+                        windowNumber: eventWindowNumber,
+                        locationInWindow: locationInWindow
+                    )
+                }
+                return didConsume ? nil : event
+            }
+        }
+
+        func teardownMonitor() {
+            if let monitor = eventMonitor {
+                NSEvent.removeMonitor(monitor)
+                eventMonitor = nil
+            }
+        }
+
+        deinit {
+            if let monitor = eventMonitor {
+                NSEvent.removeMonitor(monitor)
+            }
+        }
+
+        @MainActor
 
 }
 }
