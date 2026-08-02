@@ -165,5 +165,59 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
     }
 
     /// Scrubs directly to `fraction` (`0.0 ... 1.0`) on the specified item (supports both local files and active streams).
+    public func seek(itemID: String, fileURL: URL?, fraction: Double, fallbackDuration: TimeInterval = 0) {
+        let clamped = min(max(fraction, 0), 1)
+        if activeItemID != itemID {
+            guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return }
+            startNewPlayback(itemID: itemID, fileURL: fileURL, fallbackDuration: fallbackDuration)
+        }
+
+        let targetSeconds = durationSeconds * clamped
+        currentTimeSeconds = targetSeconds
+
+        if let player = avAudioPlayer {
+            player.currentTime = targetSeconds
+        } else if let player = fallbackAVPlayer {
+            let cmTime = CMTime(seconds: targetSeconds, preferredTimescale: 600)
+            player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+    }
+
+    /// Cycles playback speed (`1×` → `1.5×` → `2×` → `1×`) and applies immediately if playing.
+    public func cycleSpeed() {
+        playbackSpeed = playbackSpeed.next
+        let rate = Float(playbackSpeed.rawValue)
+        if let player = avAudioPlayer {
+            player.enableRate = true
+            player.rate = rate
+        } else if let player = fallbackAVPlayer, isPlaying {
+            player.rate = rate
+        }
+    }
+
+    /// Stops all audio playback and frees underlying players (`0.0%` idle CPU).
+    public func stop() {
+        progressTask?.cancel()
+        progressTask = nil
+
+        avAudioPlayer?.stop()
+        avAudioPlayer = nil
+
+        fallbackAVPlayer?.pause()
+        fallbackAVPlayer?.replaceCurrentItem(with: nil)
+        fallbackAVPlayer = nil
+        if let obs = fallbackEndObserver {
+            NotificationCenter.default.removeObserver(obs)
+            fallbackEndObserver = nil
+        }
+
+        isPlaying = false
+        currentTimeSeconds = 0
+        durationSeconds = 0
+        activeItemID = nil
+        activeFileURL = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
 
 }
