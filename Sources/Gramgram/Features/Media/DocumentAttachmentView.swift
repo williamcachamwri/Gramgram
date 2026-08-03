@@ -156,5 +156,151 @@ public struct DocumentAttachmentView: View {
         return "FILE"
     }
 
+    private var sizeSubtitle: String {
+        let total = resolvedTotalBytes
+        if resolvedIsDownloading && total > 0 {
+            let currentLabel = MediaCompactByteFormatter.string(fromByteCount: resolvedDownloadedBytes)
+            let totalLabel = MediaCompactByteFormatter.string(fromByteCount: total)
+            return "\(currentLabel) / \(totalLabel)"
+        }
+        if total > 0 {
+            let totalLabel = MediaCompactByteFormatter.string(fromByteCount: total)
+            return extensionBadge != "FILE" ? "\(totalLabel) · \(extensionBadge)" : totalLabel
+        }
+        return extensionBadge
+    }
+
+    private var primaryFg: Color {
+        isOutgoing ? .white : GramgramPalette.primaryLabel
+    }
+
+    private var secondaryFg: Color {
+        isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel
+    }
+
+    public var body: some View {
+        let rowContent = HStack(spacing: 10) {
+            leadingCircleButton
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fileName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(primaryFg)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Text(sizeSubtitle)
+                    .font(.system(size: 11, weight: .regular).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(secondaryFg)
+                    .lineLimit(1)
+            }
+            .padding(.trailing, (isHovered && isDownloadedOnDisk) ? 52 : 2)
+            .frame(maxWidth: fillsAvailableWidth ? .infinity : nil, alignment: .leading)
+        }
+        .overlay(alignment: .trailing) {
+            if isHovered, let url = resolvedLocalURL {
+                HStack(spacing: 2) {
+                    Button("Quick Look", systemImage: "eye") {
+                        MediaQuickLookCoordinator.shared.presentQuickLook(for: [url])
+                    }
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(secondaryFg)
+                    .frame(width: 24, height: 24)
+                    .buttonStyle(.plain)
+                    .help("Quick Look")
+
+                    Button("Show in Finder", systemImage: "folder") {
+                        if FileManager.default.fileExists(atPath: url.path) {
+                            NSWorkspace.shared.activateFileViewerSelecting([url])
+                        }
+                    }
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(secondaryFg)
+                    .frame(width: 24, height: 24)
+                    .buttonStyle(.plain)
+                    .help("Show in Finder")
+                }
+                .transition(.opacity)
+            }
+        }
+
+        Group {
+            if fillsAvailableWidth {
+                rowContent
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                IntrinsicMaxWidthBubbleLayout(maxWidth: 336) {
+                    rowContent
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            if isHovered != hovering {
+                isHovered = hovering
+            }
+        }
+        .task(id: resolvedThumbURL ?? URL(fileURLWithPath: "/doc-\(fileID ?? 0)")) {
+            if let thumbURL = resolvedThumbURL {
+                guard MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 120) == nil else { return }
+                let decoded = await MinithumbnailImageDecoder.decodeAsync(at: thumbURL, maxPixelSize: 120)
+                guard !Task.isCancelled else { return }
+                decodedThumbImage = decoded
+            } else if decodedThumbImage == nil, let minithumbnailData,
+                      MinithumbnailImageDecoder.cachedDataImage(minithumbnailData, cacheKey: "docmini-\(fileID ?? 0)") == nil
+            {
+                let mini = await MinithumbnailImageDecoder.decodeDataAsync(
+                    minithumbnailData,
+                    cacheKey: "docmini-\(fileID ?? 0)"
+                )
+                guard !Task.isCancelled else { return }
+                decodedThumbImage = mini
+            }
+        }
+        .onTapGesture {
+            if let url = resolvedLocalURL, FileManager.default.fileExists(atPath: url.path) {
+                MediaQuickLookCoordinator.shared.presentQuickLook(for: [url])
+            } else if resolvedIsDownloading {
+                onCancelDownload?()
+            } else {
+                onRequestDownload?()
+            }
+        }
+        .contextMenu {
+            if let url = resolvedLocalURL {
+                Button("Quick Look", systemImage: "eye") {
+                    MediaQuickLookCoordinator.shared.presentQuickLook(for: [url])
+                }
+                Button("Open Document", systemImage: "arrow.up.forward.app") {
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                Button("Show in Finder", systemImage: "folder") {
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    }
+                }
+                Button("Save Copy to Downloads", systemImage: "arrow.down.circle") {
+                    guard FileManager.default.fileExists(atPath: url.path) else { return }
+                    let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                        ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
+                    try? FileManager.default.copyItem(at: url, to: downloads.appendingPathComponent(url.lastPathComponent))
+                }
+            } else if resolvedIsDownloading {
+                Button("Cancel Download", systemImage: "xmark.circle") {
+                    onCancelDownload?()
+                }
+            } else {
+                Button("Download File", systemImage: "arrow.down.circle") {
+                    onRequestDownload?()
+                }
+            }
+        }
+    }
+
 
 }
