@@ -45,5 +45,66 @@ internal struct IntrinsicMaxWidthBubbleLayout: Layout {
         return CGSize(width: min(childSize.width, cappedWidth), height: childSize.height)
     }
 
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let first = subviews.first else { return }
+        first.place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
+    }
+}
+
+/// Clean Apple Messages & Telegram Desktop–styled file attachment row (`messageDocument`) with a crisp
+/// solid `40pt` circular `#0A84FF` button (`arrow.down` -> determinate circular progress ring -> `doc.fill`),
+/// compact `13pt .semibold` filename + `11pt` compact byte subtitle (`34 B`, `118 KB`, `1.9 MB`),
+/// intrinsic bubble sizing, and hover-only Quick Look / Show in Finder actions.
+public struct DocumentAttachmentView: View {
+    public let fileID: Int32?
+    public let fileName: String
+    public let mimeType: String
+    public let totalBytes: Int64
+    public let downloadedBytes: Int64
+    public let isDownloading: Bool
+    public let localFileURL: URL?
+    public let minithumbnailData: Data?
+    public var primarySlot: FileTransferSlot? = nil
+    public var secondarySlot: FileTransferSlot? = nil
+    public var fillsAvailableWidth: Bool = false
+    public let isOutgoing: Bool
+    public let onRequestDownload: (() -> Void)?
+    public let onCancelDownload: (() -> Void)?
+
+    @State private var isHovered = false
+    @State private var decodedThumbImage: NSImage?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        fileID: Int32? = nil,
+        fileName: String,
+        mimeType: String = "application/octet-stream",
+        totalBytes: Int64,
+        downloadedBytes: Int64 = 0,
+        isDownloading: Bool = false,
+        localFileURL: URL?,
+        minithumbnailData: Data? = nil,
+        isOutgoing: Bool = false,
+        onRequestDownload: (() -> Void)? = nil,
+        onCancelDownload: (() -> Void)? = nil
+    ) {
+        self.fileID = fileID
+        self.fileName = fileName.isEmpty ? "Document" : fileName
+        self.mimeType = mimeType
+        self.totalBytes = max(0, totalBytes)
+        self.downloadedBytes = max(0, downloadedBytes)
+        self.isDownloading = isDownloading
+        self.localFileURL = localFileURL
+        self.minithumbnailData = minithumbnailData
+        self.isOutgoing = isOutgoing
+        self.onRequestDownload = onRequestDownload
+        self.onCancelDownload = onCancelDownload
+    }
+
 
 }
