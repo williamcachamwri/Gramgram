@@ -219,5 +219,51 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
+    private func setupRemoteMediaKeysIfNeeded() {
+        guard !didRegisterRemoteCommands else { return }
+        didRegisterRemoteCommands = true
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.isEnabled = true
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in
+                self?.resumeCurrent()
+                self?.syncNowPlayingCenter()
+            }
+            return .success
+        }
+        center.pauseCommand.isEnabled = true
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in
+                self?.pauseCurrent()
+                self?.syncNowPlayingCenter()
+            }
+            return .success
+        }
+        center.togglePlayPauseCommand.isEnabled = true
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.isPlaying { self.pauseCurrent() } else { self.resumeCurrent() }
+                self.syncNowPlayingCenter()
+            }
+            return .success
+        }
+    }
+
+    private func syncNowPlayingCenter() {
+        guard activeItemID != nil else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: activeTitle.isEmpty ? "Audio" : activeTitle,
+            MPMediaItemPropertyArtist: activeArtist,
+            MPMediaItemPropertyPlaybackDuration: durationSeconds,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTimeSeconds,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Float(playbackSpeed.rawValue) : 0.0
+        ]
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+    }
+
 
 }
