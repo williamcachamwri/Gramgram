@@ -265,5 +265,61 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 
+    // MARK: - Internal Engine Management
+
+    private func startNewPlayback(itemID: String, fileURL: URL, fallbackDuration: TimeInterval) {
+        stop()
+        activeItemID = itemID
+        activeFileURL = fileURL
+
+        // Primary path: AVAudioPlayer (`m4a`, `mp3`, `wav`, `aac`, `caf`)
+        if let player = try? AVAudioPlayer(contentsOf: fileURL) {
+            player.delegate = self
+            player.enableRate = true
+            player.rate = Float(playbackSpeed.rawValue)
+            player.prepareToPlay()
+            if player.play() {
+                self.avAudioPlayer = player
+                self.durationSeconds = player.duration > 0 ? player.duration : max(1, fallbackDuration)
+                self.currentTimeSeconds = 0
+                self.isPlaying = true
+                startProgressLoop()
+                return
+            }
+        }
+
+        // Fallback path: AVPlayer (`org.xiph.ogg-audio` / `.oga` Opus voice notes from TDLib)
+        let item = AVPlayerItem(url: fileURL)
+        let player = AVPlayer(playerItem: item)
+        self.fallbackAVPlayer = player
+        self.durationSeconds = max(1, fallbackDuration)
+        self.currentTimeSeconds = 0
+        self.isPlaying = true
+
+        fallbackEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleFinishedPlayback()
+            }
+        }
+
+        player.playImmediately(atRate: Float(playbackSpeed.rawValue))
+        Task { [weak self] in
+            if let cmDuration = try? await item.asset.load(.duration),
+               cmDuration.seconds.isFinite, cmDuration.seconds > 0
+            {
+                await MainActor.run {
+                    if self?.activeItemID == itemID {
+                        self?.durationSeconds = cmDuration.seconds
+                    }
+                }
+            }
+        }
+        startProgressLoop()
+    }
+
 
 }
