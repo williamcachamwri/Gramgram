@@ -143,5 +143,47 @@ public final class GlobalAudioPlayerController {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
+    private func setupRemoteTransportControlsIfNeeded() {
+        guard !didSetupRemoteCommands else { return }
+        didSetupRemoteCommands = true
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.isEnabled = true
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePlayPause() }
+            return .success
+        }
+        center.pauseCommand.isEnabled = true
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePlayPause() }
+            return .success
+        }
+        center.togglePlayPauseCommand.isEnabled = true
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePlayPause() }
+            return .success
+        }
+    }
+
+    private func syncNowPlayingInfo() {
+        guard let track = activeTrack else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        let info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyArtist: track.artist,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? playbackRate : 0.0
+        ]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        _ = info
+    }
+}
+
+// MARK: - 2. Floating Apple Messages Liquid Glass Mini-Player Bar (#8)
+
+public struct FloatingGlobalAudioMiniPlayerBar: View {
 
 }
