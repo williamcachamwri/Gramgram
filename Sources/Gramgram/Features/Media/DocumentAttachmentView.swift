@@ -302,5 +302,75 @@ public struct DocumentAttachmentView: View {
         }
     }
 
+    private var leadingCircleButton: some View {
+        let warmThumb = decodedThumbImage
+            ?? MinithumbnailImageDecoder.cachedImage(at: resolvedThumbURL, maxPixelSize: 120)
+            ?? MinithumbnailImageDecoder.cachedDataImage(minithumbnailData, cacheKey: "docmini-\(fileID ?? 0)")
+        let circleFill: Color = isOutgoing ? .white : iMessageBlue
+        let glyphTint: Color = isOutgoing ? iMessageBlue : .white
 
+        return Button {
+            if let url = resolvedLocalURL, FileManager.default.fileExists(atPath: url.path) {
+                NSWorkspace.shared.open(url)
+            } else if resolvedIsDownloading {
+                onCancelDownload?()
+            } else {
+                onRequestDownload?()
+            }
+        } label: {
+            ZStack {
+                if let warmThumb {
+                    Image(nsImage: warmThumb)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 40, height: 40)
+                        .clipShape(Circle())
+                        .overlay {
+                            if !isDownloadedOnDisk {
+                                Circle().fill(.black.opacity(0.38))
+                            }
+                        }
+                } else {
+                    Circle()
+                        .fill(circleFill)
+                        .frame(width: 40, height: 40)
+                }
+
+                let activeFg = (warmThumb != nil && !isDownloadedOnDisk) ? Color.white : glyphTint
+
+                if resolvedIsDownloading {
+                    ZStack {
+                        Circle()
+                            .stroke(activeFg.opacity(0.28), lineWidth: 2.2)
+                            .frame(width: 28, height: 28)
+                        Circle()
+                            .trim(from: 0, to: downloadFraction)
+                            .stroke(
+                                activeFg,
+                                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 28, height: 28)
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(activeFg)
+                    }
+                } else if !isDownloadedOnDisk {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(activeFg)
+                        .contentTransition(.symbolEffect(.replace))
+                } else if warmThumb == nil {
+                    Image(systemName: "doc.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(glyphTint)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, options: reduceMotion ? .nonRepeating : .default, value: isDownloadedOnDisk)
+                }
+            }
+            .frame(width: 40, height: 40)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .accessibilityLabel(isDownloadedOnDisk ? "Open \(fileName)" : "Download \(fileName)")
+    }
 }
