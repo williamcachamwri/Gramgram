@@ -185,5 +185,126 @@ public final class GlobalAudioPlayerController {
 // MARK: - 2. Floating Apple Messages Liquid Glass Mini-Player Bar (#8)
 
 public struct FloatingGlobalAudioMiniPlayerBar: View {
+    @Bindable public var store: GramgramStore
+    @Bindable var controller = GlobalAudioPlayerController.shared
+    @Bindable var inlinePlayback = AudioPlaybackController.shared
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    public init(store: GramgramStore) {
+        self.store = store
+    }
+
+    public var body: some View {
+        if inlinePlayback.activeItemID != nil {
+            inlineControllerBar
+        } else if let track = controller.activeTrack {
+            standaloneTrackBar(track)
+        }
+    }
+
+    private var inlineControllerBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                if let itemID = inlinePlayback.activeItemID {
+                    if inlinePlayback.isPlaying {
+                        inlinePlayback.seek(itemID: itemID, fileURL: nil, fraction: inlinePlayback.normalizedProgress)
+                    }
+                }
+                // Toggle via direct play/pause
+                if let url = inlineActiveURL {
+                    inlinePlayback.togglePlayback(
+                        itemID: inlinePlayback.activeItemID ?? "",
+                        fileURL: url,
+                        fallbackDuration: inlinePlayback.durationSeconds,
+                        title: inlinePlayback.activeTitle,
+                        artist: inlinePlayback.activeArtist,
+                        chatId: inlinePlayback.activeChatId,
+                        messageId: inlinePlayback.activeMessageId
+                    )
+                } else {
+                    inlinePlayback.stop()
+                }
+            } label: {
+                Image(systemName: inlinePlayback.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .frame(width: 26, height: 26)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+
+            Button {
+                if inlinePlayback.activeMessageId != 0, inlinePlayback.activeChatId != 0 {
+                    Task { await store.jumpToMessage(inlinePlayback.activeMessageId, in: inlinePlayback.activeChatId) }
+                } else if inlinePlayback.activeChatId != 0 {
+                    store.selectedChatId = inlinePlayback.activeChatId
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(inlinePlayback.activeTitle.isEmpty ? "Voice Message" : inlinePlayback.activeTitle)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+
+                        if !inlinePlayback.activeArtist.isEmpty {
+                            Text("· \(inlinePlayback.activeArtist)")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.primary.opacity(0.12))
+                            Capsule()
+                                .fill(GramgramPalette.iMessageBlue)
+                                .frame(width: geo.size.width * inlinePlayback.normalizedProgress)
+                        }
+                    }
+                    .frame(height: 3)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Text(formatTime(inlinePlayback.currentTimeSeconds))
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            Button {
+                inlinePlayback.cycleSpeed()
+            } label: {
+                Text(inlinePlayback.playbackSpeed.badgeLabel)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(Capsule().fill(GramgramPalette.iMessageBlue.opacity(0.14)))
+            }
+            .buttonStyle(TactilePressButtonStyle())
+
+            Button {
+                inlinePlayback.stop()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
