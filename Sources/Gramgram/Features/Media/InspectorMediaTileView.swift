@@ -61,6 +61,75 @@ public struct InspectorMediaTileView: View {
         autoPlayGif: Bool = false
     ) {
         let targetItemID = "insp-\(message.id)"
+        var resolvedFileID: Int32?
+        var resolvedKind: MediaLightboxKind = .photo
+        var resolvedMini: Data?
+        var resolvedDuration: Int?
+        var mainSlot: FileTransferSlot?
+        var thumbSlot: FileTransferSlot?
+        var thumbDownloadID: Int32?
 
-}
+        switch message.content {
+        case .photo(let photo, _):
+            let best = photo.bestDisplayVariant
+            let preview = photo.previewVariant
+            resolvedFileID = best?.fileId
+            resolvedKind = .photo
+            resolvedMini = photo.minithumbnail?.jpegData
+            mainSlot = preview.map { store.fileSlot(for: $0.fileId) } ?? best.map { store.fileSlot(for: $0.fileId) }
+            thumbSlot = best.map { store.fileSlot(for: $0.fileId) }
+            thumbDownloadID = preview?.fileId ?? best?.fileId
+
+        case .video(let video, _):
+            resolvedFileID = video.fileId
+            resolvedKind = .video
+            resolvedMini = video.minithumbnail?.jpegData
+            resolvedDuration = video.durationSeconds
+            mainSlot = video.thumbnailFileId.map { store.fileSlot(for: $0) }
+            thumbSlot = store.fileSlot(for: video.fileId)
+            thumbDownloadID = video.thumbnailFileId
+
+        case .animation(let anim, _):
+            resolvedFileID = anim.fileId
+            resolvedKind = .animation
+            resolvedMini = anim.minithumbnail?.jpegData
+            resolvedDuration = anim.durationSeconds
+            mainSlot = store.fileSlot(for: anim.fileId)
+            thumbSlot = anim.thumbnailFileId.map { store.fileSlot(for: $0) }
+            thumbDownloadID = anim.thumbnailFileId ?? anim.fileId
+
+        default:
+            break
+        }
+
+        let capturedMainID = resolvedFileID
+        let capturedThumbID = thumbDownloadID
+
+        self.init(
+            itemID: targetItemID,
+            fileID: resolvedFileID,
+            kind: resolvedKind,
+            minithumbnailData: resolvedMini,
+            durationSeconds: resolvedDuration,
+            tileAspectRatio: tileAspectRatio,
+            cornerRadius: cornerRadius,
+            autoPlayGif: autoPlayGif,
+            primarySlot: mainSlot,
+            secondarySlot: thumbSlot,
+            onRequestDownload: {
+                if let capturedThumbID, capturedThumbID > 0 {
+                    store.downloadFile(fileId: capturedThumbID, priority: 18)
+                }
+                if autoPlayGif, let capturedMainID, capturedMainID > 0 {
+                    store.downloadFile(fileId: capturedMainID, priority: 16)
+                }
+            },
+            onSelectTile: {
+                let sourceList = galleryMessages.isEmpty ? [message] : galleryMessages
+                Self.presentGalleryInLightbox(messages: sourceList, selectedMessage: message, store: store)
+            }
+        )
+    }
+
+
 }
