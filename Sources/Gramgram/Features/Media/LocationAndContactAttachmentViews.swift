@@ -167,5 +167,59 @@ public struct LocationAttachmentView: View {
         .accessibilityAddTraits(.isButton)
     }
 
-
+    private func openInAppleMaps() {
+        let coord = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        let location = CLLocation(latitude: latitude, longitude: longitude)
+        let mapItem = MKMapItem(location: location, address: nil)
+        mapItem.name = displayTitle
+        mapItem.openInMaps(launchOptions: [
+            MKLaunchOptionsMapCenterKey: NSValue(mkCoordinate: coord),
+            MKLaunchOptionsMapSpanKey: NSValue(mkCoordinateSpan: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01))
+        ])
+    }
 }
+
+private enum MapSnapshotCache {
+    private nonisolated(unsafe) static let cache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 24
+        c.totalCostLimit = 6 * 1024 * 1024
+        return c
+    }()
+
+    static func cached(forKey key: String) -> NSImage? {
+        cache.object(forKey: key as NSString)
+    }
+
+    @MainActor
+    static func renderSnapshot(
+        latitude: Double,
+        longitude: Double,
+        isDark: Bool,
+        cacheKey: String
+    ) async -> NSImage? {
+        if let hit = cache.object(forKey: cacheKey as NSString) {
+            return hit
+        }
+        let options = MKMapSnapshotter.Options()
+        let coord = CLLocationCoordinate2D(
+            latitude: min(max(latitude, -85.0), 85.0),
+            longitude: min(max(longitude, -180.0), 180.0)
+        )
+        options.region = MKCoordinateRegion(
+            center: coord,
+            latitudinalMeters: 750,
+            longitudinalMeters: 750
+        )
+        options.size = NSSize(width: 256, height: 148)
+        options.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+
+        let snapshotter = MKMapSnapshotter(options: options)
+        guard let snapshot = try? await snapshotter.start() else {
+            return nil
+        }
+        cache.setObject(snapshot.image, forKey: cacheKey as NSString, cost: 256 * 148 * 4)
+        return snapshot.image
+    }
+}
+
