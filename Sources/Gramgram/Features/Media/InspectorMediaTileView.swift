@@ -197,5 +197,47 @@ public struct InspectorMediaTileView: View {
     }
 
     @ViewBuilder
+    private func tileVisualLayer(size: CGSize) -> some View {
+        let _ = decodeTick
+        if kind == .animation && autoPlayGif {
+            var gifView = NativeLoopingGifView(
+                localFileURL: nil,
+                minithumbnailData: minithumbnailData,
+                fallbackThumbnailURL: nil,
+                contentMode: .fill,
+                showsGifBadge: false,
+                onRequestDownload: onRequestDownload
+            )
+            let _ = {
+                gifView.primarySlot = primarySlot
+                gifView.secondarySlot = secondarySlot
+            }()
+            gifView
+                .frame(width: size.width, height: size.height)
+                .clipped()
+        } else if let warm = MinithumbnailImageDecoder.cachedImage(at: bestStaticURL, maxPixelSize: 240) {
+            Image(nsImage: warm)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .clipped()
+        } else if let mini = MinithumbnailImageDecoder.cachedDataImage(minithumbnailData, cacheKey: "insp-mini-\(itemID)") {
+            Image(nsImage: mini)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .blur(radius: 8)
+                .clipped()
+        } else {
+            GramgramPalette.controlBackground
+                .overlay {
+                    Image(systemName: kind == .video ? "video" : "photo")
+                        .font(.system(size: 14))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+        }
+    }
+
+    @ViewBuilder
 
 }
