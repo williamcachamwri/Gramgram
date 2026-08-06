@@ -239,5 +239,125 @@ public struct InspectorMediaTileView: View {
     }
 
     @ViewBuilder
+    private var badgeOverlay: some View {
+        if kind == .video, let secs = durationSeconds {
+            HStack(spacing: 3) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 8, weight: .bold))
+                Text(String(format: "%d:%02d", max(0, secs) / 60, max(0, secs) % 60))
+                    .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(.black.opacity(0.55)))
+            .padding(4)
+            .allowsHitTesting(false)
+        } else if kind == .animation && !autoPlayGif {
+            Text("GIF")
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(.black.opacity(0.55)))
+                .padding(4)
+                .allowsHitTesting(false)
+        }
+    }
 
+    private var accessibilityTileLabel: String {
+        switch kind {
+        case .photo: "Shared photo"
+        case .video: "Shared video"
+        case .animation: "Shared GIF"
+        }
+    }
+
+    private static func presentGalleryInLightbox(
+        messages: [ChatMessage],
+        selectedMessage: ChatMessage,
+        store: GramgramStore
+    ) {
+        var slots: [FileTransferSlot] = []
+        var lightboxItems: [MediaLightboxItem] = []
+
+        for msg in messages {
+            let itemID = "insp-\(msg.id)"
+            switch msg.content {
+            case .photo(let photo, let caption):
+                let best = photo.bestDisplayVariant
+                if let bestId = best?.fileId {
+                    let s = store.fileSlot(for: bestId)
+                    slots.append(s)
+                    if msg.id == selectedMessage.id {
+                        store.downloadFile(fileId: bestId, priority: 28)
+                    }
+                    lightboxItems.append(
+                        MediaLightboxItem(
+                            id: itemID,
+                            fileID: bestId,
+                            kind: .photo,
+                            localFileURL: s.localURL ?? store.fileURL(for: photo.previewVariant?.fileId),
+                            minithumbnailData: photo.minithumbnail?.jpegData,
+                            pixelWidth: best?.width ?? 1280,
+                            pixelHeight: best?.height ?? 960,
+                            caption: caption.text,
+                            senderName: msg.senderName,
+                            timestamp: msg.timestamp
+                        )
+                    )
+                }
+            case .video(let video, let caption):
+                let s = store.fileSlot(for: video.fileId)
+                slots.append(s)
+                if msg.id == selectedMessage.id {
+                    store.downloadFile(fileId: video.fileId, priority: 28)
+                }
+                lightboxItems.append(
+                    MediaLightboxItem(
+                        id: itemID,
+                        fileID: video.fileId,
+                        kind: .video,
+                        localFileURL: s.localURL,
+                        minithumbnailData: video.minithumbnail?.jpegData,
+                        pixelWidth: video.width,
+                        pixelHeight: video.height,
+                        caption: caption.text,
+                        senderName: msg.senderName,
+                        timestamp: msg.timestamp
+                    )
+                )
+            case .animation(let anim, let caption):
+                let s = store.fileSlot(for: anim.fileId)
+                slots.append(s)
+                if msg.id == selectedMessage.id {
+                    store.downloadFile(fileId: anim.fileId, priority: 26)
+                }
+                lightboxItems.append(
+                    MediaLightboxItem(
+                        id: itemID,
+                        fileID: anim.fileId,
+                        kind: .animation,
+                        localFileURL: s.localURL,
+                        minithumbnailData: anim.minithumbnail?.jpegData,
+                        pixelWidth: anim.width,
+                        pixelHeight: anim.height,
+                        caption: caption.text,
+                        senderName: msg.senderName,
+                        timestamp: msg.timestamp
+                    )
+                )
+            default:
+                break
+            }
+        }
+
+        if !lightboxItems.isEmpty {
+            MediaLightboxController.shared.present(
+                items: lightboxItems,
+                initialID: "insp-\(selectedMessage.id)",
+                slots: slots
+            )
+        }
+    }
 }
