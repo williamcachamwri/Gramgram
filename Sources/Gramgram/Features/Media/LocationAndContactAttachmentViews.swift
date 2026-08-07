@@ -429,3 +429,91 @@ public struct SharedStoryAttachmentView: View {
     }
 }
 
+// MARK: - 5. Paid Media / Stars Invoice & Game Card (`messagePaidMedia`, `messageInvoice`, `messageGame`)
+
+/// Renders Telegram Stars Paid Media / Invoices and HTML5 Bot Games cleanly inside iMessage bubbles.
+public struct GameOrInvoiceAttachmentView: View {
+    public enum Kind {
+        case paidMedia(starCount: Int64, caption: FormattedTextContent)
+        case game(title: String, description: String, photo: PhotoAttachment?)
+    }
+
+    public let kind: Kind
+    public let isOutgoing: Bool
+    public let store: GramgramStore?
+    public let message: ChatMessage?
+
+    public init(
+        kind: Kind,
+        isOutgoing: Bool = false,
+        store: GramgramStore? = nil,
+        message: ChatMessage? = nil
+    ) {
+        self.kind = kind
+        self.isOutgoing = isOutgoing
+        self.store = store
+        self.message = message
+    }
+
+    public var body: some View {
+        switch kind {
+        case .paidMedia(let starCount, let caption):
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                HStack(spacing: GramgramSpacing.xs) {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.yellow)
+
+                    Text("\(max(starCount, 1).formatted()) Telegram Stars")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? .white : GramgramPalette.primaryLabel)
+                }
+                .padding(.horizontal, GramgramSpacing.sm)
+                .padding(.vertical, GramgramSpacing.xs)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(isOutgoing ? Color.white.opacity(0.16) : Color.primary.opacity(0.06))
+                )
+
+                if !caption.text.isEmpty {
+                    FormattedTextView(
+                        content: caption,
+                        isOutgoingBubble: isOutgoing
+                    )
+                }
+            }
+            .frame(maxWidth: 280, alignment: .leading)
+
+        case .game(let title, let description, let photo):
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                if let photo, let store, let message {
+                    ProgressivePhotoMediaView(
+                        store: store,
+                        message: message,
+                        photo: photo,
+                        maxBubbleWidth: 264,
+                        maxBubbleHeight: 160
+                    )
+                }
+
+                HStack(spacing: GramgramSpacing.xs) {
+                    Image(systemName: "gamecontroller.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(isOutgoing ? .white : GramgramPalette.iMessageBlue)
+                    Text(title.isEmpty ? "Telegram Game" : title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? .white : GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+                }
+
+                if !description.isEmpty {
+                    Text(description)
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel)
+                        .lineLimit(3)
+                }
+            }
+            .frame(maxWidth: 268, alignment: .leading)
+        }
+    }
+}
