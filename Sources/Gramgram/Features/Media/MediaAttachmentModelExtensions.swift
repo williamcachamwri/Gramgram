@@ -348,3 +348,54 @@ extension StickerBubbleView {
     }
 }
 
+extension ContactCardAttachmentView {
+    /// Convenience initializer wiring `"Message"` directly to `store.openPrivateChat(userId:)`.
+    public init(
+        store: GramgramStore,
+        phoneNumber: String,
+        firstName: String,
+        lastName: String,
+        userId: Int64,
+        isOutgoing: Bool
+    ) {
+        self.init(
+            phoneNumber: phoneNumber,
+            firstName: firstName,
+            lastName: lastName,
+            userId: userId,
+            isOutgoing: isOutgoing,
+            onOpenChat: userId != 0 ? {
+                Task {
+                    if let chatId = await store.openPrivateChat(userId: userId) {
+                        store.selectedChatId = chatId
+                    }
+                }
+            } : nil
+        )
+    }
+}
+
+extension SharedStoryAttachmentView {
+    /// Convenience initializer resolving story sender title from `GramgramStore` and opening that chat on tap.
+    public init(
+        store: GramgramStore,
+        storySenderChatId: Int64,
+        storyId: Int32,
+        caption: String,
+        isOutgoing: Bool
+    ) {
+        let senderTitle = store.dialogsById[storySenderChatId]?.title
+            ?? store.usersById[storySenderChatId]?.fullName
+            ?? "Telegram Story"
+        self.init(
+            senderTitle: senderTitle,
+            storyId: storyId,
+            caption: caption,
+            isOutgoing: isOutgoing,
+            onOpenSenderChat: storySenderChatId != 0 ? {
+                store.selectedChatId = storySenderChatId
+            } : nil
+        )
+    }
+}
+
