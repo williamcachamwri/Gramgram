@@ -723,5 +723,80 @@ extension MediaLightboxController {
 
     /// Presents a `ChatMessage` (photo, animation, or video) inside `MediaLightboxWindowView` with full-conversation
     /// `←` / `→` gallery navigation (`P0.4`: pre-populates surrounding chat media immediately + hydrates TDLib history).
+    public func present(message: ChatMessage, store: GramgramStore, openStandaloneWindow: Bool = true) {
+        let targetID = "msg-\(message.id)"
 
+        switch message.content {
+        case .photo(let photo, _):
+            if let bestId = photo.bestDisplayVariant?.fileId {
+                store.downloadFile(fileId: bestId, priority: 30)
+            }
+        case .animation(let anim, _):
+            store.downloadFile(fileId: anim.fileId, priority: 28)
+        case .video(let video, _):
+            store.downloadFile(fileId: video.fileId, priority: 28)
+        default:
+            return
+        }
+
+        // Ephemeral / animation messages open solo; regular photos & videos open full-chat gallery (`←` / `→`)!
+        let isAnimation: Bool = if case .animation = message.content { true } else { false }
+        if message.selfDestructSeconds != nil || isAnimation {
+            if let single = Self.makeLightboxItem(from: message, store: store) {
+                present(
+                    items: [single.item],
+                    initialID: single.item.id,
+                    slots: single.slot.map { [$0] } ?? [],
+                    openStandaloneWindow: openStandaloneWindow
+                )
+            }
+            return
+        }
+
+        // Seed gallery immediately with all loaded photos & videos in the conversation
+        let seedSource = store.activeMessages.isEmpty ? [message] : store.activeMessages
+        var initialItems: [MediaLightboxItem] = []
+        var initialSlots: [FileTransferSlot] = []
+        var hasTarget = false
+        for m in seedSource {
+            if case .animation = m.content { continue }
+            if let built = Self.makeLightboxItem(from: m, store: store) {
+                initialItems.append(built.item)
+                if let s = built.slot { initialSlots.append(s) }
+                if built.item.id == targetID { hasTarget = true }
+            }
+        }
+        if !hasTarget, let fallback = Self.makeLightboxItem(from: message, store: store) {
+            initialItems.append(fallback.item)
+            if let s = fallback.slot { initialSlots.append(s) }
+        }
+        guard !initialItems.isEmpty else { return }
+
+        present(
+            items: initialItems,
+            initialID: targetID,
+            slots: initialSlots,
+            openStandaloneWindow: openStandaloneWindow
+        )
+
+        // Hydrate full surrounding conversation photo/video history from TDLib (`searchMessagesFilterPhotoAndVideo`)
+        let chatId = message.chatId
+        let anchorId = message.id
+        Task { @MainActor in
+            let galleryMsgs = await store.fetchConversationMediaGalleryMessages(
+                chatId: chatId,
+                aroundMessageId: anchorId
+            )
+            guard MediaLightboxController.shared.isPresented else { return }
+            var hydratedItems: [MediaLightboxItem] = []
+            var hydratedSlots: [FileTransferSlot] = []
+            for gm in galleryMsgs {
+                if let built = Self.makeLightboxItem(from: gm, store: store) {
+                    hydratedItems.append(built.item)
+                    if let s = built.slot { hydratedSlots.append(s) }
+                }
+            }
+            MediaLightboxController.shared.mergeGalleryItems(hydratedItems, slots: hydratedSlots)
+        }
+    }
 }
