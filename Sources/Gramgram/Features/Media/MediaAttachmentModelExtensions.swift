@@ -483,3 +483,61 @@ extension VoiceNoteAttachmentView {
     }
 }
 
+extension VideoAttachmentView {
+    /// Creates an inline/expandable video attachment view bound to leaf-observed `FileTransferSlot`.
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        video: VideoAttachment,
+        maxBubbleWidth: CGFloat = 348,
+        maxBubbleHeight: CGFloat = 380,
+        fillsMaxBubbleWidth: Bool = false,
+        cornerRadius: CGFloat = 18,
+        topCorners: CGFloat? = nil,
+        bottomCorners: CGFloat? = nil
+    ) {
+        let videoSlot = store.fileSlot(for: video.fileId)
+        let thumbSlot = video.thumbnailFileId.map { store.fileSlot(for: $0) }
+        self.init(
+            itemID: "video-\(message.id)-\(video.fileId)",
+            fileID: video.fileId,
+            localVideoURL: nil,
+            thumbnailURL: nil,
+            minithumbnailData: video.minithumbnail?.jpegData,
+            pixelWidth: video.width,
+            pixelHeight: video.height,
+            durationSeconds: video.durationSeconds,
+            fileSizeBytes: video.byteSize,
+            downloadProgress: nil,
+            supportsStreaming: video.supportsStreaming,
+            hasSpoiler: video.hasSpoiler,
+            caption: message.text,
+            senderName: message.senderName,
+            timestamp: message.timestamp,
+            maxBubbleWidth: maxBubbleWidth,
+            maxBubbleHeight: maxBubbleHeight,
+            fillsMaxBubbleWidth: fillsMaxBubbleWidth,
+            cornerRadius: cornerRadius,
+            topCorners: topCorners,
+            bottomCorners: bottomCorners,
+            onRequestDownload: {
+                MediaLightboxController.shared.registerSlots([videoSlot])
+                if let thumbId = video.thumbnailFileId {
+                    store.downloadFile(fileId: thumbId, priority: 18)
+                }
+                store.downloadFile(fileId: video.fileId, priority: 26)
+            }
+        )
+        self.onOpenInLightbox = {
+            MediaLightboxController.shared.present(message: message, store: store)
+        }
+        self.primarySlot = videoSlot
+        self.secondarySlot = thumbSlot
+        self.onRequestThumbnailDownload = {
+            if let thumbId = video.thumbnailFileId {
+                store.downloadFile(fileId: thumbId, priority: 20)
+            }
+        }
+    }
+}
+
