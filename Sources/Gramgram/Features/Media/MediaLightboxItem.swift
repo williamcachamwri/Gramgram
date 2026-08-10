@@ -41,3 +41,55 @@ public struct MediaBubbleCornerRadii: Equatable, Hashable, Sendable {
 }
 
 /// Media item kind displayed inside `MediaLightboxWindowView` and `PhotoAlbumGridView`.
+public enum MediaLightboxKind: String, Hashable, Codable, Sendable {
+    case photo
+    case animation
+    case video
+}
+
+/// Value-type media payload displayed in the zoomable Lightbox viewer or multi-photo/video album mosaic.
+public struct MediaLightboxItem: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var fileID: Int32?
+    public var thumbnailFileID: Int32?
+    public var kind: MediaLightboxKind
+    public var localFileURL: URL?
+    public var minithumbnailData: Data?
+    public var pixelWidth: Int
+    public var pixelHeight: Int
+    public var durationSeconds: Int?
+    public var hasSpoiler: Bool
+    public var caption: String
+    public var senderName: String?
+    public var timestamp: Date?
+
+    public init(
+        id: String,
+        fileID: Int32? = nil,
+        thumbnailFileID: Int32? = nil,
+        kind: MediaLightboxKind = .photo,
+        localFileURL: URL? = nil,
+        minithumbnailData: Data? = nil,
+        pixelWidth: Int = 1280,
+        pixelHeight: Int = 960,
+        durationSeconds: Int? = nil,
+        hasSpoiler: Bool = false,
+        caption: String = "",
+        senderName: String? = nil,
+        timestamp: Date? = nil
+    ) {
+        self.id = id
+        self.fileID = fileID
+        self.thumbnailFileID = thumbnailFileID
+        self.kind = kind
+        self.localFileURL = localFileURL
+        self.minithumbnailData = minithumbnailData
+        self.pixelWidth = max(1, pixelWidth)
+        self.pixelHeight = max(1, pixelHeight)
+        self.durationSeconds = durationSeconds
+        self.hasSpoiler = hasSpoiler
+        self.caption = caption
+        self.senderName = senderName
+        self.timestamp = timestamp
+    }
+}
