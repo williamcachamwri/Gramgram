@@ -176,5 +176,53 @@ public final class MediaLightboxController {
         MediaQuickLookCoordinator.shared.presentQuickLook(for: urls, selectedIndex: idx)
     }
 
+    private func showFeedback(_ text: String) {
+        transientFeedbackMessage = text
+        Task {
+            try? await Task.sleep(for: .seconds(2.0))
+            if transientFeedbackMessage == text {
+                transientFeedbackMessage = nil
+            }
+        }
+    }
 
+    private func uniqueDestinationURL(in directory: URL, preferredName: String) -> URL {
+        let baseName = (preferredName as NSString).deletingPathExtension
+        let ext = (preferredName as NSString).pathExtension
+        var candidate = directory.appendingPathComponent(preferredName)
+        var counter = 1
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            let numbered = ext.isEmpty ? "\(baseName)-\(counter)" : "\(baseName)-\(counter).\(ext)"
+            candidate = directory.appendingPathComponent(numbered)
+            counter += 1
+        }
+        return candidate
+    }
+
+    private func presentInStandaloneMacWindow() {
+        if let existing = standaloneWindow {
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 960, height: 680),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = currentItem?.senderName.map { "Media · \($0)" } ?? "Gramgram Media Viewer"
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.minSize = NSSize(width: 560, height: 420)
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = .black
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        window.center()
+
+        let rootView = MediaLightboxWindowView(controller: self)
+        window.contentView = NSHostingView(rootView: rootView)
+        standaloneWindow = window
+        window.makeKeyAndOrderFront(nil)
+    }
 }
