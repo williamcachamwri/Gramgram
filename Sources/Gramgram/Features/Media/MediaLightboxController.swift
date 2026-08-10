@@ -134,5 +134,47 @@ public final class MediaLightboxController {
     }
 
     /// Saves the currently displayed media file to the user's `~/Downloads` folder.
+    public func saveCurrentMediaToDownloads() {
+        guard let item = currentItem else { return }
+        let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
+
+        if let sourceURL = resolvedURL(for: item), FileManager.default.fileExists(atPath: sourceURL.path) {
+            let destination = uniqueDestinationURL(in: downloadsDir, preferredName: sourceURL.lastPathComponent)
+            do {
+                try FileManager.default.copyItem(at: sourceURL, to: destination)
+                showFeedback("Saved to Downloads/\(destination.lastPathComponent)")
+            } catch {
+                showFeedback("Could not save file: \(error.localizedDescription)")
+            }
+        } else if let image = MinithumbnailImageDecoder.decode(data: item.minithumbnailData),
+                  let tiff = image.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: tiff),
+                  let pngData = bitmap.representation(using: .png, properties: [:])
+        {
+            let destination = uniqueDestinationURL(in: downloadsDir, preferredName: "Gramgram-Photo.png")
+            try? pngData.write(to: destination, options: .atomic)
+            showFeedback("Saved preview to Downloads/\(destination.lastPathComponent)")
+        }
+    }
+
+    /// Reveals the local downloaded file in Finder.
+    public func revealCurrentMediaInFinder() {
+        guard let item = currentItem,
+              let url = resolvedURL(for: item),
+              FileManager.default.fileExists(atPath: url.path)
+        else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// Opens macOS Quick Look (`Space`) for the active Lightbox item.
+    public func openQuickLook() {
+        let urls = items.compactMap { resolvedURL(for: $0) }
+        guard !urls.isEmpty else { return }
+        let currentURL = currentItem.flatMap { resolvedURL(for: $0) }
+        let idx = currentURL.flatMap { urls.firstIndex(of: $0) } ?? 0
+        MediaQuickLookCoordinator.shared.presentQuickLook(for: urls, selectedIndex: idx)
+    }
+
 
 }
