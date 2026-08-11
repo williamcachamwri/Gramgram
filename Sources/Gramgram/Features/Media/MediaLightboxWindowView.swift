@@ -115,5 +115,65 @@ public struct MediaLightboxWindowView: View {
         }
     }
 
+    // MARK: - Media Stage
+
+    @ViewBuilder
+    private func stageContent(for item: MediaLightboxItem, resolvedURL: URL?) -> some View {
+        switch item.kind {
+        case .photo:
+            let fullImage = decodedFullPhoto ?? MinithumbnailImageDecoder.cachedImage(at: resolvedURL, maxPixelSize: 1600)
+            if let fullImage {
+                zoomableImageStage(image: fullImage, isBlurredPreview: false)
+            } else if let previewImage = MinithumbnailImageDecoder.decode(data: item.minithumbnailData) {
+                ZStack {
+                    zoomableImageStage(image: previewImage, isBlurredPreview: true)
+                    ProgressView("Downloading full resolution…")
+                        .tint(.white)
+                        .foregroundStyle(.white)
+                        .padding(GramgramSpacing.md)
+                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            } else {
+                ProgressView("Loading photo…")
+                    .tint(.white)
+                    .foregroundStyle(.white)
+            }
+
+        case .animation:
+            NativeLoopingGifView(
+                localFileURL: resolvedURL,
+                minithumbnailData: item.minithumbnailData,
+                contentMode: .fit,
+                showsGifBadge: true
+            )
+            .padding(40)
+
+        case .video:
+            if resolvedURL != nil || (item.fileID ?? 0) > 0 {
+                LightboxAVPlayerRepresentable(
+                    localURL: resolvedURL,
+                    streamFileID: item.fileID,
+                    expectedBytes: controller.slot(for: item.fileID)?.state.expectedSize ?? 0
+                )
+                    .padding(.horizontal, GramgramSpacing.xxl)
+                    .padding(.vertical, 64)
+            } else {
+                VStack(spacing: GramgramSpacing.sm) {
+                    if let preview = MinithumbnailImageDecoder.decode(data: item.minithumbnailData) {
+                        Image(nsImage: preview)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(maxWidth: 480, maxHeight: 360)
+                            .blur(radius: 12)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    ProgressView("Downloading video…")
+                        .tint(.white)
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+    }
+
 
 }
