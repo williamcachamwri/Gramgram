@@ -224,5 +224,55 @@ public struct MediaLightboxWindowView: View {
             }
     }
 
+    // MARK: - Floating Functional Chrome
+
+    private var topFloatingBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                if let item = controller.currentItem {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: GramgramSpacing.xs) {
+                            Text(item.senderName ?? "Shared Media")
+                                .font(GramgramTypography.rowTitle)
+                                .foregroundStyle(.white)
+                            if controller.items.count > 1, let idx = controller.currentIndex {
+                                Text("\(idx + 1) of \(controller.items.count)")
+                                    .font(GramgramTypography.tabularMeta)
+                                    .foregroundStyle(.white.opacity(0.75))
+                            }
+                        }
+                        if let timestamp = item.timestamp {
+                            Text(timestamp, format: .dateTime.month(.abbreviated).day().hour().minute())
+                                .font(GramgramTypography.tabularMeta)
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                    }
+                    .padding(.horizontal, GramgramSpacing.md)
+                    .padding(.vertical, GramgramSpacing.xs)
+                    .modifier(ClearMediaGlassCapsuleModifier(
+                        reduceTransparency: reduceTransparency,
+                        highContrast: contrast == .increased
+                    ))
+                }
+
+                Spacer()
+
+                Button("Close Media Viewer", systemImage: "xmark") {
+                    controller.dismiss()
+                }
+                .labelStyle(.iconOnly)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .buttonStyle(.plain)
+                .modifier(ClearMediaGlassCapsuleModifier(
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                ))
+                .keyboardShortcut(.cancelAction)
+            }
+        }
+    }
+
 
 }
