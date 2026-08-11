@@ -175,5 +175,54 @@ public struct MediaLightboxWindowView: View {
         }
     }
 
+    private func zoomableImageStage(image: NSImage, isBlurredPreview: Bool) -> some View {
+        Image(nsImage: image)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .blur(radius: isBlurredPreview ? 14 : 0)
+            .rotationEffect(.degrees(rotationDegrees))
+            .scaleEffect(zoomScale)
+            .offset(panOffset)
+            .padding(40)
+            .gesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        zoomScale = min(max(1.0, steadyZoomScale * value.magnification), 5.0)
+                    }
+                    .onEnded { _ in
+                        steadyZoomScale = zoomScale
+                        if zoomScale <= 1.02 {
+                            resetTransform(animated: true)
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture()
+                    .onChanged { value in
+                        guard zoomScale > 1.01 else { return }
+                        panOffset = CGSize(
+                            width: steadyPanOffset.width + value.translation.width,
+                            height: steadyPanOffset.height + value.translation.height
+                        )
+                    }
+                    .onEnded { _ in
+                        steadyPanOffset = panOffset
+                    }
+            )
+            .onTapGesture(count: 2) {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1.0)) {
+                    if zoomScale > 1.05 {
+                        zoomScale = 1.0
+                        steadyZoomScale = 1.0
+                        panOffset = .zero
+                        steadyPanOffset = .zero
+                    } else {
+                        zoomScale = 2.0
+                        steadyZoomScale = 2.0
+                    }
+                }
+            }
+    }
+
 
 }
