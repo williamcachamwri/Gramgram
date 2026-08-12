@@ -274,5 +274,125 @@ public struct MediaLightboxWindowView: View {
         }
     }
 
+    private var albumNavigationRow: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.md) {
+            HStack {
+                if let idx = controller.currentIndex, idx > 0 {
+                    Button("Previous Media", systemImage: "chevron.left") {
+                        controller.selectPrevious()
+                    }
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .buttonStyle(.plain)
+                    .modifier(ClearMediaGlassCapsuleModifier(
+                        reduceTransparency: reduceTransparency,
+                        highContrast: contrast == .increased
+                    ))
+                }
+
+                Spacer()
+
+                if let idx = controller.currentIndex, idx + 1 < controller.items.count {
+                    Button("Next Media", systemImage: "chevron.right") {
+                        controller.selectNext()
+                    }
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .buttonStyle(.plain)
+                    .modifier(ClearMediaGlassCapsuleModifier(
+                        reduceTransparency: reduceTransparency,
+                        highContrast: contrast == .increased
+                    ))
+                }
+            }
+        }
+    }
+
+    private var bottomFloatingToolbar: some View {
+        VStack(spacing: GramgramSpacing.sm) {
+            if let caption = controller.currentItem?.caption, !caption.isEmpty {
+                Text(caption)
+                    .font(GramgramTypography.bodyMessage)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .padding(.horizontal, GramgramSpacing.md)
+                    .padding(.vertical, GramgramSpacing.xs)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(maxWidth: 640)
+            }
+
+            GlassEffectContainer(spacing: GramgramSpacing.xs) {
+                HStack(spacing: GramgramSpacing.xs) {
+                    if controller.currentItem?.kind == .photo {
+                        toolbarIconButton("Zoom Out", symbol: "minus.magnifyingglass") {
+                            adjustZoom(by: -0.5)
+                        }
+                        .keyboardShortcut("-", modifiers: .command)
+
+                        Button {
+                            resetTransform(animated: true)
+                        } label: {
+                            Text("\(Int((zoomScale * 100).rounded()))%")
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .contentTransition(.numericText())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, GramgramSpacing.xs)
+                                .frame(height: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Reset zoom to 100 percent")
+                        .keyboardShortcut("0", modifiers: .command)
+
+                        toolbarIconButton("Zoom In", symbol: "plus.magnifyingglass") {
+                            adjustZoom(by: 0.5)
+                        }
+                        .keyboardShortcut("+", modifiers: .command)
+
+                        toolbarIconButton("Rotate Left", symbol: "rotate.left") {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 1.0)) {
+                                rotationDegrees -= 90
+                            }
+                        }
+
+                        Divider()
+                            .frame(height: 16)
+                            .overlay(.white.opacity(0.25))
+                    }
+
+                    toolbarIconButton("Copy Image", symbol: "doc.on.doc") {
+                        controller.copyCurrentMediaToPasteboard()
+                    }
+                    .keyboardShortcut("c", modifiers: .command)
+
+                    toolbarIconButton("Save to Downloads", symbol: "arrow.down.circle") {
+                        controller.saveCurrentMediaToDownloads()
+                    }
+                    .keyboardShortcut("s", modifiers: .command)
+
+                    if activeSlotURL != nil {
+                        toolbarIconButton("Quick Look", symbol: "eye") {
+                            controller.openQuickLook()
+                        }
+
+                        toolbarIconButton("Show in Finder", symbol: "folder") {
+                            controller.revealCurrentMediaInFinder()
+                        }
+                    }
+                }
+                .padding(.horizontal, GramgramSpacing.sm)
+                .padding(.vertical, GramgramSpacing.xs)
+                .modifier(ClearMediaGlassCapsuleModifier(
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                ))
+            }
+        }
+    }
+
 
 }
