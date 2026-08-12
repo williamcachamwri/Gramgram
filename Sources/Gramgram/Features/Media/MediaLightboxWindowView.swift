@@ -394,5 +394,47 @@ public struct MediaLightboxWindowView: View {
         }
     }
 
+    private func toolbarIconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(title, systemImage: symbol, action: action)
+            .labelStyle(.iconOnly)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: 28, height: 28)
+            .buttonStyle(.plain)
+            .help(title)
+    }
+
+    private func adjustZoom(by delta: CGFloat) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 1.0)) {
+            let next = min(max(1.0, zoomScale + delta), 4.0)
+            zoomScale = next
+            steadyZoomScale = next
+            if next <= 1.01 {
+                panOffset = .zero
+                steadyPanOffset = .zero
+            }
+        }
+    }
+
+    private func resetTransform(animated: Bool) {
+        let apply = {
+            zoomScale = 1.0
+            steadyZoomScale = 1.0
+            panOffset = .zero
+            steadyPanOffset = .zero
+            rotationDegrees = 0
+        }
+        if animated && !reduceMotion {
+            withAnimation(.spring(response: 0.25, dampingFraction: 1.0), apply)
+        } else {
+            apply()
+        }
+    }
+}
+
+private struct ClearMediaGlassCapsuleModifier: ViewModifier {
+    let reduceTransparency: Bool
+    let highContrast: Bool
+
 
 }
