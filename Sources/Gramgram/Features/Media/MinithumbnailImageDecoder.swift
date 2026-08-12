@@ -94,5 +94,47 @@ private final class DeterministicBitmapLRU: @unchecked Sendable {
         }
     }
 
+    private func detach(_ node: Node, in state: inout Storage) {
+        let prev = node.prev
+        let next = node.next
+        if let prev {
+            prev.next = next
+        } else {
+            state.head = next
+        }
+        if let next {
+            next.prev = prev
+        } else {
+            state.tail = prev
+        }
+        node.prev = nil
+        node.next = nil
+    }
+
+    private func insertAtHead(_ node: Node, in state: inout Storage) {
+        node.prev = nil
+        node.next = state.head
+        state.head?.prev = node
+        state.head = node
+        if state.tail == nil {
+            state.tail = node
+        }
+    }
+}
+
+/// 3-Tier `tdesktop`-style off-`@MainActor` image & WebP/JPEG decoder:
+/// - **Tier 1 (`pinnedThumbCache`: `16 MB`, `900` entries)**: Inline `minithumbnail`s, blurred spoilers, custom emojis, and `<= 260px` grid tiles — **never** evicted by chat photos or Lightbox!
+/// - **Tier 2 (`chatMediaCache`: `96 MB`, `360` entries)**: `320px–720px` chat-bubble photos & video posters — immune to OS background App-Nap purges!
+/// - **Tier 3 (`lightboxCache`: `36 MB`, `12` entries)**: Isolated `> 900px` Lightbox bitmaps so inspecting full-res photos evicts **0** chat bubbles!
+public enum MinithumbnailImageDecoder {
+    /// Default pixel cap for chat-bubble media when callers omit an explicit `maxPixelSize`.
+    public static let defaultChatMaxPixelSize: Int = 560
+    /// Standard pixel cap for compact grid tiles (Shared Media inspector, GIF/Sticker pickers).
+    public static let defaultGridTileMaxPixelSize: Int = 240
+
+    private static let pinnedThumbCache = DeterministicBitmapLRU(maxCostBytes: 16 * 1024 * 1024, maxCount: 900)
+    private static let chatMediaCache = DeterministicBitmapLRU(maxCostBytes: 96 * 1024 * 1024, maxCount: 360)
+    private static let lightboxCache = DeterministicBitmapLRU(maxCostBytes: 36 * 1024 * 1024, maxCount: 12)
+
 
 }
