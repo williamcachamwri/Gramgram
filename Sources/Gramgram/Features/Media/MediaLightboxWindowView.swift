@@ -479,5 +479,46 @@ private struct LightboxAVPlayerRepresentable: NSViewRepresentable {
         bind(on: nsView, coordinator: context.coordinator)
     }
 
+    private func bind(on playerView: AVPlayerView, coordinator: Coordinator) {
+        let key: String
+        if let localURL {
+            key = "local:\(localURL.path)"
+        } else if let fid = streamFileID, fid > 0 {
+            key = "stream:\(fid)"
+        } else {
+            return
+        }
+        if coordinator.activeKey.hasPrefix("stream:"), playerView.player?.rate ?? 0 > 0 {
+            return
+        }
+        guard coordinator.activeKey != key else { return }
+        coordinator.activeKey = key
 
+        playerView.player?.pause()
+        playerView.player?.replaceCurrentItem(with: nil)
+
+        if let localURL {
+            let next = AVPlayer(url: localURL)
+            playerView.player = next
+            next.play()
+        } else if let fid = streamFileID, fid > 0,
+                  let streamItem = TDLibMediaStreamLoader.shared.makeStreamingPlayerItem(
+                      fileId: fid,
+                      expectedSize: expectedBytes,
+                      mimeType: "video/mp4",
+                      fileName: "video.mp4"
+                  )
+        {
+            let next = AVPlayer(playerItem: streamItem)
+            next.automaticallyWaitsToMinimizeStalling = true
+            playerView.player = next
+            next.play()
+        }
+    }
+
+    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
+        nsView.player?.pause()
+        nsView.player?.replaceCurrentItem(with: nil)
+        nsView.player = nil
+    }
 }
