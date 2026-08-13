@@ -178,5 +178,52 @@ public enum MinithumbnailImageDecoder {
     }
 
     /// Returns a pre-blurred spoiler/backdrop `NSImage` for a local file URL from Tier-1 pinned cache in O(1).
+    public static func cachedBlurredImage(at url: URL?, radius: Int = 21) -> NSImage? {
+        guard let url else { return nil }
+        let key = "url-blur-\(url.path)-\(radius)"
+        return pinnedThumbCache.object(forKey: key)
+    }
+
+    // MARK: - Off-`@MainActor` Async Decoding & Downsampling (`120fps` Scroll Path)
+
+    /// Asynchronously decodes and downsamples a local image/sticker file (`.webp`, `.jpg`, `.png`, `.heic`, `.gif`)
+    /// on Swift's concurrent thread pool (`kCGImageSourceShouldCacheImmediately: true`) and caches in the appropriate tier.
+    @MainActor
+    public static func decodeAsync(at url: URL?, maxPixelSize: Int? = nil) async -> NSImage? {
+        guard let url else { return nil }
+        let resolvedMax = effectivePixelCap(maxPixelSize)
+        let tier = tierCache(forMaxPixels: resolvedMax)
+        let key = cacheKey(for: url, maxPixelSize: resolvedMax)
+        if let hit = tier.object(forKey: key) {
+            return hit
+        }
+
+        guard let cgImage = await decodeCGImageOffMainActor(url: url, maxPixelSize: resolvedMax) else {
+            return nil
+        }
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        tier.setObject(image, forKey: key, cost: uncompressedByteCost(of: cgImage))
+        return image
+    }
+
+    /// Asynchronously decodes inline TDLib `minithumbnail` JPEG/WebP `Data` off `@MainActor` into Tier-1 pinned cache.
+    @MainActor
+    public static func decodeDataAsync(_ data: Data?, cacheKey customKey: String? = nil) async -> NSImage? {
+        guard let data, !data.isEmpty else { return nil }
+        let key = customKey ?? "data-\(data.hashValue)-\(data.count)"
+        if let hit = pinnedThumbCache.object(forKey: key) {
+            return hit
+        }
+
+        guard let cgImage = await decodeCGImageFromDataOffMainActor(data: data) else {
+            return nil
+        }
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        pinnedThumbCache.setObject(image, forKey: key, cost: max(uncompressedByteCost(of: cgImage), data.count))
+        return image
+    }
+
+    /// Asynchronously decodes and pre-blurs inline `minithumbnail` bytes off `@MainActor` via SIMD `vImageTentConvolve_ARGB8888`.
+    @MainActor
 
 }
