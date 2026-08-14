@@ -452,5 +452,31 @@ public enum MinithumbnailImageDecoder {
 
     /// Inspects frame count off `@MainActor` when checking animated GIF/WebP files.
     @concurrent
+    public static func isMultiFrameAnimatedImageAsync(at url: URL) async -> Bool {
+        let noSourceCache = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, noSourceCache) else { return false }
+        return CGImageSourceGetCount(source) > 1
+    }
 
+    /// Synchronous frame-count check.
+    public static func isMultiFrameAnimatedImage(at url: URL) -> Bool {
+        let noSourceCache = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, noSourceCache) else { return false }
+        return CGImageSourceGetCount(source) > 1
+    }
+
+    private nonisolated static func effectivePixelCap(_ requested: Int?) -> Int {
+        guard let requested, requested > 0 else {
+            return defaultChatMaxPixelSize
+        }
+        return min(requested, 1600)
+    }
+
+    private nonisolated static func uncompressedByteCost(of cgImage: CGImage) -> Int {
+        max(cgImage.bytesPerRow * cgImage.height, cgImage.width * cgImage.height * 4, 1024)
+    }
+
+    private nonisolated static func cacheKey(for url: URL, maxPixelSize: Int) -> String {
+        "url-\(url.path)-\(maxPixelSize)"
+    }
 }
