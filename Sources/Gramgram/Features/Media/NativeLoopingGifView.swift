@@ -441,5 +441,82 @@ fileprivate final class LoopingAnimationHostNSView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        imageLayer.frame = bounds
+        playerLayer.frame = bounds
+        CATransaction.commit()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let token = windowOcclusionObserver {
+            NotificationCenter.default.removeObserver(token)
+            windowOcclusionObserver = nil
+        }
+        if let window {
+            windowOcclusionObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.syncPlaybackRunningState()
+                }
+            }
+        } else {
+            releaseAVPlayerResources()
+            stopGifAnimationOnly()
+        }
+        syncPlaybackRunningState()
+    }
+
+    func configure(
+        url: URL?,
+        fallbackThumbnailURL: URL?,
+        minithumbnailData: Data?,
+        contentMode: ContentMode,
+        isTransparentSticker: Bool,
+        isPlaying: Bool,
+        isHovered: Bool
+    ) {
+        let gravity: CALayerContentsGravity = contentMode == .fill ? .resizeAspectFill : .resizeAspect
+        let videoGravity: AVLayerVideoGravity = contentMode == .fill ? .resizeAspectFill : .resizeAspect
+        if imageLayer.contentsGravity != gravity {
+            imageLayer.contentsGravity = gravity
+        }
+        if playerLayer.videoGravity != videoGravity {
+            playerLayer.videoGravity = videoGravity
+        }
+
+        let hoveredRisingEdge = isHovered && !wasHovered
+        wasHovered = isHovered
+        if hoveredRisingEdge && evictedByPool {
+            evictedByPool = false
+        }
+        if !isPlaying {
+            evictedByPool = false
+        }
+        wantsPlaying = isPlaying
+
+        if currentURL != url || currentFallbackURL != fallbackThumbnailURL {
+            currentURL = url
+            currentFallbackURL = fallbackThumbnailURL
+            currentMiniData = minithumbnailData
+            currentIsTransparentSticker = isTransparentSticker
+            evictedByPool = false
+            loadMediaSource(
+                url: url,
+                fallbackThumbnailURL: fallbackThumbnailURL,
+                minithumbnailData: minithumbnailData,
+                isTransparentSticker: isTransparentSticker
+            )
+        } else {
+            syncPlaybackRunningState()
+        }
+    }
+
 
 }
