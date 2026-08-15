@@ -44,5 +44,47 @@ public final class MediaPlayerPool {
         activeLeases.append(Lease(id: targetID, host: host))
     }
 
+    fileprivate func releaseLease(for host: LoopingAnimationHostNSView) {
+        let targetID = ObjectIdentifier(host)
+        activeLeases.removeAll { $0.id == targetID || $0.host == nil }
+    }
+
+    public func suspendAll() {
+        let current = activeLeases
+        activeLeases.removeAll()
+        for entry in current {
+            entry.host?.suspendFromPoolEviction()
+        }
+    }
+
+    private func pruneDeallocated() {
+        activeLeases.removeAll { $0.host == nil }
+    }
+}
+
+/// Hardware-accelerated, zero-idle-CPU silent looping animation player for Telegram MP4 animations (`messageAnimation`),
+/// `@gif` inline query previews, animated `.gif` / `.webp` files, and video stickers.
+///
+/// Governed by `MediaPlayerPool.shared` (max 4 simultaneous `AVQueuePlayer`s) and tears down `AVPlayerItem` +
+/// `IOSurface` buffers immediately in `.onDisappear` (`player.pause(); player.replaceCurrentItem(with: nil)`).
+public struct NativeLoopingGifView: View {
+    public let localFileURL: URL?
+    public let remoteStreamURL: URL?
+    public let minithumbnailData: Data?
+    public let fallbackThumbnailURL: URL?
+    public var primarySlot: FileTransferSlot? = nil
+    public var secondarySlot: FileTransferSlot? = nil
+    public let contentMode: ContentMode
+    public let isTransparentSticker: Bool
+    public let isPaused: Bool
+    public let showsGifBadge: Bool
+    public let hasSpoiler: Bool
+    public let intrinsicPixelSize: CGSize?
+    public let maxBubbleWidth: CGFloat
+    public let maxBubbleHeight: CGFloat
+    public let cornerRadius: CGFloat
+    public let onRequestDownload: (() -> Void)?
+
+    @State private var isVisibleOnScreen = false
 
 }
