@@ -290,5 +290,45 @@ public struct NativeLoopingGifView: View {
     }
 
     @ViewBuilder
+    private var placeholderBackdrop: some View {
+        let thumbURL = resolvedFallbackThumbnailURL
+        let warmImage = asyncBackdropImage
+            ?? MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 320)
+            ?? MinithumbnailImageDecoder.cachedDataImage(minithumbnailData)
 
+        if let warmImage {
+            Image(nsImage: warmImage)
+                .resizable()
+                .aspectRatio(contentMode: contentMode)
+                .blur(radius: thumbURL == nil ? 10 : 0)
+        } else {
+            GramgramPalette.controlBackground
+        }
+    }
 }
+
+// MARK: - Lightweight Disk Cache for Remote `.gif` Inline Previews
+
+private enum RemoteGifDiskCache {
+    static func fetchIfNeeded(remoteURL: URL) async -> URL? {
+        let digest = SHA256.hash(data: Data(remoteURL.absoluteString.utf8))
+        let hex = digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GramgramRemoteGifCache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let target = dir.appendingPathComponent("\(hex).gif")
+        if FileManager.default.fileExists(atPath: target.path) {
+            return target
+        }
+        guard let (data, response) = try? await URLSession.shared.data(from: remoteURL),
+              let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              !data.isEmpty
+        else {
+            return nil
+        }
+        try? data.write(to: target, options: .atomic)
+        return target
+    }
+}
+
