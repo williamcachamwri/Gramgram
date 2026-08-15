@@ -518,5 +518,125 @@ fileprivate final class LoopingAnimationHostNSView: NSView {
         }
     }
 
+    func suspendFromPoolEviction() {
+        evictedByPool = true
+        releaseAVPlayerResources()
+    }
+
+    private func loadMediaSource(
+        url: URL?,
+        fallbackThumbnailURL: URL?,
+        minithumbnailData: Data?,
+        isTransparentSticker: Bool
+    ) {
+        stopCurrentSourceOnly()
+
+        if let cachedThumb = MinithumbnailImageDecoder.cachedImage(at: fallbackThumbnailURL, maxPixelSize: 320)
+            ?? MinithumbnailImageDecoder.cachedDataImage(minithumbnailData)
+        {
+            imageLayer.isHidden = false
+            imageLayer.contents = cachedThumb.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        } else if isTransparentSticker {
+            imageLayer.contents = nil
+        }
+
+        guard let url else {
+            activeBackend = .none
+            assetLoadTask = Task { [weak self] in
+                var fallback = await MinithumbnailImageDecoder.decodeAsync(at: fallbackThumbnailURL, maxPixelSize: 320)
+                if fallback == nil {
+                    fallback = await MinithumbnailImageDecoder.decodeDataAsync(minithumbnailData)
+                }
+                guard !Task.isCancelled, let fallback else { return }
+                await MainActor.run {
+                    guard let self, self.currentURL == nil else { return }
+                    self.imageLayer.isHidden = false
+                    self.imageLayer.contents = fallback.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                }
+            }
+            return
+        }
+
+        if url.isFileURL {
+            let ext = url.pathExtension.lowercased()
+            let isRasterContainer = (ext == "gif" || ext == "webp" || ext == "png" || ext == "jpg" || ext == "jpeg")
+            if isRasterContainer {
+                assetLoadTask = Task { [weak self] in
+                    let isAnimated = await MinithumbnailImageDecoder.isMultiFrameAnimatedImageAsync(at: url)
+                    let firstFrame = await MinithumbnailImageDecoder.decodeAsync(at: url, maxPixelSize: 360)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard let self, self.currentURL == url else { return }
+                        self.playerLayer.isHidden = true
+                        if let firstFrame {
+                            self.imageLayer.isHidden = false
+                            self.imageLayer.contents = firstFrame.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                        }
+                        if isAnimated {
+                            self.activeBackend = .cgImageAnimation
+                            self.syncPlaybackRunningState()
+                        } else {
+                            self.legacyGifImageView.isHidden = true
+                            self.activeBackend = .staticFrame
+                        }
+                    }
+                }
+                return
+            }
+        }
+
+        // Video/MP4/WebM path: decode lightweight poster first, then let `MediaPlayerPool` govern live `AVQueuePlayer`
+        assetLoadTask = Task { [weak self] in
+            var poster = await MinithumbnailImageDecoder.decodeAsync(at: fallbackThumbnailURL, maxPixelSize: 320)
+            if poster == nil {
+                poster = await MinithumbnailImageDecoder.decodeDataAsync(minithumbnailData)
+            }
+            let asset = AVURLAsset(url: url)
+            let isPlayable = (try? await asset.load(.isPlayable)) ?? false
+            guard !Task.isCancelled else { return }
+
+            if isPlayable {
+                await MainActor.run {
+                    guard let self, self.currentURL == url else { return }
+                    if let poster {
+                        self.imageLayer.isHidden = false
+                        self.imageLayer.contents = poster.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                    }
+                    self.activeBackend = .avVideoCandidate
+                    self.syncPlaybackRunningState()
+                }
+                return
+            }
+
+            let isAnimatedRaster = url.isFileURL
+                ? await MinithumbnailImageDecoder.isMultiFrameAnimatedImageAsync(at: url)
+                : false
+            let decodedStatic: NSImage? = if let mainDecoded = url.isFileURL
+                ? await MinithumbnailImageDecoder.decodeAsync(at: url, maxPixelSize: 360)
+                : nil
+            {
+                mainDecoded
+            } else {
+                poster
+            }
+            guard !Task.isCancelled else { return }
+
+            await MainActor.run {
+                guard let self, self.currentURL == url else { return }
+                self.playerLayer.isHidden = true
+                if let decodedStatic {
+                    self.imageLayer.isHidden = false
+                    self.imageLayer.contents = decodedStatic.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                }
+                if isAnimatedRaster {
+                    self.activeBackend = .cgImageAnimation
+                    self.syncPlaybackRunningState()
+                } else {
+                    self.activeBackend = .staticFrame
+                }
+            }
+        }
+    }
+
 
 }
