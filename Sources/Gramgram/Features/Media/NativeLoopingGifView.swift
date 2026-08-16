@@ -749,5 +749,24 @@ fileprivate final class LoopingAnimationHostNSView: NSView {
         }
     }
 
+    private func stopCurrentSourceOnly() {
+        assetLoadTask?.cancel()
+        assetLoadTask = nil
 
+        stopGifAnimationOnly()
+        legacyGifImageView.image = nil
+        legacyGifImageView.isHidden = true
+
+        releaseAVPlayerResources()
+        activeBackend = .none
+    }
+
+    func tearDownAllPlayback() {
+        if let token = windowOcclusionObserver {
+            NotificationCenter.default.removeObserver(token)
+            windowOcclusionObserver = nil
+        }
+        stopCurrentSourceOnly()
+        imageLayer.contents = nil
+    }
 }
