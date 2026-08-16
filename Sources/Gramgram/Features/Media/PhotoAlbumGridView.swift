@@ -1,0 +1,93 @@
+import AppKit
+import SwiftUI
+
+/// Sides of a grouped media mosaic touched by an individual cell (`tdesktop` `RectPart` port).
+public struct AlbumCellSides: OptionSet, Hashable, Sendable {
+    public let rawValue: UInt8
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
+
+    public static let top = AlbumCellSides(rawValue: 1 << 0)
+    public static let bottom = AlbumCellSides(rawValue: 1 << 1)
+    public static let left = AlbumCellSides(rawValue: 1 << 2)
+    public static let right = AlbumCellSides(rawValue: 1 << 3)
+}
+
+/// Computed cell frame and edge flags produced by `TDesktopGroupedMediaLayouter`.
+public struct TDesktopAlbumCellPlacement: Equatable, Sendable {
+    public let index: Int
+    public let frame: CGRect
+    public let sides: AlbumCellSides
+}
+
+/// Complete mosaic geometry returned by `TDesktopGroupedMediaLayouter.layout(...)`.
+public struct TDesktopGroupLayoutResult: Equatable, Sendable {
+    public let totalSize: CGSize
+    public let placements: [TDesktopAlbumCellPlacement]
+}
+
+/// Faithful 1:1 Swift 6 port of `tdesktop/Telegram/SourceFiles/ui/grouped_layout.cpp` (`Ui::Layouter` + `Ui::ComplexLayouter`).
+///
+/// Classifies each item's real aspect ratio (`'w'` > 1.2, `'n'` < 0.8, `'q'` square-ish) and computes exact
+/// mosaic placements for 1..10 photos/videos (`FourLeftAndOther` portrait hero left + 3 stacked right, `FourTopAndOther`,
+/// `ThreeLeftAndOther`, `ThreeTopAndOther`, `TwoTopBottom`/`LeftRight`, and multi-row `ComplexLayouter` for 5..10 items).
+public enum TDesktopGroupedMediaLayouter {
+    private static func sRound(_ value: Double) -> Int {
+        Int(value.rounded())
+    }
+
+    public static func layout(
+        sizes: [CGSize],
+        maxWidth: CGFloat,
+        minWidth: CGFloat = 68,
+        spacing: CGFloat = 2,
+        fillsMaxWidth: Bool = true
+    ) -> TDesktopGroupLayoutResult {
+        guard !sizes.isEmpty else {
+            return TDesktopGroupLayoutResult(totalSize: .zero, placements: [])
+        }
+
+        let maxW = max(120, Int(maxWidth.rounded()))
+        let minW = max(36, min(Int(minWidth.rounded()), maxW / 3))
+        let gap = max(1, Int(spacing.rounded()))
+
+        let raw = Layouter(sizes: sizes, maxWidth: maxW, minWidth: minW, spacing: gap).layout()
+        guard !raw.isEmpty else {
+            return TDesktopGroupLayoutResult(totalSize: .zero, placements: [])
+        }
+
+        let naturalWidth = raw.map { $0.frame.maxX }.max() ?? CGFloat(maxW)
+        let naturalHeight = raw.map { $0.frame.maxY }.max() ?? CGFloat(maxW)
+
+        if !fillsMaxWidth || naturalWidth <= 0 || abs(naturalWidth - CGFloat(maxW)) <= 0.5 {
+            return TDesktopGroupLayoutResult(
+                totalSize: CGSize(width: naturalWidth, height: naturalHeight),
+                placements: raw
+            )
+        }
+
+        // Normalize horizontally to span 100.0% of `maxWidth` edge-to-edge (zero side void on captioned cards)
+        let targetW = CGFloat(maxW)
+        let scaleX = targetW / naturalWidth
+        let scaleY: CGFloat = scaleX > 1.0 ? min(scaleX, 1.16) : 1.0
+        let targetH = round(naturalHeight * scaleY)
+
+        let normalized: [TDesktopAlbumCellPlacement] = raw.map { item in
+            let x = item.sides.contains(.left) ? 0 : round(item.frame.minX * scaleX)
+            let maxX = item.sides.contains(.right) ? targetW : round(item.frame.maxX * scaleX)
+            let y = item.sides.contains(.top) ? 0 : round(item.frame.minY * scaleY)
+            let maxY = item.sides.contains(.bottom) ? targetH : round(item.frame.maxY * scaleY)
+            return TDesktopAlbumCellPlacement(
+                index: item.index,
+                frame: CGRect(x: x, y: y, width: max(1, maxX - x), height: max(1, maxY - y)),
+                sides: item.sides
+            )
+        }
+
+        return TDesktopGroupLayoutResult(
+            totalSize: CGSize(width: targetW, height: targetH),
+            placements: normalized
+        )
+    }
+
+
+}
