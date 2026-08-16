@@ -638,5 +638,50 @@ fileprivate final class LoopingAnimationHostNSView: NSView {
         }
     }
 
+    private func ensureAVQueueLooperStarted() {
+        guard let url = currentURL else { return }
+        MediaPlayerPool.shared.acquireLease(for: self)
+
+        if let existing = queuePlayer {
+            playerLayer.isHidden = false
+            if existing.timeControlStatus != .playing {
+                existing.play()
+            }
+            return
+        }
+
+        let asset = AVURLAsset(url: url)
+        let templateItem = AVPlayerItem(asset: asset)
+        templateItem.preferredForwardBufferDuration = 2.0
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        player.allowsExternalPlayback = false
+        player.automaticallyWaitsToMinimizeStalling = true
+
+        let looper = AVPlayerLooper(player: player, templateItem: templateItem)
+        self.queuePlayer = player
+        self.playerLooper = looper
+        self.playerLayer.player = player
+        self.playerLayer.isHidden = false
+        self.legacyGifImageView.isHidden = true
+        player.play()
+    }
+
+    private func releaseAVPlayerResources() {
+        MediaPlayerPool.shared.releaseLease(for: self)
+        playerLooper?.disableLooping()
+        playerLooper = nil
+
+        if let player = queuePlayer {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            player.removeAllItems()
+        }
+        queuePlayer = nil
+        playerLayer.player = nil
+        playerLayer.isHidden = true
+    }
+
 
 }
