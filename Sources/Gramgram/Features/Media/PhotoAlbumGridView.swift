@@ -89,5 +89,61 @@ public enum TDesktopGroupedMediaLayouter {
         )
     }
 
+    // MARK: - `Ui::Layouter` (1..4 Items)
 
+    private struct Layouter {
+        let sizes: [CGSize]
+        let ratios: [Double]
+        let proportions: [Character]
+        let count: Int
+        let maxWidth: Int
+        let maxHeight: Int
+        let minWidth: Int
+        let spacing: Int
+        let averageRatio: Double
+        let maxSizeRatio: Double
+
+        init(sizes: [CGSize], maxWidth: Int, minWidth: Int, spacing: Int) {
+            self.sizes = sizes
+            let computedRatios: [Double] = sizes.map { sz in
+                let w = max(1.0, Double(sz.width))
+                let h = max(1.0, Double(sz.height))
+                return min(max(w / h, 0.25), 4.0)
+            }
+            self.ratios = computedRatios
+            self.proportions = computedRatios.map { r in
+                if r > 1.2 { return "w" }
+                if r < 0.8 { return "n" }
+                return "q"
+            }
+            self.count = computedRatios.count
+            self.maxWidth = maxWidth
+            self.maxHeight = maxWidth
+            self.minWidth = minWidth
+            self.spacing = spacing
+            self.averageRatio = (1.0 + computedRatios.reduce(0.0, +)) / Double(max(1, computedRatios.count))
+            self.maxSizeRatio = Double(maxWidth) / Double(max(1, maxWidth))
+        }
+
+        func layout() -> [TDesktopAlbumCellPlacement] {
+            if count == 0 { return [] }
+            if count == 1 { return layoutOne() }
+
+            if count >= 5 || ratios.contains(where: { $0 > 2.0 }) {
+                return ComplexLayouter(
+                    ratios: ratios,
+                    averageRatio: averageRatio,
+                    maxWidth: maxWidth,
+                    minWidth: minWidth,
+                    spacing: spacing
+                ).layout()
+            }
+
+            if count == 2 { return layoutTwo() }
+            if count == 3 { return layoutThree() }
+            return layoutFour()
+        }
+
+
+}
 }
