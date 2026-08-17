@@ -237,6 +237,55 @@ public enum TDesktopGroupedMediaLayouter {
             ]
         }
 
+        private func layoutThree() -> [TDesktopAlbumCellPlacement] {
+            if proportions[0] == "n" {
+                return layoutThreeLeftAndOther()
+            }
+            return layoutThreeTopAndOther()
+        }
+
+        private func layoutThreeLeftAndOther() -> [TDesktopAlbumCellPlacement] {
+            let firstHeight = maxHeight
+            let thirdHeight = max(
+                minWidth / 2,
+                sRound(
+                    min(
+                        Double(maxHeight - spacing) / 2.0,
+                        (ratios[1] * Double(maxWidth - spacing)) / (ratios[2] + ratios[1])
+                    )
+                )
+            )
+            let secondHeight = max(minWidth / 2, firstHeight - thirdHeight - spacing)
+            let rightWidth = max(
+                minWidth,
+                sRound(
+                    min(
+                        Double(maxWidth - spacing) / 2.0,
+                        min(Double(thirdHeight) * ratios[2], Double(secondHeight) * ratios[1])
+                    )
+                )
+            )
+            let leftWidth = max(minWidth, min(sRound(Double(firstHeight) * ratios[0]), maxWidth - spacing - rightWidth))
+
+            return [
+                TDesktopAlbumCellPlacement(
+                    index: 0,
+                    frame: CGRect(x: 0, y: 0, width: leftWidth, height: firstHeight),
+                    sides: [.top, .left, .bottom]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 1,
+                    frame: CGRect(x: leftWidth + spacing, y: 0, width: rightWidth, height: secondHeight),
+                    sides: [.top, .right]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 2,
+                    frame: CGRect(x: leftWidth + spacing, y: secondHeight + spacing, width: rightWidth, height: thirdHeight),
+                    sides: [.bottom, .right]
+                )
+            ]
+        }
+
 
 }
 }
