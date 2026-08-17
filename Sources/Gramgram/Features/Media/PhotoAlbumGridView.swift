@@ -442,6 +442,131 @@ public enum TDesktopGroupedMediaLayouter {
             self.averageRatio = averageRatio
         }
 
+        private func multiHeight(offset: Int, lineCount: Int) -> Double {
+            let sum = ratios[offset..<(offset + lineCount)].reduce(0.0, +)
+            return Double(maxWidth - (lineCount - 1) * spacing) / max(0.1, sum)
+        }
 
+        func layout() -> [TDesktopAlbumCellPlacement] {
+            var attempts: [Attempt] = []
+
+            func pushAttempt(_ lineCounts: [Int]) {
+                var heights: [Double] = []
+                heights.reserveCapacity(lineCounts.count)
+                var offset = 0
+                for c in lineCounts {
+                    heights.append(multiHeight(offset: offset, lineCount: c))
+                    offset += c
+                }
+                attempts.append(Attempt(lineCounts: lineCounts, heights: heights))
+            }
+
+            if count >= 2 {
+                for first in 1..<count {
+                    let second = count - first
+                    if first <= 3 && second <= 3 {
+                        pushAttempt([first, second])
+                    }
+                }
+            }
+            if count >= 3 {
+                let maxSecond = (averageRatio < 0.85) ? 4 : 3
+                for first in 1..<(count - 1) {
+                    for second in 1..<(count - first) {
+                        let third = count - first - second
+                        if first <= 3 && second <= maxSecond && third <= 3 {
+                            pushAttempt([first, second, third])
+                        }
+                    }
+                }
+            }
+            if count >= 4 {
+                for first in 1..<(count - 2) {
+                    for second in 1..<(count - first - 1) {
+                        for third in 1..<(count - first - second) {
+                            let fourth = count - first - second - third
+                            if first <= 3 && second <= 3 && third <= 3 && fourth <= 3 {
+                                pushAttempt([first, second, third, fourth])
+                            }
+                        }
+                    }
+                }
+            }
+
+            if attempts.isEmpty {
+                // Fallback chunking into rows of 3 for >10 items
+                var fallbackCounts: [Int] = []
+                var rem = count
+                while rem > 0 {
+                    let take = min(3, rem)
+                    fallbackCounts.append(take)
+                    rem -= take
+                }
+                pushAttempt(fallbackCounts)
+            }
+
+            var optimal = attempts[0]
+            var optimalDiff = Double.greatestFiniteMagnitude
+
+            for attempt in attempts {
+                let lineCount = attempt.lineCounts.count
+                let totalHeight = attempt.heights.reduce(0.0, +) + Double(spacing * (lineCount - 1))
+                let minLineHeight = attempt.heights.min() ?? 0
+                let bad1 = (minLineHeight < Double(minWidth)) ? 1.5 : 1.0
+                var bad2 = 1.0
+                for line in 1..<lineCount where attempt.lineCounts[line - 1] > attempt.lineCounts[line] {
+                    bad2 = 1.5
+                    break
+                }
+                let diff = abs(totalHeight - Double(maxHeight)) * bad1 * bad2
+                if diff < optimalDiff {
+                    optimalDiff = diff
+                    optimal = attempt
+                }
+            }
+
+            var placements: [TDesktopAlbumCellPlacement] = []
+            placements.reserveCapacity(count)
+            let rowCount = optimal.lineCounts.count
+            var index = 0
+            var y = 0
+
+            for row in 0..<rowCount {
+                let colCount = optimal.lineCounts[row]
+                let lineHeight = optimal.heights[row]
+                let height = max(minWidth / 2, sRound(lineHeight))
+                var x = 0
+
+                for col in 0..<colCount {
+                    var sides: AlbumCellSides = []
+                    if row == 0 { sides.insert(.top) }
+                    if row == rowCount - 1 { sides.insert(.bottom) }
+                    if col == 0 { sides.insert(.left) }
+                    if col == colCount - 1 { sides.insert(.right) }
+
+                    let ratio = ratios[index]
+                    let width = (col == colCount - 1)
+                        ? max(1, maxWidth - x)
+                        : max(1, sRound(ratio * lineHeight))
+
+                    placements.append(
+                        TDesktopAlbumCellPlacement(
+                            index: index,
+                            frame: CGRect(x: x, y: y, width: width, height: height),
+                            sides: sides
+                        )
+                    )
+                    x += width + spacing
+                    index += 1
+                }
+                y += height + spacing
+            }
+
+            return placements
+        }
+    }
 }
-}
+
+/// Grouped Telegram media album mosaic (`mediaAlbumId`) powered by `TDesktopGroupedMediaLayouter`,
+/// supporting 2..10 proportional photos/videos/GIFs, live leaf-level `FileTransferSlot` updates,
+/// selective `UnevenRoundedRectangle` outer corner rounding, and Lightbox gallery navigation on click.
