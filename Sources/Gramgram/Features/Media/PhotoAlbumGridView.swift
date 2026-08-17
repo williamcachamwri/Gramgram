@@ -328,6 +328,50 @@ public enum TDesktopGroupedMediaLayouter {
             return layoutFourLeftAndOther()
         }
 
+        private func layoutFourTopAndOther() -> [TDesktopAlbumCellPlacement] {
+            let w = maxWidth
+            let h0 = max(
+                minWidth,
+                sRound(min(Double(w) / ratios[0], Double(maxHeight - spacing) * 0.66))
+            )
+            let h = max(
+                minWidth / 2,
+                sRound(Double(maxWidth - 2 * spacing) / (ratios[1] + ratios[2] + ratios[3]))
+            )
+            let w0 = max(
+                minWidth,
+                sRound(min(Double(maxWidth - 2 * spacing) * 0.4, Double(h) * ratios[1]))
+            )
+            let w2 = sRound(
+                max(max(Double(minWidth), Double(maxWidth - 2 * spacing) * 0.33), Double(h) * ratios[3])
+            )
+            let w1 = max(minWidth / 2, w - w0 - w2 - 2 * spacing)
+            let h1 = max(minWidth / 2, min(maxHeight - h0 - spacing, h))
+
+            return [
+                TDesktopAlbumCellPlacement(
+                    index: 0,
+                    frame: CGRect(x: 0, y: 0, width: w, height: h0),
+                    sides: [.left, .top, .right]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 1,
+                    frame: CGRect(x: 0, y: h0 + spacing, width: w0, height: h1),
+                    sides: [.bottom, .left]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 2,
+                    frame: CGRect(x: w0 + spacing, y: h0 + spacing, width: w1, height: h1),
+                    sides: [.bottom]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 3,
+                    frame: CGRect(x: w0 + spacing + w1 + spacing, y: h0 + spacing, width: max(1, w - (w0 + spacing + w1 + spacing)), height: h1),
+                    sides: [.right, .bottom]
+                )
+            ]
+        }
+
 
 }
 }
