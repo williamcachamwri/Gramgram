@@ -144,6 +144,52 @@ public enum TDesktopGroupedMediaLayouter {
             return layoutFour()
         }
 
+        private func layoutOne() -> [TDesktopAlbumCellPlacement] {
+            let width = maxWidth
+            let rawH = Double(width) / ratios[0]
+            let height = min(max(minWidth, sRound(rawH)), Int(Double(maxHeight) * 1.25))
+            return [
+                TDesktopAlbumCellPlacement(
+                    index: 0,
+                    frame: CGRect(x: 0, y: 0, width: width, height: height),
+                    sides: [.left, .top, .right, .bottom]
+                )
+            ]
+        }
+
+        private func layoutTwo() -> [TDesktopAlbumCellPlacement] {
+            let propStr = String(proportions)
+            if propStr == "ww",
+               averageRatio > 1.4 * maxSizeRatio,
+               (ratios[1] - ratios[0]) < 0.2
+            {
+                return layoutTwoTopBottom()
+            } else if propStr == "ww" || propStr == "qq" {
+                return layoutTwoLeftRightEqual()
+            }
+            return layoutTwoLeftRight()
+        }
+
+        private func layoutTwoTopBottom() -> [TDesktopAlbumCellPlacement] {
+            let width = maxWidth
+            let height = max(
+                minWidth,
+                sRound(min(Double(width) / ratios[0], min(Double(width) / ratios[1], Double(maxHeight - spacing) / 2.0)))
+            )
+            return [
+                TDesktopAlbumCellPlacement(
+                    index: 0,
+                    frame: CGRect(x: 0, y: 0, width: width, height: height),
+                    sides: [.left, .top, .right]
+                ),
+                TDesktopAlbumCellPlacement(
+                    index: 1,
+                    frame: CGRect(x: 0, y: height + spacing, width: width, height: height),
+                    sides: [.left, .bottom, .right]
+                )
+            ]
+        }
+
 
 }
 }
