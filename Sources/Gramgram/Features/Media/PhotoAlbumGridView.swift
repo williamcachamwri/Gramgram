@@ -688,5 +688,119 @@ public struct PhotoAlbumGridView: View {
     }
 
     @ViewBuilder
+    private func albumCell(
+        _ item: MediaLightboxItem,
+        frame: CGRect,
+        overflowBadge: Int
+    ) -> some View {
+        let slotPair = slotPairsByItemID[item.id]
+        let allSlots = items.compactMap { slotPairsByItemID[$0.id]?.primary }
 
+        ZStack {
+            switch item.kind {
+            case .animation:
+                var gifView = NativeLoopingGifView(
+                    localFileURL: item.localFileURL,
+                    minithumbnailData: item.minithumbnailData,
+                    contentMode: .fill,
+                    showsGifBadge: true,
+                    hasSpoiler: item.hasSpoiler,
+                    maxBubbleWidth: frame.width,
+                    maxBubbleHeight: frame.height,
+                    onRequestDownload: {
+                        if let thumbID = item.thumbnailFileID {
+                            onRequestDownload?(thumbID)
+                        }
+                        if let fileID = item.fileID {
+                            onRequestDownload?(fileID)
+                        }
+                    }
+                )
+                let _ = {
+                    gifView.primarySlot = slotPair?.primary
+                    gifView.secondarySlot = slotPair?.secondary
+                }()
+                gifView
+                    .frame(width: frame.width, height: frame.height)
+                    .clipped()
+
+            case .video:
+                AlbumVideoCellView(
+                    item: item,
+                    width: frame.width,
+                    height: frame.height,
+                    primarySlot: slotPair?.primary,
+                    secondarySlot: slotPair?.secondary,
+                    onRequestDownload: {
+                        if let thumbID = item.thumbnailFileID {
+                            onRequestDownload?(thumbID)
+                        } else if let fileID = item.fileID {
+                            onRequestDownload?(fileID)
+                        }
+                    },
+                    onOpenLightbox: {
+                        if let fileID = item.fileID {
+                            onRequestDownload?(fileID)
+                        }
+                        MediaLightboxController.shared.present(items: items, initialID: item.id, slots: allSlots)
+                    }
+                )
+
+            case .photo:
+                var photoView = ProgressivePhotoMediaView(
+                    itemID: item.id,
+                    fileID: item.fileID,
+                    localFileURL: item.localFileURL,
+                    minithumbnailData: item.minithumbnailData,
+                    pixelWidth: item.pixelWidth,
+                    pixelHeight: item.pixelHeight,
+                    hasSpoiler: item.hasSpoiler,
+                    caption: item.caption,
+                    senderName: item.senderName,
+                    timestamp: item.timestamp,
+                    maxBubbleWidth: frame.width,
+                    maxBubbleHeight: frame.height,
+                    fillsExactSize: CGSize(width: frame.width, height: frame.height),
+                    cornerRadius: 0,
+                    onRequestDownload: {
+                        if let thumbID = item.thumbnailFileID {
+                            onRequestDownload?(thumbID)
+                        }
+                        if let fileID = item.fileID {
+                            onRequestDownload?(fileID)
+                        }
+                    },
+                    onCustomSelect: {
+                        MediaLightboxController.shared.present(items: items, initialID: item.id, slots: allSlots)
+                    }
+                )
+                let _ = {
+                    photoView.primarySlot = slotPair?.primary
+                    photoView.secondarySlot = slotPair?.secondary
+                }()
+                photoView
+            }
+
+            if overflowBadge > 0 {
+                Color.black.opacity(0.48)
+                    .overlay {
+                        Text("+\(overflowBadge)")
+                            .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                    }
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(width: frame.width, height: frame.height)
+        .clipped()
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if item.kind == .video, let fileID = item.fileID {
+                onRequestDownload?(fileID)
+            }
+            MediaLightboxController.shared.present(items: items, initialID: item.id, slots: allSlots)
+        }
+    }
 }
+
+/// Compact video tile inside `PhotoAlbumGridView` rendering thumbnail + centered `play.fill` badge + `MM:SS` pill.
