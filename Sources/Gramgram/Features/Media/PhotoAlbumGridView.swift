@@ -570,3 +570,53 @@ public enum TDesktopGroupedMediaLayouter {
 /// Grouped Telegram media album mosaic (`mediaAlbumId`) powered by `TDesktopGroupedMediaLayouter`,
 /// supporting 2..10 proportional photos/videos/GIFs, live leaf-level `FileTransferSlot` updates,
 /// selective `UnevenRoundedRectangle` outer corner rounding, and Lightbox gallery navigation on click.
+public struct PhotoAlbumGridView: View {
+    public struct CellSlotPair {
+        public var primary: FileTransferSlot?
+        public var secondary: FileTransferSlot?
+        public init(primary: FileTransferSlot? = nil, secondary: FileTransferSlot? = nil) {
+            self.primary = primary
+            self.secondary = secondary
+        }
+    }
+
+    public let items: [MediaLightboxItem]
+    public let maxWidth: CGFloat
+    public var fillsMaxWidth: Bool
+    public var cornerRadii: MediaBubbleCornerRadii
+    public var slotPairsByItemID: [String: CellSlotPair] = [:]
+    public let onRequestDownload: ((Int32) -> Void)?
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init(
+        items: [MediaLightboxItem],
+        maxWidth: CGFloat = 368,
+        fillsMaxWidth: Bool = true,
+        cornerRadius: CGFloat = 18,
+        topLeadingRadius: CGFloat? = nil,
+        topTrailingRadius: CGFloat? = nil,
+        bottomLeadingRadius: CGFloat? = nil,
+        bottomTrailingRadius: CGFloat? = nil,
+        topCorners: CGFloat? = nil,
+        bottomCorners: CGFloat? = nil,
+        onRequestDownload: ((Int32) -> Void)? = nil
+    ) {
+        self.items = items
+        self.maxWidth = maxWidth
+        self.fillsMaxWidth = fillsMaxWidth
+        let tl = topLeadingRadius ?? topCorners ?? cornerRadius
+        let tr = topTrailingRadius ?? topCorners ?? cornerRadius
+        let bl = bottomLeadingRadius ?? bottomCorners ?? cornerRadius
+        let br = bottomTrailingRadius ?? bottomCorners ?? cornerRadius
+        self.cornerRadii = MediaBubbleCornerRadii(
+            topLeading: tl,
+            topTrailing: tr,
+            bottomLeading: bl,
+            bottomTrailing: br
+        )
+        self.onRequestDownload = onRequestDownload
+    }
+
+
+}
