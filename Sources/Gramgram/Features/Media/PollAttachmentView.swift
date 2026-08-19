@@ -100,5 +100,95 @@ public struct PollAttachmentView: View {
             : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08)
     }
 
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // 1. Clean typographic Question + Calm Subtitle (`history_view_poll.cpp`)
+            VStack(alignment: .leading, spacing: 2) {
+                FormattedTextView(
+                    content: poll.question,
+                    isOutgoingBubble: isOutgoing,
+                    baseFont: .system(size: 14, weight: .semibold),
+                    baseFontSize: 14,
+                    lineSpacing: 2
+                )
+
+                Text(calmSubtitle)
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundStyle(secondaryFg)
+            }
+
+            // 2. Options List (Clean Apple Rows Pre-Vote -> Sleek 4pt Bar Results Post-Vote)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(poll.options.enumerated()), id: \.element.id) { idx, option in
+                    if idx > 0 && !showsResults {
+                        Rectangle()
+                            .fill(dividerColor)
+                            .frame(height: 0.5)
+                            .padding(.leading, 28)
+                    }
+                    optionRow(option)
+                }
+            }
+
+            // 3. Quiz Explanation (Clean Left Accent Quote — Zero Box Clutter)
+            if showsResults, let explanation = poll.explanation, !explanation.text.isEmpty {
+                HStack(alignment: .top, spacing: 7) {
+                    Capsule()
+                        .fill(isOutgoing ? Color.white.opacity(0.85) : accentBlue)
+                        .frame(width: 2.5)
+
+                    FormattedTextView(
+                        content: explanation,
+                        isOutgoingBubble: isOutgoing,
+                        baseFont: .system(size: 12, weight: .regular),
+                        baseFontSize: 12,
+                        lineSpacing: 1.5
+                    )
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+            }
+
+            // 4. Multi-Select Submit Action (`tdesktop` bottom action separator) or Calm Voter Count Footer
+            if poll.allowsMultipleAnswers && !showsResults && !stagedMultiSelections.isEmpty {
+                VStack(spacing: 6) {
+                    Rectangle()
+                        .fill(dividerColor)
+                        .frame(height: 0.5)
+
+                    Button {
+                        let chosen = stagedMultiSelections.sorted()
+                        guard !chosen.isEmpty else { return }
+                        onSubmitVote(chosen)
+                    } label: {
+                        Text("Submit Vote")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isOutgoing ? .white : accentBlue)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 3)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                }
+            } else {
+                footerMetadataRow
+            }
+        }
+        .padding(.vertical, 2)
+        .frame(minWidth: 248, maxWidth: 312, alignment: .leading)
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.30, bounce: 0.06),
+            value: showsResults
+        )
+        .contextMenu {
+            if hasUserVoted && !poll.isClosed && !poll.isQuiz {
+                Button("Retract Vote", systemImage: "arrow.uturn.backward") {
+                    stagedMultiSelections.removeAll()
+                    onSubmitVote([])
+                }
+            }
+        }
+    }
+
 
 }
