@@ -190,5 +190,83 @@ public struct PollAttachmentView: View {
         }
     }
 
+    // MARK: - Option Row (Unvoted Choice vs Voted `36pt %` + `4pt` Progress Bar)
+
+    @ViewBuilder
+    private func optionRow(_ option: PollOptionItem) -> some View {
+        if showsResults {
+            votedResultRow(option)
+        } else {
+            unvotedInteractiveRow(option)
+        }
+    }
+
+    private func unvotedInteractiveRow(_ option: PollOptionItem) -> some View {
+        let isStaged = stagedMultiSelections.contains(option.index)
+        let isHovered = (hoveredOptionIndex == option.index)
+
+        return Button {
+            if poll.allowsMultipleAnswers {
+                if isStaged {
+                    stagedMultiSelections.remove(option.index)
+                } else {
+                    stagedMultiSelections.insert(option.index)
+                }
+            } else {
+                onSubmitVote([option.index])
+            }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                ZStack {
+                    if option.isBeingChosen {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else if poll.allowsMultipleAnswers && isStaged {
+                        Circle()
+                            .fill(isOutgoing ? Color.white : accentBlue)
+                            .frame(width: 18, height: 18)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(isOutgoing ? accentBlue : .white)
+                    } else {
+                        Circle()
+                            .strokeBorder(
+                                isOutgoing ? Color.white.opacity(0.68) : GramgramPalette.secondaryLabel.opacity(0.55),
+                                lineWidth: 1.5
+                            )
+                            .frame(width: 18, height: 18)
+                    }
+                }
+                .frame(width: 18, height: 18)
+                .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.bottom] - 3 }
+
+                FormattedTextView(
+                    content: option.text,
+                    isOutgoingBubble: isOutgoing,
+                    baseFont: .system(size: 13, weight: isStaged ? .medium : .regular),
+                    baseFontSize: 13,
+                    lineSpacing: 2
+                )
+
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 7)
+            .padding(.horizontal, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        isHovered
+                            ? (isOutgoing ? Color.white.opacity(0.12) : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045))
+                            : .clear
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            hoveredOptionIndex = hovering ? option.index : (hoveredOptionIndex == option.index ? nil : hoveredOptionIndex)
+        }
+    }
+
 
 }
