@@ -346,5 +346,33 @@ public struct PollAttachmentView: View {
         .padding(.vertical, 5)
     }
 
+    // MARK: - Calm Footer Row
 
+    private var footerMetadataRow: some View {
+        HStack(spacing: 8) {
+            let voterLabel = poll.totalVoterCount == 0
+                ? "No votes"
+                : "\(poll.totalVoterCount.formatted()) \(poll.totalVoterCount == 1 ? "vote" : "votes")"
+
+            Text(voterLabel)
+                .font(.system(size: 11.5, weight: .regular).monospacedDigit())
+                .contentTransition(.numericText())
+                .foregroundStyle(secondaryFg)
+
+            Spacer(minLength: 4)
+
+            if hasUserVoted && !poll.isClosed && !poll.isQuiz {
+                Button {
+                    stagedMultiSelections.removeAll()
+                    onSubmitVote([])
+                } label: {
+                    Text("Retract Vote")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(isOutgoing ? .white.opacity(0.92) : accentBlue)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 1)
+    }
 }
