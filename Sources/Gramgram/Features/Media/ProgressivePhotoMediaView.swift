@@ -91,5 +91,48 @@ public struct ProgressivePhotoMediaView: View {
     }
 
     /// Computes proportional single-photo/video bubble dimensions matching `tdesktop` & Apple Messages with 0% crop.
+    public static func fittedBubbleSize(
+        pixelWidth: Int,
+        pixelHeight: Int,
+        minWidth: CGFloat = 148,
+        maxWidth: CGFloat = 348,
+        maxHeight: CGFloat = 460,
+        fillsMaxWidth: Bool = false
+    ) -> CGSize {
+        let ratio = min(max(CGFloat(max(1, pixelWidth)) / CGFloat(max(1, pixelHeight)), 0.24), 3.6)
+        if fillsMaxWidth {
+            let width = maxWidth
+            let height = min(maxHeight, max(120, round(width / ratio)))
+            return CGSize(width: round(width), height: height)
+        }
+        var width = maxWidth
+        var height = width / ratio
+        if height > maxHeight {
+            height = maxHeight
+            width = max(minWidth, height * ratio)
+        }
+        return CGSize(width: round(width), height: round(height))
+    }
+
+    public func mediaCornerRadii(
+        topLeading: CGFloat,
+        topTrailing: CGFloat,
+        bottomLeading: CGFloat,
+        bottomTrailing: CGFloat
+    ) -> ProgressivePhotoMediaView {
+        var copy = self
+        copy.cornerRadii = MediaBubbleCornerRadii(
+            topLeading: topLeading,
+            topTrailing: topTrailing,
+            bottomLeading: bottomLeading,
+            bottomTrailing: bottomTrailing
+        )
+        return copy
+    }
+
+    public func mediaCornerRadii(top: CGFloat, bottom: CGFloat) -> ProgressivePhotoMediaView {
+        mediaCornerRadii(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom)
+    }
+
 
 }
