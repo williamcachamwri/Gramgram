@@ -52,5 +52,130 @@ public struct RoundVideoNoteView: View {
         self.onRequestDownload = onRequestDownload
     }
 
+    private var resolvedVideoURL: URL? {
+        localVideoURL ?? primarySlot?.localURL
+    }
+
+    private var resolvedThumbURL: URL? {
+        thumbnailURL ?? secondarySlot?.localURL
+    }
+
+    private var resolvedProgress: Double? {
+        if let downloadProgress { return downloadProgress }
+        if primarySlot?.state.isDownloadingActive == true {
+            return primarySlot?.state.progress
+        }
+        return nil
+    }
+
+    private var isReadyOnDisk: Bool {
+        resolvedVideoURL != nil
+    }
+
+    public var body: some View {
+        ZStack(alignment: .bottom) {
+            ZStack {
+                if isActiveUnmuted, let activePlayer {
+                    RoundActivePlayerLayerRepresentable(player: activePlayer)
+                        .frame(width: diameter, height: diameter)
+                        .clipShape(Circle())
+                } else {
+                    var previewGif = NativeLoopingGifView(
+                        localFileURL: resolvedVideoURL,
+                        minithumbnailData: minithumbnailData,
+                        fallbackThumbnailURL: resolvedThumbURL,
+                        contentMode: .fill,
+                        onRequestDownload: onRequestDownload
+                    )
+                    let _ = {
+                        previewGif.primarySlot = primarySlot
+                        previewGif.secondarySlot = secondarySlot
+                    }()
+                    previewGif
+                        .frame(width: diameter, height: diameter)
+                        .clipShape(Circle())
+                }
+
+                // Perimeter ring (consistent 3pt stroke width on track and progress)
+                Circle()
+                    .stroke(Color.primary.opacity(0.14), lineWidth: 3)
+                    .frame(width: diameter + 4, height: diameter + 4)
+
+                if isActiveUnmuted {
+                    Circle()
+                        .trim(from: 0, to: min(max(activeProgress, 0.02), 1.0))
+                        .stroke(
+                            GramgramPalette.iMessageBlue,
+                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: diameter + 4, height: diameter + 4)
+                } else if !isReadyOnDisk, let progress = resolvedProgress {
+                    Circle()
+                        .trim(from: 0, to: min(max(progress, 0.08), 0.98))
+                        .stroke(
+                            GramgramPalette.iMessageBlue,
+                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: diameter + 4, height: diameter + 4)
+                }
+            }
+            .contentShape(Circle())
+            .onTapGesture {
+                handleTap()
+            }
+
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Image(systemName: isActiveUnmuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(timeBadgeText)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .contentTransition(.numericText())
+                    if isUnviewed && !isActiveUnmuted {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .modifier(RoundBadgeGlassModifier(reduceTransparency: reduceTransparency))
+
+                if isActiveUnmuted {
+                    Button {
+                        activeSpeed = activeSpeed.next
+                        activePlayer?.rate = Float(activeSpeed.rawValue)
+                    } label: {
+                        Text(activeSpeed.badgeLabel)
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .modifier(RoundBadgeGlassModifier(reduceTransparency: reduceTransparency))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Video note speed \(activeSpeed.badgeLabel)")
+                }
+            }
+            .padding(.bottom, 12)
+        }
+        .frame(width: diameter + 8, height: diameter + 8)
+        .onDisappear {
+            stopActivePlayback()
+        }
+        .onChange(of: resolvedVideoURL) { _, newURL in
+            if pendingUnmuteAfterDownload, let newURL, FileManager.default.fileExists(atPath: newURL.path) {
+                pendingUnmuteAfterDownload = false
+                startActiveUnmutedPlayback(url: newURL)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Circular video message, \(durationSeconds) seconds")
+        .accessibilityAddTraits(.isButton)
+    }
+
 
 }
