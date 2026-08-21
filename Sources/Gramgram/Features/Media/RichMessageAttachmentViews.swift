@@ -423,3 +423,48 @@ public struct ChecklistAttachmentView: View {
     }
 }
 
+// MARK: - 4. 1:1 `tdesktop` `Iv::RichPage` Rich Message Card (`messageRichMessage` — Headings, Lists, Code, Quotes, Tables, Photos, Buttons)
+
+public struct RichMessageBlocksAttachmentView: View {
+    public let store: GramgramStore
+    public let message: ChatMessage
+    public let blocks: [InstantViewBlock]
+    public let isRTL: Bool
+    public let isFull: Bool
+    public let isOutgoing: Bool
+    public let onEntityAction: (FormattedEntityAction) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        blocks: [InstantViewBlock],
+        isRTL: Bool,
+        isFull: Bool,
+        isOutgoing: Bool,
+        onEntityAction: @escaping (FormattedEntityAction) -> Void
+    ) {
+        self.store = store
+        self.message = message
+        self.blocks = blocks
+        self.isRTL = isRTL
+        self.isFull = isFull
+        self.isOutgoing = isOutgoing
+        self.onEntityAction = onEntityAction
+    }
+
+    private var primaryFg: Color {
+        isOutgoing ? .white : GramgramPalette.primaryLabel
+    }
+
+    private var secondaryFg: Color {
+        isOutgoing ? .white.opacity(0.80) : GramgramPalette.secondaryLabel
+    }
+
+    private var accentFg: Color {
+        isOutgoing ? .white : GramgramPalette.iMessageBlue
+    }
+
+
+}
