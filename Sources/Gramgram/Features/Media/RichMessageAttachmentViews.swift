@@ -317,3 +317,109 @@ public struct TelegramGiftAttachmentView: View {
     }
 }
 
+// MARK: - 3. Interactive Telegram Checklist / Todo List Card (`messageChecklist`, `history_view_todo_list.cpp`)
+
+public struct ChecklistAttachmentView: View {
+    public let store: GramgramStore
+    public let chatId: Int64
+    public let messageId: Int64
+    public let checklist: ChecklistAttachment
+    public let isOutgoing: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var primaryFg: Color {
+        isOutgoing ? .white : GramgramPalette.primaryLabel
+    }
+
+    private var secondaryFg: Color {
+        isOutgoing ? .white.opacity(0.76) : GramgramPalette.secondaryLabel
+    }
+
+    private var dividerColor: Color {
+        isOutgoing ? Color.white.opacity(0.16) : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08)
+    }
+
+    public var body: some View {
+        let completedCount = checklist.items.filter(\.isCompleted).count
+        let canToggle = isOutgoing || checklist.othersCanMarkTasksAsDone
+
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                FormattedTextView(
+                    content: checklist.title,
+                    isOutgoingBubble: isOutgoing,
+                    baseFont: .system(size: 14, weight: .semibold),
+                    baseFontSize: 14,
+                    lineSpacing: 2
+                )
+
+                Text("\(completedCount) of \(checklist.items.count) completed")
+                    .font(.system(size: 11.5, weight: .regular).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(secondaryFg)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(checklist.items.enumerated()), id: \.element.id) { idx, item in
+                    if idx > 0 {
+                        Rectangle()
+                            .fill(dividerColor)
+                            .frame(height: 0.5)
+                            .padding(.leading, 28)
+                    }
+
+                    Button {
+                        guard canToggle else { return }
+                        Task {
+                            await store.toggleChecklistTask(
+                                chatId: chatId,
+                                messageId: messageId,
+                                taskId: item.id,
+                                isCompleted: item.isCompleted
+                            )
+                        }
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            ZStack {
+                                if item.isCompleted {
+                                    Circle()
+                                        .fill(isOutgoing ? Color.white : GramgramPalette.iMessageBlue)
+                                        .frame(width: 18, height: 18)
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(isOutgoing ? GramgramPalette.iMessageBlue : .white)
+                                } else {
+                                    Circle()
+                                        .strokeBorder(
+                                            isOutgoing ? Color.white.opacity(0.68) : GramgramPalette.secondaryLabel.opacity(0.55),
+                                            lineWidth: 1.5
+                                        )
+                                        .frame(width: 18, height: 18)
+                                }
+                            }
+                            .frame(width: 18, height: 18)
+                            .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.bottom] - 3 }
+
+                            Text(item.text.text)
+                                .font(.system(size: 13))
+                                .strikethrough(item.isCompleted)
+                                .foregroundStyle(item.isCompleted ? secondaryFg : primaryFg)
+                                .multilineTextAlignment(.leading)
+
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 6.5)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canToggle)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .frame(minWidth: 236, maxWidth: 300, alignment: .leading)
+    }
+}
+
