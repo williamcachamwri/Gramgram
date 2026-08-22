@@ -43,5 +43,89 @@ public struct StickerLoupePreviewView: View {
         thumbnailURL ?? secondarySlot?.localURL
     }
 
+    public var body: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            VStack(spacing: GramgramSpacing.sm) {
+                if !sticker.emoji.isEmpty {
+                    Text(sticker.emoji)
+                        .font(.system(size: 30))
+                        .padding(.horizontal, GramgramSpacing.md)
+                        .padding(.vertical, GramgramSpacing.xxs)
+                        .functionalGlass(in: Capsule(), variant: .regular)
+                }
 
+                ZStack {
+                    switch sticker.format {
+                    case .tgs:
+                        TgsAnimatedStickerView(
+                            tgsFileURL: resolvedMainURL,
+                            fallbackThumbnailURL: resolvedThumbURL,
+                            minithumbnailData: sticker.minithumbnail?.jpegData,
+                            emoji: sticker.emoji
+                        )
+                        .padding(GramgramSpacing.md)
+
+                    case .webm:
+                        WebmVideoStickerPlayerView(
+                            webmFileURL: localStickerURL,
+                            fallbackThumbnailURL: thumbnailURL,
+                            minithumbnailData: sticker.minithumbnail?.jpegData,
+                            emoji: sticker.emoji,
+                            primarySlot: primarySlot,
+                            secondarySlot: secondarySlot
+                        )
+                        .padding(GramgramSpacing.md)
+
+                    case .webp:
+                        var bubble = StickerBubbleView(
+                            sticker: sticker,
+                            localStickerURL: resolvedMainURL,
+                            thumbnailURL: resolvedThumbURL
+                        )
+                        let _ = {
+                            bubble.primarySlot = primarySlot
+                            bubble.secondarySlot = secondarySlot
+                        }()
+                        bubble
+                    }
+                }
+                .frame(width: 220, height: 220)
+                .functionalGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous), variant: .regular)
+
+                HStack(spacing: GramgramSpacing.xs) {
+                    if let onSendSticker {
+                        Button {
+                            onSendSticker()
+                            onDismiss()
+                        } label: {
+                            Label("Send", systemImage: "arrow.up.circle.fill")
+                                .font(GramgramTypography.controlLabel)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(GramgramPalette.iMessageBlue)
+                    }
+
+                    if sticker.setId != 0, let onOpenStickerPack {
+                        Button {
+                            onOpenStickerPack()
+                        } label: {
+                            Label("View Pack", systemImage: "sparkles.rectangle.stack")
+                                .font(GramgramTypography.controlLabel)
+                        }
+                        .buttonStyle(.glass)
+                    }
+
+                    Button("Close Preview", systemImage: "xmark") {
+                        onDismiss()
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .keyboardShortcut(.cancelAction)
+                }
+            }
+            .padding(GramgramSpacing.md)
+        }
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+    }
 }
