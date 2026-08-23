@@ -134,5 +134,88 @@ public struct StickerSetPreviewSheet: View {
         }
     }
 
+    // MARK: - Header & Floating Action Bar
+
+    private var sheetHeader: some View {
+        HStack(spacing: GramgramSpacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: GramgramSpacing.xs) {
+                    Text(stickerSet?.title ?? "Sticker Pack")
+                        .font(GramgramTypography.headerTitle)
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+
+                    if stickerSet?.isOfficial == true {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                }
+
+                if let pack = stickerSet {
+                    let total = max(pack.count, pack.stickers.count)
+                    Text("\(total) \(total == 1 ? "sticker" : "stickers") · Click to send · Right-click to preview")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            }
+
+            Spacer()
+
+            Button("Close Sticker Pack", systemImage: "xmark") {
+                closeSheet()
+            }
+            .labelStyle(.iconOnly)
+            .font(.system(size: 12, weight: .semibold))
+            .frame(width: 28, height: 28)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+        }
+        .padding(.horizontal, GramgramSpacing.md)
+        .padding(.vertical, GramgramSpacing.sm)
+    }
+
+    private func bottomInstallBar(for pack: StickerSetSummary) -> some View {
+        let installed = isCurrentlyInstalled
+        let count = max(pack.count, pack.stickers.count)
+
+        return GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack {
+                if installed {
+                    Button {
+                        togglePackInstallation(targetInstalled: false)
+                    } label: {
+                        Label(
+                            isTogglingInstall ? "Removing…" : "Remove Pack",
+                            systemImage: "trash"
+                        )
+                        .font(GramgramTypography.controlLabel)
+                        .padding(.horizontal, GramgramSpacing.md)
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(isTogglingInstall)
+                } else {
+                    Button {
+                        togglePackInstallation(targetInstalled: true)
+                    } label: {
+                        Label(
+                            isTogglingInstall ? "Adding…" : "Add \(count) Stickers",
+                            systemImage: "plus.circle.fill"
+                        )
+                        .font(GramgramTypography.controlLabel)
+                        .padding(.horizontal, GramgramSpacing.md)
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(GramgramPalette.iMessageBlue)
+                    .disabled(isTogglingInstall)
+                }
+            }
+            .padding(.vertical, GramgramSpacing.sm)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
 
 }
