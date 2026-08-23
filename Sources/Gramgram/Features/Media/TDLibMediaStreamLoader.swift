@@ -47,5 +47,54 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
     }
 
     /// Creates a streaming `AVPlayerItem` backed by `TDLibMediaStreamLoader` for instant video or MP3/M4A playback.
+    public func makeStreamingPlayerItem(
+        fileId: Int32,
+        expectedSize: Int64 = 0,
+        mimeType: String = "video/mp4",
+        fileName: String = ""
+    ) -> AVPlayerItem? {
+        guard fileId > 0 else { return nil }
+        var comps = URLComponents()
+        comps.scheme = Self.customScheme
+        comps.host = "file"
+        comps.path = "/\(fileId)"
+        let ext = (fileName as NSString).pathExtension.lowercased()
+        comps.queryItems = [
+            URLQueryItem(name: "size", value: String(max(0, expectedSize))),
+            URLQueryItem(name: "mime", value: mimeType),
+            URLQueryItem(name: "ext", value: ext)
+        ]
+        guard let url = comps.url else { return nil }
+
+        let asset = AVURLAsset(url: url)
+        asset.resourceLoader.setDelegate(self, queue: loaderQueue)
+        let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 4.0
+        item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
+        return item
+    }
+
+    // MARK: - AVAssetResourceLoaderDelegate
+
+    public func resourceLoader(
+        _ resourceLoader: AVAssetResourceLoader,
+        shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
+    ) -> Bool {
+        guard let url = loadingRequest.request.url,
+              url.scheme == Self.customScheme,
+              let fileId = Int32(url.lastPathComponent),
+              fileId > 0
+        else {
+            return false
+        }
+
+        var list = pendingRequestsByFileId[fileId] ?? []
+        list.append(loadingRequest)
+        pendingRequestsByFileId[fileId] = list
+        ensurePollTimerRunning()
+        serviceSingleRequest(loadingRequest, fileId: fileId, triggerDownloadIfNeeded: true)
+        return true
+    }
+
 
 }
