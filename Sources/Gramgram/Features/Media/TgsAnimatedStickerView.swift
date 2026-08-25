@@ -166,5 +166,54 @@ public struct TgsAnimatedStickerView: View {
         }
     }
 
+    private func claimBudgetSlot() {
+        let relay = evictionRelay
+        relay.isEvicted = false
+        StickerAnimationBudget.shared.requestSlot(tokenID: budgetToken) { [weak relay] in
+            relay?.isEvicted = true
+        }
+    }
+}
 
+// MARK: - Off-MainActor `zlib` `.tgs` Decompressor + `LottieAnimation` Parser
+
+public enum TgsGzipDecoder {
+    /// Decompresses a `.tgs` archive and decodes `LottieAnimation` completely off `@MainActor`,
+    /// checking `Task.isCancelled` so fast flick-scrolling discards offscreen work immediately.
+    @concurrent
+    public static func decodeLottieAnimationAsync(at url: URL) async -> LottieAnimation? {
+        let key = url.path
+        if let hit = LottieAnimationMemoryCache.shared.animation(forKey: key) {
+            return hit
+        }
+        guard !Task.isCancelled,
+              FileManager.default.fileExists(atPath: key),
+              let compressed = try? Data(contentsOf: url),
+              !compressed.isEmpty
+        else {
+            return nil
+        }
+
+        guard !Task.isCancelled else { return nil }
+        let jsonData: Data
+        if compressed.first == UInt8(ascii: "{") {
+            jsonData = compressed
+        } else {
+            guard let decompressed = gunzipData(compressed, maxOutputBytes: 3 * 1024 * 1024) else {
+                return nil
+            }
+            jsonData = decompressed
+        }
+
+        guard !Task.isCancelled,
+              let animation = try? LottieAnimation.from(data: jsonData)
+        else {
+            return nil
+        }
+        LottieAnimationMemoryCache.shared.store(animation, forKey: key)
+        return animation
+    }
+
+
+}
 }
