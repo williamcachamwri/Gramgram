@@ -214,6 +214,46 @@ public enum TgsGzipDecoder {
         return animation
     }
 
+    private nonisolated static func gunzipData(_ data: Data, maxOutputBytes: Int) -> Data? {
+        guard data.count >= 18 else { return nil }
+        var stream = z_stream()
+        let initStatus = inflateInit2_(&stream, 16 + MAX_WBITS, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
+        guard initStatus == Z_OK else { return nil }
+        defer { inflateEnd(&stream) }
 
-}
+        let chunkSize = 32_768
+        var output = Data(capacity: min(data.count * 5, 512 * 1024))
+        var buffer = [UInt8](repeating: 0, count: chunkSize)
+
+        let status: Int32 = data.withUnsafeBytes { rawInput -> Int32 in
+            guard let basePtr = rawInput.bindMemory(to: Bytef.self).baseAddress else { return Z_DATA_ERROR }
+            stream.next_in = UnsafeMutablePointer<Bytef>(mutating: basePtr)
+            stream.avail_in = uInt(data.count)
+
+            repeat {
+                let stepStatus: Int32 = buffer.withUnsafeMutableBufferPointer { bufPtr in
+                    stream.next_out = bufPtr.baseAddress
+                    stream.avail_out = uInt(chunkSize)
+                    return inflate(&stream, Z_NO_FLUSH)
+                }
+                let produced = chunkSize - Int(stream.avail_out)
+                if produced > 0 {
+                    output.append(buffer, count: produced)
+                }
+                if output.count > maxOutputBytes {
+                    return Z_MEM_ERROR
+                }
+                if stepStatus == Z_STREAM_END {
+                    return Z_STREAM_END
+                }
+                if stepStatus != Z_OK {
+                    return stepStatus
+                }
+            } while stream.avail_out == 0
+
+            return Z_OK
+        }
+
+        return (status == Z_STREAM_END || !output.isEmpty) ? output : nil
+    }
 }
