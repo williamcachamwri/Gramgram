@@ -90,5 +90,52 @@ public struct VideoAttachmentView: View {
         self.onRequestDownload = onRequestDownload
     }
 
+    public func mediaCornerRadii(
+        topLeading: CGFloat,
+        topTrailing: CGFloat,
+        bottomLeading: CGFloat,
+        bottomTrailing: CGFloat
+    ) -> VideoAttachmentView {
+        var copy = self
+        copy.cornerRadii = MediaBubbleCornerRadii(
+            topLeading: topLeading,
+            topTrailing: topTrailing,
+            bottomLeading: bottomLeading,
+            bottomTrailing: bottomTrailing
+        )
+        return copy
+    }
+
+    public func mediaCornerRadii(top: CGFloat, bottom: CGFloat) -> VideoAttachmentView {
+        mediaCornerRadii(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom)
+    }
+
+    public var fittedSize: CGSize {
+        ProgressivePhotoMediaView.fittedBubbleSize(
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
+            minWidth: min(168, maxBubbleWidth),
+            maxWidth: maxBubbleWidth,
+            maxHeight: maxBubbleHeight,
+            fillsMaxWidth: fillsMaxBubbleWidth
+        )
+    }
+
+    private var resolvedVideoURL: URL? {
+        localVideoURL ?? primarySlot?.localURL
+    }
+
+    private var resolvedThumbURL: URL? {
+        thumbnailURL ?? secondarySlot?.localURL
+    }
+
+    private var resolvedProgress: Double? {
+        if let downloadProgress { return downloadProgress }
+        if primarySlot?.state.isDownloadingActive == true {
+            return primarySlot?.state.progress
+        }
+        return nil
+    }
+
 
 }
