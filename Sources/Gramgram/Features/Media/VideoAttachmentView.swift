@@ -344,5 +344,55 @@ public struct VideoAttachmentView: View {
         }
     }
 
+    private var metadataBadgeString: String {
+        let mins = durationSeconds / 60
+        let secs = durationSeconds % 60
+        let timePart = String(format: "%d:%02d", mins, secs)
+        if let bytes = fileSizeBytes, bytes > 0 {
+            let formattedBytes = MediaCompactByteFormatter.string(fromByteCount: bytes)
+            return "\(timePart) · \(formattedBytes)"
+        }
+        return timePart
+    }
 
+    private func openInLightbox() {
+        if let onOpenInLightbox {
+            onOpenInLightbox()
+            return
+        }
+        let item = MediaLightboxItem(
+            id: itemID,
+            fileID: fileID,
+            kind: .video,
+            localFileURL: resolvedVideoURL,
+            minithumbnailData: minithumbnailData,
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
+            caption: caption,
+            senderName: senderName,
+            timestamp: timestamp
+        )
+        MediaLightboxController.shared.present(
+            items: [item],
+            initialID: item.id,
+            slots: primarySlot.map { [$0] } ?? []
+        )
+    }
 }
+
+private struct VideoPlayClearGlassModifier: ViewModifier {
+    let reduceTransparency: Bool
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.background(Color.black.opacity(0.75), in: Circle())
+        } else {
+            #if arch(x86_64)
+            content.glassEffect(.regular, in: Circle())
+            #else
+            content.glassEffect(.regular.interactive(), in: Circle())
+            #endif
+        }
+    }
+}
+
