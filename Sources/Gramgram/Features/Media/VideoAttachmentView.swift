@@ -396,3 +396,73 @@ private struct VideoPlayClearGlassModifier: ViewModifier {
     }
 }
 
+private struct InlineMacAVPlayerRepresentable: NSViewRepresentable {
+    let localURL: URL?
+    let streamFileID: Int32?
+    let expectedBytes: Int64
+
+    final class Coordinator {
+        var activeKey: String = ""
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        view.allowsPictureInPicturePlayback = true
+        view.speeds = AVPlaybackSpeed.systemDefaultSpeeds
+        bindPlayerIfNeeded(on: view, coordinator: context.coordinator)
+        return view
+    }
+
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {
+        bindPlayerIfNeeded(on: nsView, coordinator: context.coordinator)
+    }
+
+    private func bindPlayerIfNeeded(on view: AVPlayerView, coordinator: Coordinator) {
+        let key: String
+        if let localURL {
+            key = "local:\(localURL.path)"
+        } else if let fid = streamFileID, fid > 0 {
+            key = "stream:\(fid)"
+        } else {
+            return
+        }
+        // Keep active stream playing smoothly instead of restarting from 0:00 if TDLib finishes downloading mid-stream!
+        if coordinator.activeKey.hasPrefix("stream:"), view.player?.rate ?? 0 > 0 {
+            return
+        }
+        guard coordinator.activeKey != key else { return }
+        coordinator.activeKey = key
+
+        view.player?.pause()
+        view.player?.replaceCurrentItem(with: nil)
+
+        if let localURL {
+            let player = AVPlayer(url: localURL)
+            view.player = player
+            player.play()
+        } else if let fid = streamFileID, fid > 0,
+                  let item = TDLibMediaStreamLoader.shared.makeStreamingPlayerItem(
+                      fileId: fid,
+                      expectedSize: expectedBytes,
+                      mimeType: "video/mp4",
+                      fileName: "video.mp4"
+                  )
+        {
+            let player = AVPlayer(playerItem: item)
+            player.automaticallyWaitsToMinimizeStalling = true
+            view.player = player
+            player.play()
+        }
+    }
+
+    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
+        nsView.player?.pause()
+        nsView.player?.replaceCurrentItem(with: nil)
+        nsView.player = nil
+    }
+}
