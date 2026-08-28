@@ -253,5 +253,88 @@ public struct VoiceNoteAttachmentView: View {
         .frame(maxWidth: fillsAvailableWidth ? .infinity : nil, alignment: .leading)
     }
 
+    private var slimAudioScrubBar: some View {
+        let currentFrac = displayFraction
+        let activeTint: Color = isOutgoing ? .white : iMessageBlue
+        let trackTint: Color = isOutgoing ? .white.opacity(0.32) : Color.primary.opacity(0.18)
+
+        return GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            let filledWidth = max(4, width * CGFloat(currentFrac))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(trackTint)
+                    .frame(height: 4)
+
+                Capsule()
+                    .fill(activeTint)
+                    .frame(width: min(filledWidth, width), height: 4)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        scrubOverrideFraction = min(max(Double(value.location.x / width), 0), 1)
+                    }
+                    .onEnded { value in
+                        let frac = min(max(Double(value.location.x / width), 0), 1)
+                        scrubOverrideFraction = nil
+                        commitScrub(fraction: frac)
+                    }
+            )
+        }
+    }
+
+    // MARK: - Voice Note Layout (`messageVoiceNote`)
+
+    private var voiceNoteContentColumn: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            scrubbableWaveformCanvas
+                .frame(width: 154, height: 18)
+
+            HStack(spacing: 6) {
+                Text(formattedVoiceTimeLabel)
+                    .font(.system(size: 11, weight: .regular).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(secondaryForeground)
+
+                if isUnlistened && !isActiveItem {
+                    Circle()
+                        .fill(isOutgoing ? Color.white : iMessageBlue)
+                        .frame(width: 6, height: 6)
+                }
+
+                Spacer(minLength: 4)
+
+                if let onToggleTranscribe {
+                    Button(action: onToggleTranscribe) {
+                        Group {
+                            if isTranscribing {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: speechTranscript != nil ? "chevron.up" : "text.bubble")
+                                    .font(.system(size: 9.5, weight: .bold))
+                            }
+                        }
+                        .foregroundStyle(primaryForeground)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule()
+                                .fill(isOutgoing ? Color.white.opacity(0.22) : Color.primary.opacity(0.08))
+                        )
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .help(speechTranscript != nil ? "Hide Transcript" : "Voice-to-Text")
+                }
+
+                speedPillButton
+            }
+            .frame(width: 168)
+        }
+    }
+
 
 }
