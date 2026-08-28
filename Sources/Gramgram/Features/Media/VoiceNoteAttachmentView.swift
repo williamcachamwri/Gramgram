@@ -193,5 +193,65 @@ public struct VoiceNoteAttachmentView: View {
         }
     }
 
+    // MARK: - Music / Audio Track Layout (`messageAudio`)
+
+    private var audioTrackHeadline: String {
+        let title = (audioTitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let performer = (audioPerformer ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !performer.isEmpty && !title.isEmpty {
+            return "\(performer) – \(title)"
+        }
+        return title.isEmpty ? "Audio Track" : title
+    }
+
+    private var audioTrackIdleSubtitle: String {
+        let timePart = Self.formatPaddedMMSS(durationSeconds)
+        let total = resolvedTotalBytes
+        if primarySlot?.state.isDownloadingActive == true, total > 0 {
+            let dlLabel = MediaCompactByteFormatter.string(fromByteCount: resolvedDownloadedBytes)
+            let totalLabel = MediaCompactByteFormatter.string(fromByteCount: total)
+            return "\(timePart) · \(dlLabel) / \(totalLabel)"
+        }
+        if total > 0 {
+            return "\(timePart) · \(MediaCompactByteFormatter.string(fromByteCount: total))"
+        }
+        return timePart
+    }
+
+    private var audioTrackContentColumn: some View {
+        VStack(alignment: .leading, spacing: (isActiveItem || scrubOverrideFraction != nil) ? 5 : 2) {
+            Text(audioTrackHeadline)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(primaryForeground)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            if isActiveItem || scrubOverrideFraction != nil {
+                slimAudioScrubBar
+                    .frame(minWidth: 184, maxWidth: .infinity)
+                    .frame(height: 10)
+
+                HStack(spacing: 6) {
+                    Text(formattedActiveAudioTimeLabel)
+                        .font(.system(size: 11, weight: .regular).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .foregroundStyle(secondaryForeground)
+
+                    Spacer(minLength: 6)
+
+                    speedPillButton
+                }
+                .frame(minWidth: 184, maxWidth: .infinity)
+            } else {
+                Text(audioTrackIdleSubtitle)
+                    .font(.system(size: 11, weight: .regular).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(secondaryForeground)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: fillsAvailableWidth ? .infinity : nil, alignment: .leading)
+    }
+
 
 }
