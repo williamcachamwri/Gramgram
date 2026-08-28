@@ -1,0 +1,79 @@
+import SwiftUI
+
+/// Sleek, compact Apple Messages & Telegram Desktop–styled Voice Note (`messageVoiceNote`) and
+/// Music/Audio track (`messageAudio`) player calibrated for `#0A84FF` / `#007AFF` outgoing iMessage Blue bubbles
+/// and `#262629` / `#E9E9EB` incoming bubbles.
+///
+/// - **Music / Audio Tracks (`audioTitle != nil`)**: Crisp `38pt` circular `#0A84FF` play/pause button, bold `13pt`
+///   track title/filename on top, compact `MM:SS · Size` (`01:09 · 1.9 MB`, `00:00 · 45 B`) subtitle when idle
+///   (zero fake waveform!), expanding to a slim interactive scrub bar + `1x` speed pill while playing.
+/// - **Voice Notes (`audioTitle == nil`)**: Crisp `38pt` circular `#0A84FF` play/pause button, compact **34-bar**
+///   scrubbable `Canvas` waveform, `0:14` duration, unlistened dot, and crisp `1x` speed pill.
+public struct VoiceNoteAttachmentView: View {
+    public let itemID: String
+    public let fileID: Int32?
+    public let localFileURL: URL?
+    public var primarySlot: FileTransferSlot? = nil
+    public let durationSeconds: Int
+    public let resolvedBars: [Double]
+    public let downloadProgress: Double?
+    public let isOutgoing: Bool
+    public let isUnlistened: Bool
+    public let audioTitle: String?
+    public let audioPerformer: String?
+    public var audioByteSize: Int64? = nil
+    public var audioMimeType: String = "audio/mpeg"
+    public var fillsAvailableWidth: Bool = false
+    public var chatId: Int64 = 0
+    public var messageId: Int64 = 0
+    public var speechTranscript: String? = nil
+    public var isTranscribing: Bool = false
+    public var onToggleTranscribe: (() -> Void)? = nil
+    public let onRequestDownload: (() -> Void)?
+
+    @Bindable private var playback = AudioPlaybackController.shared
+    @State private var scrubOverrideFraction: Double?
+    @State private var pendingAutoPlayAfterDownload = false
+    @State private var tapBounceCounter = 0
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        itemID: String,
+        fileID: Int32? = nil,
+        localFileURL: URL?,
+        durationSeconds: Int,
+        waveformSamples: [Double] = [],
+        rawTelegramWaveform: Data? = nil,
+        downloadProgress: Double? = nil,
+        isOutgoing: Bool = false,
+        isUnlistened: Bool = false,
+        audioTitle: String? = nil,
+        audioPerformer: String? = nil,
+        audioByteSize: Int64? = nil,
+        onRequestDownload: (() -> Void)? = nil
+    ) {
+        self.itemID = itemID
+        self.fileID = fileID
+        self.localFileURL = localFileURL
+        self.durationSeconds = max(0, durationSeconds)
+        if audioTitle != nil {
+            self.resolvedBars = []
+        } else {
+            self.resolvedBars = Self.precomputeWaveformBars(
+                samples: waveformSamples,
+                raw5Bit: rawTelegramWaveform,
+                seedKey: itemID
+            )
+        }
+        self.downloadProgress = downloadProgress
+        self.isOutgoing = isOutgoing
+        self.isUnlistened = isUnlistened
+        self.audioTitle = audioTitle
+        self.audioPerformer = audioPerformer
+        self.audioByteSize = audioByteSize
+        self.onRequestDownload = onRequestDownload
+    }
+
+
+}
