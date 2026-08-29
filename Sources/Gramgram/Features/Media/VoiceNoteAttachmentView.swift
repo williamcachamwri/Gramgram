@@ -336,5 +336,100 @@ public struct VoiceNoteAttachmentView: View {
         }
     }
 
+    private var speedPillButton: some View {
+        Button {
+            playback.cycleSpeed()
+        } label: {
+            Text(speedPillLabel)
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .contentTransition(.numericText())
+                .foregroundStyle(primaryForeground)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1.5)
+                .background(
+                    Capsule()
+                        .fill(isOutgoing ? Color.white.opacity(0.22) : Color.primary.opacity(0.08))
+                )
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .accessibilityLabel("Playback speed \(speedPillLabel)")
+    }
+
+    // MARK: - Shared 38pt Circular Play / Download Button
+
+    private var playOrDownloadButton: some View {
+        let activeURL = resolvedLocalURL
+        let isReadyOnDisk = activeURL != nil
+        let circleFill: Color = isOutgoing ? .white : iMessageBlue
+        let glyphTint: Color = isOutgoing ? iMessageBlue : .white
+
+        return Button {
+            tapBounceCounter += 1
+            if let url = activeURL, FileManager.default.fileExists(atPath: url.path) {
+                playback.togglePlayback(
+                    itemID: itemID,
+                    fileURL: url,
+                    fallbackDuration: TimeInterval(max(durationSeconds, 1)),
+                    title: isAudioTrack ? audioTrackHeadline : "Voice Message",
+                    artist: audioPerformer ?? "",
+                    chatId: chatId,
+                    messageId: messageId
+                )
+            } else if isAudioTrack, let fid = fileID, fid > 0 {
+                // 1:1 `tdesktop` instant MP3/M4A chunk streaming (`<150ms` start without waiting for 100% download!)
+                playback.toggleStreamingPlayback(
+                    itemID: itemID,
+                    fileId: fid,
+                    expectedSize: resolvedTotalBytes,
+                    mimeType: audioMimeType,
+                    fileName: audioTitle ?? "audio.mp3",
+                    fallbackDuration: TimeInterval(max(durationSeconds, 1)),
+                    title: audioTrackHeadline,
+                    artist: audioPerformer ?? "",
+                    chatId: chatId,
+                    messageId: messageId
+                )
+            } else {
+                pendingAutoPlayAfterDownload = true
+                onRequestDownload?()
+            }
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(circleFill)
+                    .frame(width: 38, height: 38)
+
+                if !isReadyOnDisk && (resolvedProgress != nil || pendingAutoPlayAfterDownload) {
+                    let frac = min(max(resolvedProgress ?? 0.18, 0.10), 0.96)
+                    Circle()
+                        .stroke(glyphTint.opacity(0.28), lineWidth: 2.2)
+                        .frame(width: 26, height: 26)
+                    Circle()
+                        .trim(from: 0, to: frac)
+                        .stroke(
+                            glyphTint,
+                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 26, height: 26)
+                } else {
+                    Image(systemName: isCurrentlyPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(glyphTint)
+                        .offset(x: isCurrentlyPlaying ? 0 : 1.2)
+                        .contentTransition(.symbolEffect(.replace.downUp))
+                        .symbolEffect(.bounce, options: reduceMotion ? .nonRepeating : .default, value: tapBounceCounter)
+                }
+            }
+            .frame(width: 38, height: 38)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .accessibilityLabel(
+            isCurrentlyPlaying
+                ? (isAudioTrack ? "Pause audio track" : "Pause voice message")
+                : (isAudioTrack ? "Play audio track" : "Play voice message")
+        )
+    }
+
 
 }
