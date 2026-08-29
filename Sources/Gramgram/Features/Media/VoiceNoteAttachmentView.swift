@@ -478,5 +478,57 @@ public struct VoiceNoteAttachmentView: View {
         }
     }
 
+    private func commitScrub(fraction: Double) {
+        if isActiveItem {
+            playback.seek(
+                itemID: itemID,
+                fileURL: resolvedLocalURL,
+                fraction: fraction,
+                fallbackDuration: TimeInterval(max(durationSeconds, 1))
+            )
+        } else if let url = resolvedLocalURL, FileManager.default.fileExists(atPath: url.path) {
+            playback.seek(
+                itemID: itemID,
+                fileURL: url,
+                fraction: fraction,
+                fallbackDuration: TimeInterval(max(durationSeconds, 1))
+            )
+        } else if isAudioTrack, let fid = fileID, fid > 0 {
+            playback.toggleStreamingPlayback(
+                itemID: itemID,
+                fileId: fid,
+                expectedSize: resolvedTotalBytes,
+                mimeType: audioMimeType,
+                fileName: audioTitle ?? "audio.mp3",
+                fallbackDuration: TimeInterval(max(durationSeconds, 1)),
+                title: audioTrackHeadline,
+                artist: audioPerformer ?? "",
+                chatId: chatId,
+                messageId: messageId
+            )
+            playback.seek(
+                itemID: itemID,
+                fileURL: nil,
+                fraction: fraction,
+                fallbackDuration: TimeInterval(max(durationSeconds, 1))
+            )
+        } else {
+            pendingAutoPlayAfterDownload = true
+            onRequestDownload?()
+        }
+    }
+
+    private var formattedVoiceTimeLabel: String {
+        let total = isActiveItem && playback.durationSeconds > 0
+            ? Int(playback.durationSeconds.rounded())
+            : durationSeconds
+        if isActiveItem || scrubOverrideFraction != nil {
+            let safeTotal = max(1, total)
+            let elapsed = Int((Double(safeTotal) * displayFraction).rounded(.down))
+            return "\(Self.formatCompactMMSS(elapsed)) / \(Self.formatCompactMMSS(safeTotal))"
+        }
+        return Self.formatCompactMMSS(total)
+    }
+
 
 }
