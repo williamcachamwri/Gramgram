@@ -98,5 +98,57 @@ public final class VoiceRecorderController: NSObject {
     }
 
     /// Stops active recording, finalizes the `.m4a` file on disk, and returns the `RecordedVoicePayload` for TDLib.
+    public func finishRecording() -> RecordedVoicePayload? {
+        guard state == .recording, let recorder = audioRecorder, let url = activeRecordingURL else {
+            cancelRecording()
+            return nil
+        }
+
+        let measuredDuration = max(
+            recorder.currentTime,
+            recordingStartedAt.map { Date().timeIntervalSince($0) } ?? 1.0
+        )
+        meteringTask?.cancel()
+        meteringTask = nil
+        recorder.stop()
+        audioRecorder = nil
+        activeRecordingURL = nil
+        recordingStartedAt = nil
+        state = .idle
+        elapsedSeconds = 0
+
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+
+        let resampled64 = Self.resampleWaveform(allCapturedSamples, targetCount: 64)
+        let packed5Bit = Self.encodeTelegram5BitWaveform(resampled64)
+        allCapturedSamples.removeAll()
+
+        return RecordedVoicePayload(
+            fileURL: url,
+            durationSeconds: max(1, Int(measuredDuration.rounded())),
+            normalizedWaveform: resampled64,
+            telegramWaveform5Bit: packed5Bit
+        )
+    }
+
+    /// Cancels the in-progress recording and deletes the temporary `.m4a` file immediately.
+    public func cancelRecording() {
+        meteringTask?.cancel()
+        meteringTask = nil
+        audioRecorder?.stop()
+        audioRecorder = nil
+
+        if let url = activeRecordingURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        activeRecordingURL = nil
+        recordingStartedAt = nil
+        allCapturedSamples.removeAll()
+        elapsedSeconds = 0
+        state = .idle
+    }
+
 
 }
