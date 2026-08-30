@@ -530,5 +530,49 @@ public struct VoiceNoteAttachmentView: View {
         return Self.formatCompactMMSS(total)
     }
 
+    private var formattedActiveAudioTimeLabel: String {
+        let total = max(1, isActiveItem && playback.durationSeconds > 0 ? Int(playback.durationSeconds.rounded()) : durationSeconds)
+        let elapsed = Int((Double(total) * displayFraction).rounded(.down))
+        return "\(Self.formatPaddedMMSS(elapsed)) / \(Self.formatPaddedMMSS(total))"
+    }
 
+    private static func formatCompactMMSS(_ seconds: Int) -> String {
+        let clamped = max(0, seconds)
+        if clamped >= 3_600 {
+            return String(format: "%d:%02d:%02d", clamped / 3_600, (clamped % 3_600) / 60, clamped % 60)
+        }
+        return String(format: "%d:%02d", clamped / 60, clamped % 60)
+    }
+
+    private static func formatPaddedMMSS(_ seconds: Int) -> String {
+        let clamped = max(0, seconds)
+        if clamped >= 3_600 {
+            return String(format: "%d:%02d:%02d", clamped / 3_600, (clamped % 3_600) / 60, clamped % 60)
+        }
+        return String(format: "%02d:%02d", clamped / 60, clamped % 60)
+    }
+
+    private static func precomputeWaveformBars(
+        samples: [Double],
+        raw5Bit: Data?,
+        seedKey: String
+    ) -> [Double] {
+        let barCount = 34
+        if !samples.isEmpty {
+            return VoiceRecorderController.resampleWaveform(samples, targetCount: barCount)
+        }
+        let decoded = VoiceRecorderController.decodeTelegram5BitWaveform(raw5Bit, targetCount: barCount)
+        if !decoded.isEmpty {
+            return decoded
+        }
+        var bars: [Double] = []
+        bars.reserveCapacity(barCount)
+        var seed = UInt64(bitPattern: Int64(seedKey.hashValue))
+        for _ in 0..<barCount {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            let norm = Double((seed >> 33) % 68) / 100.0 + 0.18
+            bars.append(min(max(norm, 0.18), 0.90))
+        }
+        return bars
+    }
 }
