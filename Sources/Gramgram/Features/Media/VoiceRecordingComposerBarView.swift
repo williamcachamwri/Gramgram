@@ -101,5 +101,33 @@ public struct VoiceRecordingComposerBarView: View {
         }
     }
 
+    private static func formatDuration(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded(.down)))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
 
+private struct FunctionalRecorderGlassModifier: ViewModifier {
+    let reduceTransparency: Bool
+    let highContrast: Bool
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(GramgramPalette.windowBackground, in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(
+                            GramgramPalette.primaryLabel.opacity(highContrast ? 0.45 : 0.14),
+                            lineWidth: 1
+                        )
+                }
+        } else {
+            #if arch(x86_64)
+            content.glassEffect(.regular, in: Capsule())
+            #else
+            content.glassEffect(.regular.interactive(), in: Capsule())
+            #endif
+        }
+    }
 }
