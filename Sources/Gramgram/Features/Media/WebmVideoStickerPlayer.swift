@@ -493,6 +493,50 @@ public enum WebmStickerDecoder {
 
         let containers: Set<UInt32> = [0x1A45DFA3, 0x18538067, 0x1549A966, 0x1654AE6B, 0xAE, 0xE0, 0x1F43B675]
 
+        func readVintID(_ pos: inout Int, end: Int) -> UInt32? {
+            guard pos < end else { return nil }
+            let first = bytes[pos]
+            for w in 1...4 {
+                let mask = UInt8(1 << (8 - w))
+                if (first & mask) != 0 {
+                    guard pos + w <= end else { return nil }
+                    var v: UInt32 = 0
+                    for i in 0..<w { v = (v << 8) | UInt32(bytes[pos + i]) }
+                    pos += w
+                    return v
+                }
+            }
+            pos += 1
+            return nil
+        }
+
+        func readVintSize(_ pos: inout Int, end: Int) -> Int? {
+            guard pos < end else { return nil }
+            let first = bytes[pos]
+            for w in 1...8 {
+                let mask = UInt8(1 << (8 - w))
+                if (first & mask) != 0 {
+                    guard pos + w <= end else { return nil }
+                    var v = UInt64(first & (mask - 1))
+                    for i in 1..<w { v = (v << 8) | UInt64(bytes[pos + i]) }
+                    pos += w
+                    let allOnes: UInt64 = (w == 8) ? 0x00FF_FFFF_FFFF_FFFF : ((1 << (7 * w)) - 1)
+                    if v == allOnes { return -1 }
+                    return Int(v)
+                }
+            }
+            pos += 1
+            return nil
+        }
+
+        func readUInt(_ start: Int, len: Int) -> UInt64 {
+            var v: UInt64 = 0
+            for i in 0..<max(0, min(len, 8)) {
+                v = (v << 8) | UInt64(bytes[start + i])
+            }
+            return v
+        }
+
 
 }
 }
