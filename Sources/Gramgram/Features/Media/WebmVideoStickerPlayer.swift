@@ -406,5 +406,47 @@ public enum WebmStickerDecoder {
         )
     }
 
+    private nonisolated static func writeAnimatedGIF(
+        frames: [CGImage],
+        frameDelay: Double,
+        to destinationURL: URL
+    ) -> Bool {
+        let tempURL = destinationURL.deletingLastPathComponent()
+            .appendingPathComponent(UUID().uuidString + ".gif")
+        guard let dest = CGImageDestinationCreateWithURL(
+            tempURL as CFURL,
+            UTType.gif.identifier as CFString,
+            frames.count,
+            nil
+        ) else {
+            return false
+        }
+
+        let fileProps: [CFString: Any] = [
+            kCGImagePropertyGIFDictionary: [
+                kCGImagePropertyGIFLoopCount: 0
+            ]
+        ]
+        CGImageDestinationSetProperties(dest, fileProps as CFDictionary)
+
+        let clampedDelay = min(max(frameDelay, 0.025), 0.15)
+        let frameProps: [CFString: Any] = [
+            kCGImagePropertyGIFDictionary: [
+                kCGImagePropertyGIFDelayTime: clampedDelay,
+                kCGImagePropertyGIFUnclampedDelayTime: clampedDelay
+            ]
+        ]
+        for cg in frames {
+            CGImageDestinationAddImage(dest, cg, frameProps as CFDictionary)
+        }
+        guard CGImageDestinationFinalize(dest) else {
+            try? FileManager.default.removeItem(at: tempURL)
+            return false
+        }
+        try? FileManager.default.removeItem(at: destinationURL)
+        try? FileManager.default.moveItem(at: tempURL, to: destinationURL)
+        return FileManager.default.fileExists(atPath: destinationURL.path)
+    }
+
 
 }
