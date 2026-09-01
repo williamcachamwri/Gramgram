@@ -329,6 +329,82 @@ public enum WebmStickerDecoder {
         )
         guard sbStatus == noErr, let sampleBuffer else { return }
 
+        var infoFlags = VTDecodeInfoFlags()
+        _ = VTDecompressionSessionDecodeFrame(
+            session,
+            sampleBuffer: sampleBuffer,
+            flags: [],
+            infoFlagsOut: &infoFlags
+        ) { status, _, imageBuffer, _, _ in
+            if status == noErr, let imageBuffer {
+                collector.pixelBuffers.append(imageBuffer)
+            }
+        }
+    }
 
-}
+    private nonisolated static func makeCGImage(
+        colorBGRA: CVPixelBuffer,
+        alphaPlaneBuffer: CVPixelBuffer?
+    ) -> CGImage? {
+        CVPixelBufferLockBaseAddress(colorBGRA, [])
+        defer { CVPixelBufferUnlockBaseAddress(colorBGRA, []) }
+
+        let width = CVPixelBufferGetWidth(colorBGRA)
+        let height = CVPixelBufferGetHeight(colorBGRA)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(colorBGRA)
+        guard width > 0, height > 0, let colorBase = CVPixelBufferGetBaseAddress(colorBGRA) else {
+            return nil
+        }
+
+        let byteCount = bytesPerRow * height
+        var pixelCopy = Data(bytes: colorBase, count: byteCount)
+
+        if let alphaPlaneBuffer {
+            CVPixelBufferLockBaseAddress(alphaPlaneBuffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(alphaPlaneBuffer, .readOnly) }
+
+            let alphaW = CVPixelBufferGetWidthOfPlane(alphaPlaneBuffer, 0)
+            let alphaH = CVPixelBufferGetHeightOfPlane(alphaPlaneBuffer, 0)
+            let alphaStride = CVPixelBufferGetBytesPerRowOfPlane(alphaPlaneBuffer, 0)
+            if alphaW == width, alphaH == height,
+               let alphaBase = CVPixelBufferGetBaseAddressOfPlane(alphaPlaneBuffer, 0)
+            {
+                let alphaPtr = alphaBase.assumingMemoryBound(to: UInt8.self)
+                pixelCopy.withUnsafeMutableBytes { rawOut in
+                    guard let outPtr = rawOut.bindMemory(to: UInt8.self).baseAddress else { return }
+                    for y in 0..<height {
+                        let dstRow = outPtr + y * bytesPerRow
+                        let srcRow = alphaPtr + y * alphaStride
+                        for x in 0..<width {
+                            let a = srcRow[x]
+                            let px = x * 4
+                            // Premultiply BGRA for CoreGraphics premultipliedFirst
+                            dstRow[px + 0] = UInt8((UInt16(dstRow[px + 0]) * UInt16(a)) / 255)
+                            dstRow[px + 1] = UInt8((UInt16(dstRow[px + 1]) * UInt16(a)) / 255)
+                            dstRow[px + 2] = UInt8((UInt16(dstRow[px + 2]) * UInt16(a)) / 255)
+                            dstRow[px + 3] = a
+                        }
+                    }
+                }
+            }
+        }
+
+        guard let provider = CGDataProvider(data: pixelCopy as CFData) else { return nil }
+        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+        )
+    }
+
+
 }
