@@ -448,5 +448,51 @@ public enum WebmStickerDecoder {
         return FileManager.default.fileExists(atPath: destinationURL.path)
     }
 
+    private nonisolated static func transcodeViaFFmpegIfInstalled(webmURL: URL, outputGifURL: URL) -> Bool {
+        let candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+        guard let bin = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            return false
+        }
+        let tempURL = outputGifURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".gif")
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: bin)
+        proc.arguments = [
+            "-y", "-loglevel", "error",
+            "-c:v", "libvpx-vp9",
+            "-i", webmURL.path,
+            "-vf", "fps=20,scale=220:220:force_original_aspect_ratio=decrease:flags=lanczos,split[s0][s1];[s0]palettegen=reserve_transparent=1[p];[s1][p]paletteuse=alpha_threshold=128",
+            "-loop", "0",
+            tempURL.path
+        ]
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            if proc.terminationStatus == 0, FileManager.default.fileExists(atPath: tempURL.path) {
+                try? FileManager.default.removeItem(at: outputGifURL)
+                try? FileManager.default.moveItem(at: tempURL, to: outputGifURL)
+                return FileManager.default.fileExists(atPath: outputGifURL.path)
+            }
+        } catch {}
+        try? FileManager.default.removeItem(at: tempURL)
+        return false
+    }
 
+    // MARK: - EBML Binary Reader
+
+    private nonisolated static func parseMatroskaVP9(
+        data: Data
+    ) -> (width: Int32, height: Int32, codecPrivate: Data?, defaultFrameDurationSec: Double, packets: [RawWebmPacket]) {
+        let bytes = [UInt8](data)
+        var width: Int32 = 512
+        var height: Int32 = 512
+        var codecPrivate: Data?
+        var timecodeScaleNs: UInt64 = 1_000_000
+        var defaultDurationNs: UInt64 = 40_000_000
+        var clusterTimecode: Int64 = 0
+        var packets: [RawWebmPacket] = []
+
+        let containers: Set<UInt32> = [0x1A45DFA3, 0x18538067, 0x1549A966, 0x1654AE6B, 0xAE, 0xE0, 0x1F43B675]
+
+
+}
 }
