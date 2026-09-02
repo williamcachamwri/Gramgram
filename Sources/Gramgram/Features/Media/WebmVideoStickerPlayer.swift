@@ -598,6 +598,60 @@ public enum WebmStickerDecoder {
             }
         }
 
+        func walk(_ start: Int, _ end: Int) {
+            var pos = start
+            while pos < end - 1 {
+                guard let eid = readVintID(&pos, end: end),
+                      let sz = readVintSize(&pos, end: end) else { break }
+                let elemEnd = sz < 0 ? end : min(end, pos + sz)
+                if containers.contains(eid) {
+                    walk(pos, elemEnd)
+                } else {
+                    switch eid {
+                    case 0x2AD7B1:
+                        timecodeScaleNs = readUInt(pos, len: elemEnd - pos)
+                    case 0x23E383:
+                        defaultDurationNs = readUInt(pos, len: elemEnd - pos)
+                    case 0xB0:
+                        width = Int32(readUInt(pos, len: elemEnd - pos))
+                    case 0xBA:
+                        height = Int32(readUInt(pos, len: elemEnd - pos))
+                    case 0x63A2:
+                        codecPrivate = Data(bytes[pos..<elemEnd])
+                    case 0xE7:
+                        clusterTimecode = Int64(readUInt(pos, len: elemEnd - pos))
+                    case 0xA3:
+                        if let hdr = parseBlockHeader(pos, elemEnd), hdr.track == 1, hdr.payloadOffset < elemEnd {
+                            let lacing = (hdr.flags >> 1) & 0x03
+                            if lacing == 0 {
+                                let pts = (clusterTimecode + Int64(hdr.relTs)) * Int64(timecodeScaleNs) / 1_000_000
+                                packets.append(
+                                    RawWebmPacket(
+                                        ptsMs: max(0, pts),
+                                        vp9Payload: Data(bytes[hdr.payloadOffset..<elemEnd]),
+                                        alphaPayload: nil
+                                    )
+                                )
+                            }
+                        }
+                    case 0xA0:
+                        parseBlockGroup(pos, elemEnd)
+                    default:
+                        break
+                    }
+                }
+                pos = elemEnd
+            }
+        }
 
+        walk(0, bytes.count)
+        let frameSec = Double(defaultDurationNs) / 1_000_000_000.0
+        return (width, height, codecPrivate, frameSec, packets)
+    }
 }
-}
+
+/// Transparent SwiftUI player for Telegram `.webm` video stickers (`stickerFormatWebm`).
+///
+/// Displays the crisp `.webp` sticker poster immediately on Frame 0, decodes `.webm` via `WebmStickerDecoder`
+/// into a cached animated sequence governed by `StickerAnimationBudget.shared` (max 6 active stickers),
+/// and pauses/releases offscreen (`0.0%` idle CPU).
