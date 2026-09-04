@@ -89,5 +89,51 @@ public enum AppleEmojiCatalog {
     }
 
     /// Instant local Unicode name + keyword search, optionally merged with TDLib `searchEmojis` strings.
+    public static func search(query: String, remoteMatches: [String] = []) -> [AppleEmojiEntry] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return allEntries }
+
+        var seen = Set<String>()
+        var results: [AppleEmojiEntry] = []
+
+        // Exact emoji character input first (e.g. pasting 😂 or 🔥)
+        for entry in allEntries where entry.emoji == trimmed {
+            if seen.insert(entry.emoji).inserted {
+                results.append(entry)
+            }
+        }
+
+        // Local Unicode CLDR name & keyword matches
+        for entry in allEntries {
+            let matchesName = entry.name.localizedCaseInsensitiveContains(trimmed)
+            let matchesKeyword = entry.keywords.contains { $0.localizedCaseInsensitiveContains(trimmed) }
+            if matchesName || matchesKeyword {
+                if seen.insert(entry.emoji).inserted {
+                    results.append(entry)
+                }
+            }
+        }
+
+        // Merge any additional TDLib localized `searchEmojis` results
+        for remoteEmoji in remoteMatches where !remoteEmoji.isEmpty {
+            if seen.insert(remoteEmoji).inserted {
+                if let known = entryByEmoji[remoteEmoji] {
+                    results.append(known)
+                } else {
+                    results.append(
+                        AppleEmojiEntry(
+                            emoji: remoteEmoji,
+                            name: "Telegram emoji match",
+                            category: .smileys,
+                            keywords: [trimmed]
+                        )
+                    )
+                }
+            }
+        }
+
+        return results
+    }
+
 
 }
