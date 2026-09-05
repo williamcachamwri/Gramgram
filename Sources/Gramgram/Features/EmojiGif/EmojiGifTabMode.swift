@@ -92,5 +92,80 @@ public struct EmojiGifStudioActions {
     }
 
     /// Creates a real TDLib-backed `EmojiGifStudioActions` adapter directly bound to `GramgramStore`.
-
+    public static func live(
+        store: GramgramStore,
+        onInsertEmojiOverride: ((String) -> Void)? = nil
+    ) -> EmojiGifStudioActions {
+        EmojiGifStudioActions(
+            searchEmojisInTDLib: { text in
+                await store.searchEmojis(text: text)
+            },
+            sendAnimatedEmoji: { emoji in
+                _ = await store.getAnimatedEmoji(emoji: emoji)
+                await store.sendAnimatedEmoji(emoji)
+            },
+            onInsertEmojiText: { emoji in
+                store.recordEmojiUsage(emoji)
+                if let onInsertEmojiOverride {
+                    onInsertEmojiOverride(emoji)
+                } else {
+                    store.composerText += emoji
+                }
+            },
+            loadSavedAnimations: {
+                await store.getSavedAnimations()
+            },
+            searchInlineGifs: { query in
+                await store.searchInlineGifs(queryOrEmoji: query)
+            },
+            sendSavedAnimation: { anim in
+                await store.sendAnimation(
+                    fileId: anim.fileId,
+                    remoteFileId: anim.remoteFileId,
+                    width: anim.width,
+                    height: anim.height,
+                    duration: anim.durationSeconds
+                )
+            },
+            sendInlineGif: { gif in
+                await store.sendInlineGif(gif)
+            },
+            addSavedAnimation: { fileId in
+                await store.addSavedAnimation(fileId: fileId)
+            },
+            removeSavedAnimation: { fileId in
+                await store.removeSavedAnimation(fileId: fileId)
+            },
+            loadInstalledStickerSets: {
+                await store.getInstalledStickerSets()
+            },
+            loadTrendingStickerSets: {
+                await store.getTrendingStickerSets()
+            },
+            hydrateStickerSet: { setId in
+                await store.getStickerSet(setId: setId)
+            },
+            searchStickersByEmoji: { emoji in
+                await store.searchStickers(emoji: emoji)
+            },
+            sendSticker: { sticker in
+                await store.sendSticker(sticker)
+            },
+            openStickerSetPreview: { setId in
+                if setId != 0 {
+                    store.presentStickerSetPreview(setId: setId)
+                }
+            },
+            resolveFileSlot: { fileId in
+                store.fileSlot(for: fileId)
+            },
+            resolveTransferState: { fileId in
+                let slot = store.fileSlot(for: fileId)
+                return slot.state
+            },
+            requestDownloadFile: { fileId, priority in
+                store.downloadFile(fileId: fileId, priority: priority)
+            }
+        )
+    }
 }
