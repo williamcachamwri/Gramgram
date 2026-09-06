@@ -250,5 +250,70 @@ public struct EmojiGridPanelView: View {
         }
     }
 
+    private func emojiButtonCell(_ entry: AppleEmojiEntry) -> some View {
+        let isHovered = hoveredEntry?.emoji == entry.emoji
+        let isSelectedForGif = activeGifEmoji == entry.emoji
+
+        return Button {
+            AppleEmojiCatalog.recordEmojiUse(entry.emoji)
+            recentEmojis = AppleEmojiCatalog.loadFrequentlyUsed()
+
+            if isEmojiToGifModeActive {
+                triggerEmojiToGif(entry)
+            } else {
+                actions.onInsertEmojiText(entry.emoji)
+            }
+        } label: {
+            Text(entry.emoji)
+                .font(.system(size: 24))
+                .frame(width: 36, height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(
+                            isSelectedForGif
+                                ? iMessageBlue.opacity(0.18)
+                                : (isHovered ? Color.primary.opacity(0.08) : .clear)
+                        )
+                )
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .onHover { hovering in
+            if hovering {
+                hoveredEntry = entry
+            } else if hoveredEntry?.emoji == entry.emoji {
+                hoveredEntry = nil
+            }
+        }
+        .contextMenu {
+            Button("Insert \(entry.emoji)") {
+                AppleEmojiCatalog.recordEmojiUse(entry.emoji)
+                recentEmojis = AppleEmojiCatalog.loadFrequentlyUsed()
+                actions.onInsertEmojiText(entry.emoji)
+            }
+
+            Button("Convert \(entry.emoji) → Live GIFs (@gif)", systemImage: "photo.badge.play") {
+                AppleEmojiCatalog.recordEmojiUse(entry.emoji)
+                recentEmojis = AppleEmojiCatalog.loadFrequentlyUsed()
+                triggerEmojiToGif(entry)
+            }
+
+            Button("Send Oversized Animated \(entry.emoji)", systemImage: "sparkles") {
+                AppleEmojiCatalog.recordEmojiUse(entry.emoji)
+                recentEmojis = AppleEmojiCatalog.loadFrequentlyUsed()
+                Task {
+                    await actions.sendAnimatedEmoji(entry.emoji)
+                    onAfterSendMedia()
+                }
+            }
+
+            Divider()
+
+            Button("Find Stickers for \(entry.emoji)", systemImage: "sparkles.rectangle.stack") {
+                onSwitchToStickersForEmoji(entry.emoji)
+            }
+        }
+        .accessibilityLabel("\(entry.emoji), \(entry.name)")
+    }
+
 
 }
