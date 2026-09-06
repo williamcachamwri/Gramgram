@@ -189,5 +189,66 @@ public struct EmojiGridPanelView: View {
 
     // MARK: - Sections & Cells
 
+    private func categorySection(_ category: AppleEmojiCategory) -> some View {
+        let entries: [AppleEmojiEntry] = if category == .frequentlyUsed {
+            recentEmojis.map { char in
+                AppleEmojiCatalog.metadata(for: char)
+                    ?? AppleEmojiEntry(emoji: char, name: "Recently used", category: .frequentlyUsed, keywords: [])
+            }
+        } else {
+            AppleEmojiCatalog.entries(for: category)
+        }
+
+        return VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            Text(category.title)
+                .font(GramgramTypography.sectionLabel)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            LazyVGrid(columns: gridColumns, spacing: GramgramSpacing.xxs) {
+                ForEach(entries) { entry in
+                    emojiButtonCell(entry)
+                }
+            }
+        }
+    }
+
+    private func searchResultsSection(for query: String) -> some View {
+        let matches = AppleEmojiCatalog.search(query: query, remoteMatches: remoteEmojiMatches)
+        return VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            HStack {
+                Text(matches.isEmpty ? "No Emoji Matches" : "Matching Emojis (\(matches.count))")
+                    .font(GramgramTypography.sectionLabel)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Spacer()
+
+                Button {
+                    onSwitchToGifTabWithQuery(query)
+                } label: {
+                    Label("Search @gif for “\(query)”", systemImage: "photo.badge.play")
+                        .font(GramgramTypography.sectionLabel)
+                        .foregroundStyle(iMessageBlue)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if matches.isEmpty {
+                ContentUnavailableView(
+                    "No Matching Emoji",
+                    systemImage: "face.smiling",
+                    description: Text("Try another keyword or convert “\(query)” directly into a live @gif animation.")
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, GramgramSpacing.lg)
+            } else {
+                LazyVGrid(columns: gridColumns, spacing: GramgramSpacing.xxs) {
+                    ForEach(matches) { entry in
+                        emojiButtonCell(entry)
+                    }
+                }
+            }
+        }
+    }
+
 
 }
