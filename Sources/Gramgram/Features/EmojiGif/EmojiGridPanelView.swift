@@ -315,5 +315,53 @@ public struct EmojiGridPanelView: View {
         .accessibilityLabel("\(entry.emoji), \(entry.name)")
     }
 
+    // MARK: - Bottom Hover & Quick Emoji -> GIF Action Bar
+
+    private var bottomInspectorFooter: some View {
+        let target = hoveredEntry
+            ?? activeGifEmoji.flatMap { AppleEmojiCatalog.metadata(for: $0) }
+            ?? AppleEmojiCatalog.metadata(for: "🔥")
+
+        return HStack(spacing: GramgramSpacing.xs) {
+            if let target {
+                Text(target.emoji)
+                    .font(.system(size: 20))
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(target.name.capitalized)
+                        .font(GramgramTypography.controlLabel)
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+                    Text(isEmojiToGifModeActive
+                        ? "Emoji → GIF active: click any emoji for live GIFs"
+                        : "Right-click any emoji or tap →GIF")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    triggerEmojiToGif(target)
+                } label: {
+                    Label("\(target.emoji) → GIF", systemImage: "photo.badge.play")
+                        .font(GramgramTypography.sectionLabel)
+                        .padding(.horizontal, GramgramSpacing.xs)
+                        .padding(.vertical, GramgramSpacing.xxs)
+                        .background(
+                            Capsule().fill(iMessageBlue.opacity(0.14))
+                        )
+                        .foregroundStyle(iMessageBlue)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .help("Convert \(target.emoji) into matching live @gif animations")
+            }
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, GramgramSpacing.xs)
+        .background(GramgramPalette.windowBackground)
+    }
+
 
 }
