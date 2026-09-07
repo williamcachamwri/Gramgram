@@ -136,5 +136,73 @@ public struct EmojiToGifStripView: View {
         .gramgramContentCard(cornerRadius: 10)
     }
 
+    private func savedAnimationCell(_ anim: AnimationAttachment) -> some View {
+        let cellWidth = min(max(CGFloat(anim.aspectRatio) * 92, 84), 168)
+        let transfer = resolveTransferState(anim.fileId)
+        let thumbURL = anim.thumbnailFileId.flatMap { resolveTransferState($0)?.localURL }
 
+        return Button {
+            onSendSavedAnimation(anim)
+        } label: {
+            NativeLoopingGifView(
+                animation: anim,
+                transferState: transfer,
+                thumbnailURL: thumbURL,
+                contentMode: .fill,
+                showsGifBadge: false,
+                onRequestDownload: {
+                    onRequestDownload(anim.fileId)
+                    if let thumbID = anim.thumbnailFileId {
+                        onRequestDownload(thumbID)
+                    }
+                }
+            )
+            .frame(width: round(cellWidth), height: 92)
+            .clipShape(.rect(cornerRadius: 8))
+            .allowsHitTesting(false)
+            .overlay(alignment: .bottomTrailing) {
+                Image(systemName: "bookmark.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.white)
+                    .padding(4)
+                    .background(Circle().fill(.black.opacity(0.45)))
+                    .padding(4)
+            }
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .accessibilityLabel("Send saved \(emoji) GIF")
+    }
+
+    private func inlineResultCell(_ result: InlineGifResult) -> some View {
+        let ratio = result.height > 0 ? Double(result.width) / Double(result.height) : 1.33
+        let clampedRatio = min(max(ratio, 0.75), 2.0)
+        let cellWidth = round(CGFloat(clampedRatio) * 92)
+        let localURL = result.animation.flatMap { resolveTransferState($0.fileId)?.localURL }
+        let thumbURL = result.animation?.thumbnailFileId.flatMap { resolveTransferState($0)?.localURL }
+
+        return Button {
+            onSendInlineGif(result)
+        } label: {
+            NativeLoopingGifView(
+                inlineGif: result,
+                localFileURL: localURL,
+                thumbnailURL: thumbURL,
+                contentMode: .fill,
+                onRequestDownload: {
+                    if let fileId = result.animation?.fileId, fileId != 0 {
+                        onRequestDownload(fileId)
+                    }
+                    if let thumbId = result.animation?.thumbnailFileId, thumbId != 0 {
+                        onRequestDownload(thumbId)
+                    }
+                }
+            )
+            .frame(width: cellWidth, height: 92)
+            .clipShape(.rect(cornerRadius: 8))
+            .allowsHitTesting(false)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .accessibilityLabel(result.title.isEmpty ? "Send \(emoji) GIF" : "Send GIF: \(result.title)")
+    }
 }
