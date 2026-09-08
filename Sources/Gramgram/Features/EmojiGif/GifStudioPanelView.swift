@@ -283,5 +283,58 @@ public struct GifStudioPanelView: View {
         .accessibilityLabel(anim.fileName.isEmpty ? "Send Saved GIF" : "Send GIF \(anim.fileName)")
     }
 
+    private func inlineGifCell(_ result: InlineGifResult) -> some View {
+        let columnWidth: CGFloat = 166
+        let ratio = result.height > 0 ? min(max(Double(result.width) / Double(result.height), 0.55), 2.2) : 1.33
+        let cellHeight = min(max(round(columnWidth / CGFloat(ratio)), 92), 188)
+        let localURL = result.animation.flatMap { actions.resolveTransferState($0.fileId)?.localURL }
+        let thumbURL = result.animation?.thumbnailFileId.flatMap { actions.resolveTransferState($0)?.localURL }
+
+        return Button {
+            onAfterSendGif()
+            Task {
+                await actions.sendInlineGif(result)
+            }
+        } label: {
+            NativeLoopingGifView(
+                inlineGif: result,
+                localFileURL: localURL,
+                thumbnailURL: thumbURL,
+                contentMode: .fill,
+                onRequestDownload: {
+                    if let fileId = result.animation?.fileId, fileId != 0 {
+                        actions.requestDownloadFile(fileId, 16)
+                    }
+                    if let thumbId = result.animation?.thumbnailFileId, thumbId != 0 {
+                        actions.requestDownloadFile(thumbId, 16)
+                    }
+                }
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: cellHeight)
+            .clipShape(.rect(cornerRadius: 8))
+            .allowsHitTesting(false)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .contextMenu {
+            Button("Send GIF", systemImage: "paperplane") {
+                Task {
+                    await actions.sendInlineGif(result)
+                    onAfterSendGif()
+                }
+            }
+            if let fileId = result.animation?.fileId, fileId > 0 {
+                Button("Save to GIFs", systemImage: "bookmark") {
+                    Task {
+                        await actions.addSavedAnimation(fileId)
+                        savedAnimations = await actions.loadSavedAnimations()
+                    }
+                }
+            }
+        }
+        .accessibilityLabel(result.title.isEmpty ? "Send GIF" : "Send GIF: \(result.title)")
+    }
+
 
 }
