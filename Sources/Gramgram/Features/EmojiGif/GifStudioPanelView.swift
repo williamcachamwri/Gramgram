@@ -336,5 +336,48 @@ public struct GifStudioPanelView: View {
         .accessibilityLabel(result.title.isEmpty ? "Send GIF" : "Send GIF: \(result.title)")
     }
 
+    // MARK: - Balanced 2-Column Masonry Partitioning
 
+    private func splitSavedAnimationsMasonry(
+        _ list: [AnimationAttachment]
+    ) -> (left: [AnimationAttachment], right: [AnimationAttachment]) {
+        var left: [AnimationAttachment] = []
+        var right: [AnimationAttachment] = []
+        var leftHeight: Double = 0
+        var rightHeight: Double = 0
+
+        for item in list {
+            let relativeH = 1.0 / max(item.aspectRatio, 0.4)
+            if leftHeight <= rightHeight {
+                left.append(item)
+                leftHeight += relativeH
+            } else {
+                right.append(item)
+                rightHeight += relativeH
+            }
+        }
+        return (left, right)
+    }
+
+    private func splitInlineResultsMasonry(
+        _ list: [InlineGifResult]
+    ) -> (left: [InlineGifResult], right: [InlineGifResult]) {
+        var left: [InlineGifResult] = []
+        var right: [InlineGifResult] = []
+        var leftHeight: Double = 0
+        var rightHeight: Double = 0
+
+        for item in list {
+            let ratio = item.height > 0 ? max(Double(item.width) / Double(item.height), 0.5) : 1.33
+            let relativeH = 1.0 / ratio
+            if leftHeight <= rightHeight {
+                left.append(item)
+                leftHeight += relativeH
+            } else {
+                right.append(item)
+                rightHeight += relativeH
+            }
+        }
+        return (left, right)
+    }
 }
