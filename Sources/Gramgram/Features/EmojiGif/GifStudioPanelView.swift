@@ -136,5 +136,55 @@ public struct GifStudioPanelView: View {
         }
     }
 
+    // MARK: - Saved GIFs Masonry Section
+
+    @ViewBuilder
+    private var savedGifsSection: some View {
+        HStack {
+            Text("Saved GIFs")
+                .font(GramgramTypography.sectionLabel)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+            Spacer()
+            if !savedAnimations.isEmpty {
+                Text("\(savedAnimations.count)")
+                    .font(GramgramTypography.tabularMeta)
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+            }
+        }
+
+        if isLoading && savedAnimations.isEmpty {
+            HStack(spacing: GramgramSpacing.xs) {
+                ProgressView().controlSize(.small)
+                Text("Loading Saved GIFs…")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity, minHeight: 180)
+        } else if savedAnimations.isEmpty {
+            VStack(spacing: GramgramSpacing.sm) {
+                ContentUnavailableView(
+                    "No Saved GIFs Yet",
+                    systemImage: "photo.badge.play",
+                    description: Text("Tap an emoji mood chip above (🔥 😂 ❤️ 🎉) or type any keyword to search Telegram's live @gif library.")
+                )
+            }
+            .frame(maxWidth: .infinity, minHeight: 220)
+        } else {
+            let columns = splitSavedAnimationsMasonry(savedAnimations)
+            HStack(alignment: .top, spacing: GramgramSpacing.xs) {
+                LazyVStack(spacing: GramgramSpacing.xs) {
+                    ForEach(columns.left) { anim in
+                        savedGifCell(anim)
+                    }
+                }
+                LazyVStack(spacing: GramgramSpacing.xs) {
+                    ForEach(columns.right) { anim in
+                        savedGifCell(anim)
+                    }
+                }
+            }
+        }
+    }
+
 
 }
