@@ -232,5 +232,56 @@ public struct GifStudioPanelView: View {
         }
     }
 
+    // MARK: - Masonry Cells
+
+    private func savedGifCell(_ anim: AnimationAttachment) -> some View {
+        let columnWidth: CGFloat = 166
+        let cellHeight = min(max(round(columnWidth / CGFloat(anim.aspectRatio)), 92), 188)
+        let transfer = actions.resolveTransferState(anim.fileId)
+        let thumbURL = anim.thumbnailFileId.flatMap { actions.resolveTransferState($0)?.localURL }
+
+        return Button {
+            onAfterSendGif()
+            Task {
+                await actions.sendSavedAnimation(anim)
+            }
+        } label: {
+            NativeLoopingGifView(
+                animation: anim,
+                transferState: transfer,
+                thumbnailURL: thumbURL,
+                contentMode: .fill,
+                showsGifBadge: false,
+                onRequestDownload: {
+                    actions.requestDownloadFile(anim.fileId, 16)
+                    if let thumbId = anim.thumbnailFileId {
+                        actions.requestDownloadFile(thumbId, 16)
+                    }
+                }
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: cellHeight)
+            .clipShape(.rect(cornerRadius: 8))
+            .allowsHitTesting(false)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .contextMenu {
+            Button("Send GIF", systemImage: "paperplane") {
+                Task {
+                    await actions.sendSavedAnimation(anim)
+                    onAfterSendGif()
+                }
+            }
+            Button("Remove from Saved GIFs", systemImage: "trash", role: .destructive) {
+                Task {
+                    await actions.removeSavedAnimation(anim.fileId)
+                    savedAnimations.removeAll { $0.fileId == anim.fileId }
+                }
+            }
+        }
+        .accessibilityLabel(anim.fileName.isEmpty ? "Send Saved GIF" : "Send GIF \(anim.fileName)")
+    }
+
 
 }
