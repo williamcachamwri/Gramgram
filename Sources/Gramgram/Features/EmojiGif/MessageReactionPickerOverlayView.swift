@@ -107,5 +107,67 @@ public enum TelegramReactionCatalog {
         "😡", "😢", "😂", "🥳", "🥺", "🫠", "🙌", "✨"
     ]
 
+    public static func mergedQuickStrip(
+        availableReactions: [String] = [],
+        recentlyUsedEmojis: [String] = [],
+        selectedReactions: Set<String> = [],
+        maxCount: Int = 7
+    ) -> [String] {
+        let targetCount = max(1, maxCount)
+        var ordered: [String] = []
+        var seen = Set<String>()
 
+        func appendUnique(_ list: [String]) {
+            for raw in list {
+                let item = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !item.isEmpty else { continue }
+                if seen.insert(item).inserted {
+                    ordered.append(item)
+                    if ordered.count >= targetCount { return }
+                }
+            }
+        }
+
+        if !availableReactions.isEmpty {
+            appendUnique(availableReactions)
+        }
+        if ordered.count < targetCount {
+            appendUnique(defaultQuickStrip)
+        }
+        if ordered.count < targetCount {
+            appendUnique(recentlyUsedEmojis)
+        }
+        for chosen in selectedReactions where !seen.contains(chosen) && !ordered.isEmpty {
+            ordered[ordered.count - 1] = chosen
+            seen.insert(chosen)
+        }
+        return Array(ordered.prefix(targetCount))
+    }
+
+    public static func emojis(for tab: ReactionPackSectionTab, recents: [String]) -> [String] {
+        switch tab {
+        case .allRecent, .vipCustom:
+            var seen = Set<String>()
+            var out: [String] = []
+            for item in recents + allStandardReactions {
+                let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
+                out.append(trimmed)
+            }
+            return out
+        case .popular:
+            return Array(allStandardReactions.prefix(24))
+        case .cute:
+            return ["🥰", "😍", "🕊️", "🐳", "🦄", "🙈", "🙉", "🙊", "🤗", "🥺", "🍓", "🍌", "⛄️", "🎄", "🎅", "🎃"]
+        case .laughs:
+            return ["😁", "🤣", "😂", "🤪", "🤡", "🥴", "🌚", "🤓", "🤩", "😎", "🙊", "👻", "💩", "🌭", "💯", "🗿"]
+        case .party:
+            return ["🎉", "🔥", "❤️‍🔥", "⚡️", "🍾", "🏆", "🥳", "✨", "🤩", "👏", "🙌", "💯", "💘", "💋", "🎄", "🎅"]
+        case .cool:
+            return ["👍", "👎", "👏", "🙏", "👌", "🤝", "🫡", "✍️", "💅", "👨‍💻", "👀", "😎", "🆒", "🗿", "🤷‍♂️", "🤷", "🤷‍♀️"]
+        case .spooky:
+            return ["👻", "🎃", "😈", "👾", "🤯", "😱", "😨", "🤬", "😡", "🤮", "💩", "💔", "💊", "🌚", "😴", "🥱"]
+        }
+    }
 }
+
