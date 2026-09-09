@@ -405,3 +405,93 @@ public struct QuickReactionStripBarView: View {
     }
 }
 
+// MARK: - 2. Expanded 8-Column Standard + Custom/VIP Emoji Reaction Picker (Image 3)
+
+/// Full 8-column Apple Messages Liquid Glass reaction & custom-emoji picker triggered when `⌄` is clicked on
+/// `QuickReactionStripBarView`, supporting both standard Unicode reactions and Telegram Premium / Custom Emoji reactions.
+public struct ExpandedReactionEmojiGridView: View {
+    public let availableReactions: [String]
+    public let availableReactionItems: [AvailableReactionItem]
+    public let recentlyUsedEmojis: [String]
+    public let selectedReactions: Set<String>
+    public let selectedCustomEmojiIds: Set<Int64>
+    public let store: GramgramStore?
+    public let onSelectReaction: (String) -> Void
+    public let onSelectCustomEmojiReaction: ((Int64) -> Void)?
+    public let onCollapse: (() -> Void)?
+
+    @State private var selectedTab: ReactionPackSectionTab = .allRecent
+    @State private var selectedPackEmojiFilter: String?
+    @State private var activeMoodFilter: ReactionQuickMoodFilter?
+    @State private var searchQuery: String = ""
+    @State private var remoteSearchMatches: [String] = []
+    @State private var hoveredKey: String?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 8)
+
+    public init(
+        availableReactions: [String] = [],
+        availableReactionItems: [AvailableReactionItem] = [],
+        recentlyUsedEmojis: [String] = [],
+        selectedReactions: Set<String> = [],
+        selectedCustomEmojiIds: Set<Int64> = [],
+        store: GramgramStore? = nil,
+        onSelectReaction: @escaping (String) -> Void,
+        onSelectCustomEmojiReaction: ((Int64) -> Void)? = nil,
+        onCollapse: (() -> Void)? = nil
+    ) {
+        self.availableReactions = availableReactions
+        self.availableReactionItems = availableReactionItems
+        self.recentlyUsedEmojis = recentlyUsedEmojis
+        self.selectedReactions = selectedReactions
+        self.selectedCustomEmojiIds = selectedCustomEmojiIds
+        self.store = store
+        self.onSelectReaction = onSelectReaction
+        self.onSelectCustomEmojiReaction = onSelectCustomEmojiReaction
+        self.onCollapse = onCollapse
+    }
+
+    public init(
+        store: GramgramStore,
+        message: ChatMessage,
+        availableReactions: [String] = [],
+        availableReactionItems: [AvailableReactionItem] = [],
+        onSelectReaction: ((String) -> Void)? = nil,
+        onSelectCustomEmojiReaction: ((Int64) -> Void)? = nil,
+        onCollapse: (() -> Void)? = nil
+    ) {
+        let chosenEmojis = Set(message.reactions.filter { $0.isSelectedByMe && ($0.customEmojiId == nil || $0.customEmojiId == 0) }.map(\.emoji))
+        let chosenCustom = Set(message.reactions.compactMap { $0.isSelectedByMe ? $0.customEmojiId : nil }.filter { $0 != 0 })
+        self.init(
+            availableReactions: availableReactions,
+            availableReactionItems: availableReactionItems,
+            recentlyUsedEmojis: store.recentlyUsedEmojis,
+            selectedReactions: chosenEmojis,
+            selectedCustomEmojiIds: chosenCustom,
+            store: store,
+            onSelectReaction: { emoji in
+                AppleEmojiCatalog.recordEmojiUse(emoji)
+                store.recordEmojiUsage(emoji)
+                if let onSelectReaction {
+                    onSelectReaction(emoji)
+                } else {
+                    store.toggleReaction(emoji, on: message)
+                }
+            },
+            onSelectCustomEmojiReaction: { customId in
+                if let onSelectCustomEmojiReaction {
+                    onSelectCustomEmojiReaction(customId)
+                } else {
+                    store.toggleCustomEmojiReaction(customId, on: message)
+                }
+            },
+            onCollapse: onCollapse
+        )
+    }
+
+    /// Collects available Custom / VIP Emoji IDs from `getMessageAvailableReactions`, loaded `customEmojiStickers`, and installed custom emoji packs.
+
+}
