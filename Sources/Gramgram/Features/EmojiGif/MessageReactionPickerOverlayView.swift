@@ -493,5 +493,89 @@ public struct ExpandedReactionEmojiGridView: View {
     }
 
     /// Collects available Custom / VIP Emoji IDs from `getMessageAvailableReactions`, loaded `customEmojiStickers`, and installed custom emoji packs.
+    private var resolvedCustomEmojiIds: [Int64] {
+        var ids: [Int64] = []
+        var seen = Set<Int64>()
+        for item in availableReactionItems {
+            if let cid = item.customEmojiId, cid != 0, seen.insert(cid).inserted {
+                ids.append(cid)
+            }
+        }
+        if let store {
+            for (cid, _) in store.customEmojiStickers.prefix(32) where cid != 0 && seen.insert(cid).inserted {
+                ids.append(cid)
+            }
+            for pack in store.installedStickerSets.prefix(4) {
+                for sticker in pack.stickers where sticker.isAnimatedEmoji && sticker.stickerId != 0 {
+                    if seen.insert(sticker.stickerId).inserted {
+                        ids.append(sticker.stickerId)
+                        if ids.count >= 48 { break }
+                    }
+                }
+            }
+        }
+        return ids
+    }
+
+    private var displayedReactions: [String] {
+        let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedQuery.isEmpty {
+            let catalogHits = AppleEmojiCatalog.search(query: trimmedQuery, remoteMatches: remoteSearchMatches)
+                .map(\.emoji)
+            var seen = Set<String>()
+            var combined: [String] = []
+            for item in catalogHits where seen.insert(item).inserted {
+                combined.append(item)
+            }
+            return combined
+        }
+
+        if let mood = activeMoodFilter {
+            let allowed = mood.matchingEmojis
+            let ordered = TelegramReactionCatalog.allStandardReactions.filter { allowed.contains($0) }
+            let extra = AppleEmojiCatalog.allEntries.map(\.emoji).filter { allowed.contains($0) && !ordered.contains($0) }
+            return ordered + extra
+        }
+
+        if let packFilter = selectedPackEmojiFilter {
+            var seen = Set<String>()
+            var packEmojis: [String] = []
+            if let sets = store?.installedStickerSets,
+               let matchingSet = sets.first(where: { $0.id.description == packFilter })
+            {
+                for sticker in matchingSet.stickers {
+                    let e = sticker.emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !e.isEmpty, seen.insert(e).inserted {
+                        packEmojis.append(e)
+                    }
+                }
+            }
+            if !packEmojis.isEmpty {
+                return packEmojis
+            }
+        }
+
+        // If a Broadcast Channel restricts reactions to a small allowed list (< 28 items), prioritize that exact list!
+        let allowedUnicode = availableReactionItems.filter { $0.customEmojiId == nil && !$0.emoji.isEmpty }.map(\.emoji)
+        if !allowedUnicode.isEmpty && availableReactionItems.count < 28 && selectedTab == .allRecent {
+            var seen = Set<String>()
+            return allowedUnicode.filter { seen.insert($0).inserted }
+        }
+
+        let mergedRecents = Array((availableReactions + allowedUnicode + recentlyUsedEmojis + AppleEmojiCatalog.loadFrequentlyUsed(limit: 12)).prefix(16))
+        if selectedTab == .allRecent {
+            var seen = Set<String>()
+            var ordered: [String] = []
+            for emoji in TelegramReactionCatalog.allStandardReactions + mergedRecents + AppleEmojiCatalog.allEntries.map(\.emoji) {
+                let clean = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty, seen.insert(clean).inserted else { continue }
+                ordered.append(clean)
+            }
+            return ordered
+        }
+
+        return TelegramReactionCatalog.emojis(for: selectedTab, recents: mergedRecents)
+    }
+
 
 }
