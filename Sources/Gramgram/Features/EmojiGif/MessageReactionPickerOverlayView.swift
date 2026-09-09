@@ -309,5 +309,99 @@ public struct QuickReactionStripBarView: View {
         )
     }
 
+    public var body: some View {
+        HStack(spacing: 4) {
+            ForEach(reactionItems) { item in
+                let isSelected: Bool = if let cid = item.customEmojiId, cid != 0 {
+                    selectedCustomEmojiIds.contains(cid)
+                } else {
+                    selectedReactions.contains(item.emoji)
+                }
+                let isHovered = (hoveredID == item.id)
 
+                Button {
+                    if let cid = item.customEmojiId, cid != 0, let onSelectCustomEmojiReaction {
+                        onSelectCustomEmojiReaction(cid)
+                    } else {
+                        AppleEmojiCatalog.recordEmojiUse(item.emoji)
+                        onSelectReaction(item.emoji)
+                    }
+                } label: {
+                    Group {
+                        if let cid = item.customEmojiId, cid != 0, let store {
+                            CustomEmojiInlineIconView(
+                                store: store,
+                                customEmojiId: cid,
+                                size: 22,
+                                allowsAnimation: true
+                            )
+                        } else {
+                            Text(item.emoji)
+                                .font(.system(size: 22))
+                        }
+                    }
+                    .scaleEffect(isHovered && !reduceMotion ? 1.26 : 1.0)
+                    .frame(width: 32, height: 32)
+                    .background {
+                        if isSelected {
+                            Circle()
+                                .fill(GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.28 : 0.18))
+                                .overlay {
+                                    Circle()
+                                        .strokeBorder(GramgramPalette.iMessageBlue.opacity(0.65), lineWidth: 1)
+                                }
+                        } else if isHovered {
+                            Circle()
+                                .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+                        }
+                    }
+                    .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.symbolPop, reduceMotion: reduceMotion)) {
+                        if hovering {
+                            hoveredID = item.id
+                        } else if hoveredID == item.id {
+                            hoveredID = nil
+                        }
+                    }
+                }
+                .accessibilityLabel("React with \(item.emoji.isEmpty ? "custom emoji" : item.emoji)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+
+            Button {
+                onExpand()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(GramgramPalette.primaryLabel.opacity(0.86))
+                    .frame(width: 28, height: 28)
+                    .background(
+                        Circle()
+                            .fill(
+                                colorScheme == .dark
+                                    ? Color.white.opacity(isExpandHovered ? 0.20 : 0.12)
+                                    : Color.black.opacity(isExpandHovered ? 0.11 : 0.06)
+                            )
+                    )
+                    .scaleEffect(isExpandHovered && !reduceMotion ? 1.06 : 1.0)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                    isExpandHovered = hovering
+                }
+            }
+            .help("More Reactions")
+            .accessibilityLabel("Show all reactions")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .padding(.vertical, 6)
+        .messagesFloatingSidebarGlass(cornerRadius: 22, showsElevationShadow: true)
+    }
 }
+
