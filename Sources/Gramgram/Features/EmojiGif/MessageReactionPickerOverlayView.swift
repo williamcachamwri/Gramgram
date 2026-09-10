@@ -973,5 +973,50 @@ public struct MessageReactionPickerOverlayView: View {
         self.onSelectCustomEmojiReaction = onSelectCustomEmojiReaction
     }
 
-
+    public var body: some View {
+        GlassEffectContainer(spacing: 12) {
+            if isExpanded {
+                ExpandedReactionEmojiGridView(
+                    availableReactions: fetchedAvailableReactions,
+                    availableReactionItems: fetchedAvailableItems,
+                    recentlyUsedEmojis: store?.recentlyUsedEmojis ?? [],
+                    selectedReactions: selectedReactions,
+                    selectedCustomEmojiIds: selectedCustomEmojiIds,
+                    store: store,
+                    onSelectReaction: onSelectReaction,
+                    onSelectCustomEmojiReaction: onSelectCustomEmojiReaction,
+                    onCollapse: {
+                        setExpanded(false)
+                    }
+                )
+                .glassEffectID("messageReactionSurface", in: morphNamespace)
+            } else {
+                QuickReactionStripBarView(
+                    availableItems: fetchedAvailableItems.isEmpty
+                        ? fetchedAvailableReactions.map { AvailableReactionItem(emoji: $0) }
+                        : fetchedAvailableItems,
+                    recentlyUsedEmojis: store?.recentlyUsedEmojis ?? [],
+                    selectedReactions: selectedReactions,
+                    selectedCustomEmojiIds: selectedCustomEmojiIds,
+                    maxReactionCount: 7,
+                    store: store,
+                    onSelectReaction: onSelectReaction,
+                    onSelectCustomEmojiReaction: onSelectCustomEmojiReaction,
+                    onExpand: {
+                        setExpanded(true)
+                    }
+                )
+                .glassEffectID("messageReactionSurface", in: morphNamespace)
+            }
+        }
+        .task(id: message?.id) {
+            guard let store, let message, fetchedAvailableItems.isEmpty else { return }
+            let richItems = await store.fetchAvailableReactions(chatId: message.chatId, messageId: message.id)
+            guard !Task.isCancelled else { return }
+            if !richItems.isEmpty {
+                fetchedAvailableItems = richItems
+                fetchedAvailableReactions = richItems.compactMap { $0.customEmojiId == nil ? $0.emoji : nil }
+            }
+        }
+    }
 }
