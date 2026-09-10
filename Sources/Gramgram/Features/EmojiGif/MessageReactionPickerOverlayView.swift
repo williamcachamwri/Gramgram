@@ -640,5 +640,104 @@ public struct ExpandedReactionEmojiGridView: View {
         }
     }
 
+    // MARK: - Top Horizontal Category & Pack Bar
+
+    private var topCategoryStrip: some View {
+        HStack(spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(ReactionPackSectionTab.allCases) { tab in
+                        if tab == .vipCustom && (store == nil || resolvedCustomEmojiIds.isEmpty) {
+                            EmptyView()
+                        } else {
+                            let isSelected = (selectedPackEmojiFilter == nil && activeMoodFilter == nil && selectedTab == tab)
+                            Button {
+                                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                    selectedPackEmojiFilter = nil
+                                    activeMoodFilter = nil
+                                    searchQuery = ""
+                                    selectedTab = tab
+                                }
+                            } label: {
+                                Group {
+                                    if let sym = tab.badgeEmojiOrSymbol.symbol {
+                                        Image(systemName: sym)
+                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .foregroundStyle(
+                                                tab == .vipCustom
+                                                    ? Color.purple
+                                                    : (isSelected ? GramgramPalette.primaryLabel : GramgramPalette.secondaryLabel)
+                                            )
+                                    } else if let em = tab.badgeEmojiOrSymbol.emoji {
+                                        Text(em)
+                                            .font(.system(size: 17))
+                                    }
+                                }
+                                .frame(width: 30, height: 30)
+                                .background {
+                                    if isSelected {
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(tab.label)
+                            .accessibilityLabel(tab.label)
+                        }
+                    }
+
+                    if let sets = store?.installedStickerSets.prefix(5), !sets.isEmpty {
+                        ForEach(Array(sets), id: \.id) { pack in
+                            let packKey = pack.id.description
+                            let isPackSelected = (selectedPackEmojiFilter == packKey)
+                            let coverEmoji = pack.stickers.first?.emoji.isEmpty == false ? pack.stickers[0].emoji : "✨"
+
+                            Button {
+                                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                    activeMoodFilter = nil
+                                    searchQuery = ""
+                                    selectedPackEmojiFilter = isPackSelected ? nil : packKey
+                                }
+                            } label: {
+                                Text(coverEmoji)
+                                    .font(.system(size: 17))
+                                    .frame(width: 30, height: 30)
+                                    .background {
+                                        if isPackSelected {
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(pack.title)
+                        }
+                    }
+                }
+            }
+
+            if let onCollapse {
+                Button {
+                    onCollapse()
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .frame(width: 26, height: 26)
+                        .background(
+                            Circle()
+                                .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Collapse Reaction Grid")
+                .accessibilityLabel("Collapse reaction grid")
+            }
+        }
+    }
+
 
 }
