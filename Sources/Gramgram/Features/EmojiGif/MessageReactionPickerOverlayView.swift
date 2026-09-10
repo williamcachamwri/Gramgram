@@ -803,5 +803,54 @@ public struct ExpandedReactionEmojiGridView: View {
         )
     }
 
+    private func customEmojiReactionCell(_ customEmojiId: Int64) -> some View {
+        let key = "ce-\(customEmojiId)"
+        let isSelected = selectedCustomEmojiIds.contains(customEmojiId)
+        let isHovered = (hoveredKey == key)
+
+        return Button {
+            onSelectCustomEmojiReaction?(customEmojiId)
+        } label: {
+            Group {
+                if let store {
+                    CustomEmojiInlineIconView(
+                        store: store,
+                        customEmojiId: customEmojiId,
+                        size: 24,
+                        allowsAnimation: isHovered
+                    )
+                }
+            }
+            .scaleEffect(isHovered && !reduceMotion ? 1.20 : 1.0)
+            .frame(width: 32, height: 32)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.28 : 0.18))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(GramgramPalette.iMessageBlue.opacity(0.65), lineWidth: 1)
+                        }
+                } else if isHovered {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                if hovering {
+                    hoveredKey = key
+                } else if hoveredKey == key {
+                    hoveredKey = nil
+                }
+            }
+        }
+        .accessibilityLabel("React with custom emoji")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
 
 }
