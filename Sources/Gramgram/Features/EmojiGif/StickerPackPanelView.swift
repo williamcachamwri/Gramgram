@@ -43,5 +43,87 @@ public struct StickerPackPanelView: View {
             : Color(red: 0.0, green: 122.0 / 255.0, blue: 1.0)
     }
 
+    public var body: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                packSelectorRail
+                Divider().opacity(0.5)
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: GramgramSpacing.md) {
+                        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty {
+                            emojiOrKeywordSearchSection(query: trimmed)
+                        } else if selectedPack == .trending || installedSets.isEmpty {
+                            trendingStickersSection
+                        } else if case .pack(let setId) = selectedPack,
+                                  let pack = installedSets.first(where: { $0.id == setId })
+                        {
+                            singleStickerSetSection(pack)
+                        } else {
+                            ForEach(installedSets) { pack in
+                                singleStickerSetSection(pack)
+                            }
+                        }
+                    }
+                    .padding(GramgramSpacing.sm)
+                }
+            }
+            .blur(radius: loupeSticker != nil ? 3 : 0)
+
+            if let activeLoupe = loupeSticker {
+                Color.black.opacity(0.24)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        loupeSticker = nil
+                    }
+
+                StickerLoupePreviewView(
+                    sticker: activeLoupe,
+                    primarySlot: actions.resolveFileSlot(activeLoupe.fileId),
+                    secondarySlot: activeLoupe.thumbnailFileId.map { actions.resolveFileSlot($0) },
+                    onSendSticker: {
+                        Task {
+                            await actions.sendSticker(activeLoupe)
+                            onAfterSendSticker()
+                        }
+                    },
+                    onOpenStickerPack: activeLoupe.setId != 0 ? {
+                        let targetSet = activeLoupe.setId
+                        loupeSticker = nil
+                        actions.openStickerSetPreview(targetSet)
+                    } : nil,
+                    onDismiss: {
+                        loupeSticker = nil
+                    }
+                )
+            }
+        }
+        .task {
+            isLoading = true
+            let loadedInstalled = await actions.loadInstalledStickerSets()
+            let loadedTrending = await actions.loadTrendingStickerSets()
+            installedSets = loadedInstalled
+            trendingSets = loadedTrending
+            if let first = loadedInstalled.first {
+                selectedPack = .pack(first.id)
+                await hydrateSetIfNeeded(setId: first.id)
+            } else {
+                selectedPack = .trending
+            }
+            isLoading = false
+        }
+        .task(id: searchQuery) {
+            let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                emojiMatchedStickers = []
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            emojiMatchedStickers = await actions.searchStickersByEmoji(trimmed)
+        }
+    }
+
 
 }
