@@ -125,5 +125,59 @@ public struct StickerPackPanelView: View {
         }
     }
 
+    // MARK: - Pack Strip
+
+    private var packSelectorRail: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: GramgramSpacing.xs) {
+                Button {
+                    selectedPack = .trending
+                } label: {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(selectedPack == .trending ? iMessageBlue : GramgramPalette.secondaryLabel)
+                        .symbolEffect(.bounce, options: reduceMotion ? .nonRepeating : .default, value: selectedPack == .trending)
+                        .frame(width: 32, height: 32)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(selectedPack == .trending ? iMessageBlue.opacity(0.14) : .clear)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Trending Stickers")
+                .accessibilityLabel("Trending Stickers")
+
+                ForEach(installedSets) { pack in
+                    let isSelected = selectedPack == .pack(pack.id)
+                    let iconFileId = pack.thumbnailFileId ?? pack.stickers.first?.thumbnailFileId ?? pack.stickers.first?.fileId
+                    let slot = iconFileId.map { actions.resolveFileSlot($0) }
+                    Button {
+                        selectedPack = .pack(pack.id)
+                        Task {
+                            await hydrateSetIfNeeded(setId: pack.id)
+                        }
+                    } label: {
+                        AsyncPackThumbnailView(
+                            fileID: iconFileId,
+                            slot: slot,
+                            fallbackGlyph: pack.stickers.first?.emoji ?? String(pack.title.prefix(1)).uppercased(),
+                            onRequestDownload: { id in actions.requestDownloadFile(id, 8) }
+                        )
+                        .frame(width: 32, height: 32)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(isSelected ? iMessageBlue.opacity(0.16) : .clear)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help(pack.title)
+                    .accessibilityLabel(pack.title)
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, GramgramSpacing.xxs)
+        }
+    }
+
 
 }
