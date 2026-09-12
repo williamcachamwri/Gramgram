@@ -179,5 +179,52 @@ public struct StickerPackPanelView: View {
         }
     }
 
+    // MARK: - Sections
+
+    private func singleStickerSetSection(_ pack: StickerSetSummary) -> some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            HStack {
+                Button {
+                    actions.openStickerSetPreview(pack.id)
+                } label: {
+                    HStack(spacing: GramgramSpacing.xxs) {
+                        Text(pack.title)
+                            .font(GramgramTypography.rowTitle)
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+                Text("\(max(pack.count, pack.stickers.count))")
+                    .font(GramgramTypography.tabularMeta)
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+            }
+
+            if pack.stickers.isEmpty {
+                HStack(spacing: GramgramSpacing.xs) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading stickers…")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .frame(maxWidth: .infinity, minHeight: 96)
+                .task(id: pack.id) {
+                    await hydrateSetIfNeeded(setId: pack.id)
+                }
+            } else {
+                LazyVGrid(columns: stickerGridColumns, spacing: GramgramSpacing.xs) {
+                    ForEach(pack.stickers) { sticker in
+                        stickerCell(sticker)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
 
 }
