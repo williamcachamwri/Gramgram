@@ -94,5 +94,56 @@ public struct LiquidGlassComposerBar: View {
 
     // Contact Subpage State
     @State private var contactSearchQuery: String = ""
+    @State private var customContactFirstName: String = ""
+    @State private var customContactLastName: String = ""
+    @State private var customContactPhone: String = ""
+
+    // Music Subpage State
+    @State private var musicSearchQuery: String = ""
+    @State private var musicTrackMessages: [ChatMessage] = []
+    @State private var isLoadingMusicTracks = false
+    @State private var musicSearchDebounceTask: Task<Void, Never>?
+    @State private var previewingAudioFileId: Int32?
+    @State private var musicPreviewPlayer: AVPlayer?
+    @State private var pasteKeyMonitor: Any?
+    @State private var slowModeShakeTrigger: Int = 0
+
+    @Namespace private var composerGlassNamespace
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init(
+        store: GramgramStore,
+        router: WorkspaceSheetRouter,
+        focusRequestTick: Int = 0
+    ) {
+        self.store = store
+        self.router = router
+        self.focusRequestTick = focusRequestTick
+    }
+
+    private var hasTextToSend: Bool {
+        !draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var composerPlaceholder: String {
+        if let customPlaceholder = store.activeReplyKeyboard?.placeholder,
+           !customPlaceholder.isEmpty {
+            return customPlaceholder
+        }
+        if let dialog = store.selectedDialog {
+            if dialog.kind == .channel {
+                return "Broadcast"
+            }
+            if dialog.slowModeDelaySeconds > 0 && !store.effectivePermissions(for: dialog.id).isExemptFromSlowMode {
+                return "Message · Slow mode (\(Self.formatSlowModeDurationLabel(dialog.slowModeDelaySeconds)))"
+            }
+        }
+        return "Message"
+    }
+
 
 }
