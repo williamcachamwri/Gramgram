@@ -327,5 +327,50 @@ public struct StickerPackPanelView: View {
         )
     }
 
-
+    private func hydrateSetIfNeeded(setId: Int64) async {
+        guard let idx = installedSets.firstIndex(where: { $0.id == setId }),
+              installedSets[idx].stickers.isEmpty
+        else {
+            return
+        }
+        if let full = await actions.hydrateStickerSet(setId) {
+            installedSets[idx] = full
+        }
+    }
 }
+
+// MARK: - Off-MainActor Decoded Sticker Grid Cell & Pack Icon
+
+private struct AsyncPackThumbnailView: View {
+    let fileID: Int32?
+    let slot: FileTransferSlot?
+    let fallbackGlyph: String
+    let onRequestDownload: (Int32) -> Void
+
+    @State private var decodedIcon: NSImage?
+
+    var body: some View {
+        let activeURL = slot?.localURL
+        let warm = decodedIcon ?? MinithumbnailImageDecoder.cachedImage(at: activeURL, maxPixelSize: 64)
+        Group {
+            if let warm {
+                Image(nsImage: warm)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .padding(4)
+            } else {
+                Text(fallbackGlyph)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+            }
+        }
+        .task(id: activeURL ?? URL(fileURLWithPath: "/pack-\(fileID ?? 0)")) {
+            if let activeURL {
+                decodedIcon = await MinithumbnailImageDecoder.decodeAsync(at: activeURL, maxPixelSize: 64)
+            } else if let fileID, fileID > 0 {
+                onRequestDownload(fileID)
+            }
+        }
+    }
+}
+
