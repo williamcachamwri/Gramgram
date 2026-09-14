@@ -271,5 +271,102 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    // MARK: - Standard Interactive Composer Stack
+
+    @ViewBuilder
+    private var interactiveComposerStack: some View {
+        if case .failed(let micError) = voiceRecorder.state {
+            microphoneErrorBanner(micError)
+        }
+
+        if armedDeliveryOption != .standard || store.composerSendWithSpoiler {
+            armedSendModifiersStrip
+        }
+
+        if let dialog = store.selectedDialog,
+           let expiresAt = store.activeSlowModeExpiresAt(for: dialog.id),
+           store.editingMessageId == nil
+        {
+            slowModeModernCountdownBanner(dialog: dialog, expiresAt: expiresAt)
+                .glassEffectID("composer-slowmode-banner", in: composerGlassNamespace)
+                .glassEffectTransition(.matchedGeometry)
+        }
+
+        if store.editingMessageId != nil || store.activeReplyTarget != nil {
+            contextHeaderBanner
+                .glassEffectID("composer-context-banner", in: composerGlassNamespace)
+                .glassEffectTransition(.matchedGeometry)
+        }
+
+        if !matchingBotCommands.isEmpty {
+            botSlashCommandAutocompleteCard(commands: matchingBotCommands)
+                .glassEffectID("composer-slash-commands", in: composerGlassNamespace)
+                .glassEffectTransition(.materialize)
+        } else if !mentionResults.isEmpty && activeGroupMentionToken != nil {
+            groupMentionAutocompleteCard(members: mentionResults)
+                .glassEffectID("composer-mention-picker", in: composerGlassNamespace)
+                .glassEffectTransition(.materialize)
+        } else if let inlineQuery = activeInlineGifBotQuery {
+            inlineGifBotStrip(query: inlineQuery)
+                .glassEffectID("composer-inline-gif-strip", in: composerGlassNamespace)
+                .glassEffectTransition(.materialize)
+        } else if let botSession = store.composerInlineBotSession,
+                  GramgramStore.parseInlineBotInvocation(from: draftInput) != nil
+        {
+            ComposerInlineBotResultsCardView(
+                store: store,
+                session: botSession,
+                onSelectResult: { picked in
+                    guard let cid = store.selectedChatId else { return }
+                    let qId = botSession.queryId
+                    storeSyncDebounceTask?.cancel()
+                    draftInput = ""
+                    store.composerText = ""
+                    store.clearComposerInlineBotSession()
+                    Task {
+                        await store.sendComposerInlineBotResult(
+                            queryId: qId,
+                            resultId: picked.id,
+                            chatId: cid
+                        )
+                    }
+                }
+            )
+            .glassEffectID("composer-general-inline-bot", in: composerGlassNamespace)
+            .glassEffectTransition(.materialize)
+        }
+
+        if voiceRecorder.isRecording || voiceRecorder.state == .requestingPermission {
+            VoiceRecordingComposerBarView(
+                store: store,
+                recorder: voiceRecorder,
+                onCancel: {
+                    isTextFieldFocused = true
+                }
+            )
+            .glassEffectID("composer-voice-bar", in: composerGlassNamespace)
+            .glassEffectTransition(.matchedGeometry)
+        } else {
+            HStack(alignment: .bottom, spacing: 8) {
+                attachmentPlusPopoverButton
+
+                if let dialog = store.selectedDialog, showsBotMenuCapsule(for: dialog) {
+                    botLeadingMenuCapsuleButton(for: dialog)
+                }
+
+                inputCapsuleWithInlineAction
+
+                emojiPickerTriggerButton
+            }
+
+            if let replyKeyboard = store.activeReplyKeyboard,
+               !replyKeyboard.rows.isEmpty,
+               store.isReplyKeyboardExpanded {
+                botReplyKeyboardGrid(replyKeyboard)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+
 
 }
