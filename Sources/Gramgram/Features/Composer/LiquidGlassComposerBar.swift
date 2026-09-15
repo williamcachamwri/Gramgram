@@ -577,5 +577,80 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
+    private var restrictedGroupNoticeBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            Text("Sending messages is restricted in this group")
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
+    // MARK: - Bot `/` Command Autocomplete, Persistent `ReplyKeyboardMarkup` & `@mention` Picker
+
+    private func botSlashCommandAutocompleteCard(commands: [BotCommandSummary]) -> some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(commands.prefix(10)) { cmd in
+                    Button {
+                        isSlashCommandsPinnedOpen = false
+                        let slashCmd = cmd.command.hasPrefix("/") ? cmd.command : "/\(cmd.command)"
+                        if store.selectedDialog?.kind == .bot {
+                            draftInput = ""
+                            store.composerText = ""
+                            if let chatId = store.selectedChatId {
+                                Task { await store.sendText(slashCmd, chatId: chatId) }
+                            }
+                        } else {
+                            let inserted = "\(slashCmd) "
+                            draftInput = inserted
+                            store.composerText = inserted
+                            isTextFieldFocused = true
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text(cmd.command.hasPrefix("/") ? cmd.command : "/\(cmd.command)")
+                                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                            Text(cmd.summary)
+                                .font(.system(size: 12))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                }
+            }
+            .padding(6)
+        }
+        .frame(maxHeight: 184)
+        .adaptiveFunctionalGlass(
+            in: .rect(cornerRadius: 14),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
