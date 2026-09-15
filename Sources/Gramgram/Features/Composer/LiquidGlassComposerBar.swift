@@ -524,5 +524,58 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    private func unjoinedGroupBottomBar(for dialog: DialogSummary) -> some View {
+        Button {
+            Task { await store.joinActiveChat() }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "person.badge.plus")
+                    .font(.system(size: 14, weight: .semibold))
+                Text(dialog.kind == .channel ? "Join Channel" : "Join Group")
+                    .font(.system(size: 13.5, weight: .semibold))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(GramgramPalette.iMessageBlue)
+        .focusEffectDisabled()
+    }
+
+    private var activeClosedForumTopicLockedForUser: ForumTopicSummary? {
+        guard let dialog = store.selectedDialog,
+              dialog.isForum,
+              let topicId = store.selectedForumTopicId,
+              let topic = store.activeForumTopics.first(where: { $0.id == topicId }),
+              topic.isClosed,
+              !store.effectivePermissions(for: dialog.id).canManageTopics
+        else {
+            return nil
+        }
+        return topic
+    }
+
+    private func closedForumTopicNoticeBar(topicName: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            Text("Topic \"\(topicName)\" is closed")
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
 
 }
