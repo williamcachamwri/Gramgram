@@ -1362,5 +1362,149 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    // MARK: - `+` Music Subpage (`Choose from files…` + `Your chats` Audio Search & Preview)
+
+    private var musicSubpageContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button {
+                    stopMusicPreview()
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        plusPopoverPage = .root
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Music")
+                            .font(.system(size: 13.5, weight: .semibold))
+                    }
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button("Cancel") {
+                    stopMusicPreview()
+                    isPlusPopoverPresented = false
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .focusEffectDisabled()
+            }
+            .padding(.horizontal, 2)
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                TextField("Search", text: $musicSearchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .onChange(of: musicSearchQuery) { _, updated in
+                        musicSearchDebounceTask?.cancel()
+                        musicSearchDebounceTask = Task {
+                            try? await Task.sleep(for: .milliseconds(200))
+                            guard !Task.isCancelled else { return }
+                            loadMusicTracks(query: updated)
+                        }
+                    }
+
+                if !musicSearchQuery.isEmpty {
+                    Button {
+                        musicSearchQuery = ""
+                        loadMusicTracks(query: "")
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                interactive: true,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+
+            Button {
+                stopMusicPreview()
+                isPlusPopoverPresented = false
+                DispatchQueue.main.async {
+                    pickAudioFilesToSend()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(GramgramPalette.iMessageBlue.opacity(0.16))
+                        .frame(width: 34, height: 34)
+                        .overlay {
+                            Image(systemName: "doc.badge.plus")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                        }
+
+                    Text("Choose from files…")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Divider()
+
+            HStack {
+                Text("Your chats")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Spacer()
+
+                if isLoadingMusicTracks {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            if musicTrackMessages.isEmpty && !isLoadingMusicTracks {
+                VStack(spacing: 4) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 20, weight: .light))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    Text("No audio tracks found in chats")
+                        .font(.system(size: 12))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 20)
+            } else {
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(musicTrackMessages) { msg in
+                            if case .audio(let audio, _) = msg.content {
+                                musicChatTrackRow(audio: audio)
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 224)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
+    }
+
 
 }
