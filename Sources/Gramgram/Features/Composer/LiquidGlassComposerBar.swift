@@ -1124,5 +1124,243 @@ public struct LiquidGlassComposerBar: View {
     }
 
     @ViewBuilder
+    private var plusPopoverCardContent: some View {
+        let popoverWidth: CGFloat = switch plusPopoverPage {
+        case .music: 312
+        case .location, .contact: 284
+        case .root, .sendLater, .messageEffects: 236
+        }
+
+        let perms = store.selectedChatId.map { store.effectivePermissions(for: $0) } ?? EffectivePeerPermissions()
+        let canMedia = perms.canSendPhotos || perms.canSendVideos
+
+        VStack(alignment: .leading, spacing: 3) {
+            switch plusPopoverPage {
+            case .root:
+                PlusMenuRowButton(title: "Photos & Videos", isRestricted: !canMedia) {
+                    ApplePhotosFlowerBadgeIcon()
+                } action: {
+                    guard canMedia else { return }
+                    isPlusPopoverPresented = false
+                    DispatchQueue.main.async {
+                        pickMediaForPreSendEditor()
+                    }
+                }
+
+                PlusMenuRowButton(title: "Document / File", isRestricted: !perms.canSendDocuments) {
+                    Circle()
+                        .fill(GramgramPalette.iMessageBlue)
+                        .frame(width: 28, height: 28)
+                        .overlay {
+                            Image(systemName: "doc.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                } action: {
+                    guard perms.canSendDocuments else { return }
+                    isPlusPopoverPresented = false
+                    DispatchQueue.main.async {
+                        pickFilesToSendDirectly()
+                    }
+                }
+
+                PlusMenuRowButton(title: "Music", isRestricted: !perms.canSendAudios) {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 1.0, green: 0.36, blue: 0.52), Color(red: 0.96, green: 0.18, blue: 0.38)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 28, height: 28)
+                        .overlay {
+                            Image(systemName: "music.note")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                } action: {
+                    guard perms.canSendAudios else { return }
+                    musicSearchQuery = ""
+                    loadMusicTracks(query: "")
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        plusPopoverPage = .music
+                    }
+                }
+
+                if let chatId = store.selectedChatId {
+                    PlusMenuRowButton(title: "Poll", isRestricted: !perms.canSendPolls) {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(red: 1.0, green: 0.68, blue: 0.14), Color(red: 1.0, green: 0.56, blue: 0.02)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 28, height: 28)
+                            .overlay {
+                                Image(systemName: "chart.bar.fill")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .foregroundStyle(.white)
+                            }
+                    } action: {
+                        guard perms.canSendPolls else { return }
+                        isPlusPopoverPresented = false
+                        router.present(.createPoll(chatId: chatId))
+                    }
+                }
+
+                PlusMenuRowButton(title: "Location", isRestricted: !perms.canSendBasicMessages) {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.22, green: 0.84, blue: 0.44), Color(red: 0.14, green: 0.68, blue: 0.34)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: 28, height: 28)
+                        .overlay {
+                            Image(systemName: "location.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                } action: {
+                    guard perms.canSendBasicMessages else { return }
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        plusPopoverPage = .location
+                    }
+                }
+
+                PlusMenuRowButton(title: "Contact", isRestricted: !perms.canSendBasicMessages) {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.42, green: 0.48, blue: 0.96), Color(red: 0.30, green: 0.36, blue: 0.88)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: 28, height: 28)
+                        .overlay {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                } action: {
+                    guard perms.canSendBasicMessages else { return }
+                    if store.contacts.isEmpty {
+                        Task { await store.loadContacts() }
+                    }
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        plusPopoverPage = .contact
+                    }
+                }
+
+                PlusMenuRowButton(title: "Stickers", isRestricted: !perms.canSendOtherMessages) {
+                    AppleStickersPeelBadgeIcon()
+                } action: {
+                    guard perms.canSendOtherMessages else { return }
+                    isPlusPopoverPresented = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        initialEmojiTab = .stickers
+                        isEmojiPopoverPresented = true
+                    }
+                }
+
+                PlusMenuRowButton(title: "#images", isRestricted: !perms.canSendOtherMessages) {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 1.0, green: 0.34, blue: 0.48), Color(red: 1.0, green: 0.18, blue: 0.36)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 28, height: 28)
+                        .overlay {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                } action: {
+                    guard perms.canSendOtherMessages else { return }
+                    isPlusPopoverPresented = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        initialEmojiTab = .gifs
+                        isEmojiPopoverPresented = true
+                    }
+                }
+
+                PlusMenuRowButton(title: "Send Later") {
+                    AppleSendLaterClockBadgeIcon()
+                } action: {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        customScheduleDate = Date().addingTimeInterval(3600)
+                        plusPopoverPage = .sendLater
+                    }
+                }
+
+                if let chatId = store.selectedChatId, store.selectedDialog?.hasScheduledMessages == true {
+                    PlusMenuRowButton(title: "Scheduled Queue") {
+                        Circle()
+                            .fill(Color(red: 0.20, green: 0.68, blue: 0.92))
+                            .frame(width: 28, height: 28)
+                            .overlay {
+                                Image(systemName: "calendar.badge.clock")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
+                    } action: {
+                        isPlusPopoverPresented = false
+                        store.scheduledMessagesSheetChatId = chatId
+                    }
+                }
+
+                PlusMenuRowButton(title: "Message Effects") {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 1.0, green: 0.86, blue: 0.18), Color(red: 1.0, green: 0.72, blue: 0.04)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: 28, height: 28)
+                        .overlay {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                } action: {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        plusPopoverPage = .messageEffects
+                    }
+                }
+
+            case .music:
+                musicSubpageContent
+
+            case .location:
+                locationSubpageContent
+
+            case .contact:
+                contactSubpageContent
+
+            case .sendLater:
+                sendLaterSubpageContent
+
+            case .messageEffects:
+                messageEffectsSubpageContent
+            }
+        }
+        .padding(8)
+        .frame(width: popoverWidth)
+        .onDisappear {
+            stopMusicPreview()
+        }
+    }
+
 
 }
