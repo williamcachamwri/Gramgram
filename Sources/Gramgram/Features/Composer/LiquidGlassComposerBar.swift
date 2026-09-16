@@ -1062,5 +1062,67 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
+    private func microphoneErrorBanner(_ message: String) -> some View {
+        HStack(spacing: GramgramSpacing.xs) {
+            Image(systemName: "mic.slash.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(GramgramPalette.destructive)
+
+            Text(message)
+                .font(GramgramTypography.captionMeta)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .lineLimit(2)
+
+            Spacer()
+
+            Button("Dismiss", systemImage: "xmark") {
+                voiceRecorder.clearError()
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .foregroundStyle(GramgramPalette.secondaryLabel)
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.vertical, GramgramSpacing.xs)
+        .adaptiveFunctionalGlass(
+            in: .rect(cornerRadius: 12),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
+    // MARK: - Complete `+` Liquid Glass Attachment Popover (`#100` Item 5 — Image 5)
+
+    private var attachmentPlusPopoverButton: some View {
+        let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
+
+        return Button {
+            plusPopoverPage = .root
+            isPlusPopoverPresented.toggle()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 15.5, weight: .medium))
+                .rotationEffect(.degrees(isPlusPopoverPresented ? 45 : 0))
+                .foregroundStyle(isPlusPopoverPresented ? GramgramPalette.iMessageBlue : chromeFg)
+                .frame(width: 32, height: 32)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .adaptiveFunctionalGlass(
+            in: Circle(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .glassEffectID("composer-attach-trigger", in: composerGlassNamespace)
+        .help("Photos, Files, Music, Poll, Location, Contact, Stickers, #images, Send Later & Effects")
+        .accessibilityLabel("Open composer attachment and effects menu")
+        .popover(isPresented: $isPlusPopoverPresented, arrowEdge: .bottom) {
+            plusPopoverCardContent
+        }
+    }
+
+    @ViewBuilder
 
 }
