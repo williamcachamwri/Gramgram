@@ -1779,5 +1779,49 @@ public struct LiquidGlassComposerBar: View {
         .padding(.bottom, 4)
     }
 
+    private func applyLocationCoordinate(lat: Double, lon: Double, venue: String, address: String) {
+        locationLatitudeText = String(format: "%.5f", lat)
+        locationLongitudeText = String(format: "%.5f", lon)
+        locationVenueTitle = venue
+        locationVenueAddress = address
+        recenterLocationMap()
+    }
+
+    private func triggerMapPlaceSearch(_ query: String) {
+        let req = MKLocalSearch.Request()
+        req.naturalLanguageQuery = query
+        req.region = MKCoordinateRegion(
+            center: parsedPinCoordinate,
+            span: MKCoordinateSpan(latitudeDelta: 2.0, longitudeDelta: 2.0)
+        )
+        MKLocalSearch(request: req).start { resp, _ in
+            guard let items = resp?.mapItems else { return }
+            let mapped: [MapSearchPlaceItem] = items.prefix(6).map { item in
+                let coord = item.location.coordinate
+                let name = item.name ?? query
+                let subtitle = item.address?.shortAddress ?? item.address?.fullAddress ?? ""
+                return MapSearchPlaceItem(
+                    title: name,
+                    subtitle: subtitle,
+                    latitude: coord.latitude,
+                    longitude: coord.longitude
+                )
+            }
+            Task { @MainActor in
+                locationSearchResults = mapped
+            }
+        }
+    }
+
+    private func recenterLocationMap() {
+        let coord = parsedPinCoordinate
+        locationCameraPosition = .region(
+            MKCoordinateRegion(
+                center: coord,
+                span: MKCoordinateSpan(latitudeDelta: 0.018, longitudeDelta: 0.018)
+            )
+        )
+    }
+
 
 }
