@@ -1578,5 +1578,206 @@ public struct LiquidGlassComposerBar: View {
         .padding(.vertical, 3)
     }
 
+    private func loadMusicTracks(query: String) {
+        isLoadingMusicTracks = true
+        Task {
+            let results = await store.searchAudioTracksInChats(query: query, limit: 40)
+            musicTrackMessages = results
+            isLoadingMusicTracks = false
+        }
+    }
+
+    private func toggleMusicTrackPreview(audio: AudioAttachment, localURL: URL?) {
+        if previewingAudioFileId == audio.fileId {
+            stopMusicPreview()
+            return
+        }
+        stopMusicPreview()
+        guard let localURL else {
+            store.downloadFile(fileId: audio.fileId, priority: 28)
+            return
+        }
+        let player = AVPlayer(url: localURL)
+        musicPreviewPlayer = player
+        previewingAudioFileId = audio.fileId
+        player.play()
+    }
+
+    private func stopMusicPreview() {
+        musicPreviewPlayer?.pause()
+        musicPreviewPlayer = nil
+        previewingAudioFileId = nil
+    }
+
+    // MARK: - `+` Location Subpage (`MapKit` Live Preview + Current Mac Location + Venue)
+
+    private var parsedPinCoordinate: CLLocationCoordinate2D {
+        let lat = min(90, max(-90, Double(locationLatitudeText) ?? 37.3349))
+        let lon = min(180, max(-180, Double(locationLongitudeText) ?? -122.0090))
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    private var locationSubpageContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            subpageBackHeader(title: "Share Location")
+
+            Map(position: $locationCameraPosition, interactionModes: [.pan, .zoom]) {
+                Marker(
+                    locationVenueTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "Selected Pin"
+                        : locationVenueTitle,
+                    coordinate: parsedPinCoordinate
+                )
+                .tint(GramgramPalette.iMessageBlue)
+            }
+            .frame(height: 128)
+            .clipShape(.rect(cornerRadius: 12))
+
+            Button {
+                locationHelper.requestCurrentCoordinate { coord in
+                    guard let coord else { return }
+                    applyLocationCoordinate(
+                        lat: coord.latitude,
+                        lon: coord.longitude,
+                        venue: "Current Location",
+                        address: ""
+                    )
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 11.5, weight: .bold))
+                    Text("Use Current Mac Location")
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                }
+                .foregroundStyle(GramgramPalette.iMessageBlue)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(GramgramPalette.iMessageBlue.opacity(0.12))
+                )
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Search places or addresses…", text: $locationSearchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .onSubmit { triggerMapPlaceSearch(locationSearchQuery) }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.05))
+            )
+            .onChange(of: locationSearchQuery) { _, q in
+                locationSearchTask?.cancel()
+                let trimmed = q.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.count >= 2 else {
+                    locationSearchResults = []
+                    return
+                }
+                locationSearchTask = Task {
+                    try? await Task.sleep(for: .milliseconds(280))
+                    guard !Task.isCancelled else { return }
+                    triggerMapPlaceSearch(trimmed)
+                }
+            }
+
+            if !locationSearchResults.isEmpty {
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(locationSearchResults) { place in
+                            Button {
+                                applyLocationCoordinate(
+                                    lat: place.latitude,
+                                    lon: place.longitude,
+                                    venue: place.title,
+                                    address: place.subtitle
+                                )
+                                locationSearchResults = []
+                            } label: {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(place.title)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                        .lineLimit(1)
+                                    if !place.subtitle.isEmpty {
+                                        Text(place.subtitle)
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 108)
+            }
+
+            HStack(spacing: 6) {
+                TextField("Latitude", text: $locationLatitudeText)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .font(.system(size: 11.5).monospacedDigit())
+                    .onSubmit { recenterLocationMap() }
+
+                TextField("Longitude", text: $locationLongitudeText)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .font(.system(size: 11.5).monospacedDigit())
+                    .onSubmit { recenterLocationMap() }
+            }
+
+            TextField("Venue Title (optional)", text: $locationVenueTitle)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .font(.system(size: 12))
+
+            TextField("Address (optional)", text: $locationVenueAddress)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .font(.system(size: 12))
+
+            Button {
+                let coord = parsedPinCoordinate
+                let venue = locationVenueTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                let addr = locationVenueAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+                let chatId = store.selectedChatId
+                isPlusPopoverPresented = false
+                Task {
+                    await store.sendLocationMessage(
+                        latitude: coord.latitude,
+                        longitude: coord.longitude,
+                        venueTitle: venue.isEmpty ? nil : venue,
+                        venueAddress: addr.isEmpty ? nil : addr,
+                        chatId: chatId
+                    )
+                }
+            } label: {
+                Text("Send Location")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(GramgramPalette.iMessageBlue)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
+    }
+
 
 }
