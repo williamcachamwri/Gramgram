@@ -2061,5 +2061,74 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    private var messageEffectsSubpageContent: some View {
+        let isPrivateDirectChat = (store.selectedDialog?.kind == .direct)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            subpageBackHeader(title: "Message Effects")
+
+            PlusSubmenuOptionRow(
+                title: store.composerSendWithSpoiler ? "Disable Invisible Ink" : "Invisible Ink (Spoiler)",
+                subtitle: "Hides message under shimmering particles",
+                symbolName: "sparkles",
+                tint: Color(red: 1.0, green: 0.78, blue: 0.08)
+            ) {
+                store.composerSendWithSpoiler.toggle()
+                isPlusPopoverPresented = false
+                isTextFieldFocused = true
+            }
+
+            if isPrivateDirectChat {
+                Divider().padding(.vertical, 2)
+
+                Text(hasTextToSend ? "Send Current Message With Animated Effect" : "Send With Animated Effect")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .padding(.horizontal, 8)
+
+                HStack(spacing: 6) {
+                    ForEach(["🔥", "👍", "👎", "❤️", "🎉", "💩"], id: \.self) { emoji in
+                        Button {
+                            isPlusPopoverPresented = false
+                            guard let chatId = store.selectedChatId else { return }
+                            let typed = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let textToSend = typed.isEmpty ? emoji : typed
+                            let replyId = store.activeReplyTarget?.messageId
+                            let replyQuote = store.activeReplyTarget?.quoteText
+                            let spoiler = store.composerSendWithSpoiler
+                            storeSyncDebounceTask?.cancel()
+                            draftInput = ""
+                            store.composerText = ""
+                            store.composerSendWithSpoiler = false
+                            store.cancelTransientInteraction()
+                            Task {
+                                await store.sendTextScheduledOrSilent(
+                                    textToSend,
+                                    chatId: chatId,
+                                    hasSpoiler: spoiler,
+                                    effectEmoji: emoji,
+                                    replyToMessageId: replyId,
+                                    replyQuoteText: replyQuote
+                                )
+                            }
+                        } label: {
+                            Text(emoji)
+                                .font(.system(size: 19))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06))
+                                )
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                    }
+                }
+                .padding(.horizontal, 4)
+                .padding(.bottom, 4)
+            }
+        }
+    }
+
 
 }
