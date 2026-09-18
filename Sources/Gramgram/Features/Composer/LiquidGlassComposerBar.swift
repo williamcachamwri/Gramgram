@@ -2130,5 +2130,188 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    private func applyOrSendWithDeliveryOption(_ option: ArmedSendDeliveryOption) {
+        isPlusPopoverPresented = false
+        if hasTextToSend && store.editingMessageId == nil {
+            armedDeliveryOption = option
+            submitComposerText()
+        } else {
+            armedDeliveryOption = option
+            isTextFieldFocused = true
+        }
+    }
+
+    // MARK: - Full-Width Crisp High-Contrast Capsule Input (`@State draftInput` 120Hz Fast-Path)
+
+    private var inputCapsuleWithInlineAction: some View {
+        let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
+        let hasBotCommands = !(store.activePeerFullInfo?.botCommands ?? []).isEmpty
+        let hasReplyKeyboard = (store.activeReplyKeyboard?.rows.isEmpty == false)
+        let secondaryChromeFg = GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme)
+
+        return HStack(alignment: .bottom, spacing: 6) {
+            TextField(
+                "",
+                text: $draftInput,
+                axis: .vertical
+            )
+            .textFieldStyle(.plain)
+            .font(GramgramTypography.bodyMessage)
+            .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+            .lineLimit(1...6)
+            .focused($isTextFieldFocused)
+            .padding(.vertical, 2)
+            .overlay(alignment: .leading) {
+                if draftInput.isEmpty {
+                    Text(composerPlaceholder)
+                        .font(GramgramTypography.bodyMessage)
+                        .foregroundStyle(GramgramPalette.composerPlaceholder(for: colorScheme))
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onKeyPress(.return, phases: .down) { keyPress in
+                if keyPress.modifiers.contains(.shift) || !store.sendWithReturnKey {
+                    return .ignored
+                }
+                submitComposerText()
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                if isSlashCommandsPinnedOpen || !mentionResults.isEmpty {
+                    isSlashCommandsPinnedOpen = false
+                    mentionResults = []
+                    return .handled
+                }
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.cancelTransientInteraction()
+                }
+                return .handled
+            }
+            .onKeyPress(.upArrow, phases: .down) { keyPress in
+                guard draftInput.isEmpty, keyPress.modifiers.isEmpty else { return .ignored }
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    store.beginEditing()
+                }
+                return .handled
+            }
+
+            if hasBotCommands && !hasTextToSend {
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                        isSlashCommandsPinnedOpen.toggle()
+                    }
+                } label: {
+                    Text("/")
+                        .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(isSlashCommandsPinnedOpen ? GramgramPalette.iMessageBlue : secondaryChromeFg)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .help("Bot Commands")
+            }
+
+            if let dialog = store.selectedDialog, dialog.hasScheduledMessages {
+                Button {
+                    store.scheduledMessagesSheetChatId = dialog.id
+                } label: {
+                    Image(systemName: "calendar.badge.clock")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .help("Scheduled Messages Queue")
+            }
+
+            if hasReplyKeyboard {
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        store.isReplyKeyboardExpanded.toggle()
+                    }
+                } label: {
+                    Image(systemName: store.isReplyKeyboardExpanded ? "keyboard.chevron.compact.down" : "square.grid.2x2")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(store.isReplyKeyboardExpanded ? GramgramPalette.iMessageBlue : secondaryChromeFg)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .help(store.isReplyKeyboardExpanded ? "Hide Bot Keyboard" : "Show Bot Keyboard")
+            }
+
+            if let dialog = store.selectedDialog,
+               let expiresAt = store.activeSlowModeExpiresAt(for: dialog.id),
+               store.editingMessageId == nil
+            {
+                SlowModeInlineCountdownRingView(
+                    expiresAt: expiresAt,
+                    totalDelaySeconds: max(1, dialog.slowModeDelaySeconds),
+                    shakeTrigger: slowModeShakeTrigger,
+                    onTapLocked: {
+                        slowModeShakeTrigger &+= 1
+                    },
+                    onExpired: {
+                        store.slowModeExpiresAtByChatId.removeValue(forKey: dialog.id)
+                    }
+                )
+            } else {
+                let canRecordVoice = store.selectedChatId.map { store.effectivePermissions(for: $0).canSendVoiceNotes } ?? true
+                Button {
+                    if hasTextToSend {
+                        submitComposerText()
+                    } else if canRecordVoice {
+                        Task { await voiceRecorder.startRecording() }
+                    } else {
+                        store.presentNativeAlert(
+                            title: "Voice Messages Restricted",
+                            message: "Group administrators have disabled voice messages in this chat."
+                        )
+                    }
+                } label: {
+                    if !hasTextToSend && !canRecordVoice {
+                        Image(systemName: "mic.slash.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .frame(width: 23, height: 23)
+                    } else {
+                        ComposerActionMorphIcon(
+                            hasSendableContent: hasTextToSend,
+                            isEditingMessage: store.editingMessageId != nil,
+                            sendTrigger: sendPulseTrigger,
+                            size: 23
+                        )
+                    }
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .help(
+                    hasTextToSend
+                        ? (store.editingMessageId != nil ? "Save Edited Message" : "Send Message")
+                        : (canRecordVoice ? "Record Voice Message" : "Voice messages restricted")
+                )
+                .accessibilityLabel(
+                    hasTextToSend
+                        ? (store.editingMessageId != nil ? "Save edited message" : "Send message")
+                        : "Record voice message"
+                )
+            }
+        }
+        .padding(.leading, 13)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .frame(minHeight: 34)
+        .adaptiveFunctionalGlass(
+            in: shape,
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .glassEffectID("composer-input-field", in: composerGlassNamespace)
+    }
+
 
 }
