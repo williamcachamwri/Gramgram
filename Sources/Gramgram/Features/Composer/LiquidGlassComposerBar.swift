@@ -2425,5 +2425,85 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    // MARK: - Debounced Store Sync, Draft Save, `@gif`, `@mention`, & File/Audio Pickers
+
+    private func handleLocalDraftChanged(_ updatedText: String) {
+        guard let chatId = store.selectedChatId else { return }
+
+        if !updatedText.isEmpty && !updatedText.hasPrefix("/") {
+            isSlashCommandsPinnedOpen = false
+        }
+
+        storeSyncDebounceTask?.cancel()
+        if updatedText.isEmpty
+            || updatedText.hasPrefix("/")
+            || updatedText.lowercased().hasPrefix("@gif") {
+            if store.composerText != updatedText {
+                store.composerText = updatedText
+            }
+        } else {
+            storeSyncDebounceTask = Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled, store.selectedChatId == chatId else { return }
+                if store.composerText != updatedText {
+                    store.composerText = updatedText
+                }
+            }
+        }
+
+        inlineGifDebounceTask?.cancel()
+        if let gifQuery = activeInlineGifBotQuery {
+            store.clearComposerInlineBotSession()
+            inlineGifDebounceTask = Task {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                _ = await store.searchInlineGifs(queryOrEmoji: gifQuery)
+            }
+        } else if let invocation = GramgramStore.parseInlineBotInvocation(from: updatedText) {
+            inlineGifDebounceTask = Task {
+                try? await Task.sleep(for: .milliseconds(240))
+                guard !Task.isCancelled, store.selectedChatId == chatId else { return }
+                await store.queryComposerInlineBot(
+                    botHandle: invocation.botHandle,
+                    query: invocation.query,
+                    chatId: chatId
+                )
+            }
+        } else {
+            store.clearComposerInlineBotSession()
+        }
+
+        mentionSearchTask?.cancel()
+        if let mentionToken = activeGroupMentionToken {
+            mentionSearchTask = Task {
+                try? await Task.sleep(for: .milliseconds(160))
+                guard !Task.isCancelled, store.selectedChatId == chatId else { return }
+                let matches = await store.searchActiveChatMembers(query: mentionToken, chatId: chatId)
+                guard !Task.isCancelled, activeGroupMentionToken == mentionToken else { return }
+                mentionResults = matches
+            }
+        } else if !mentionResults.isEmpty {
+            mentionResults = []
+        }
+
+        if !updatedText.isEmpty && store.editingMessageId == nil {
+            let now = Date()
+            if now.timeIntervalSince(lastTypingSentAt) > 4.0 {
+                lastTypingSentAt = now
+                store.sendTypingAction(in: chatId)
+            }
+        }
+
+        if store.editingMessageId == nil {
+            draftSaveTask?.cancel()
+            let replyId = store.activeReplyTarget?.messageId
+            draftSaveTask = Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                guard !Task.isCancelled, store.selectedChatId == chatId, store.editingMessageId == nil else { return }
+                store.saveDraft(for: chatId, text: updatedText, replyToMessageId: replyId)
+            }
+        }
+    }
+
 
 }
