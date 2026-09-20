@@ -2556,5 +2556,90 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    // MARK: - P0.2 `⌘V` Clipboard Screenshot / Image / File Paste & P1.7 Replace Media + Slow Mode Helpers
+
+    private static func formatSlowModeDurationLabel(_ seconds: Int) -> String {
+        if seconds < 60 { return "\(seconds)s" }
+        if seconds < 3600 { return "\(seconds / 60)m" }
+        return "\(seconds / 3600)h"
+    }
+
+    private static func formatCountdownClock(_ remainingSeconds: Int) -> String {
+        let clamped = max(0, remainingSeconds)
+        let mins = clamped / 60
+        let secs = clamped % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
+
+    @ViewBuilder
+    private func slowModeModernCountdownBanner(dialog: DialogSummary, expiresAt: Date) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let remRaw = expiresAt.timeIntervalSince(context.date)
+            if remRaw > 0.05 {
+                let total = Double(max(1, dialog.slowModeDelaySeconds))
+                let fraction = max(0.0, min(1.0, remRaw / total))
+                let remSeconds = max(1, Int(ceil(remRaw)))
+
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 2.2)
+                            .frame(width: 20, height: 20)
+
+                        Circle()
+                            .trim(from: 0, to: fraction)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [GramgramPalette.iMessageBlue, Color(red: 0.22, green: 0.80, blue: 0.98)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 20, height: 20)
+                            .animation(.linear(duration: 0.25), value: fraction)
+
+                        Image(systemName: "timer")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+
+                    Text("Slow Mode active")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    Spacer(minLength: 4)
+
+                    Text(Self.formatCountdownClock(remSeconds))
+                        .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(.spring(duration: 0.24, bounce: 0.0), value: remSeconds)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8.5)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [GramgramPalette.iMessageBlue, Color(red: 0.16, green: 0.66, blue: 0.98)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        )
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6.5)
+                .adaptiveFunctionalGlass(
+                    in: Capsule(),
+                    interactive: false,
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                )
+            }
+        }
+    }
+
 
 }
