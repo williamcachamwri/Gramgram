@@ -2866,3 +2866,47 @@ private struct SlowModeInlineCountdownRingView: View {
     }
 }
 
+// MARK: - Lightweight One-Shot Mac Location Helper (`CLLocationManager`)
+
+@MainActor
+private final class OneShotMacLocationFetcher: NSObject, CLLocationManagerDelegate {
+    private var manager: CLLocationManager?
+    private var completion: ((CLLocationCoordinate2D?) -> Void)?
+
+    func requestCurrentCoordinate(_ onResult: @escaping (CLLocationCoordinate2D?) -> Void) {
+        self.completion = onResult
+        let mgr = manager ?? CLLocationManager()
+        mgr.delegate = self
+        self.manager = mgr
+
+        if let cached = mgr.location?.coordinate {
+            onResult(cached)
+            self.completion = nil
+            return
+        }
+        mgr.requestWhenInUseAuthorization()
+        mgr.requestLocation()
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let coord = locations.last?.coordinate
+        Task { @MainActor [weak self] in
+            self?.completion?(coord)
+            self?.completion = nil
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor [weak self] in
+            self?.completion?(nil)
+            self?.completion = nil
+        }
+    }
+}
+
+// MARK: - Apple Messages `+` Popover Row & Custom `28×28pt` Circular Badges
+
+private struct PlusMenuRowButton<Badge: View>: View {
+    let title: String
+
+}
