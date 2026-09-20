@@ -2641,5 +2641,71 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    private func pickReplacementMediaForEditing(chatId: Int64, messageId: Int64) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.image, .movie, .audio, .data]
+        panel.prompt = "Replace"
+        if panel.runModal() == .OK, let rawURL = panel.url {
+            let stagedURL = (try? GramgramStore.stageUploadFile(rawURL)) ?? rawURL
+            let caption = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            storeSyncDebounceTask?.cancel()
+            draftInput = ""
+            store.composerText = ""
+            store.cancelTransientInteraction()
+            Task {
+                try? await store.replaceEditedMessageMedia(
+                    chatId: chatId,
+                    messageId: messageId,
+                    newMediaURL: stagedURL,
+                    caption: caption
+                )
+            }
+        }
+    }
+
+    private func installClipboardPasteMonitorIfNeeded() {
+        guard pasteKeyMonitor == nil else { return }
+        pasteKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard isTextFieldFocused,
+                  let chatId = store.selectedChatId,
+                  let dialog = store.selectedDialog,
+                  dialog.canSendMessages
+            else {
+                return event
+            }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+
+            // `⌘V` Clipboard Screenshot / Image / File Paste
+            if flags == .command && key == "v" {
+                if handlePasteboardImageOrFileIfPresent(for: chatId) {
+                    return nil
+                }
+                return event
+            }
+
+            // `tdesktop` Rich Markdown Formatting Shortcuts (`⌘B`, `⌘I`, `⌘⇧X`, `⌘⇧M`, `⌘⇧P`)
+            if flags == .command && (key == "b" || key == "i") {
+                let marker = (key == "b") ? "**" : "__"
+                if wrapSelectedComposerText(with: marker) {
+                    return nil
+                }
+            } else if flags == [.command, .shift] && (key == "x" || key == "m" || key == "p") {
+                let marker: String = switch key {
+                case "x": "~~"
+                case "m": "`"
+                default: "||"
+                }
+                if wrapSelectedComposerText(with: marker) {
+                    return nil
+                }
+            }
+            return event
+        }
+    }
+
 
 }
