@@ -3001,3 +3001,66 @@ private struct PlusSubmenuOptionRow: View {
 }
 
 /// Multicolor 8-petal Apple Photos flower badge on a crisp white `28×28pt` circle.
+private struct ApplePhotosFlowerBadgeIcon: View {
+    private static let petalColors: [Color] = [
+        Color(red: 1.00, green: 0.58, blue: 0.00),
+        Color(red: 1.00, green: 0.82, blue: 0.05),
+        Color(red: 0.36, green: 0.82, blue: 0.28),
+        Color(red: 0.18, green: 0.78, blue: 0.72),
+        Color(red: 0.16, green: 0.58, blue: 0.98),
+        Color(red: 0.48, green: 0.38, blue: 0.94),
+        Color(red: 0.84, green: 0.32, blue: 0.76),
+        Color(red: 1.00, green: 0.27, blue: 0.34)
+    ]
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color.white)
+                .shadow(color: .black.opacity(0.14), radius: 1.5, y: 0.5)
+
+            ForEach(0..<8, id: \.self) { index in
+                Capsule()
+                    .fill(Self.petalColors[index].opacity(0.84))
+                    .frame(width: 6.2, height: 10.2)
+                    .offset(y: -4.8)
+                    .rotationEffect(.degrees(Double(index) * 45.0))
+            }
+        }
+        .frame(width: 28, height: 28)
+    }
+}
+
+/// Iridescent peeled-sticker `28×28pt` circular badge.
+private struct AppleStickersPeelBadgeIcon: View {
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.56, green: 0.58, blue: 0.98),
+                            Color(red: 0.36, green: 0.78, blue: 0.98)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Circle()
+                .trim(from: 0.62, to: 0.92)
+                .fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.95), Color(white: 0.82)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .rotationEffect(.degrees(18))
+                .padding(2)
+        }
+        .frame(width: 28, height: 28)
+    }
+}
+
+/// Cyan dashed-ring clock `28×28pt` badge.
