@@ -155,3 +155,75 @@ public struct SidebarStoryRingsStripView: View {
     }
 }
 
+// MARK: - 2. Full-Window Apple Messages Liquid Glass Story Viewer Overlay (#2)
+
+public struct LiquidGlassStoryViewerOverlay: View {
+    @Bindable public var store: GramgramStore
+
+    @State private var currentStoryIndex: Int = 0
+    @State private var replyText: String = ""
+    @State private var heartPopTrigger: Int = 0
+    @State private var isViewersDrawerOpen: Bool = false
+    @State private var isLoadingViewers: Bool = false
+    @State private var storyViewers: [StoryViewerInteractionItem] = []
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(store: GramgramStore) {
+        self.store = store
+    }
+
+    private var activeRingIndex: Int? {
+        guard let pid = store.activeStoryViewerPeerId else { return nil }
+        return store.storyRings.firstIndex { $0.peerChatId == pid }
+    }
+
+    private var activeRing: StoryPeerRingSummary? {
+        guard let idx = activeRingIndex, idx < store.storyRings.count else { return nil }
+        return store.storyRings[idx]
+    }
+
+    private var currentStory: TelegramStoryItem? {
+        guard let ring = activeRing, !ring.stories.isEmpty else { return nil }
+        let safeIdx = min(max(0, currentStoryIndex), ring.stories.count - 1)
+        return ring.stories[safeIdx]
+    }
+
+    public var body: some View {
+        ZStack {
+            Color.black.opacity(0.82)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    dismissViewer()
+                }
+
+            if let ring = activeRing, let story = currentStory {
+                storyStageCard(ring: ring, story: story)
+                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+            }
+        }
+        .onAppear {
+            syncInitialUnreadIndex()
+        }
+        .onChange(of: store.activeStoryViewerPeerId) { _, _ in
+            syncInitialUnreadIndex()
+        }
+        .onKeyPress(.escape) {
+            dismissViewer()
+            return .handled
+        }
+        .onKeyPress(.leftArrow) {
+            stepStory(forward: false)
+            return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            stepStory(forward: true)
+            return .handled
+        }
+    }
+
+
+}
