@@ -541,5 +541,151 @@ public struct LiquidGlassStoryViewerOverlay: View {
         }
     }
 
+    private func dismissViewer() {
+        withAnimation(GramgramMotion.resolved(.spring(response: 0.28, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
+            isViewersDrawerOpen = false
+            store.activeStoryViewerPeerId = nil
+        }
+    }
 
+    private func openViewersDrawer(ring: StoryPeerRingSummary, story: TelegramStoryItem) {
+        withAnimation(GramgramMotion.resolved(.spring(response: 0.30, dampingFraction: 0.86), reduceMotion: reduceMotion)) {
+            isViewersDrawerOpen = true
+        }
+        isLoadingViewers = true
+        Task {
+            let loaded = await store.fetchStoryViewers(posterChatId: ring.peerChatId, storyId: story.id)
+            await MainActor.run {
+                storyViewers = loaded
+                isLoadingViewers = false
+            }
+        }
+    }
+
+    private func storyViewersLiquidGlassDrawer(ring: StoryPeerRingSummary, story: TelegramStoryItem) -> some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 140)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    HStack(spacing: 6) {
+                        Image(systemName: "eye.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                        Text("\(max(story.viewCount, storyViewers.count)) Viewers")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        withAnimation(GramgramMotion.resolved(.spring(response: 0.26, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
+                            isViewersDrawerOpen = false
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .messagesCircularActionGlass()
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+
+                Divider().overlay(Color.white.opacity(0.16))
+
+                if isLoadingViewers && storyViewers.isEmpty {
+                    HStack {
+                        Spacer()
+                        ProgressView().controlSize(.small).tint(.white)
+                        Spacer()
+                    }
+                    .padding(.vertical, 36)
+                } else if storyViewers.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: "eye.slash")
+                            .font(.system(size: 22))
+                            .foregroundStyle(.white.opacity(0.55))
+                        Text(story.viewCount > 0 ? "Viewers list is private or expired" : "No views yet")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 36)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(storyViewers) { viewer in
+                                let avSlot = viewer.avatarFileId.map { store.fileSlot(for: $0) }
+                                Button {
+                                    let uid = viewer.userId
+                                    let cid = viewer.peerChatId
+                                    dismissViewer()
+                                    Task {
+                                        if let uid, uid != 0 {
+                                            _ = await store.openPrivateChat(userId: uid)
+                                        } else if cid != 0 {
+                                            store.selectedChatId = cid
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        PeerAvatarView(
+                                            peerID: viewer.peerChatId,
+                                            title: viewer.title,
+                                            avatarURL: avSlot?.localURL ?? store.fileURL(for: viewer.avatarFileId),
+                                            size: 36,
+                                            overridePalette: TelegramPeerColor(slot: viewer.colorSlot),
+                                            isDecorative: true
+                                        )
+
+                                        VStack(alignment: .leading, spacing: 1.5) {
+                                            Text(viewer.title)
+                                                .font(.system(size: 13.5, weight: .semibold))
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+
+                                            Text(FastTimeFormatter.shortTime(for: viewer.viewedAt))
+                                                .font(.system(size: 11))
+                                                .foregroundStyle(.white.opacity(0.72))
+                                        }
+
+                                        Spacer()
+
+                                        if let emoji = viewer.reactionEmoji, !emoji.isEmpty {
+                                            Text(emoji)
+                                                .font(.system(size: 17))
+                                        }
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 12)
+                    }
+                    .frame(maxHeight: 340)
+                }
+            }
+            .adaptiveFunctionalGlass(
+                in: UnevenRoundedRectangle(
+                    topLeadingRadius: 22,
+                    bottomLeadingRadius: 24,
+                    bottomTrailingRadius: 24,
+                    topTrailingRadius: 22,
+                    style: .continuous
+                ),
+                interactive: true,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+        }
+    }
 }
+
