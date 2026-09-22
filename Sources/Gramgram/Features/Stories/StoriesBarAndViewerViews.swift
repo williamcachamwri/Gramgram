@@ -689,3 +689,47 @@ public struct LiquidGlassStoryViewerOverlay: View {
     }
 }
 
+private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .none
+        view.videoGravity = .resizeAspectFill
+        let player = AVPlayer(url: url)
+        view.player = player
+        player.play()
+        return view
+    }
+
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {
+        if (nsView.player?.currentItem?.asset as? AVURLAsset)?.url != url {
+            nsView.player?.pause()
+            let next = AVPlayer(url: url)
+            nsView.player = next
+            next.play()
+        }
+    }
+}
+
+// MARK: - 3. Post New Story Liquid Glass Sheet (#2)
+
+public struct PostStorySheetView: View {
+    @Bindable public var store: GramgramStore
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var selectedMediaURL: URL?
+    @State private var isSelectedVideo: Bool = false
+    @State private var previewImage: NSImage?
+    @State private var caption: String = ""
+    @State private var privacyChoice: StoryPrivacyChoice = .everyone
+    @State private var activePeriodSeconds: Int = 86400
+    @State private var pinToProfile: Bool = false
+
+    @State private var senderOptions: [StoryPostSenderOption] = []
+
+}
