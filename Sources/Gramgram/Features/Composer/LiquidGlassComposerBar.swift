@@ -3064,3 +3064,71 @@ private struct AppleStickersPeelBadgeIcon: View {
 }
 
 /// Cyan dashed-ring clock `28×28pt` badge.
+private struct AppleSendLaterClockBadgeIcon: View {
+    var body: some View {
+        let cyan = Color(red: 0.20, green: 0.68, blue: 0.92)
+
+        ZStack {
+            Circle()
+                .fill(cyan.opacity(0.18))
+
+            Circle()
+                .strokeBorder(
+                    cyan,
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 2.6])
+                )
+                .padding(1.5)
+
+            Circle()
+                .fill(cyan)
+                .padding(5.5)
+
+            Image(systemName: "clock.fill")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(cyan, .black.opacity(0.75))
+        }
+        .frame(width: 28, height: 28)
+    }
+}
+
+/// Per-file `FileTransferSlot` leaf cell for `@gif` inline results so `LiquidGlassComposerBar` never subscribes to global file maps.
+private struct InlineGifStripCellView: View {
+    let result: InlineGifResult
+    let mainSlot: FileTransferSlot?
+    let thumbSlot: FileTransferSlot?
+    let onRequestDownload: () -> Void
+    let onSelect: () -> Void
+
+    init(
+        store: GramgramStore,
+        result: InlineGifResult,
+        onSelect: @escaping () -> Void
+    ) {
+        self.result = result
+        self.mainSlot = result.animation.map { store.fileSlot(for: $0.fileId) }
+        self.thumbSlot = result.animation?.thumbnailFileId.map { store.fileSlot(for: $0) }
+        self.onRequestDownload = {
+            if let anim = result.animation {
+                store.downloadFile(fileId: anim.fileId, priority: 20)
+            }
+        }
+        self.onSelect = onSelect
+    }
+
+    var body: some View {
+        Button(action: onSelect) {
+            NativeLoopingGifView(
+                inlineGif: result,
+                localFileURL: mainSlot?.localURL,
+                thumbnailURL: thumbSlot?.localURL,
+                contentMode: .fill,
+                onRequestDownload: onRequestDownload
+            )
+            .frame(width: 112, height: 80)
+            .clipShape(.rect(cornerRadius: 10))
+            .allowsHitTesting(false)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+    }
+}
