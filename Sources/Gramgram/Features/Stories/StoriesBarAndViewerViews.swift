@@ -1216,5 +1216,54 @@ public struct PostStorySheetView: View {
         errorMessage = "Clipboard does not contain an image or video file."
     }
 
+    private func submitStory() {
+        guard let url = selectedMediaURL, !isPosting, !didPublishSuccess else { return }
+        isPosting = true
+        errorMessage = nil
+        Task {
+            do {
+                try await store.postNewStory(
+                    mediaURL: url,
+                    caption: caption,
+                    privacyEveryone: privacyChoice == .everyone,
+                    privacyChoice: privacyChoice,
+                    posterChatId: selectedSenderChatId != 0 ? selectedSenderChatId : nil,
+                    activePeriodSeconds: activePeriodSeconds,
+                    pinToProfile: pinToProfile
+                )
+                isPosting = false
+                withAnimation(GramgramMotion.resolved(.spring(response: 0.36, dampingFraction: 0.76), reduceMotion: reduceMotion)) {
+                    didPublishSuccess = true
+                }
+                try? await Task.sleep(for: .milliseconds(620))
+                dismiss()
+            } catch {
+                errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                isPosting = false
+            }
+        }
+    }
+}
+
+// MARK: - 4. General Composer Inline Bot Results Panel (`@gif`, `@pic`, `@vid`, `@bing`… — #3)
+
+public struct ComposerInlineBotResultsCardView: View {
+    @Bindable public var store: GramgramStore
+    public let session: ComposerInlineBotSession
+    public let onSelectResult: (ComposerInlineBotResultItem) -> Void
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    public init(
+        store: GramgramStore,
+        session: ComposerInlineBotSession,
+        onSelectResult: @escaping (ComposerInlineBotResultItem) -> Void
+    ) {
+        self.store = store
+        self.session = session
+        self.onSelectResult = onSelectResult
+    }
+
 
 }
