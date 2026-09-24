@@ -1324,5 +1324,83 @@ public struct ComposerInlineBotResultsCardView: View {
         )
     }
 
+    private func inlineVisualTileButton(_ item: ComposerInlineBotResultItem) -> some View {
+        let thumbSlot = item.thumbFileId.map { store.fileSlot(for: $0) }
+        let mediaSlot = item.mediaFileId.map { store.fileSlot(for: $0) }
+        let bestURL = mediaSlot?.localURL ?? thumbSlot?.localURL
+        let aspect = max(0.65, min(1.8, CGFloat(max(1, item.width)) / CGFloat(max(1, item.height))))
 
+        return Button {
+            onSelectResult(item)
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.06))
+
+                if let url = bestURL,
+                   let img = MinithumbnailImageDecoder.cachedImage(at: url, maxPixelSize: 220) ?? NSImage(contentsOf: url)
+                {
+                    Image(nsImage: img)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Text(item.title)
+                        .font(.system(size: 18))
+                }
+            }
+            .frame(width: 86 * aspect, height: 86)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(TactilePressButtonStyle())
+    }
+
+    private func inlineArticleRowButton(_ item: ComposerInlineBotResultItem) -> some View {
+        let thumbSlot = item.thumbFileId.map { store.fileSlot(for: $0) }
+        let thumbURL = thumbSlot?.localURL
+
+        return Button {
+            onSelectResult(item)
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(GramgramPalette.iMessageBlue.opacity(0.12))
+
+                    if let thumbURL,
+                       let img = MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 96) ?? NSImage(contentsOf: thumbURL)
+                    {
+                        Image(nsImage: img)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Image(systemName: item.kind == .audio ? "music.note" : (item.kind == .video ? "play.fill" : "link"))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                }
+                .frame(width: 38, height: 38)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(item.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+
+                    if !item.subtitle.isEmpty {
+                        Text(item.subtitle)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
 }
