@@ -85,5 +85,86 @@ public struct ChatInspectorColumnView: View {
     }
 
     @ViewBuilder
+    private var inspectorInnerContent: some View {
+        if let dialog = store.selectedDialog {
+            let fullInfo = store.activePeerFullInfo
+            let avatarSlot = dialog.avatarFileId.map { store.fileSlot(for: $0) }
+            let resolvedAvatarURL = dialog.avatarLocalURL ?? avatarSlot?.localURL
+            let menuURL = dialog.botMenuButton?.url ?? fullInfo?.botMenuButton?.url
+            let hasMiniApp = dialog.hasMainWebApp
+                || (fullInfo?.hasMainWebApp == true)
+                || (menuURL != nil && !(menuURL ?? "").isEmpty)
+
+            ZStack(alignment: .top) {
+                AvatarAtmosphericBackdropView(
+                    avatarURL: resolvedAvatarURL,
+                    fallbackPeerID: dialog.peerId,
+                    fallbackColorSlot: dialog.colorSlot,
+                    height: 290
+                )
+                .clipShape(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 18,
+                        bottomLeadingRadius: 0,
+                        bottomTrailingRadius: 0,
+                        topTrailingRadius: 18,
+                        style: .continuous
+                    )
+                )
+                .allowsHitTesting(false)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    peerHeroAndCircularActions(for: dialog, fullInfo: fullInfo)
+
+                    if hasMiniApp {
+                        openBotMiniAppProminentButton(for: dialog, fullInfo: fullInfo, menuURL: menuURL)
+                    }
+
+                    identityDetailsCard(for: dialog)
+
+                    if let extras = store.activeRichPeerExtras, extras.chatId == dialog.id {
+                        InspectorRichSectionsView(store: store, dialog: dialog, extras: extras)
+                    }
+
+                    blueActionRowsCard(for: dialog)
+
+                    if dialog.kind != .savedMessages {
+                        hideAlertsSwitchCard(for: dialog)
+                    }
+
+                    destructiveActionCard(for: dialog)
+
+                    sharedMediaTabsSection(for: dialog)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.top, 24)
+                .padding(.bottom, 20)
+            }
+            .task(id: InspectorLoadKey(chatId: dialog.id, filter: selectedFilter)) {
+                await store.loadSharedMedia(filter: selectedFilter, chatId: dialog.id)
+            }
+            .task(id: dialog.id) {
+                if store.activeRichPeerExtras?.chatId != dialog.id {
+                    // Let the inspector column's 120fps Liquid Glass spring slide-in finish cleanly before hydrating rich extras
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled else { return }
+                    await store.loadRichPeerExtras(for: dialog.id)
+                }
+            }
+        } else {
+            VStack(spacing: GramgramSpacing.xs) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 26, weight: .light))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                Text("No Conversation Selected")
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, GramgramSpacing.xxl)
+        }
+    }
+
 
 }
