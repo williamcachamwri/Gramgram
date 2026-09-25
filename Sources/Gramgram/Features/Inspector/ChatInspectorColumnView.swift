@@ -166,5 +166,252 @@ public struct ChatInspectorColumnView: View {
         }
     }
 
+    // MARK: - Centered `80pt` Avatar + `19pt` Bold Title + VIP Badge + 4 Circular `44pt` Dark-Glass Icon Buttons
+
+    private func peerHeroAndCircularActions(for dialog: DialogSummary, fullInfo: PeerFullInfo?) -> some View {
+        let avatarSlot = dialog.avatarFileId.map { store.fileSlot(for: $0) }
+        let resolvedAvatarURL = dialog.avatarLocalURL ?? avatarSlot?.localURL
+        let canVoiceCall = (dialog.kind == .direct) || (fullInfo?.canCall == true)
+        let canVideoCall = (dialog.kind == .direct) && (fullInfo?.canVideoCall != false)
+        let activeUsersCount = max(dialog.botActiveUserCount, fullInfo?.botActiveUserCount ?? 0)
+        let subtitleText: String = activeUsersCount > 0
+            ? "\(activeUsersCount.formatted()) monthly users"
+            : dialog.presence.subtitle
+
+        return VStack(spacing: 12) {
+            Button {
+                if resolvedAvatarURL != nil || dialog.avatarMinithumbnail != nil {
+                    if let fileId = dialog.avatarFileId {
+                        store.downloadFile(fileId: fileId, priority: 28)
+                    }
+                    MediaLightboxController.shared.present(
+                        items: [
+                            MediaLightboxItem(
+                                id: "peer-avatar-\(dialog.id)",
+                                fileID: dialog.avatarFileId,
+                                kind: .photo,
+                                localFileURL: resolvedAvatarURL,
+                                minithumbnailData: dialog.avatarMinithumbnail?.jpegData,
+                                pixelWidth: 640,
+                                pixelHeight: 640,
+                                caption: dialog.title
+                            )
+                        ],
+                        slots: avatarSlot.map { [$0] } ?? []
+                    )
+                }
+            } label: {
+                PeerAvatarView(
+                    dialog: dialog,
+                    avatarURL: resolvedAvatarURL,
+                    size: 84,
+                    isDecorative: false
+                )
+                .overlay {
+                    Circle()
+                        .strokeBorder(
+                            Color.white.opacity(colorScheme == .dark ? 0.24 : 0.65),
+                            lineWidth: 1.5
+                        )
+                }
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.14), radius: 10, y: 4)
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .disabled(resolvedAvatarURL == nil && dialog.avatarMinithumbnail == nil)
+            .help("Click to view profile photo")
+
+            VStack(spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(dialog.title)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+
+                    if dialog.isVerified {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+
+                    if let customEmojiId = dialog.emojiStatusCustomEmojiId {
+                        CustomEmojiInlineIconView(
+                            store: store,
+                            customEmojiId: customEmojiId,
+                            size: 17,
+                            allowsAnimation: true
+                        )
+                    } else if dialog.isPremium {
+                        TelegramPremiumStarBadge(size: 14)
+                    }
+
+                    if dialog.isScam || dialog.isFake {
+                        Text(dialog.isScam ? "SCAM" : "FAKE")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(GramgramPalette.destructive))
+                    }
+                }
+
+                Text(subtitleText)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(
+                        (dialog.presence.isOnlineIndicatorVisible || dialog.presence.isActiveChatAction) && activeUsersCount == 0
+                            ? GramgramPalette.iMessageBlue
+                            : GramgramPalette.secondaryLabel
+                    )
+                    .lineLimit(1)
+            }
+
+            // Circular `44pt` Liquid Glass Action Row (including `[🎁 Gift]` on Direct Users & `[⚙️ Manage]` on Owned Bots!)
+            GlassEffectContainer(spacing: 12) {
+                HStack(spacing: 12) {
+                    if dialog.kind == .bot {
+                        circular44IconButton(
+                            systemImage: dialog.isMuted ? "bell.slash.fill" : "bell.fill",
+                            helpText: dialog.isMuted ? "Unmute Bot" : "Mute Bot",
+                            isEnabled: true,
+                            isHighlighted: dialog.isMuted
+                        ) {
+                            Task { await store.toggleMuteDialog(dialog.id) }
+                        }
+
+                        circular44IconButton(
+                            systemImage: "magnifyingglass",
+                            helpText: "Find in Conversation (⌘F)",
+                            isEnabled: true,
+                            isHighlighted: store.sidebarSearchScope == .chat(dialog.id)
+                        ) {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.activateScopedSearchInChat(dialog.id)
+                            }
+                        }
+
+                        if store.activeRichPeerExtras?.botCanBeEdited == true && dialog.peerId != 0 {
+                            circular44IconButton(
+                                systemImage: "slider.horizontal.3",
+                                helpText: "Manage Bot",
+                                isEnabled: true,
+                                isHighlighted: false
+                            ) {
+                                store.manageBotTargetUserId = dialog.peerId
+                            }
+                        }
+
+                        more44CircularMenuButton(for: dialog, fullInfo: fullInfo)
+                    } else if dialog.kind.isGroupOrChannel {
+                        circular44IconButton(
+                            systemImage: dialog.isMuted ? "bell.slash.fill" : "bell.fill",
+                            helpText: dialog.isMuted ? "Unmute" : "Mute",
+                            isEnabled: true,
+                            isHighlighted: dialog.isMuted
+                        ) {
+                            Task { await store.toggleMuteDialog(dialog.id) }
+                        }
+
+                        circular44IconButton(
+                            systemImage: "person.2.fill",
+                            helpText: dialog.kind == .channel ? "Subscribers" : "Members",
+                            isEnabled: true,
+                            isHighlighted: false
+                        ) {
+                            store.managePeerChatTarget = ManagePeerChatTarget(chatId: dialog.id, initialSection: .members)
+                        }
+
+                        circular44IconButton(
+                            systemImage: "magnifyingglass",
+                            helpText: "Find in Conversation (⌘F)",
+                            isEnabled: true,
+                            isHighlighted: store.sidebarSearchScope == .chat(dialog.id)
+                        ) {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.activateScopedSearchInChat(dialog.id)
+                            }
+                        }
+
+                        if store.canManageGroupOrChannel(dialog) {
+                            circular44IconButton(
+                                systemImage: "slider.horizontal.3",
+                                helpText: dialog.kind == .channel ? "Manage Channel" : "Manage Group",
+                                isEnabled: true,
+                                isHighlighted: false
+                            ) {
+                                store.managePeerChatTarget = ManagePeerChatTarget(chatId: dialog.id, initialSection: .overview)
+                            }
+                        }
+
+                        more44CircularMenuButton(for: dialog, fullInfo: fullInfo)
+                    } else {
+                        circular44IconButton(
+                            systemImage: "phone.fill",
+                            helpText: "Voice Call",
+                            isEnabled: canVoiceCall,
+                            isHighlighted: false
+                        ) {
+                            Task { try? await store.startCall(userId: dialog.peerId, isVideo: false) }
+                        }
+
+                        circular44IconButton(
+                            systemImage: "video.fill",
+                            helpText: "Video Call",
+                            isEnabled: canVideoCall,
+                            isHighlighted: false
+                        ) {
+                            Task { try? await store.startCall(userId: dialog.peerId, isVideo: true) }
+                        }
+
+                        if dialog.kind == .direct && dialog.peerId != 0 {
+                            circular44IconButton(
+                                systemImage: "gift.fill",
+                                helpText: "Send a Gift",
+                                isEnabled: true,
+                                isHighlighted: false
+                            ) {
+                                store.sendGiftTargetUserId = dialog.peerId
+                            }
+                        }
+
+                        circular44IconButton(
+                            systemImage: "magnifyingglass",
+                            helpText: "Find in Conversation (⌘F)",
+                            isEnabled: true,
+                            isHighlighted: store.sidebarSearchScope == .chat(dialog.id)
+                        ) {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.activateScopedSearchInChat(dialog.id)
+                            }
+                        }
+
+                        more44CircularMenuButton(for: dialog, fullInfo: fullInfo)
+                    }
+                }
+            }
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity)
+        .confirmationDialog(
+            "Clear chat history in \"\(dialog.title)\"?",
+            isPresented: $isConfirmingClearHistory,
+            titleVisibility: .visible
+        ) {
+            Button("Clear History", role: .destructive) {
+                Task { await store.clearChatHistory(dialog.id) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog(
+            dialog.kind == .channel ? "Leave \"\(dialog.title)\"?" : "Leave group \"\(dialog.title)\"?",
+            isPresented: $isConfirmingLeave,
+            titleVisibility: .visible
+        ) {
+            Button(dialog.kind == .channel ? "Leave Channel" : "Leave Group", role: .destructive) {
+                Task { await store.leaveChat(dialog.id) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
 
 }
