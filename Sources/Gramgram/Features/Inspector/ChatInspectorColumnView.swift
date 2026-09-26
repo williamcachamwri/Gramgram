@@ -702,5 +702,58 @@ public struct ChatInspectorColumnView: View {
         }
     }
 
+    private func identityCopyRow(
+        caption: String,
+        badgeTag: String?,
+        value: String,
+        trailingSymbol: String,
+        onAction: @escaping () -> Void
+    ) -> some View {
+        Button(action: onAction) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Text(caption)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                        if let badgeTag {
+                            Text(badgeTag)
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08))
+                                )
+                        }
+                    }
+
+                    Text(value)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Image(systemName: trailingSymbol)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        Circle()
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.07))
+                    )
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Click to copy \(caption)")
+    }
+
 
 }
