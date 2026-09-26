@@ -545,5 +545,162 @@ public struct ChatInspectorColumnView: View {
         .accessibilityLabel("More Actions")
     }
 
+    // MARK: - Card 1: Contact Identity Card (`phone` / `username` + Circular Copy/Call Icon + `bio` / `members`)
+
+    @ViewBuilder
+    private func identityDetailsCard(for dialog: DialogSummary) -> some View {
+        let info = store.activePeerFullInfo
+        let resolvedUsername: String = {
+            if let uname = info?.username, !uname.isEmpty {
+                return uname.hasPrefix("@") ? uname : "@\(uname)"
+            }
+            return dialog.handle
+        }()
+        let rawPhone = info?.phoneNumber ?? ""
+        let formattedPhone = rawPhone.isEmpty ? "" : (rawPhone.hasPrefix("+") ? rawPhone : "+\(rawPhone)")
+        let bio = info?.bioOrDescription.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let inviteLink = info?.inviteLink ?? ""
+        let memberCount = info?.memberCount
+        let adminCount = info?.administratorCount
+
+        let hasRows = !formattedPhone.isEmpty
+            || !resolvedUsername.isEmpty
+            || !bio.isEmpty
+            || !inviteLink.isEmpty
+            || (memberCount ?? 0) > 0
+
+        if hasRows {
+            VStack(alignment: .leading, spacing: 0) {
+                var needsDivider = false
+
+                if !formattedPhone.isEmpty {
+                    let _ = { needsDivider = true }()
+                    identityCopyRow(
+                        caption: "phone",
+                        badgeTag: "RECENT",
+                        value: formattedPhone,
+                        trailingSymbol: "phone.fill",
+                        onAction: {
+                            store.copyToPasteboard(formattedPhone)
+                        }
+                    )
+                }
+
+                if !resolvedUsername.isEmpty {
+                    if needsDivider { insetCardDivider }
+                    let _ = { needsDivider = true }()
+                    HStack(spacing: 8) {
+                        Button {
+                            store.copyToPasteboard(resolvedUsername)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("username")
+                                    .font(.system(size: 11, weight: .regular))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                Text(resolvedUsername)
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            isUsernameQRPresented.toggle()
+                        } label: {
+                            Image(systemName: "qrcode")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                                .frame(width: 28, height: 28)
+                                .background(Circle().fill(GramgramPalette.iMessageBlue.opacity(0.12)))
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .popover(isPresented: $isUsernameQRPresented, arrowEdge: .bottom) {
+                            let bare = resolvedUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                            PeerLinkQRCodePopoverView(title: dialog.title, linkURL: "https://t.me/\(bare)")
+                        }
+                        .help("Show QR Code")
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+
+                if !bio.isEmpty {
+                    if needsDivider { insetCardDivider }
+                    let _ = { needsDivider = true }()
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(dialog.kind.isGroupOrChannel ? "about" : "bio")
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                        Text(bio)
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+
+                if !inviteLink.isEmpty {
+                    if needsDivider { insetCardDivider }
+                    let _ = { needsDivider = true }()
+                    identityCopyRow(
+                        caption: "invite link",
+                        badgeTag: nil,
+                        value: inviteLink,
+                        trailingSymbol: "link",
+                        onAction: {
+                            store.copyToPasteboard(inviteLink)
+                        }
+                    )
+                }
+
+                if let memberCount, memberCount > 0 {
+                    if needsDivider { insetCardDivider }
+                    Button {
+                        store.managePeerChatTarget = ManagePeerChatTarget(chatId: dialog.id, initialSection: .members)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                let labelNoun: String = if dialog.kind == .channel {
+                                    memberCount == 1 ? "subscriber" : "subscribers"
+                                } else {
+                                    memberCount == 1 ? "member" : "members"
+                                }
+                                Text(labelNoun)
+                                    .font(.system(size: 11, weight: .regular))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                let adminNoun = (adminCount ?? 0) == 1 ? "admin" : "admins"
+                                let detailText: String = if let adminCount, adminCount > 0 {
+                                    "\(memberCount.formatted()) · \(adminCount.formatted()) \(adminNoun)"
+                                } else {
+                                    "\(memberCount.formatted())"
+                                }
+                                Text(detailText)
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                            }
+                            Spacer()
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                                .frame(width: 28, height: 28)
+                                .background(Circle().fill(GramgramPalette.iMessageBlue.opacity(0.12)))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(dialog.kind == .channel ? "View Subscribers" : "View & Add Members")
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 14)
+        }
+    }
+
 
 }
