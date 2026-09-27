@@ -1154,5 +1154,58 @@ public struct ChatInspectorColumnView: View {
         }
     }
 
+    private var insetCardDivider: some View {
+        Rectangle()
+            .fill(GramgramPalette.separator.opacity(0.55))
+            .frame(height: 0.5)
+            .padding(.leading, 14)
+    }
+
+    // MARK: - Morphing Liquid Glass Segmented Capsule Bar + Shared Media Lists
+
+    private func sharedMediaTabsSection(for dialog: DialogSummary) -> some View {
+        let items = store.sharedMediaByFilter[selectedFilter] ?? []
+
+        return VStack(alignment: .leading, spacing: 10) {
+            morphingCategoryCapsuleBar
+
+            if store.isLoadingSharedMedia && items.isEmpty {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                        .controlSize(.small)
+                    Spacer()
+                }
+                .padding(.vertical, GramgramSpacing.xl)
+            } else if items.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: emptySymbol(for: selectedFilter))
+                        .font(.system(size: 20, weight: .regular))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    Text("No Shared \(selectedFilter.title)")
+                        .font(GramgramTypography.controlLabel)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, GramgramSpacing.xl)
+                .messagesInspectorGroupCard(cornerRadius: 14)
+            } else {
+                switch selectedFilter {
+                case .media:
+                    sharedPhotosAndVideosGrid(items, chatId: dialog.id)
+                case .gifs:
+                    sharedGifsGrid(items, chatId: dialog.id)
+                case .files:
+                    sharedFilesList(items)
+                case .links:
+                    sharedLinksList(items)
+                case .voice:
+                    sharedVoiceNotesList(items)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
 
 }
