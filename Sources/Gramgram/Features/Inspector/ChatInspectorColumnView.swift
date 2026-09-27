@@ -1019,5 +1019,140 @@ public struct ChatInspectorColumnView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
+    // MARK: - Card 4: Standalone Apple Red (`#FF453A`) Destructive Card
+
+    private func botInspectorIconRow(
+        title: String,
+        systemImage: String,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(tint)
+                    .frame(width: 20)
+                Text(title)
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(tint)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func destructiveActionCard(for dialog: DialogSummary) -> some View {
+        let fullInfo = store.activePeerFullInfo
+
+        if dialog.kind == .bot {
+            let blocked = fullInfo?.isBlocked ?? false
+            VStack(alignment: .leading, spacing: 0) {
+                botInspectorIconRow(
+                    title: "Report",
+                    systemImage: "exclamationmark.circle",
+                    tint: GramgramPalette.destructive
+                ) {
+                    store.reportTargetChatId = dialog.id
+                }
+
+                insetCardDivider
+
+                botInspectorIconRow(
+                    title: blocked ? "Restart and Unblock Bot" : "Stop and Block Bot",
+                    systemImage: blocked ? "arrow.clockwise.circle" : "hand.raised",
+                    tint: blocked ? GramgramPalette.iMessageBlue : GramgramPalette.destructive
+                ) {
+                    Task {
+                        await store.stopAndBlockBot(
+                            botUserId: dialog.peerId,
+                            chatId: dialog.id,
+                            currentlyBlocked: blocked
+                        )
+                    }
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 14)
+        } else if dialog.kind == .direct {
+            let blocked = fullInfo?.isBlocked ?? false
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    store.reportTargetChatId = dialog.id
+                } label: {
+                    HStack {
+                        Text("Report Contact")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(GramgramPalette.destructive)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                insetCardDivider
+
+                Button {
+                    Task {
+                        try? await store.setSenderBlocked(
+                            id: dialog.peerId,
+                            isChat: false,
+                            isBlocked: !blocked
+                        )
+                    }
+                } label: {
+                    HStack {
+                        Text(blocked ? "Unblock Contact" : "Block Contact")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(blocked ? GramgramPalette.iMessageBlue : GramgramPalette.destructive)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .messagesInspectorGroupCard(cornerRadius: 14)
+        } else if dialog.kind.isGroupOrChannel {
+            Button {
+                isConfirmingLeave = true
+            } label: {
+                HStack {
+                    Text(dialog.kind == .channel ? "Leave Channel" : "Leave Group")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.destructive)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .messagesInspectorGroupCard(cornerRadius: 14)
+        } else {
+            Button {
+                isConfirmingClearHistory = true
+            } label: {
+                HStack {
+                    Text("Clear Chat History")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.destructive)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .messagesInspectorGroupCard(cornerRadius: 14)
+        }
+    }
+
 
 }
