@@ -1207,5 +1207,65 @@ public struct ChatInspectorColumnView: View {
         .padding(.top, 2)
     }
 
+    private var morphingCategoryCapsuleBar: some View {
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 2) {
+                ForEach(SharedMediaFilter.allCases) { filter in
+                    let isSelected = (selectedFilter == filter)
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            selectedFilter = filter
+                        }
+                    } label: {
+                        Text(filter.title)
+                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? .white : GramgramPalette.secondaryLabel)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(GramgramPalette.iMessageBlue)
+                                        .matchedGeometryEffect(id: "inspector-active-tab", in: inspectorGlassNamespace)
+                                }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+        }
+    }
+
+    /// Strict 3-column `1:1` clipped square grid — eliminates all landscape photo overflow.
+    private func sharedPhotosAndVideosGrid(_ messages: [ChatMessage], chatId: Int64) -> some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
+
+        return LazyVGrid(columns: columns, spacing: 2) {
+            ForEach(messages) { msg in
+                InspectorMediaTileView(
+                    store: store,
+                    message: msg,
+                    galleryMessages: messages,
+                    tileAspectRatio: 1.0,
+                    cornerRadius: 4
+                )
+                .contextMenu {
+                    Button("Show in Conversation", systemImage: "arrow.forward.circle") {
+                        Task { await store.jumpToMessage(msg.id, in: chatId) }
+                    }
+                }
+            }
+        }
+        .clipShape(.rect(cornerRadius: 12))
+    }
+
+    /// Strict 2-column clipped GIF grid.
 
 }
