@@ -1483,5 +1483,48 @@ public struct ChatInspectorColumnView: View {
         return nil
     }
 
+    private func emptySymbol(for filter: SharedMediaFilter) -> String {
+        switch filter {
+        case .media: "photo.on.rectangle"
+        case .gifs: "photo.badge.play"
+        case .files: "doc"
+        case .links: "link"
+        case .voice: "waveform"
+        }
+    }
+}
+
+private struct InspectorDateSection: Identifiable {
+    let id: String
+    let title: String
+    var messages: [ChatMessage]
+}
+
+private struct InspectorLoadKey: Equatable {
+    let chatId: Int64
+    let filter: SharedMediaFilter
+}
+
+// MARK: - 100% Leading-Aligned Inspector Shared File Row (`40×40pt` Rounded-Square Badge + Progress + Quick Look)
+
+private struct InspectorSharedFileRowView: View {
+    let store: GramgramStore
+    let message: ChatMessage
+    let document: DocumentAttachment
+    let primarySlot: FileTransferSlot
+    let thumbSlot: FileTransferSlot?
+
+    @State private var isHovered = false
+    @State private var decodedThumbImage: NSImage?
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(store: GramgramStore, message: ChatMessage, document: DocumentAttachment) {
+        self.store = store
+        self.message = message
+        self.document = document
+        self.primarySlot = store.fileSlot(for: document.fileId)
+        self.thumbSlot = document.thumbnailFileId.map { store.fileSlot(for: $0) }
+    }
+
 
 }
