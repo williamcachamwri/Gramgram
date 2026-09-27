@@ -977,5 +977,47 @@ public struct ChatInspectorColumnView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
+    private func blueActionRow(title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Card 3: `Hide Alerts` Native macOS Switch Card
+
+    private func hideAlertsSwitchCard(for dialog: DialogSummary) -> some View {
+        let muteBinding = Binding<Bool>(
+            get: { dialog.isMuted },
+            set: { _ in
+                Task { await store.toggleMuteDialog(dialog.id) }
+            }
+        )
+
+        return HStack {
+            Text("Hide Alerts")
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Spacer()
+
+            Toggle("Hide Alerts", isOn: muteBinding)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
 
 }
