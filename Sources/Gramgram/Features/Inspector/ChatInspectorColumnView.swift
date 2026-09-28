@@ -1743,5 +1743,120 @@ private struct InspectorSharedLinkRowView: View {
         return message.senderName.isEmpty ? "Shared Link" : message.senderName
     }
 
+    private var descriptionExcerpt: String? {
+        if let summary = webPage?.summary.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+            return summary
+        }
+        let rawText = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawText.isEmpty else { return nil }
+        if let urlStr = resolvedURLString, rawText == urlStr {
+            return nil
+        }
+        return rawText
+    }
+
+    private var monogramCharacter: String {
+        let trimmed = displayTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        for scalar in trimmed {
+            if scalar.isLetter || scalar.isNumber {
+                return String(scalar).uppercased()
+            }
+        }
+        return "L"
+    }
+
+    private var deterministicColorSlot: PeerColorSlot {
+        var hash: UInt64 = 5381
+        for byte in displayTitle.lowercased().utf8 {
+            hash = ((hash << 5) &+ hash) &+ UInt64(byte)
+        }
+        return PeerColorSlot(rawValue: Int(hash % 7)) ?? .blue
+    }
+
+    var body: some View {
+        let linkDisplay = resolvedURLString ?? webPage?.displayUrl ?? message.text
+
+        Button {
+            if let raw = resolvedURLString, let url = URL(string: raw) {
+                NSWorkspace.shared.open(url)
+            } else {
+                Task { await store.jumpToMessage(message.id, in: message.chatId) }
+            }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                if let photo = webPage?.photo {
+                    InspectorLinkPhotoSquareView(
+                        store: store,
+                        photo: photo,
+                        fallbackLetter: monogramCharacter,
+                        fallbackSlot: deterministicColorSlot
+                    )
+                } else {
+                    monogramSquareView
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(displayTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+
+                    if let excerpt = descriptionExcerpt {
+                        Text(excerpt)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+
+                    if !linkDisplay.isEmpty {
+                        Text(linkDisplay)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                isHovered
+                    ? Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.04)
+                    : Color.clear
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if isHovered != hovering {
+                isHovered = hovering
+            }
+        }
+        .contextMenu {
+            if let raw = resolvedURLString {
+                Button("Open Link", systemImage: "safari") {
+                    if let url = URL(string: raw) {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                Button("Copy Link", systemImage: "doc.on.doc") {
+                    store.copyToPasteboard(raw)
+                }
+            }
+            if let preview = webPage, !preview.summary.isEmpty && !preview.url.contains("/call/") {
+                Button("Instant View", systemImage: "bolt.fill") {
+                    router.present(.instantView(url: preview.url))
+                }
+            }
+            Divider()
+            Button("Show in Conversation", systemImage: "arrow.forward.circle") {
+                Task { await store.jumpToMessage(message.id, in: message.chatId) }
+            }
+        }
+    }
+
 
 }
