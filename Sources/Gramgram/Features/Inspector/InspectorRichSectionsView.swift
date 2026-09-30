@@ -65,5 +65,60 @@ struct InspectorRichSectionsView: View {
         }
     }
 
+    // MARK: - 1. Profile Audio Pill (`🎵 Artist - Song ›` in Image 4)
+
+    private func profileAudioPill(title: String, performer: String, fileId: Int32) -> some View {
+        let slot = store.fileSlot(for: fileId)
+
+        return Button {
+            if let localURL = slot.localURL ?? store.fileURL(for: fileId) {
+                GlobalAudioPlayerController.shared.playOrToggle(
+                    track: .init(
+                        id: "profile-audio-\(fileId)",
+                        chatId: dialog.id,
+                        messageId: 0,
+                        title: title,
+                        artist: performer,
+                        isVoiceNote: false,
+                        localURL: localURL,
+                        duration: Double(max(1, extras.profileAudioDuration))
+                    )
+                )
+            } else {
+                store.downloadFile(fileId: fileId, priority: 26)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "music.note")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                Text(performer.isEmpty ? title : "\(performer) — \(title)")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .adaptiveFunctionalGlass(
+                in: Capsule(),
+                interactive: true,
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .task(id: fileId) {
+            if store.fileURL(for: fileId) == nil {
+                store.downloadFile(fileId: fileId, priority: 18)
+            }
+        }
+    }
+
 
 }
