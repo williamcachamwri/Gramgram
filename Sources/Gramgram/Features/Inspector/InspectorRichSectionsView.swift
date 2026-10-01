@@ -422,5 +422,65 @@ struct InspectorRichSectionsView: View {
 
     // MARK: - 6. Pending Join Requests Card (#7)
 
+    private var pendingJoinRequestsCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(extras.pendingJoinRequests.count) Join Requests")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+
+            ForEach(extras.pendingJoinRequests.prefix(6)) { req in
+                HStack(spacing: 8) {
+                    PeerAvatarView(
+                        peerID: req.userId,
+                        title: req.fullName,
+                        avatarURL: store.fileURL(for: req.avatarFileId),
+                        size: 30,
+                        overridePalette: TelegramPeerColor(slot: req.colorSlot),
+                        isDecorative: true
+                    )
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(req.fullName)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .lineLimit(1)
+                        if !req.username.isEmpty {
+                            Text("@\(req.username)")
+                                .font(.system(size: 11))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+                    }
+
+                    Spacer()
+
+                    Button("Approve") {
+                        Task { await store.handleChatJoinRequest(chatId: dialog.id, userId: req.userId, approve: true) }
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(GramgramPalette.iMessageBlue))
+                    .buttonStyle(TactilePressButtonStyle())
+
+                    Button {
+                        Task { await store.handleChatJoinRequest(chatId: dialog.id, userId: req.userId, approve: false) }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+            }
+        }
+        .padding(.bottom, 8)
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
 
 }
