@@ -482,5 +482,53 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
+    // MARK: - 7. Groups in Common & Similar Channels/Bots Card
+
+    private func peerListSectionCard(title: String, icon: String, dialogs: [DialogSummary]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+
+            ForEach(Array(dialogs.prefix(5).enumerated()), id: \.element.id) { idx, item in
+                if idx > 0 {
+                    Divider().opacity(0.35).padding(.leading, 50)
+                }
+                Button {
+                    store.selectedChatId = item.id
+                } label: {
+                    HStack(spacing: 9) {
+                        PeerAvatarView(dialog: item, avatarURL: item.avatarLocalURL, size: 30, isDecorative: true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                                .lineLimit(1)
+                            if !item.handle.isEmpty {
+                                Text(item.handle)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.bottom, 4)
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
 
 }
