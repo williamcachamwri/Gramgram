@@ -379,5 +379,48 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
+    // MARK: - 5. Boost Status Card (#7)
+
+    private func boostStatusCard(_ boost: ChatBoostSummary) -> some View {
+        let denom = max(1, boost.nextLevelBoostCount - boost.currentLevelBoostCount)
+        let num = max(0, boost.boostCount - boost.currentLevelBoostCount)
+        let pct = min(1.0, Double(num) / Double(denom))
+
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Label("Level \(boost.level)", systemImage: "bolt.fill")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                Spacer()
+                Text("\(boost.boostCount) boosts")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.10))
+                    Capsule().fill(GramgramPalette.iMessageBlue).frame(width: geo.size.width * pct)
+                }
+            }
+            .frame(height: 5)
+
+            if !boost.boostUrl.isEmpty {
+                Button {
+                    store.copyToPasteboard(boost.boostUrl)
+                } label: {
+                    Text("Copy Boost Link")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(12)
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
+    // MARK: - 6. Pending Join Requests Card (#7)
+
 
 }
