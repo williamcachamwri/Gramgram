@@ -530,5 +530,159 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
+    // MARK: - 8. Auto-Delete Timer, Chat Translation, Theme Tint & Admin Log (#7 & #8)
 
+    private var chatUtilitiesAndAdminCard: some View {
+        let currentTimerLabel: String = switch extras.autoDeleteTimeSeconds {
+        case 0: "Off"
+        case 3600: "1 Hour"
+        case 86400: "24 Hours"
+        case 604800: "7 Days"
+        case 2592000: "1 Month"
+        default: "\(max(1, extras.autoDeleteTimeSeconds / 3600))h"
+        }
+        let isTranslateOn = store.autoTranslateEnabledChatIds.contains(dialog.id)
+        let perms = store.effectivePermissions(for: dialog.id)
+        let canEditAutoDelete = dialog.kind == .direct || perms.canChangeInfo
+        let supportsAutoDeleteTimer = dialog.kind != .savedMessages
+            && dialog.kind != .bot
+            && (canEditAutoDelete || extras.autoDeleteTimeSeconds > 0)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if supportsAutoDeleteTimer {
+                HStack {
+                    Text("Auto-Delete Messages")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    Spacer()
+
+                    if canEditAutoDelete {
+                        Menu {
+                            Button("Off") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 0) } }
+                            Button("1 Hour") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 3600) } }
+                            Button("24 Hours") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 86400) } }
+                            Button("7 Days") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 604800) } }
+                            Button("1 Month") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 2592000) } }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(currentTimerLabel)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+                            }
+                            .padding(.vertical, 2)
+                            .contentShape(Rectangle())
+                        }
+                        .menuStyle(.button)
+                        .menuIndicator(.hidden)
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                    } else {
+                        Text(currentTimerLabel)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+
+                Divider().opacity(0.35).padding(.leading, 14)
+            }
+
+            HStack {
+                Text("Translate Conversation")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                Spacer()
+                Toggle(
+                    "",
+                    isOn: Binding(
+                        get: { isTranslateOn },
+                        set: { enabled in
+                            if enabled {
+                                store.autoTranslateEnabledChatIds.insert(dialog.id)
+                                for msg in store.activeMessages.suffix(12) where !msg.text.isEmpty && store.translatedTextByMessageId[msg.id] == nil {
+                                    Task { await store.translateMessage(msg) }
+                                }
+                            } else {
+                                store.autoTranslateEnabledChatIds.remove(dialog.id)
+                                store.clearTranslationsForChat(dialog.id)
+                            }
+                        }
+                    )
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(GramgramPalette.iMessageBlue)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+
+            Divider().opacity(0.35).padding(.leading, 14)
+
+            HStack(spacing: 8) {
+                Text("Chat Backdrop")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                Spacer()
+
+                Button {
+                    store.perChatBackdropTintByChatId.removeValue(forKey: dialog.id)
+                } label: {
+                    Circle()
+                        .strokeBorder(GramgramPalette.secondaryLabel, lineWidth: 1.2)
+                        .frame(width: 15, height: 15)
+                }
+                .buttonStyle(.plain)
+                .help("Default Canvas")
+
+                ForEach([PeerColorSlot.blue, .violet, .green, .orange, .pink], id: \.self) { slot in
+                    let isActive = (store.perChatBackdropTintByChatId[dialog.id] == slot)
+                    let tint = TelegramPeerColor(slot: slot).monogramGradientStops(highContrast: false).first ?? GramgramPalette.iMessageBlue
+                    Button {
+                        store.perChatBackdropTintByChatId[dialog.id] = slot
+                    } label: {
+                        Circle()
+                            .fill(tint)
+                            .frame(width: 15, height: 15)
+                            .overlay {
+                                if isActive {
+                                    Circle().strokeBorder(.white, lineWidth: 1.8)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
+            if extras.isAdminOrCreator {
+                Divider().opacity(0.35).padding(.leading, 14)
+
+                Button {
+                    store.adminEventLogChatId = dialog.id
+                } label: {
+                    HStack {
+                        Text("Recent Admin Actions")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                        Spacer()
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 12))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
 }
