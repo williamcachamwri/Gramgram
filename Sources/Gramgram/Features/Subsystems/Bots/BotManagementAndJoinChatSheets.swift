@@ -162,5 +162,72 @@ public struct ManageOwnedBotSheetView: View {
         }
     }
 
+    private var heroBotHeader: some View {
+        VStack(spacing: 10) {
+            Button {
+                pickNewBotPhoto()
+            } label: {
+                ZStack(alignment: .bottomTrailing) {
+                    PeerAvatarView(
+                        peerID: botUserId,
+                        title: draftName.isEmpty ? "Bot" : draftName,
+                        avatarURL: botAvatarURL,
+                        size: 86,
+                        overridePalette: TelegramPeerColor(slot: botDialog?.colorSlot ?? .from(peerId: botUserId)),
+                        isDecorative: true
+                    )
+                    .overlay {
+                        Circle()
+                            .strokeBorder(
+                                Color.white.opacity(colorScheme == .dark ? 0.24 : 0.65),
+                                lineWidth: 1.5
+                            )
+                    }
+                    .overlay {
+                        if isHoveringAvatar || isUpdatingPhoto {
+                            ZStack {
+                                Circle().fill(Color.black.opacity(0.42))
+                                if isUpdatingPhoto {
+                                    ProgressView().controlSize(.small).tint(.white)
+                                } else {
+                                    Image(systemName: "camera.fill")
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                        }
+                    }
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.38 : 0.14), radius: 10, y: 4)
+
+                    ZStack {
+                        Circle()
+                            .fill(GramgramPalette.iMessageBlue)
+                            .frame(width: 26, height: 26)
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                }
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .onHover { hovering in
+                isHoveringAvatar = hovering
+            }
+            .help("Set Bot Profile Photo")
+
+            VStack(spacing: 3) {
+                Text(draftName.isEmpty ? "Edit Bot" : draftName)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                Text(botUsername.isEmpty ? "bot" : "bot · @\(botUsername)")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+        }
+    }
+
 
 }
