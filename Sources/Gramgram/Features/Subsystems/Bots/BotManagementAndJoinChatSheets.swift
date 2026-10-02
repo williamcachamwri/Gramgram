@@ -275,5 +275,184 @@ public struct ManageOwnedBotSheetView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
+    private var botManagementActionsCard: some View {
+        let shortLink = botUsername.isEmpty ? "telegram.org" : "t.me/\(botUsername)"
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if !botUsername.isEmpty {
+                HStack(spacing: 10) {
+                    Button {
+                        store.copyToPasteboard(publicBotLink)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "link")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .frame(width: 20)
+                            Text("Public Link")
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Spacer()
+                            Text(shortLink)
+                                .font(.system(size: 13))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                                .lineLimit(1)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            isQRCodeVisible.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "qrcode")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(GramgramPalette.iMessageBlue.opacity(0.12)))
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+
+                Divider().opacity(0.35).padding(.leading, 44)
+            }
+
+            Button {
+                Task {
+                    await store.openBotFatherInApp(initialCommand: "/mybots")
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .frame(width: 20)
+                    Text("Affiliate Program")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Spacer()
+                    Text(affiliateActive ? "On" : "Off")
+                        .font(.system(size: 13))
+                        .foregroundStyle(affiliateActive ? GramgramPalette.iMessageBlue : GramgramPalette.secondaryLabel)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Divider().opacity(0.35).padding(.leading, 44)
+
+            Button {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    isCommandsExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "list.bullet.rectangle")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .frame(width: 20)
+                    Text("Edit Commands")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Spacer()
+                    if !commands.isEmpty {
+                        Text("\(commands.count)")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    Image(systemName: isCommandsExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isCommandsExpanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    if commands.isEmpty {
+                        Text("No slash commands configured yet.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    } else {
+                        ForEach(commands.prefix(12)) { cmd in
+                            HStack(alignment: .top, spacing: 8) {
+                                Text("/\(cmd.command)")
+                                    .font(GramgramTypography.inlineCode)
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                                Text(cmd.summary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    .lineLimit(2)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+
+                    Button {
+                        if let link = editCommandsLink, let url = URL(string: link) {
+                            dismiss()
+                            Task { await store.openTelegramOrExternalURL(url) }
+                        } else {
+                            dismiss()
+                            Task { await store.openBotFatherInApp(initialCommand: "/setcommands") }
+                        }
+                    } label: {
+                        Text("Update Commands in @BotFather")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
+                }
+                .padding(.leading, 44)
+                .padding(.trailing, 14)
+                .padding(.bottom, 10)
+            }
+
+            Divider().opacity(0.35).padding(.leading, 44)
+
+            Button {
+                if let link = editSettingsLink, let url = URL(string: link) {
+                    dismiss()
+                    Task { await store.openTelegramOrExternalURL(url) }
+                } else {
+                    dismiss()
+                    Task { await store.openBotFatherInApp(initialCommand: "/mybots") }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .frame(width: 20)
+                    Text("Change Bot Settings")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
 
 }
