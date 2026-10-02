@@ -229,5 +229,51 @@ public struct ManageOwnedBotSheetView: View {
         }
     }
 
+    private var editableIdentityAndBioCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("bot name")
+                    .font(.system(size: 11))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Bot Name", text: $draftName)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
+            Divider().opacity(0.35).padding(.leading, 14)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("about")
+                    .font(.system(size: 11))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Short bio shown on bot profile…", text: $draftShortDescription)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
+            Divider().opacity(0.35).padding(.leading, 14)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("description (what can this bot do?)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Introductory message shown before starting the bot…", text: $draftDescription, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5))
+                    .lineLimit(2...5)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
 
 }
