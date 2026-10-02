@@ -454,5 +454,61 @@ public struct ManageOwnedBotSheetView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
+    private var botFatherCaptionRow: some View {
+        HStack(spacing: 4) {
+            Text("Use")
+                .font(.system(size: 11.5))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+            Button("@BotFather") {
+                dismiss()
+                Task { await store.openBotFatherInApp(initialCommand: nil) }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(GramgramPalette.iMessageBlue)
+            Text("to manage the bot.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+            Spacer()
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var communityAddCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                let uid = botUserId
+                store.manageBotTargetUserId = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    store.addBotToGroupTargetUserId = uid
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "person.2.badge.plus")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .frame(width: 20)
+                    Text("Add Bot to a Group or Community")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .messagesInspectorGroupCard(cornerRadius: 14)
+
+            Text("Make your bot a part of a group or community with shared member access.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .padding(.horizontal, 6)
+        }
+    }
+
 
 }
