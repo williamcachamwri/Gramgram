@@ -510,5 +510,48 @@ public struct ManageOwnedBotSheetView: View {
         }
     }
 
+    private func pickNewBotPhoto() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Bot Profile Photo"
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        isUpdatingPhoto = true
+        errorMessage = nil
+        Task {
+            do {
+                try await store.updateOwnedBotProfilePhoto(botUserId: botUserId, imageURL: url)
+                isUpdatingPhoto = false
+            } catch {
+                errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                isUpdatingPhoto = false
+            }
+        }
+    }
 
+    private func saveChanges() {
+        guard !isSaving else { return }
+        isSaving = true
+        errorMessage = nil
+        Task {
+            do {
+                try await store.saveOwnedBotEdits(
+                    botUserId: botUserId,
+                    name: draftName,
+                    shortDescription: draftShortDescription,
+                    description: draftDescription
+                )
+                isSaving = false
+                withAnimation(GramgramMotion.resolved(.spring(response: 0.34, dampingFraction: 0.78), reduceMotion: reduceMotion)) {
+                    didSaveSuccess = true
+                }
+                try? await Task.sleep(for: .milliseconds(480))
+                dismiss()
+            } catch {
+                errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                isSaving = false
+            }
+        }
+    }
 }
+
