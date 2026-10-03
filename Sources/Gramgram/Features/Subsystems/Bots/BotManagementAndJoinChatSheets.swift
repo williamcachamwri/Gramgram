@@ -668,5 +668,55 @@ public struct AddBotToGroupSheetView: View {
         .frame(width: 420, height: 480)
     }
 
+    private func selectGroup(_ group: DialogSummary) {
+        guard !isAdding else { return }
+        isAdding = true
+        errorMessage = nil
+        Task {
+            do {
+                try await store.addBotToGroupOrChannel(botUserId: botUserId, targetChatId: group.id)
+                isAdding = false
+                dismiss()
+            } catch {
+                errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                isAdding = false
+            }
+        }
+    }
+}
+
+// MARK: - 3. Liquid Glass Report Peer / Bot Sheet (Images 2, 4, 5)
+
+public struct ReportPeerSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let chatId: Int64
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedReasonIndex: Int = 0
+    @State private var additionalComment: String = ""
+    @State private var isSubmitting: Bool = false
+    @State private var didSubmit: Bool = false
+    @State private var errorMessage: String?
+
+    private struct ReasonItem: Identifiable {
+        let id: Int
+        let title: String
+        let icon: String
+        let keywords: [String]
+    }
+
+    private let reasons: [ReasonItem] = [
+        ReasonItem(id: 0, title: "Spam or Unwanted Messages", icon: "exclamationmark.bubble", keywords: ["spam", "scam"]),
+        ReasonItem(id: 1, title: "Fake Account or Impersonation", icon: "person.crop.circle.badge.exclamationmark", keywords: ["fake", "impersonat"]),
+        ReasonItem(id: 2, title: "Violence or Threats", icon: "flame", keywords: ["violence", "threat"]),
+        ReasonItem(id: 3, title: "Copyright Infringement", icon: "c.circle", keywords: ["copyright"]),
+        ReasonItem(id: 4, title: "Illegal Content or Other", icon: "flag", keywords: ["other", "illegal"])
+    ]
+
+    public init(store: GramgramStore, chatId: Int64) {
+        self.store = store
+        self.chatId = chatId
+    }
+
 
 }
