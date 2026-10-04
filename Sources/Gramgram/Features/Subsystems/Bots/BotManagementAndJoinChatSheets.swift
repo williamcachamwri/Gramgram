@@ -1055,5 +1055,50 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
         .frame(minHeight: 380, maxHeight: 560)
     }
 
+    private func performJoin() {
+        guard !isJoining else { return }
+        isJoining = true
+        errorMessage = nil
+        Task {
+            do {
+                let joinedImmediately = try await store.confirmJoinFromPreview(preview)
+                isJoining = false
+                withAnimation(GramgramMotion.resolved(.spring(response: 0.34, dampingFraction: 0.78), reduceMotion: reduceMotion)) {
+                    joinCompletedMessage = joinedImmediately ? "Joined" : "Join Request Sent"
+                }
+                try? await Task.sleep(for: .milliseconds(450))
+                dismiss()
+            } catch {
+                errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                isJoining = false
+            }
+        }
+    }
+}
+
+// MARK: - 5. Invite Friend / Chat to Bot Picker Sheet (`Invite to Bot` in Images 2 & 5)
+
+public struct ShareBotLinkPickerSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let botTitle: String
+    public let botLinkURL: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchQuery: String = ""
+    @State private var sentToChatId: Int64?
+
+    public init(store: GramgramStore, botTitle: String, botLinkURL: String) {
+        self.store = store
+        self.botTitle = botTitle
+        self.botLinkURL = botLinkURL
+    }
+
+    private var candidateChats: [DialogSummary] {
+        let base = store.filteredDialogs.filter { $0.canSendMessages }
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return base }
+        return base.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.handle.localizedCaseInsensitiveContains(q) }
+    }
+
 
 }
