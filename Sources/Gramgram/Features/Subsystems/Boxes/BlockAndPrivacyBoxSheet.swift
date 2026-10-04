@@ -54,5 +54,63 @@ public struct BlockAndPrivacyBoxSheet: View {
         )
     ]
 
+    @Bindable public var store: GramgramStore
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var rulesByKey: [String: PrivacyRuleSummary] = [:]
+    @State private var isLoading: Bool = false
+    @State private var isBlockPickerExpanded: Bool = false
+    @State private var blockSearchQuery: String = ""
+    @State private var errorMessage: String?
+
+    public init(store: GramgramStore) {
+        self.store = store
+    }
+
+    private var blockableDialogs: [DialogSummary] {
+        let blockedIds = Set(store.blockedSenders.map(\.peerId))
+        let needle = blockSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return store.dialogs.filter { dialog in
+            guard dialog.kind != .savedMessages else { return false }
+            guard !blockedIds.contains(dialog.peerId) && !blockedIds.contains(dialog.id) else { return false }
+            guard needle.isEmpty == false else { return true }
+            return dialog.title.localizedStandardContains(needle)
+                || dialog.handle.localizedStandardContains(needle)
+        }
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            Divider().opacity(0.45)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: GramgramSpacing.xl) {
+                    privacyAudienceSection
+
+                    sessionCallRoutingSection
+
+                    blockedSendersSection
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.destructive)
+                    }
+                }
+                .padding(GramgramSpacing.lg)
+            }
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        }
+        .frame(minWidth: 540, idealWidth: 580, minHeight: 540, idealHeight: 640)
+        .task {
+            await reloadAllPrivacyState()
+        }
+    }
+
 
 }
