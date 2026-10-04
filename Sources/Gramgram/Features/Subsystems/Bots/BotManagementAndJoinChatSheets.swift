@@ -1100,5 +1100,88 @@ public struct ShareBotLinkPickerSheetView: View {
         return base.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.handle.localizedCaseInsensitiveContains(q) }
     }
 
+    public var body: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
 
+                Spacer()
+
+                Text("Invite to \(botTitle)")
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+
+                Spacer()
+
+                Button("Copy Link") {
+                    store.copyToPasteboard(botLinkURL)
+                    dismiss()
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .font(.system(size: 12.5, weight: .semibold))
+            }
+
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Search chats…", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .functionalGlass(in: Capsule())
+
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(candidateChats.prefix(60)) { chat in
+                        Button {
+                            sentToChatId = chat.id
+                            Task {
+                                await store.sendText(botLinkURL, chatId: chat.id)
+                                try? await Task.sleep(for: .milliseconds(320))
+                                dismiss()
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                PeerAvatarView(
+                                    dialog: chat,
+                                    avatarURL: chat.avatarLocalURL,
+                                    size: 34,
+                                    isDecorative: true
+                                )
+                                Text(chat.title)
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                    .lineLimit(1)
+                                Spacer()
+                                Image(systemName: sentToChatId == chat.id ? "checkmark.circle.fill" : "paperplane.fill")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(sentToChatId == chat.id ? Color.green : GramgramPalette.iMessageBlue)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().opacity(0.3).padding(.leading, 58)
+                    }
+                }
+                .messagesInspectorGroupCard(cornerRadius: 14)
+            }
+        }
+        .padding(18)
+        .frame(width: 410, height: 460)
+    }
 }
