@@ -287,5 +287,83 @@ public struct BlockAndPrivacyBoxSheet: View {
         }
     }
 
+    private var blockedSendersSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            HStack {
+                Text("Blocked (\(store.blockedSenders.count))")
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+            }
+
+            if isBlockPickerExpanded {
+                blockPeerPickerCard
+            }
+
+            if store.blockedSenders.isEmpty {
+                HStack(spacing: GramgramSpacing.sm) {
+                    Image(systemName: "checkmark.shield.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Text("No blocked contacts or chats.")
+                        .font(GramgramTypography.sidebarSecondary)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(GramgramSpacing.md)
+                .subsystemGroupCard(cornerRadius: 14)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(store.blockedSenders.enumerated()), id: \.element.id) { index, blocked in
+                        HStack(spacing: GramgramSpacing.sm) {
+                            PeerAvatarView(
+                                peerID: blocked.peerId,
+                                title: blocked.title,
+                                avatarURL: store.fileURL(for: blocked.avatarFileId),
+                                size: 36
+                            )
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(blocked.title)
+                                    .font(GramgramTypography.rowTitle)
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                if blocked.handle.isEmpty == false {
+                                    Text(blocked.handle)
+                                        .font(GramgramTypography.captionMeta)
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                }
+                            }
+
+                            Spacer()
+
+                            Button("Unblock") {
+                                Task {
+                                    do {
+                                        try await store.setSenderBlocked(id: blocked.peerId, isChat: blocked.isChat, isBlocked: false)
+                                    } catch {
+                                        errorMessage = error.localizedDescription
+                                    }
+                                }
+                            }
+                            .font(GramgramTypography.controlLabel)
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                        }
+                        .padding(.horizontal, GramgramSpacing.md)
+                        .padding(.vertical, GramgramSpacing.xs)
+
+                        if index < store.blockedSenders.count - 1 {
+                            Divider()
+                                .opacity(0.40)
+                                .padding(.leading, SubsystemTahoeStyle.avatarRowDividerInset)
+                        }
+                    }
+                }
+                .subsystemGroupCard(cornerRadius: 14)
+            }
+        }
+    }
+
 
 }
