@@ -365,5 +365,64 @@ public struct BlockAndPrivacyBoxSheet: View {
         }
     }
 
+    private var blockPeerPickerCard: some View {
+        let candidates = blockableDialogs.prefix(25)
+        return VStack(spacing: GramgramSpacing.sm) {
+            SubsystemSearchPill(prompt: "Search Peer to Block", text: $blockSearchQuery)
 
+            VStack(spacing: 0) {
+                if candidates.isEmpty {
+                    Text("No matching conversations.")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .padding(GramgramSpacing.md)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(candidates)) { dialog in
+                                let isChatSender = dialog.kind != .direct && dialog.kind != .bot
+                                let targetId = isChatSender ? dialog.id : dialog.peerId
+                                HStack(spacing: GramgramSpacing.sm) {
+                                    PeerAvatarView(dialog: dialog, avatarURL: store.fileURL(for: dialog.avatarFileId), size: 32)
+                                    Text(dialog.title)
+                                        .font(GramgramTypography.bodyMessage)
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Button("Block", role: .destructive) {
+                                        Task {
+                                            do {
+                                                try await store.setSenderBlocked(id: targetId, isChat: isChatSender, isBlocked: true)
+                                            } catch {
+                                                errorMessage = error.localizedDescription
+                                            }
+                                        }
+                                    }
+                                    .font(GramgramTypography.controlLabel)
+                                    .foregroundStyle(SubsystemTahoeStyle.callHangupRed)
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, GramgramSpacing.md)
+                                .padding(.vertical, GramgramSpacing.xs)
+                            }
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .frame(maxHeight: 160)
+                }
+            }
+            .subsystemGroupCard(cornerRadius: 14)
+        }
+    }
+
+    private func reloadAllPrivacyState() async {
+        isLoading = true
+        await store.loadBlockedSenders()
+        await store.refreshActiveSessions()
+        for spec in Self.privacySpecs {
+            let summary = await store.fetchPrivacyRule(settingKey: spec.key)
+            rulesByKey[spec.key] = summary
+        }
+        isLoading = false
+    }
 }
