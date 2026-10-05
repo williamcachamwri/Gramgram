@@ -218,5 +218,74 @@ public struct BlockAndPrivacyBoxSheet: View {
         .padding(.vertical, GramgramSpacing.sm)
     }
 
+    private var sessionCallRoutingSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            Text("Incoming Calls by Device")
+                .font(GramgramTypography.rowTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            if store.activeSessions.isEmpty {
+                Text("No active device sessions loaded yet.")
+                    .font(GramgramTypography.sidebarSecondary)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(GramgramSpacing.md)
+                    .subsystemGroupCard(cornerRadius: 14)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(store.activeSessions.enumerated()), id: \.element.id) { index, session in
+                        HStack(spacing: GramgramSpacing.sm) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: GramgramSpacing.xs) {
+                                    Text("\(session.deviceModel) · \(session.applicationName)")
+                                        .font(GramgramTypography.rowTitle)
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                    if session.isCurrent {
+                                        Text("This Mac")
+                                            .font(GramgramTypography.sectionLabel)
+                                            .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                                    }
+                                }
+                                Text("\(session.platform) \(session.systemVersion)")
+                                    .font(GramgramTypography.captionMeta)
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                            }
+
+                            Spacer()
+
+                            Toggle(
+                                "",
+                                isOn: Binding(
+                                    get: { session.canAcceptCalls },
+                                    set: { allow in
+                                        Task {
+                                            do {
+                                                try await store.toggleSessionCanAcceptCalls(sessionId: session.id, canAcceptCalls: allow)
+                                            } catch {
+                                                errorMessage = error.localizedDescription
+                                            }
+                                        }
+                                    }
+                                )
+                            )
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .tint(SubsystemTahoeStyle.messagesBlue)
+                        }
+                        .padding(.horizontal, GramgramSpacing.md)
+                        .padding(.vertical, GramgramSpacing.sm)
+
+                        if index < store.activeSessions.count - 1 {
+                            Divider()
+                                .opacity(0.40)
+                                .padding(.leading, GramgramSpacing.md)
+                        }
+                    }
+                }
+                .subsystemGroupCard(cornerRadius: 14)
+            }
+        }
+    }
+
 
 }
