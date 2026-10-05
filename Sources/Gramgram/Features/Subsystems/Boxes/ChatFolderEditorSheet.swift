@@ -87,5 +87,77 @@ public struct ChatFolderEditorSheet: View {
         }
     }
 
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            Divider().opacity(0.45)
+
+            if isLoadingExisting {
+                VStack(spacing: GramgramSpacing.sm) {
+                    ProgressView()
+                    Text("Loading folder…")
+                        .font(GramgramTypography.sidebarSecondary)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: GramgramSpacing.lg) {
+                        nameAndIconSection
+
+                        chatTypesSection
+
+                        explicitChatsSection
+
+                        if editingFolderId != nil {
+                            Button(role: .destructive) {
+                                isConfirmingDelete = true
+                            } label: {
+                                Text("Delete Folder")
+                                    .font(GramgramTypography.rowTitle)
+                                    .foregroundStyle(SubsystemTahoeStyle.callHangupRed)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, GramgramSpacing.sm)
+                            }
+                            .buttonStyle(.plain)
+                            .subsystemGroupCard(cornerRadius: 14)
+                        }
+
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.destructive)
+                        }
+                    }
+                    .padding(GramgramSpacing.lg)
+                }
+                .scrollContentBackground(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+            }
+        }
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 540, idealHeight: 640)
+        .confirmationDialog(
+            "Delete Folder \"\(detail.title)\"?",
+            isPresented: $isConfirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Folder", role: .destructive) {
+                deleteExistingFolder()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Deleting a folder removes the filter tab without leaving or deleting any conversations.")
+        }
+        .task(id: editingFolderId) {
+            guard let folderId = editingFolderId else { return }
+            isLoadingExisting = true
+            if let fetched = await store.fetchChatFolderDetail(folderId: folderId) {
+                detail = fetched
+            }
+            isLoadingExisting = false
+        }
+    }
+
 
 }
