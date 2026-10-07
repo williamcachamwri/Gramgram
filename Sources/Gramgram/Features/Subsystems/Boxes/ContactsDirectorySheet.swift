@@ -43,5 +43,59 @@ public struct ContactsDirectorySheet: View {
         self.store = store
     }
 
+    private var filteredContacts: [TelegramUserProfile] {
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = store.contacts.filter { contact in
+            guard trimmed.isEmpty == false else { return true }
+            return contact.fullName.localizedStandardContains(trimmed)
+                || contact.username.localizedStandardContains(trimmed)
+                || contact.phoneNumber.localizedStandardContains(trimmed)
+        }
+
+        return matching.sorted { lhs, rhs in
+            if sortOrder == .byPresence {
+                let lhsOnline = lhs.presence.isOnlineIndicatorVisible
+                let rhsOnline = rhs.presence.isOnlineIndicatorVisible
+                if lhsOnline != rhsOnline {
+                    return lhsOnline && !rhsOnline
+                }
+            }
+            return lhs.fullName.localizedCaseInsensitiveCompare(rhs.fullName) == .orderedAscending
+        }
+    }
+
+    private var canSubmitNewContact: Bool {
+        newFirstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && newPhoneNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && !isSubmittingNewContact
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            if isAddContactExpanded {
+                addContactFormSection
+                    .padding(.horizontal, GramgramSpacing.lg)
+                    .padding(.bottom, GramgramSpacing.sm)
+            }
+
+            filterToolbar
+                .padding(.horizontal, GramgramSpacing.lg)
+                .padding(.bottom, GramgramSpacing.sm)
+
+            Divider()
+                .opacity(0.45)
+
+            contactsContentArea
+        }
+        .frame(minWidth: 500, idealWidth: 540, minHeight: 500, idealHeight: 580)
+        .task {
+            isLoadingContacts = true
+            await store.loadContacts()
+            isLoadingContacts = false
+        }
+    }
+
 
 }
