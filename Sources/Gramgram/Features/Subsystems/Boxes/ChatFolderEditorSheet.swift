@@ -381,5 +381,38 @@ public struct ChatFolderEditorSheet: View {
         }
     }
 
+    private func saveFolder() {
+        guard canSave else { return }
+        errorMessage = nil
+        isSaving = true
+        Task {
+            do {
+                if let folderId = editingFolderId {
+                    try await store.editChatFolder(folderId: folderId, detail)
+                } else {
+                    try await store.createChatFolder(detail)
+                }
+                isSaving = false
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+                isSaving = false
+            }
+        }
+    }
 
+    private func deleteExistingFolder() {
+        guard let folderId = editingFolderId else { return }
+        isSaving = true
+        Task {
+            do {
+                try await store.deleteChatFolder(folderId: folderId)
+                isSaving = false
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+                isSaving = false
+            }
+        }
+    }
 }
