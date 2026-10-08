@@ -386,5 +386,34 @@ public struct ContactsDirectorySheet: View {
         }
     }
 
+    private func openChat(with contact: TelegramUserProfile) {
+        Task {
+            _ = await store.openPrivateChat(userId: contact.id)
+            dismiss()
+        }
+    }
 
+    private func submitNewContact() {
+        guard canSubmitNewContact else { return }
+        inlineErrorMessage = nil
+        isSubmittingNewContact = true
+        let phone = newPhoneNumber
+        let first = newFirstName
+        let last = newLastName
+        Task {
+            do {
+                try await store.addContact(phoneNumber: phone, firstName: first, lastName: last)
+                newFirstName = ""
+                newLastName = ""
+                newPhoneNumber = ""
+                isSubmittingNewContact = false
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    isAddContactExpanded = false
+                }
+            } catch {
+                inlineErrorMessage = error.localizedDescription
+                isSubmittingNewContact = false
+            }
+        }
+    }
 }
