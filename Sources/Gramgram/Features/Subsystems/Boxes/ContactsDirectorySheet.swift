@@ -97,5 +97,52 @@ public struct ContactsDirectorySheet: View {
         }
     }
 
+    private var headerBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                HStack(alignment: .firstTextBaseline, spacing: GramgramSpacing.xs) {
+                    Text("Contacts")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    if store.contacts.isEmpty == false {
+                        Text("\(store.contacts.count)")
+                            .font(GramgramTypography.tabularMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isAddContactExpanded.toggle()
+                        inlineErrorMessage = nil
+                    }
+                } label: {
+                    Image(systemName: isAddContactExpanded ? "xmark" : "person.badge.plus")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .help(isAddContactExpanded ? "Close New Contact Form" : "Add Contact")
+                .accessibilityLabel(isAddContactExpanded ? "Close New Contact Form" : "Add Contact")
+
+                Button("Done") {
+                    dismiss()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.top, GramgramSpacing.md)
+            .padding(.bottom, GramgramSpacing.sm)
+        }
+    }
+
 
 }
