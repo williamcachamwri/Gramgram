@@ -187,5 +187,67 @@ public struct ContactsDirectorySheet: View {
         .subsystemGroupCard(cornerRadius: 14)
     }
 
+    private var filterToolbar: some View {
+        HStack(spacing: GramgramSpacing.sm) {
+            SubsystemSearchPill(prompt: "Search", text: $searchText)
+
+            Picker("Sort Contacts", selection: $sortOrder) {
+                ForEach(SortOrder.allCases) { order in
+                    Text(order.title).tag(order)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .controlSize(.regular)
+            .frame(width: 136)
+        }
+    }
+
+    @ViewBuilder
+    private var contactsContentArea: some View {
+        let contacts = filteredContacts
+        if isLoadingContacts && store.contacts.isEmpty {
+            VStack(spacing: GramgramSpacing.sm) {
+                ProgressView()
+                Text("Syncing contacts…")
+                    .font(GramgramTypography.sidebarSecondary)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if contacts.isEmpty {
+            ContentUnavailableView {
+                Label(
+                    searchText.isEmpty ? "No Contacts" : "No Results",
+                    systemImage: searchText.isEmpty ? "person.crop.circle" : "magnifyingglass"
+                )
+            } description: {
+                Text(
+                    searchText.isEmpty
+                        ? "Synced Telegram contacts appear here, or tap + to add someone by phone number."
+                        : "Check the spelling or try a new search."
+                )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
+                        contactRow(for: contact)
+
+                        if index < contacts.count - 1 {
+                            Divider()
+                                .opacity(0.40)
+                                .padding(.leading, SubsystemTahoeStyle.avatarRowDividerInset)
+                        }
+                    }
+                }
+                .padding(.horizontal, GramgramSpacing.md)
+                .padding(.vertical, GramgramSpacing.xs)
+            }
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        }
+    }
+
 
 }
