@@ -585,5 +585,70 @@ public struct CreateGroupOrChannelSheet: View {
         }
     }
 
+    // MARK: - Actions
 
+    private func chooseAvatarImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url, let img = NSImage(contentsOf: url) {
+            selectedAvatarURL = url
+            selectedAvatarPreview = img
+        }
+    }
+
+    private func submitCreation() {
+        guard canSubmit else { return }
+        errorMessage = nil
+        isCreating = true
+        let memberList = selectedUserIds
+        let avatarURL = selectedAvatarURL
+
+        Task {
+            do {
+                let createdChatId: Int64
+                switch mode {
+                case .basicGroup:
+                    createdChatId = try await store.createBasicGroup(title: title, userIds: memberList)
+                case .supergroup:
+                    createdChatId = try await store.createSupergroupOrChannel(
+                        title: title,
+                        description: aboutDescription,
+                        isChannel: false,
+                        isForum: enableForumTopics,
+                        memberUserIds: memberList
+                    )
+                case .channel:
+                    createdChatId = try await store.createSupergroupOrChannel(
+                        title: title,
+                        description: aboutDescription,
+                        isChannel: true,
+                        isForum: false,
+                        memberUserIds: memberList
+                    )
+                }
+
+                if let avatarURL, let staged = try? GramgramStore.stageUploadFile(avatarURL) {
+                    _ = try? await store.engine.send([
+                        "@type": "setChatPhoto",
+                        "chat_id": .int(createdChatId),
+                        "photo": [
+                            "@type": "inputChatPhotoStatic",
+                            "photo": [
+                                "@type": "inputFileLocal",
+                                "path": .string(staged.path(percentEncoded: false))
+                            ]
+                        ]
+                    ])
+                }
+
+                isCreating = false
+                dismiss()
+            } catch {
+                errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                isCreating = false
+            }
+        }
+    }
 }
