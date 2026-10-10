@@ -85,5 +85,48 @@ public struct CreatePollSheet: View {
         options.filter { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
     }
 
+    private var resolvedCorrectIndex: Int? {
+        guard pollKind == .quiz, let correctOptionID else { return nil }
+        return nonEmptyOptions.firstIndex(where: { $0.id == correctOptionID })
+    }
+
+    private var validationProblem: String? {
+        if targetChatId == nil {
+            return "Select a conversation before creating a poll."
+        }
+        let cleanQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleanQuestion.isEmpty {
+            return nil
+        }
+        if cleanQuestion.count > 255 {
+            return "Poll question must be 255 characters or fewer."
+        }
+        if nonEmptyOptions.count < 2 {
+            return "Add at least two answer options."
+        }
+        if options.contains(where: { $0.text.count > 100 }) {
+            return "Each poll option must be 100 characters or fewer."
+        }
+        if pollKind == .quiz && resolvedCorrectIndex == nil {
+            return "Select the correct answer option for Quiz Mode."
+        }
+        if quizExplanation.count > 200 {
+            return "Quiz explanation must be 200 characters or fewer."
+        }
+        return nil
+    }
+
+    private var canSubmit: Bool {
+        guard targetChatId != nil, !isSending else { return false }
+        let cleanQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanQuestion.isEmpty, cleanQuestion.count <= 255 else { return false }
+        guard nonEmptyOptions.count >= 2, nonEmptyOptions.count <= 10 else { return false }
+        guard options.allSatisfy({ $0.text.count <= 100 }) else { return false }
+        if pollKind == .quiz && resolvedCorrectIndex == nil {
+            return false
+        }
+        return quizExplanation.count <= 200
+    }
+
 
 }
