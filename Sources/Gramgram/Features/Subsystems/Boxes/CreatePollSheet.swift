@@ -128,5 +128,56 @@ public struct CreatePollSheet: View {
         return quizExplanation.count <= 200
     }
 
+    public var body: some View {
+        ZStack(alignment: .top) {
+            AvatarAtmosphericBackdropView(
+                avatarURL: resolvedDialogAvatarURL,
+                fallbackPeerID: targetDialog?.peerId ?? targetChatId ?? 0,
+                fallbackColorSlot: targetDialog?.colorSlot,
+                height: 190,
+                intensity: 0.55
+            )
+            .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                topNavigationBar
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: GramgramSpacing.md) {
+                        modeCapsuleBar
+
+                        questionCardSection
+
+                        optionsCardSection
+
+                        settingsSwitchCardSection
+
+                        if pollKind == .quiz {
+                            quizExplanationCardSection
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+
+                        if let problem = errorMessage ?? validationProblem {
+                            Text(problem)
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.destructive)
+                                .padding(.horizontal, 4)
+                        }
+                    }
+                    .padding(.horizontal, GramgramSpacing.lg)
+                    .padding(.top, GramgramSpacing.xs)
+                    .padding(.bottom, GramgramSpacing.xl)
+                }
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .frame(minWidth: 448, idealWidth: 472, minHeight: 500, idealHeight: 560)
+        .onChange(of: pollKind) { _, newKind in
+            if newKind == .quiz, correctOptionID == nil {
+                correctOptionID = options.first?.id
+            }
+        }
+    }
+
 
 }
