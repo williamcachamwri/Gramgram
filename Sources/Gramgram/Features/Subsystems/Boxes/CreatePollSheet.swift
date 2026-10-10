@@ -40,5 +40,50 @@ public struct CreatePollSheet: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
+    @Namespace private var pollModeNamespace
+
+    @State private var question: String = ""
+    @State private var options: [EditableOption] = [
+        EditableOption(),
+        EditableOption()
+    ]
+    @State private var pollKind: PollKind = .singleChoice
+    @State private var isAnonymous: Bool = true
+    @State private var correctOptionID: UUID?
+    @State private var quizExplanation: String = ""
+    @State private var isSending: Bool = false
+    @State private var errorMessage: String?
+
+    public init(store: GramgramStore, chatId: Int64? = nil) {
+        self.store = store
+        self.explicitChatId = chatId
+    }
+
+    private var targetChatId: Int64? {
+        explicitChatId ?? store.selectedChatId
+    }
+
+    private var targetDialog: DialogSummary? {
+        if let id = targetChatId, let found = store.dialogsById[id] {
+            return found
+        }
+        return store.selectedDialog
+    }
+
+    private var resolvedDialogAvatarURL: URL? {
+        guard let dialog = targetDialog else { return nil }
+        if let local = dialog.avatarLocalURL {
+            return local
+        }
+        if let fileId = dialog.avatarFileId {
+            return store.fileSlot(for: fileId).localURL
+        }
+        return nil
+    }
+
+    private var nonEmptyOptions: [EditableOption] {
+        options.filter { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
+    }
+
 
 }
