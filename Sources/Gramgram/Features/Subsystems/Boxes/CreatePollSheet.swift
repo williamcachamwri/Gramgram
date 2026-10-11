@@ -232,5 +232,71 @@ public struct CreatePollSheet: View {
         }
     }
 
+    // MARK: - Segmented Liquid Glass Mode Capsule (`Regular` | `Multiple` | `Quiz`)
+
+    private var modeCapsuleBar: some View {
+        HStack(spacing: 2) {
+            ForEach(PollKind.allCases) { kind in
+                let isSelected = pollKind == kind
+                Button {
+                    withAnimation(GramgramMotion.resolved(.spring(duration: 0.24, bounce: 0.06), reduceMotion: reduceMotion)) {
+                        pollKind = kind
+                    }
+                } label: {
+                    Text(kind.title)
+                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? Color.white : GramgramPalette.primaryLabel)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(GramgramPalette.iMessageBlue)
+                                    .matchedGeometryEffect(id: "poll-mode-active-pill", in: pollModeNamespace)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+
+    // MARK: - `Contacts.app` Grouped Question & Options Cards
+
+    private var questionCardSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Question")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Spacer()
+
+                if !question.isEmpty {
+                    Text("\(question.count)/255")
+                        .font(GramgramTypography.tabularMeta)
+                        .foregroundStyle(question.count > 255 ? GramgramPalette.destructive : GramgramPalette.tertiaryLabel)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            TextField("Ask a question…", text: $question, axis: .vertical)
+                .lineLimit(2...5)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13.5))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .messagesInspectorGroupCard(cornerRadius: 12)
+        }
+    }
+
 
 }
