@@ -298,5 +298,64 @@ public struct CreatePollSheet: View {
         }
     }
 
+    private var optionsCardSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(pollKind == .quiz ? "Options · Select Correct Answer" : "Options")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Spacer()
+
+                Text("\(options.count)/10")
+                    .font(GramgramTypography.tabularMeta)
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+            }
+            .padding(.horizontal, 4)
+
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                    if index > 0 {
+                        Divider()
+                            .padding(.leading, 42)
+                            .opacity(0.45)
+                    }
+                    flushOptionRow(index: index, option: option)
+                }
+
+                if options.count < 10 {
+                    Divider()
+                        .padding(.leading, 42)
+                        .opacity(0.45)
+
+                    Button {
+                        withAnimation(GramgramMotion.resolved(.spring(duration: 0.24, bounce: 0.06), reduceMotion: reduceMotion)) {
+                            options.append(EditableOption())
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                                .frame(width: 18, height: 18)
+
+                            Text("Add Option")
+                                .font(.system(size: 13.5, weight: .regular))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+        }
+    }
+
 
 }
