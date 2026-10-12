@@ -117,5 +117,94 @@ public struct ForwardDestinationSheet: View {
     }
 
     @ViewBuilder
+    private var destinationList: some View {
+        let dialogs = destinationDialogs
+        if messages.isEmpty {
+            ContentUnavailableView(
+                "No Forwardable Messages",
+                systemImage: "arrowshape.turn.up.right",
+                description: Text("Select one or more forwardable messages in a conversation first.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if dialogs.isEmpty {
+            ContentUnavailableView(
+                searchText.isEmpty ? "No Conversations" : "No Results",
+                systemImage: "magnifyingglass",
+                description: Text("Try another conversation title or @username.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(dialogs.enumerated()), id: \.element.id) { index, dialog in
+                        destinationRow(for: dialog)
+
+                        if index < dialogs.count - 1 {
+                            Divider()
+                                .opacity(0.40)
+                                .padding(.leading, SubsystemTahoeStyle.avatarRowDividerInset + 28)
+                        }
+                    }
+                }
+                .padding(.horizontal, GramgramSpacing.md)
+                .padding(.vertical, GramgramSpacing.xs)
+            }
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        }
+    }
+
+    private func destinationRow(for dialog: DialogSummary) -> some View {
+        let isSelected = selectedTargetChatIds.contains(dialog.id)
+        return Button {
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                if isSelected {
+                    selectedTargetChatIds.remove(dialog.id)
+                } else {
+                    selectedTargetChatIds.insert(dialog.id)
+                }
+            }
+        } label: {
+            HStack(spacing: GramgramSpacing.sm) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(isSelected ? SubsystemTahoeStyle.messagesBlue : GramgramPalette.tertiaryLabel)
+                    .contentTransition(.symbolEffect(.replace))
+
+                PeerAvatarView(
+                    dialog: dialog,
+                    avatarURL: store.fileURL(for: dialog.avatarFileId),
+                    size: 40
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(dialog.title)
+                        .font(GramgramTypography.rowTitle)
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+                    Text(dialog.presence.subtitle)
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, GramgramSpacing.xs)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isSelected ? SubsystemTahoeStyle.messagesBlue.opacity(0.12) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .task(id: dialog.avatarFileId) {
+            if let fileId = dialog.avatarFileId, store.fileURL(for: fileId) == nil {
+                store.downloadFile(fileId: fileId)
+            }
+        }
+    }
+
 
 }
