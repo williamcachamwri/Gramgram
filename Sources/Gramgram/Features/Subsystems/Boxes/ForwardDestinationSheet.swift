@@ -206,5 +206,72 @@ public struct ForwardDestinationSheet: View {
         }
     }
 
+    private var optionsAndCommentSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.lg) {
+                Toggle("Hide Sender Name", isOn: $hideSenderName)
+                    .font(GramgramTypography.controlLabel)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
 
+                Toggle("Remove Captions", isOn: $removeCaptions)
+                    .font(GramgramTypography.controlLabel)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
+                    .disabled(!hideSenderName)
+            }
+            .onChange(of: hideSenderName) { _, newValue in
+                if !newValue {
+                    removeCaptions = false
+                }
+            }
+
+            TextField("Add a comment…", text: $optionalComment)
+                .textFieldStyle(.roundedBorder)
+                .font(GramgramTypography.bodyMessage)
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.destructive)
+            }
+        }
+    }
+
+    private func performForward() {
+        guard canForward else { return }
+        let groupedByOrigin = Dictionary(grouping: messages, by: \.chatId)
+        let targets = Array(selectedTargetChatIds)
+        let sendCopy = hideSenderName
+        let stripCaption = hideSenderName && removeCaptions
+        let comment = optionalComment.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        errorMessage = nil
+        isForwarding = true
+        Task {
+            do {
+                for targetChatId in targets {
+                    var didSendComment = false
+                    for (originChatId, items) in groupedByOrigin {
+                        let ids = items.map(\.id)
+                        try await store.forwardMessages(
+                            fromChatId: originChatId,
+                            toChatId: targetChatId,
+                            messageIds: ids,
+                            sendCopy: sendCopy,
+                            removeCaption: stripCaption,
+                            comment: didSendComment ? nil : (comment.isEmpty ? nil : comment)
+                        )
+                        didSendComment = true
+                    }
+                    if targets.count == 1 {
+                        store.selectedChatId = targetChatId
+                    }
+                }
+                isForwarding = false
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+                isForwarding = false
+            }
+        }
+    }
 }
