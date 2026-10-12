@@ -432,5 +432,68 @@ public struct CreatePollSheet: View {
         .padding(.vertical, 9.5)
     }
 
+    private var settingsSwitchCardSection: some View {
+        let isChannelTarget = targetDialog?.kind == .channel
+        let binding = Binding<Bool>(
+            get: { isChannelTarget ? true : isAnonymous },
+            set: { isAnonymous = $0 }
+        )
+
+        return HStack(spacing: GramgramSpacing.sm) {
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text("Anonymous Voting")
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                if isChannelTarget {
+                    Text("Channel polls are always anonymous")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            }
+
+            Spacer()
+
+            Toggle("Anonymous Voting", isOn: binding)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(GramgramPalette.iMessageBlue)
+                .disabled(isChannelTarget)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .messagesInspectorGroupCard(cornerRadius: 12)
+    }
+
+    private var quizExplanationCardSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Explanation")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Spacer()
+
+                if !quizExplanation.isEmpty {
+                    Text("\(quizExplanation.count)/200")
+                        .font(GramgramTypography.tabularMeta)
+                        .foregroundStyle(quizExplanation.count > 200 ? GramgramPalette.destructive : GramgramPalette.tertiaryLabel)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            TextField("Shown after answering (optional)…", text: $quizExplanation, axis: .vertical)
+                .lineLimit(2...4)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13.5))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .messagesInspectorGroupCard(cornerRadius: 12)
+        }
+    }
+
 
 }
