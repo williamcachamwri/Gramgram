@@ -107,5 +107,65 @@ public struct ActiveCallOverlayView: View {
         }
     }
 
+    // MARK: - 1:1 Image 8 Call Pill (`348 × 124pt`, `28pt` Continuous Capsule-Rect)
+
+    private func callPillCard(for call: ActiveCallSession) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let highContrast = contrast == .increased
+
+        return GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            VStack(spacing: GramgramSpacing.md) {
+                topCallerAndWaveformRow(for: call)
+                    .background {
+                        if hostedInFloatingPanel {
+                            CallHeaderWindowDragRegion()
+                        }
+                    }
+
+                bottomFiveCircularButtonsRow(for: call)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .frame(width: 348, height: 124)
+            .background {
+                if reduceTransparency {
+                    shape.fill(Color(red: 0.10, green: 0.11, blue: 0.22))
+                } else {
+                    ZStack {
+                        if hostedInFloatingPanel {
+                            CallPillBehindWindowBlurView(cornerRadius: 28)
+                        }
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.11, green: 0.11, blue: 0.28).opacity(0.60),
+                                    Color(red: 0.07, green: 0.08, blue: 0.20).opacity(0.68)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    }
+                }
+            }
+            .modifier(CallPillGlassSurface(cornerRadius: 28, reduceTransparency: reduceTransparency))
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(highContrast ? 0.45 : 0.24),
+                            Color.white.opacity(highContrast ? 0.22 : 0.10)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1.0
+                )
+            }
+            .shadow(color: Color.black.opacity(0.38), radius: 16, x: 0, y: 8)
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
 
 }
