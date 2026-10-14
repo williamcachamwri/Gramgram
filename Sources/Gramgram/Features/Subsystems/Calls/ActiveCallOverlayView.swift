@@ -539,5 +539,44 @@ public struct ActiveCallOverlayView: View {
             }
     }
 
+    private func isPendingState(_ phase: CallLifecyclePhase) -> Bool {
+        if case .pending = phase { return true }
+        return false
+    }
 
+    private func isLiveOrDialing(_ phase: CallLifecyclePhase) -> Bool {
+        switch phase {
+        case .pending, .exchangingKeys, .ready:
+            true
+        case .hangingUp, .discarded, .error:
+            false
+        }
+    }
+
+    private func isTerminalState(_ phase: CallLifecyclePhase) -> Bool {
+        switch phase {
+        case .discarded, .error:
+            true
+        default:
+            false
+        }
+    }
+}
+
+private struct CallPillGlassSurface: ViewModifier {
+    let cornerRadius: CGFloat
+    let reduceTransparency: Bool
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+        }
+    }
+}
+
+private struct TerminalStateWatchKey: Equatable {
+    let callId: Int32
+    let isTerminal: Bool
 }
