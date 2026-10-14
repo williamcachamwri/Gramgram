@@ -210,5 +210,53 @@ public struct ActiveCallOverlayView: View {
     }
 
     @ViewBuilder
+    private func callStatusSubtitle(for call: ActiveCallSession) -> some View {
+        if case .ready = call.state, let startedAt = call.startedAt {
+            HStack(spacing: 6) {
+                TimelineView(.periodic(from: startedAt, by: 1.0)) { context in
+                    let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
+                    let mins = elapsed / 60
+                    let secs = elapsed % 60
+                    Text(String(format: "%02d:%02d", mins, secs))
+                        .font(.system(size: 13, weight: .regular).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .foregroundStyle(Color(red: 0.76, green: 0.78, blue: 0.98))
+                }
+
+                if call.emojis.isEmpty == false {
+                    Text(call.emojis.joined())
+                        .font(.system(size: 12))
+                        .help("End-to-End Encryption Key: \(call.emojis.joined(separator: " "))")
+                }
+            }
+        } else {
+            Text(conversationalPhaseSubtitle(for: call))
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(Color(red: 0.76, green: 0.78, blue: 0.98))
+                .lineLimit(1)
+        }
+    }
+
+    private func conversationalPhaseSubtitle(for call: ActiveCallSession) -> String {
+        switch call.state {
+        case .pending(_, let isReceived):
+            if !call.isOutgoing {
+                return call.isVideo ? "incoming video call…" : "incoming Telegram call…"
+            }
+            return isReceived ? "ringing…" : "calling…"
+        case .exchangingKeys:
+            return "securing end-to-end keys…"
+        case .ready:
+            return "connected"
+        case .hangingUp:
+            return "ending call…"
+        case .discarded(let reason):
+            return reason.isEmpty ? "call ended" : reason.lowercased()
+        case .error(let message):
+            return message.lowercased()
+        }
+    }
+
+    @ViewBuilder
 
 }
