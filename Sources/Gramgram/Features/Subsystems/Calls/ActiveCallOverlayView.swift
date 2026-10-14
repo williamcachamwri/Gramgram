@@ -432,5 +432,59 @@ public struct ActiveCallOverlayView: View {
         .accessibilityLabel("End Call")
     }
 
+    private func hangUpAndCloseImmediately(callId: Int32) {
+        isMorePopoverPresented = false
+        isEncryptionPopoverPresented = false
+        locallyDismissedCallIds.insert(callId)
+        FloatingCallPanelController.shared.hide(dismissingCallId: callId)
+        Task {
+            await store.discardCall(callId: callId)
+        }
+    }
+
+    private func moreCallOptionsPopover(for call: ActiveCallSession) -> some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            Toggle("Speaker Output", isOn: $isSpeakerOutputEnabled)
+                .font(GramgramTypography.bodyMessage)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+
+            if call.emojis.isEmpty == false {
+                Divider()
+                Button {
+                    store.copyToPasteboard(call.emojis.joined(separator: " "))
+                    isMorePopoverPresented = false
+                } label: {
+                    Label("Copy E2EE Key (\(call.emojis.joined(separator: " ")))", systemImage: "doc.on.doc")
+                        .font(GramgramTypography.controlLabel)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider()
+
+            if hostedInFloatingPanel {
+                Button {
+                    isMorePopoverPresented = false
+                    FloatingCallPanelController.shared.hide()
+                } label: {
+                    Label("Dock Inside Workspace", systemImage: "pip.enter")
+                        .font(GramgramTypography.controlLabel)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    isMorePopoverPresented = false
+                    FloatingCallPanelController.shared.present(store: store)
+                } label: {
+                    Label("Float in Standalone Window", systemImage: "pip.exit")
+                        .font(GramgramTypography.controlLabel)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(GramgramSpacing.md)
+        .frame(width: 228)
+    }
+
 
 }
