@@ -66,5 +66,80 @@ public struct CallsHistoryPanelView: View {
         }
     }
 
+    private var headerBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                Text("Calls")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                Picker("Call Filter", selection: $filter) {
+                    ForEach(HistoryFilter.allCases) { item in
+                        Text(item.title).tag(item)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 140)
+
+                if showsDoneButton {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
+                    .keyboardShortcut(.cancelAction)
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.vertical, GramgramSpacing.md)
+        }
+    }
+
+    @ViewBuilder
+    private var historyContentArea: some View {
+        if isLoading && store.callHistory.isEmpty {
+            VStack(spacing: GramgramSpacing.sm) {
+                ProgressView()
+                Text("Loading calls…")
+                    .font(GramgramTypography.sidebarSecondary)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if store.callHistory.isEmpty {
+            ContentUnavailableView(
+                filter == .missed ? "No Missed Calls" : "No Recent Calls",
+                systemImage: filter == .missed ? "phone.badge.checkmark" : "phone",
+                description: Text(
+                    filter == .missed
+                        ? "You have no missed incoming Telegram calls."
+                        : "End-to-end encrypted voice and video calls appear here."
+                )
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(store.callHistory.enumerated()), id: \.element.id) { index, entry in
+                        callHistoryRow(entry)
+
+                        if index < store.callHistory.count - 1 {
+                            Divider()
+                                .opacity(0.40)
+                                .padding(.leading, SubsystemTahoeStyle.avatarRowDividerInset)
+                        }
+                    }
+                }
+                .padding(.horizontal, GramgramSpacing.md)
+                .padding(.vertical, GramgramSpacing.xs)
+            }
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        }
+    }
+
 
 }
