@@ -232,5 +232,48 @@ public enum MediaEditorGeometry {
     }
 
     /// Returns pixel dimensions after applying 90-degree quarter-turn rotations.
+    public static func orientedImageSize(for rawPixelSize: CGSize, quarterTurnsClockwise: Int) -> CGSize {
+        let turns = ((quarterTurnsClockwise % 4) + 4) % 4
+        if turns % 2 == 1 {
+            return CGSize(width: rawPixelSize.height, height: rawPixelSize.width)
+        }
+        return rawPixelSize
+    }
+
+    /// Fits the oriented image into `stageBounds` with uniform aspect scaling and centered origin.
+    public static func fittedImageRect(orientedImageSize: CGSize, in stageBounds: CGRect) -> CGRect {
+        guard orientedImageSize.width > 0,
+              orientedImageSize.height > 0,
+              stageBounds.width > 0,
+              stageBounds.height > 0
+        else {
+            return stageBounds
+        }
+        let scale = min(
+            stageBounds.width / orientedImageSize.width,
+            stageBounds.height / orientedImageSize.height
+        )
+        let width = orientedImageSize.width * scale
+        let height = orientedImageSize.height * scale
+        return CGRect(
+            x: stageBounds.midX - width * 0.5,
+            y: stageBounds.midY - height * 0.5,
+            width: width,
+            height: height
+        )
+    }
+
+    /// Maps a normalized crop rect (`[0,1]^2`) onto stage coordinates inside `fittedRect`.
+    public static func cropOverlayRect(normalizedCropRect: CGRect, in fittedRect: CGRect) -> CGRect {
+        let clamped = clampedNormalizedRect(normalizedCropRect)
+        return CGRect(
+            x: fittedRect.minX + clamped.minX * fittedRect.width,
+            y: fittedRect.minY + clamped.minY * fittedRect.height,
+            width: clamped.width * fittedRect.width,
+            height: clamped.height * fittedRect.height
+        )
+    }
+
+    /// Clamps a normalized crop rectangle safely inside `[0, 1] x [0, 1]`.
 
 }
