@@ -275,5 +275,59 @@ public enum MediaEditorGeometry {
     }
 
     /// Clamps a normalized crop rectangle safely inside `[0, 1] x [0, 1]`.
+    public static func clampedNormalizedRect(_ rect: CGRect) -> CGRect {
+        let width = min(max(rect.width, minimumNormalizedSpan), 1.0)
+        let height = min(max(rect.height, minimumNormalizedSpan), 1.0)
+        let minX = min(max(rect.minX, 0.0), 1.0 - width)
+        let minY = min(max(rect.minY, 0.0), 1.0 - height)
+        return CGRect(x: minX, y: minY, width: width, height: height)
+    }
+
+    /// Computes a centered normalized crop rect matching `aspectRatio` for the given oriented image dimensions.
+    public static func aspectConstrainedNormalizedRect(
+        aspectRatio: MediaCropAspectRatio,
+        orientedImageSize: CGSize,
+        around currentRect: CGRect
+    ) -> CGRect {
+        guard let targetRatio = aspectRatio.numericRatio(orientedImageSize: orientedImageSize),
+              orientedImageSize.width > 0,
+              orientedImageSize.height > 0
+        else {
+            return clampedNormalizedRect(currentRect)
+        }
+
+        let imageRatio = orientedImageSize.width / orientedImageSize.height
+        let normalizedRatio = targetRatio / imageRatio
+        let center = CGPoint(x: currentRect.midX, y: currentRect.midY)
+
+        var width = currentRect.width
+        var height = width / normalizedRatio
+        if height > 1.0 {
+            height = 1.0
+            width = height * normalizedRatio
+        }
+        if width > 1.0 {
+            width = 1.0
+            height = width / normalizedRatio
+        }
+        if width < minimumNormalizedSpan {
+            width = minimumNormalizedSpan
+            height = min(1.0, width / normalizedRatio)
+        }
+        if height < minimumNormalizedSpan {
+            height = minimumNormalizedSpan
+            width = min(1.0, height * normalizedRatio)
+        }
+
+        let candidate = CGRect(
+            x: center.x - width * 0.5,
+            y: center.y - height * 0.5,
+            width: width,
+            height: height
+        )
+        return clampedNormalizedRect(candidate)
+    }
+
+    /// Inspects whether a local file URL is a static raster image that supports interactive crop and rotation.
 
 }
