@@ -145,5 +145,92 @@ public enum MediaEditorGeometry {
 
     /// Immediately stages a picked, dropped, or security-scoped file URL into `~/Library/Caches/Gramgram/staged-uploads/`
     /// (normalizing macOS `\u{202F}` screenshot filenames via `GramgramStore.stageUploadFile`) and verifies a non-empty readable path.
+    public static func stageReadableMediaFile(_ sourceURL: URL) throws -> URL {
+        let staged = try GramgramStore.stageUploadFile(sourceURL)
+        let stagedPath = staged.path(percentEncoded: false)
+        guard stagedPath.isEmpty == false,
+              FileManager.default.isReadableFile(atPath: stagedPath)
+        else {
+            throw MediaStagingError.unreadableSource(sourceURL.lastPathComponent)
+        }
+        return staged
+    }
+
+    /// Packs one or more files into a real `.zip` archive inside `~/Library/Caches/Gramgram/staged-uploads/`
+    /// using macOS's `/usr/bin/ditto -c -k --sequesterRsrc` off `@MainActor`.
+    public static func packFilesIntoZipArchive(_ urls: [URL]) async throws -> URL {
+        guard urls.isEmpty == false else {
+            throw MediaStagingError.zipFailed("No attachments selected.")
+        }
+
+        let stagedInputs = try urls.map { try stageReadableMediaFile($0) }
+        return try await Task.detached(priority: .userInitiated) {
+            let stagingRoot = try stagedUploadsDirectory()
+            let bundleDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("GramgramZip-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: bundleDir, withIntermediateDirectories: true)
+            defer {
+                try? FileManager.default.removeItem(at: bundleDir)
+            }
+
+            var usedNames: Set<String> = []
+            for inputURL in stagedInputs {
+                let rawName = inputURL.lastPathComponent.isEmpty ? "file" : inputURL.lastPathComponent
+                var targetName = rawName
+                var suffix = 2
+                while usedNames.contains(targetName.lowercased()) {
+                    let stem = (rawName as NSString).deletingPathExtension
+                    let ext = (rawName as NSString).pathExtension
+                    targetName = ext.isEmpty ? "\(stem) (\(suffix))" : "\(stem) (\(suffix)).\(ext)"
+                    suffix += 1
+                }
+                usedNames.insert(targetName.lowercased())
+                try FileManager.default.copyItem(
+                    at: inputURL,
+                    to: bundleDir.appendingPathComponent(targetName, isDirectory: false)
+                )
+            }
+
+            let archiveFolder = stagingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: archiveFolder, withIntermediateDirectories: true)
+            let archiveBaseName: String = if stagedInputs.count == 1 {
+                stagedInputs[0].deletingPathExtension().lastPathComponent
+            } else {
+                "Archive"
+            }
+            let safeStem = archiveBaseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "Archive"
+                : archiveBaseName
+            let zipURL = archiveFolder.appendingPathComponent("\(safeStem).zip", isDirectory: false)
+
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            process.arguments = [
+                "-c",
+                "-k",
+                "--sequesterRsrc",
+                bundleDir.path(percentEncoded: false),
+                zipURL.path(percentEncoded: false)
+            ]
+            let stderrPipe = Pipe()
+            process.standardError = stderrPipe
+            try process.run()
+            process.waitUntilExit()
+
+            let zipPath = zipURL.path(percentEncoded: false)
+            guard process.terminationStatus == 0,
+                  zipPath.isEmpty == false,
+                  FileManager.default.isReadableFile(atPath: zipPath)
+            else {
+                let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+                let errText = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    ?? "ditto exited with status \(process.terminationStatus)"
+                throw MediaStagingError.zipFailed(errText)
+            }
+            return zipURL
+        }.value
+    }
+
+    /// Returns pixel dimensions after applying 90-degree quarter-turn rotations.
 
 }
