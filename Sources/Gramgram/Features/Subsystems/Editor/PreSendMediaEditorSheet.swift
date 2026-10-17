@@ -238,5 +238,101 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
+    // MARK: - Top-Right `⋯` Options Popover + Animated Effect Pill (Image 4)
+
+    private var headerOptionsPopoverContent: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            if isPrivateDirectHumanChat {
+                VStack(spacing: GramgramSpacing.xs) {
+                    Text("Add an animated effect")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                    HStack(spacing: 6) {
+                        ForEach(Self.effectEmojis, id: \.self) { emoji in
+                            let isSelected = selectedEffectEmoji == emoji
+                            Button {
+                                selectedEffectEmoji = isSelected ? nil : emoji
+                                isHeaderOptionsPresented = false
+                            } label: {
+                                Text(emoji)
+                                    .font(.system(size: 21))
+                                    .frame(width: 32, height: 32)
+                                    .background(
+                                        Circle()
+                                            .fill(isSelected ? SubsystemTahoeStyle.messagesBlue.opacity(0.22) : Color.clear)
+                                    )
+                                    .overlay {
+                                        if isSelected {
+                                            Circle()
+                                                .strokeBorder(SubsystemTahoeStyle.messagesBlue, lineWidth: 1.5)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, GramgramSpacing.sm)
+                .padding(.vertical, GramgramSpacing.xs)
+                .frame(maxWidth: .infinity)
+                .subsystemGroupCard(cornerRadius: 14)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                popoverMenuRow(
+                    title: "Pack into ZIP archive",
+                    systemImage: "archivebox",
+                    isDisabled: items.isEmpty || isPackingZip
+                ) {
+                    isHeaderOptionsPresented = false
+                    packAttachmentsIntoZip()
+                }
+
+                popoverMenuRow(
+                    title: "Send without sound",
+                    systemImage: sendWithoutSound ? "bell.slash.fill" : "bell.slash",
+                    isChecked: sendWithoutSound
+                ) {
+                    sendWithoutSound.toggle()
+                    isHeaderOptionsPresented = false
+                }
+
+                popoverMenuRow(
+                    title: "Schedule message",
+                    systemImage: "calendar",
+                    isChecked: isScheduling
+                ) {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isScheduling.toggle()
+                        if isScheduling && scheduledDate <= Date().addingTimeInterval(60) {
+                            scheduledDate = Date().addingTimeInterval(3_600)
+                        }
+                    }
+                    isHeaderOptionsPresented = false
+                }
+
+                if hasAnyRasterImage && !sendAsDocument {
+                    Divider()
+                        .padding(.vertical, 4)
+
+                    popoverMenuRow(
+                        title: allRasterItemsHaveSpoiler ? "Remove Spoiler" : "Hide with Spoiler",
+                        systemImage: "eye.slash",
+                        isChecked: allRasterItemsHaveSpoiler
+                    ) {
+                        let nextValue = !allRasterItemsHaveSpoiler
+                        for idx in items.indices where items[idx].isRasterImage {
+                            items[idx].hasSpoiler = nextValue
+                        }
+                        isHeaderOptionsPresented = false
+                    }
+                }
+            }
+        }
+        .padding(GramgramSpacing.sm)
+        .frame(width: 280)
+    }
+
 
 }
