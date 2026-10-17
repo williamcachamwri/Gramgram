@@ -334,5 +334,94 @@ public struct PreSendMediaEditorSheet: View {
         .frame(width: 280)
     }
 
+    private func popoverMenuRow(
+        title: String,
+        systemImage: String,
+        isChecked: Bool = false,
+        isDisabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: GramgramSpacing.sm) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .frame(width: 20)
+
+                Text(title)
+                    .font(GramgramTypography.bodyMessage)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                if isChecked {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.45 : 1.0)
+    }
+
+    // MARK: - Media Preview Cards + Per-Photo `[⋯ | ✕]` Liquid Glass Pill (Images 3 & 5)
+
+    @ViewBuilder
+    private var mediaPreviewSection: some View {
+        if items.isEmpty {
+            ContentUnavailableView(
+                "No Media Selected",
+                systemImage: "photo.on.rectangle.angled",
+                description: Text("Click Add to attach photos or files.")
+            )
+            .frame(height: 200)
+            .padding(.horizontal, GramgramSpacing.lg)
+        } else if items.count == 1 {
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                attachmentPreviewCard(for: 0, maxCardHeight: 268)
+
+                if items[0].isRasterImage && !sendAsDocument {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        Text("Click on the photo to edit.")
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                        if items[0].adjustments.hasGeometricTransforms {
+                            Text("· Edited")
+                                .font(GramgramTypography.captionMeta.weight(.semibold))
+                                .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+        } else {
+            VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(spacing: GramgramSpacing.sm) {
+                        ForEach(Array(items.indices), id: \.self) { idx in
+                            attachmentPreviewCard(for: idx, maxCardHeight: 196)
+                        }
+                    }
+                }
+                .frame(maxHeight: 292)
+
+                if hasAnyRasterImage && !sendAsDocument {
+                    Text("Click on any photo to crop or rotate.")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+        }
+    }
+
+    @ViewBuilder
 
 }
