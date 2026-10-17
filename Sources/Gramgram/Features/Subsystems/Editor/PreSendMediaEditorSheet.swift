@@ -172,5 +172,71 @@ public struct PreSendMediaEditorSheet: View {
         .padding(.vertical, GramgramSpacing.md)
     }
 
+    private var compactHeaderBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        Text(headerTitle)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+
+                        if let effect = selectedEffectEmoji {
+                            Button {
+                                selectedEffectEmoji = nil
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text(effect)
+                                        .font(.system(size: 13))
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                }
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(SubsystemTahoeStyle.messagesBlue.opacity(0.15), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Remove Animated Effect")
+                        }
+
+                        if sendWithoutSound {
+                            Label("Silent", systemImage: "bell.slash.fill")
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.primary.opacity(0.08), in: Capsule())
+                        }
+                    }
+                }
+
+                Spacer()
+
+                if isPackingZip {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
+                Button {
+                    isHeaderOptionsPresented.toggle()
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .focusEffectDisabled()
+                .help("Send Options")
+                .accessibilityLabel("Send Options")
+                .popover(isPresented: $isHeaderOptionsPresented, arrowEdge: .bottom) {
+                    headerOptionsPopoverContent
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+        }
+    }
+
 
 }
