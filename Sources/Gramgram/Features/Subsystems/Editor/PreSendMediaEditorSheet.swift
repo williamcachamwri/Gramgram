@@ -49,5 +49,56 @@ public struct PreSendMediaEditorSheet: View {
         "🚀", "💡", "📸", "✅", "⭐", "🥳", "🫶", "🫡"
     ]
 
+    @Bindable public var store: GramgramStore
+    public let payload: MediaEditPayload
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var items: [EditableAttachmentItem] = []
+    @State private var didInitializeItems: Bool = false
+    @State private var editingItemIndex: Int?
+    @State private var dragStartCropRect: CGRect?
+
+    @State private var sendAsDocument: Bool = false
+    @State private var sendWithoutSound: Bool = false
+    @State private var isScheduling: Bool = false
+    @State private var scheduledDate: Date = Date().addingTimeInterval(3_600)
+    @State private var selectedEffectEmoji: String?
+
+    @State private var captionText: String
+    @FocusState private var isCaptionFocused: Bool
+
+    @State private var isHeaderOptionsPresented: Bool = false
+    @State private var isEmojiPopoverPresented: Bool = false
+    @State private var isPackingZip: Bool = false
+    @State private var isUploading: Bool = false
+    @State private var errorMessage: String?
+
+    public init(store: GramgramStore, payload: MediaEditPayload) {
+        self.store = store
+        self.payload = payload
+        self._captionText = State(initialValue: payload.initialCaption)
+    }
+
+    public init(
+        store: GramgramStore,
+        chatId: Int64,
+        fileURLs: [URL],
+        initialCaption: String = "",
+        replyToMessageId: Int64? = nil
+    ) {
+        self.init(
+            store: store,
+            payload: MediaEditPayload(
+                chatId: chatId,
+                fileURLs: fileURLs,
+                initialCaption: initialCaption,
+                replyToMessageId: replyToMessageId
+            )
+        )
+    }
+
 
 }
