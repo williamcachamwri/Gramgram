@@ -481,5 +481,69 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
+    private var spoilerShimmerOverlay: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial.opacity(0.72))
+
+            TimelineView(.periodic(from: .now, by: 0.9)) { timeline in
+                let phase = timeline.date.timeIntervalSinceReferenceDate
+                Canvas { context, size in
+                    let cols = max(6, Int(size.width / 26))
+                    let rows = max(4, Int(size.height / 24))
+                    for r in 0..<rows {
+                        for c in 0..<cols {
+                            let seed = Double((r * 31 + c * 17) % 19)
+                            let alpha = 0.16 + 0.34 * abs(sin(phase * 1.4 + seed))
+                            let x = (CGFloat(c) + 0.5) * (size.width / CGFloat(cols))
+                            let y = (CGFloat(r) + 0.5) * (size.height / CGFloat(rows))
+                            let dotRect = CGRect(x: x - 1.5, y: y - 1.5, width: 3, height: 3)
+                            context.fill(Path(ellipseIn: dotRect), with: .color(.white.opacity(alpha)))
+                        }
+                    }
+                }
+            }
+
+            Label("Spoiler", systemImage: "eye.slash.fill")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.black.opacity(0.55), in: Capsule())
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func documentPreviewRowCard(for item: EditableAttachmentItem) -> some View {
+        let ext = item.stagedURL.pathExtension.uppercased()
+        let formattedSize = ByteCountFormatter.string(fromByteCount: max(item.byteSize, 0), countStyle: .file)
+        let meta = ext.isEmpty ? formattedSize : "\(formattedSize) · \(ext)"
+
+        return HStack(spacing: GramgramSpacing.md) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: item.stagedURL.path(percentEncoded: false)))
+                .resizable()
+                .scaledToFit()
+                .frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.stagedURL.lastPathComponent)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                Text(meta)
+                    .font(GramgramTypography.tabularMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 68)
+        }
+        .padding(.horizontal, GramgramSpacing.md)
+        .padding(.vertical, GramgramSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .subsystemGroupCard(cornerRadius: 16)
+    }
+
 
 }
