@@ -845,5 +845,158 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
+    // MARK: - 2. Inline Crop & Rotate Editor Mode (`editor_crop.cpp`)
+
+    private func cropAndRotateEditorView(for index: Int) -> some View {
+        let item = items[index]
+        let orientedSize = MediaEditorGeometry.orientedImageSize(
+            for: item.rawPixelSize.width > 0 ? item.rawPixelSize : CGSize(width: 800, height: 600),
+            quarterTurnsClockwise: item.adjustments.quarterTurnsClockwise
+        )
+
+        return VStack(spacing: 0) {
+            GlassEffectContainer(spacing: GramgramSpacing.sm) {
+                HStack(spacing: GramgramSpacing.sm) {
+                    Button {
+                        finishEditingImage(at: index)
+                    } label: {
+                        Label("Back", systemImage: "chevron.left")
+                            .font(GramgramTypography.controlLabel)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+
+                    Spacer()
+
+                    VStack(spacing: 1) {
+                        Text("Edit Image")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Text("\(Int(orientedSize.width)) × \(Int(orientedSize.height)) px")
+                            .font(GramgramTypography.tabularMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+
+                    Spacer()
+
+                    if item.adjustments.hasGeometricTransforms {
+                        Button("Reset") {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                items[index].adjustments = MediaItemAdjustments()
+                            }
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                    }
+
+                    Button("Done") {
+                        finishEditingImage(at: index)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
+                }
+                .padding(.horizontal, GramgramSpacing.lg)
+                .padding(.vertical, GramgramSpacing.sm)
+            }
+
+            Divider().opacity(0.45)
+
+            ZStack {
+                Color.black.opacity(0.20)
+
+                if let nsImage = item.baseImage {
+                    GeometryReader { proxy in
+                        let stageRect = CGRect(origin: .zero, size: proxy.size)
+                            .insetBy(dx: GramgramSpacing.xl, dy: GramgramSpacing.lg)
+                        let fittedRect = MediaEditorGeometry.fittedImageRect(
+                            orientedImageSize: orientedSize,
+                            in: stageRect
+                        )
+                        let cropRect = MediaEditorGeometry.cropOverlayRect(
+                            normalizedCropRect: item.adjustments.normalizedCropRect,
+                            in: fittedRect
+                        )
+
+                        ZStack {
+                            orientedPreviewImageView(
+                                nsImage: nsImage,
+                                adjustments: item.adjustments,
+                                fittedRect: fittedRect
+                            )
+
+                            cropDimmingAndGridOverlay(fittedRect: fittedRect, cropRect: cropRect)
+
+                            ForEach(CropCorner.allCases, id: \.self) { corner in
+                                cropCornerHandle(
+                                    corner: corner,
+                                    itemIndex: index,
+                                    orientedSize: orientedSize,
+                                    fittedRect: fittedRect,
+                                    cropRect: cropRect
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider().opacity(0.45)
+
+            GlassEffectContainer(spacing: GramgramSpacing.xs) {
+                VStack(spacing: GramgramSpacing.sm) {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        ForEach(MediaCropAspectRatio.allCases) { ratio in
+                            let isSelected = item.adjustments.aspectRatio == ratio
+                            Button {
+                                selectAspectRatio(ratio, for: index, orientedSize: orientedSize)
+                            } label: {
+                                Text(ratio.title)
+                                    .font(GramgramTypography.controlLabel)
+                            }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .tint(isSelected ? SubsystemTahoeStyle.messagesBlue : nil)
+                        }
+                    }
+
+                    HStack(spacing: GramgramSpacing.sm) {
+                        Button {
+                            rotateImage(at: index, deltaQuarterTurns: -1)
+                        } label: {
+                            Label("Rotate Left", systemImage: "rotate.left")
+                                .font(GramgramTypography.controlLabel)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+
+                        Button {
+                            rotateImage(at: index, deltaQuarterTurns: 1)
+                        } label: {
+                            Label("Rotate Right", systemImage: "rotate.right")
+                                .font(GramgramTypography.controlLabel)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+
+                        Button {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                items[index].adjustments.isFlippedHorizontally.toggle()
+                            }
+                        } label: {
+                            Label("Flip", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                                .font(GramgramTypography.controlLabel)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                    }
+                }
+                .padding(.horizontal, GramgramSpacing.lg)
+                .padding(.vertical, GramgramSpacing.md)
+            }
+        }
+    }
+
 
 }
