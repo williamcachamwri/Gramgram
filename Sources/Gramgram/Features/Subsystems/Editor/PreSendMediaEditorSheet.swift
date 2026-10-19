@@ -1140,5 +1140,56 @@ public struct PreSendMediaEditorSheet: View {
         items[itemIndex].adjustments = updated
     }
 
+    private func selectAspectRatio(_ ratio: MediaCropAspectRatio, for index: Int, orientedSize: CGSize) {
+        guard items.indices.contains(index) else { return }
+        var updated = items[index].adjustments
+        updated.aspectRatio = ratio
+        updated.normalizedCropRect = MediaEditorGeometry.aspectConstrainedNormalizedRect(
+            aspectRatio: ratio,
+            orientedImageSize: orientedSize,
+            around: updated.normalizedCropRect
+        )
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            items[index].adjustments = updated
+        }
+    }
+
+    private func rotateImage(at index: Int, deltaQuarterTurns: Int) {
+        guard items.indices.contains(index) else { return }
+        var updated = items[index].adjustments
+        updated.quarterTurnsClockwise = ((updated.quarterTurnsClockwise + deltaQuarterTurns) % 4 + 4) % 4
+        let raw = items[index].rawPixelSize.width > 0 ? items[index].rawPixelSize : CGSize(width: 800, height: 600)
+        let nextSize = MediaEditorGeometry.orientedImageSize(
+            for: raw,
+            quarterTurnsClockwise: updated.quarterTurnsClockwise
+        )
+        updated.normalizedCropRect = MediaEditorGeometry.aspectConstrainedNormalizedRect(
+            aspectRatio: updated.aspectRatio,
+            orientedImageSize: nextSize,
+            around: CGRect(x: 0, y: 0, width: 1, height: 1)
+        )
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            items[index].adjustments = updated
+        }
+    }
+
+    private func openEditor(for index: Int) {
+        guard items.indices.contains(index), items[index].isRasterImage else { return }
+        dragStartCropRect = nil
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            editingItemIndex = index
+        }
+    }
+
+    private func finishEditingImage(at index: Int) {
+        if items.indices.contains(index) {
+            refreshRenderedPreview(at: index)
+        }
+        dragStartCropRect = nil
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            editingItemIndex = nil
+        }
+    }
+
 
 }
