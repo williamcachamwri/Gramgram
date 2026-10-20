@@ -1315,5 +1315,101 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
+    private func removeAttachment(at index: Int) {
+        guard items.indices.contains(index) else { return }
+        items.remove(at: index)
+        if items.isEmpty {
+            dismiss()
+        } else if !hasAnyRasterImage {
+            sendAsDocument = true
+        }
+    }
 
+    private func packAttachmentsIntoZip() {
+        guard !isPackingZip, items.isEmpty == false else { return }
+        isPackingZip = true
+        errorMessage = nil
+        let sourceURLs = items.map(\.stagedURL)
+
+        Task {
+            do {
+                let zipURL = try await MediaEditorGeometry.packFilesIntoZipArchive(sourceURLs)
+                let zipItem = try buildEditableItem(from: zipURL)
+                items = [zipItem]
+                sendAsDocument = true
+                editingItemIndex = nil
+                isPackingZip = false
+            } catch {
+                errorMessage = error.localizedDescription
+                isPackingZip = false
+            }
+        }
+    }
+
+    private func commitSend() {
+        guard !isUploading, !isPackingZip, items.isEmpty == false else { return }
+        errorMessage = nil
+        isUploading = true
+
+        let trimmedCaption = captionText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let forceDocument = sendAsDocument
+        let silent = sendWithoutSound
+        let scheduleTarget: Date? = isScheduling ? scheduledDate : nil
+        let effect = selectedEffectEmoji
+        let snapshotItems = items
+
+        Task {
+            do {
+                var preparedBatch: [PreparedMediaSendItem] = []
+                preparedBatch.reserveCapacity(snapshotItems.count)
+
+                for entry in snapshotItems {
+                    let itemAsDocument = forceDocument || !entry.isRasterImage
+                    let finalURL: URL
+                    if !itemAsDocument && entry.adjustments.hasGeometricTransforms {
+                        finalURL = try MediaEditorGeometry.renderAdjustedImageIfNeeded(
+                            sourceURL: entry.stagedURL,
+                            adjustments: entry.adjustments,
+                            compressAsJPEG: false
+                        )
+                    } else {
+                        finalURL = try MediaEditorGeometry.stageReadableMediaFile(entry.stagedURL)
+                    }
+
+                    let finalPath = finalURL.path(percentEncoded: false)
+                    guard finalPath.isEmpty == false,
+                          FileManager.default.isReadableFile(atPath: finalPath)
+                    else {
+                        throw MediaStagingError.unreadableSource(entry.originalURL.lastPathComponent)
+                    }
+
+                    preparedBatch.append(
+                        PreparedMediaSendItem(
+                            url: finalURL,
+                            sendAsDocument: itemAsDocument,
+                            hasSpoiler: !itemAsDocument && entry.hasSpoiler,
+                            selfDestructSeconds: !itemAsDocument ? entry.selfDestructSeconds : nil
+                        )
+                    )
+                }
+
+                try await store.sendPreparedMediaBatch(
+                    preparedBatch,
+                    chatId: payload.chatId,
+                    caption: trimmedCaption,
+                    disableNotification: silent,
+                    scheduleDate: scheduleTarget,
+                    effectEmoji: effect,
+                    replyToMessageId: payload.replyToMessageId
+                )
+
+                store.composerSendWithSpoiler = false
+                isUploading = false
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+                isUploading = false
+            }
+        }
+    }
 }
