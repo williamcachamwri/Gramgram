@@ -673,5 +673,49 @@ public struct ReceivedGiftDetailSheetView: View {
         .frame(width: 356)
     }
 
+    private func attributeRow(label: String, value: String, badge: String?) -> some View {
+        HStack(spacing: 10) {
+            Text(label)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .frame(width: 84, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .lineLimit(1)
+
+            if let badge {
+                Text(badge)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(GramgramPalette.iMessageBlue.opacity(0.14)))
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+}
+
+// MARK: - 3. Admin Recent Actions (Event Log) Sheet (#7)
+
+public struct ChatAdminEventLogSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let chatId: Int64
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var events: [ChatAdminEventItem] = []
+    @State private var isLoading: Bool = true
+    @State private var filterQuery: String = ""
+
+    public init(store: GramgramStore, chatId: Int64) {
+        self.store = store
+        self.chatId = chatId
+    }
+
 
 }
