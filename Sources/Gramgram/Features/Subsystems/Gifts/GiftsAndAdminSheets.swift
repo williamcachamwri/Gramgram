@@ -866,3 +866,71 @@ public struct PeerLinkQRCodePopoverView: View {
     }
 }
 
+// MARK: - 5. Saved Messages Reaction Tags Filter Strip (#7)
+
+public struct SavedMessagesReactionTagsBarView: View {
+    @Bindable public var store: GramgramStore
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    public init(store: GramgramStore) {
+        self.store = store
+    }
+
+    public var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) {
+                Button {
+                    store.selectedSavedMessagesTagEmoji = nil
+                } label: {
+                    Text("All")
+                        .font(.system(size: 11.5, weight: store.selectedSavedMessagesTagEmoji == nil ? .semibold : .medium))
+                        .foregroundStyle(store.selectedSavedMessagesTagEmoji == nil ? Color.white : GramgramPalette.primaryLabel)
+                        .padding(.horizontal, 10)
+                        .frame(height: 25)
+                        .background {
+                            if store.selectedSavedMessagesTagEmoji == nil {
+                                Capsule().fill(GramgramPalette.iMessageBlue)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+
+                ForEach(store.savedMessagesTags) { tag in
+                    let isSelected = (store.selectedSavedMessagesTagEmoji == tag.emoji)
+                    Button {
+                        store.selectedSavedMessagesTagEmoji = isSelected ? nil : tag.emoji
+                    } label: {
+                        HStack(spacing: 4) {
+                            if let ceId = tag.customEmojiId, ceId != 0 {
+                                CustomEmojiInlineIconView(store: store, customEmojiId: ceId, size: 14, allowsAnimation: true)
+                            } else {
+                                Text(tag.emoji)
+                                    .font(.system(size: 12.5))
+                            }
+                            Text("\(tag.count)")
+                                .font(.system(size: 11, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(isSelected ? Color.white : GramgramPalette.secondaryLabel)
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(height: 25)
+                        .background {
+                            if isSelected {
+                                Capsule().fill(GramgramPalette.iMessageBlue)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+        }
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+    }
+}
