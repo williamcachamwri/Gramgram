@@ -302,5 +302,75 @@ public struct ManageGroupAndChannelSheetView: View {
         .padding(.bottom, 6)
     }
 
+    // MARK: - Centered `84pt` Avatar + Camera Picker + Title Summary
+
+    private func heroAvatarAndTitleHeader(dialog: DialogSummary?, avatarURL: URL?) -> some View {
+        let canEditPhoto = snapshot?.canChangeInfo ?? true
+        let count = snapshot?.memberCount ?? 1
+        let memberNoun: String = if snapshot?.kind == .channel {
+            count == 1 ? "subscriber" : "subscribers"
+        } else {
+            count == 1 ? "member" : "members"
+        }
+
+        return VStack(spacing: 8) {
+            Menu {
+                Button("Choose Photo…", systemImage: "photo") {
+                    chooseNewPeerPhoto()
+                }
+                if avatarURL != nil || snapshot?.avatarFileId != nil {
+                    Button("Remove Photo", systemImage: "trash", role: .destructive) {
+                        Task {
+                            try? await store.updateGroupOrChannelPhoto(chatId: currentChatId, imageURL: nil)
+                            await reloadSnapshot(preserveSection: true)
+                        }
+                    }
+                }
+            } label: {
+                ZStack(alignment: .bottomTrailing) {
+                    PeerAvatarView(
+                        peerID: currentChatId,
+                        title: draftTitle.isEmpty ? (snapshot?.title ?? "Group") : draftTitle,
+                        avatarURL: avatarURL,
+                        minithumbnailData: dialog?.avatarMinithumbnail?.jpegData,
+                        size: 84,
+                        overridePalette: TelegramPeerColor(slot: snapshot?.colorSlot ?? .blue),
+                        isDecorative: false
+                    )
+                    .overlay {
+                        Circle()
+                            .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.24 : 0.65), lineWidth: 1.5)
+                    }
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 10, y: 4)
+
+                    if canEditPhoto {
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(GramgramPalette.iMessageBlue))
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                    }
+                }
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .disabled(!canEditPhoto)
+
+            VStack(spacing: 2) {
+                Text(draftTitle.isEmpty ? (snapshot?.title ?? "Group") : draftTitle)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .lineLimit(1)
+
+                Text("\(peerKindLabel) · \(count.formatted()) \(memberNoun)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+        }
+        .padding(.top, 2)
+    }
+
 
 }
