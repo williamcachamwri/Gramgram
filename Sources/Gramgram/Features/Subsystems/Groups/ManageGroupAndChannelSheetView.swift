@@ -819,5 +819,136 @@ public struct ManageGroupAndChannelSheetView: View {
     }
 
     @ViewBuilder
+    private var usernameStatusCaption: some View {
+        let clean = draftUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ \t\n"))
+        if clean.isEmpty {
+            Text("Choose a public link so anyone can find and join via t.me.")
+                .font(.system(size: 11))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+        } else if clean == snapshot?.publicUsername {
+            Text("Current public link: https://t.me/\(clean)")
+                .font(.system(size: 11))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+        } else {
+            switch usernameAvailability {
+            case .idle:
+                EmptyView()
+            case .checking:
+                Text("Checking availability…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            case .available:
+                Text("✓ @\(clean) is available")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.green)
+            case .occupied:
+                Text("This username is already taken.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(GramgramPalette.destructive)
+            case .invalid(let msg):
+                Text(msg)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(GramgramPalette.destructive)
+            }
+        }
+    }
+
+    // MARK: - 2. Permissions & Slow Mode Section
+
+    private var permissionsSectionContent: some View {
+        let canRestrict = snapshot?.canRestrictMembers ?? false
+        let slowModeLabel: String = switch draftSlowModeSeconds {
+        case 0: "Off"
+        case 10: "10s"
+        case 30: "30s"
+        case 60: "1m"
+        case 300: "5m"
+        case 900: "15m"
+        case 3600: "1h"
+        default: "\(draftSlowModeSeconds)s"
+        }
+
+        return VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("What can members do?")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Spacer()
+                    Text("\(draftPermissions.enabledCount)/\(EditableChatPermissionsState.totalCount)")
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+
+                Divider().opacity(0.35)
+
+                permissionToggleRow("Send Text Messages", isOn: $draftPermissions.canSendBasicMessages, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Send Photos", isOn: $draftPermissions.canSendPhotos, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Send Videos", isOn: $draftPermissions.canSendVideos, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Send Voice & Music", isOn: $draftPermissions.canSendAudiosAndVoice, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Send Files", isOn: $draftPermissions.canSendDocuments, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Send Stickers & GIFs", isOn: $draftPermissions.canSendOtherMessages, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Embed Link Previews", isOn: $draftPermissions.canAddLinkPreviews, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Send Polls", isOn: $draftPermissions.canSendPolls, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Add Members", isOn: $draftPermissions.canInviteUsers, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Pin Messages", isOn: $draftPermissions.canPinMessages, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Create Topics", isOn: $draftPermissions.canManageTopics, enabled: canRestrict)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Change Group Info", isOn: $draftPermissions.canChangeInfo, enabled: canRestrict)
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Slow Mode")
+                            .font(.system(size: 13))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Text("Interval members must wait before sending another message")
+                            .font(.system(size: 11))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    Spacer()
+                    Menu {
+                        ForEach([(0, "Off"), (10, "10 Seconds"), (30, "30 Seconds"), (60, "1 Minute"), (300, "5 Minutes"), (900, "15 Minutes"), (3600, "1 Hour")], id: \.0) { sec, title in
+                            Button(title) {
+                                draftSlowModeSeconds = sec
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(slowModeLabel)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        }
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .disabled(!canRestrict)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+        }
+    }
+
 
 }
