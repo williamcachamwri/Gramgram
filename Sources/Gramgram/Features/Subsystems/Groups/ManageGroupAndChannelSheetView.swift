@@ -950,5 +950,154 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
+    private func permissionToggleRow(_ title: String, isOn: Binding<Bool>, enabled: Bool) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+            Spacer()
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(!enabled)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8.5)
+    }
+
+    // MARK: - 3 & 4 & 6. Members, Administrators & Removed Users Section
+
+    private func membersOrAdminsSectionContent(for section: ManagePeerChatSection) -> some View {
+        let canInvite = snapshot?.canInviteUsers ?? false
+        let canPromote = snapshot?.canPromoteMembers ?? false
+        let canRestrict = snapshot?.canRestrictMembers ?? false
+
+        return VStack(spacing: 12) {
+            if section != .administrators {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    TextField(
+                        section == .removedUsers ? "Search removed users…" : "Search members…",
+                        text: $memberSearchQuery
+                    )
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .onChange(of: memberSearchQuery) { _, _ in
+                        memberSearchTask?.cancel()
+                        memberSearchTask = Task {
+                            try? await Task.sleep(for: .milliseconds(220))
+                            guard !Task.isCancelled else { return }
+                            await reloadMembers(for: section)
+                        }
+                    }
+                    if !memberSearchQuery.isEmpty {
+                        Button {
+                            memberSearchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .messagesInspectorGroupCard(cornerRadius: 10)
+            }
+
+            if section == .members && canInvite {
+                Button {
+                    selectedNewMemberIds.removeAll()
+                    addMemberFilterText = ""
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isAddingMembersInline = true
+                    }
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "person.badge.plus")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text(snapshot?.kind == .channel ? "Add Subscribers…" : "Add Members…")
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .messagesInspectorGroupCard(cornerRadius: 12)
+            }
+
+            if section == .administrators && canPromote {
+                Menu {
+                    let candidates = store.contacts.filter { c in
+                        !loadedMembers.contains(where: { $0.userId == c.id && $0.isAdminOrCreator })
+                    }
+                    let memberCandidates = loadedMembers.filter { !$0.isAdminOrCreator }
+                    ForEach(memberCandidates) { m in
+                        Button(m.fullName) {
+                            editingAdminTarget = (m.userId, m.fullName, EditableAdminRightsState(), false)
+                        }
+                    }
+                    if !candidates.isEmpty {
+                        Divider()
+                        ForEach(candidates.prefix(25)) { c in
+                            Button(c.fullName) {
+                                editingAdminTarget = (c.id, c.fullName, EditableAdminRightsState(), false)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "crown.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Add Administrator…")
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 14))
+                    }
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .messagesInspectorGroupCard(cornerRadius: 12)
+            }
+
+            if isLoadingMembers && loadedMembers.isEmpty {
+                ProgressView()
+                    .controlSize(.small)
+                    .padding(.vertical, 24)
+            } else if loadedMembers.isEmpty {
+                Text(section == .removedUsers ? "No removed or banned users." : "No matching members.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .padding(.vertical, 24)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(loadedMembers.enumerated()), id: \.element.id) { idx, member in
+                        if idx > 0 {
+                            Divider().opacity(0.35).padding(.leading, 54)
+                        }
+                        memberRowView(member, section: section, canPromote: canPromote, canRestrict: canRestrict)
+                    }
+                }
+                .messagesInspectorGroupCard(cornerRadius: 12)
+            }
+        }
+    }
+
 
 }
