@@ -1432,5 +1432,266 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
+    // MARK: - 5. Invite Links & Pending Join Requests Section
+
+    private var inviteLinksSectionContent: some View {
+        let primaryLink = snapshot?.primaryInviteLink ?? ""
+        let extraLinks = (store.activeRichPeerExtras?.inviteLinks ?? []).filter { !$0.isPrimary }
+        let pendingReqs = store.activeRichPeerExtras?.pendingJoinRequests ?? []
+
+        return VStack(spacing: 12) {
+            if !primaryLink.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Primary Invite Link")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                    Text(primaryLink)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .textSelection(.enabled)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            store.copyToPasteboard(primaryLink)
+                        } label: {
+                            Label("Copy Link", systemImage: "doc.on.doc")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 32)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(GramgramPalette.iMessageBlue))
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+
+                        Button {
+                            let title = snapshot?.title ?? "Group"
+                            store.managePeerChatTarget = nil
+                            DispatchQueue.main.async {
+                                store.shareBotLinkTarget = ShareBotLinkTarget(botTitle: title, botLinkURL: primaryLink)
+                            }
+                        } label: {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 32)
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .functionalGlass(in: RoundedRectangle(cornerRadius: 10, style: .continuous), interactive: true)
+
+                        Button(role: .destructive) {
+                            isResettingPrimaryLink = true
+                            Task {
+                                defer { isResettingPrimaryLink = false }
+                                if let newLink = try? await store.resetPrimaryInviteLink(chatId: currentChatId), !newLink.isEmpty {
+                                    snapshot?.primaryInviteLink = newLink
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.destructive)
+                                .frame(width: 34, height: 32)
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .functionalGlass(in: RoundedRectangle(cornerRadius: 10, style: .continuous), interactive: true)
+                        .disabled(isResettingPrimaryLink)
+                        .help("Revoke & Reset Primary Link")
+                    }
+                }
+                .padding(14)
+                .messagesInspectorGroupCard(cornerRadius: 12)
+            }
+
+            if !pendingReqs.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Pending Join Requests (\(pendingReqs.count))")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+
+                    Divider().opacity(0.35)
+
+                    ForEach(pendingReqs) { req in
+                        HStack(spacing: 10) {
+                            PeerAvatarView(
+                                peerID: req.userId,
+                                title: req.fullName,
+                                avatarURL: req.avatarFileId.flatMap { store.fileURL(for: $0) },
+                                size: 32,
+                                overridePalette: TelegramPeerColor(slot: req.colorSlot)
+                            )
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(req.fullName)
+                                    .font(.system(size: 13, weight: .medium))
+                                if !req.username.isEmpty {
+                                    Text("@\(req.username)")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                }
+                            }
+                            Spacer()
+                            Button("Approve") {
+                                Task { await store.handleChatJoinRequest(chatId: currentChatId, userId: req.userId, approve: true) }
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(GramgramPalette.iMessageBlue))
+
+                            Button("Dismiss") {
+                                Task { await store.handleChatJoinRequest(chatId: currentChatId, userId: req.userId, approve: false) }
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                    }
+                }
+                .messagesInspectorGroupCard(cornerRadius: 12)
+            }
+
+            // Create Additional Link Card
+            VStack(alignment: .leading, spacing: 10) {
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isCreatingExtraLink.toggle()
+                    }
+                } label: {
+                    HStack {
+                        Label("Create Additional Link", systemImage: "plus.circle.fill")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                        Spacer()
+                        Image(systemName: isCreatingExtraLink ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                if isCreatingExtraLink {
+                    Divider().opacity(0.35)
+                    TextField("Link Name (e.g. Twitter Promo)", text: $extraLinkName)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+
+                    Toggle("Request Admin Approval", isOn: $extraLinkJoinRequest)
+                        .font(.system(size: 12.5))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                    if !extraLinkJoinRequest {
+                        HStack {
+                            Text("Member Limit")
+                                .font(.system(size: 12.5))
+                            Spacer()
+                            Menu {
+                                ForEach([0, 1, 10, 50, 100, 1000], id: \.self) { lim in
+                                    Button(lim == 0 ? "Unlimited" : "\(lim)") { extraLinkMemberLimit = lim }
+                                }
+                            } label: {
+                                Text(extraLinkMemberLimit == 0 ? "Unlimited" : "\(extraLinkMemberLimit)")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                            }
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    HStack {
+                        Text("Expires After")
+                            .font(.system(size: 12.5))
+                        Spacer()
+                        Menu {
+                            ForEach([(0, "Never"), (1, "1 Hour"), (24, "1 Day"), (168, "7 Days")], id: \.0) { hrs, lbl in
+                                Button(lbl) { extraLinkExpHours = hrs }
+                            }
+                        } label: {
+                            Text(extraLinkExpHours == 0 ? "Never" : "\(extraLinkExpHours)h")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        Task {
+                            _ = try? await store.createAdditionalInviteLink(
+                                chatId: currentChatId,
+                                name: extraLinkName,
+                                memberLimit: extraLinkMemberLimit,
+                                expirationHours: extraLinkExpHours,
+                                createsJoinRequest: extraLinkJoinRequest
+                            )
+                            extraLinkName = ""
+                            isCreatingExtraLink = false
+                        }
+                    } label: {
+                        Text("Create Invite Link")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(GramgramPalette.iMessageBlue))
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                }
+            }
+            .padding(14)
+            .messagesInspectorGroupCard(cornerRadius: 12)
+
+            if !extraLinks.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(extraLinks.enumerated()), id: \.element.id) { idx, item in
+                        if idx > 0 { Divider().opacity(0.35).padding(.leading, 14) }
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name.isEmpty ? item.inviteLink : item.name)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .lineLimit(1)
+                                Text("\(item.memberCount) joined\(item.createsJoinRequest ? " · Approval required" : "")")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                            }
+                            Spacer()
+                            Button {
+                                store.copyToPasteboard(item.inviteLink)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 12))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+
+                            Button(role: .destructive) {
+                                Task {
+                                    try? await store.revokeChatInviteLink(chatId: currentChatId, inviteLink: item.inviteLink)
+                                }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 12))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(GramgramPalette.destructive)
+                            .padding(.leading, 6)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                    }
+                }
+                .messagesInspectorGroupCard(cornerRadius: 12)
+            }
+        }
+    }
+
 
 }
