@@ -1323,5 +1323,114 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
+    // MARK: - Inline Granular Admin Rights & Custom Title Editor Card
+
+    private func inlineAdminRightsEditorCard(
+        _ target: (userId: Int64, fullName: String, rights: EditableAdminRightsState, isExistingAdmin: Bool)
+    ) -> some View {
+        let isChannel = (snapshot?.kind == .channel)
+        let rightsBinding = Binding<EditableAdminRightsState>(
+            get: { editingAdminTarget?.rights ?? target.rights },
+            set: { updated in editingAdminTarget?.rights = updated }
+        )
+
+        return VStack(spacing: 12) {
+            Text("Admin Rights for \(target.fullName)")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 0) {
+                permissionToggleRow(isChannel ? "Change Channel Info" : "Change Group Info", isOn: rightsBinding.canChangeInfo, enabled: true)
+                Divider().opacity(0.35).padding(.leading, 14)
+                if isChannel {
+                    permissionToggleRow("Post Messages", isOn: rightsBinding.canPostMessages, enabled: true)
+                    Divider().opacity(0.35).padding(.leading, 14)
+                    permissionToggleRow("Edit Messages of Others", isOn: rightsBinding.canEditMessages, enabled: true)
+                    Divider().opacity(0.35).padding(.leading, 14)
+                }
+                permissionToggleRow("Delete Messages", isOn: rightsBinding.canDeleteMessages, enabled: true)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Invite Users via Link", isOn: rightsBinding.canInviteUsers, enabled: true)
+                Divider().opacity(0.35).padding(.leading, 14)
+                if !isChannel {
+                    permissionToggleRow("Ban & Restrict Users", isOn: rightsBinding.canRestrictMembers, enabled: true)
+                    Divider().opacity(0.35).padding(.leading, 14)
+                    permissionToggleRow("Pin Messages", isOn: rightsBinding.canPinMessages, enabled: true)
+                    Divider().opacity(0.35).padding(.leading, 14)
+                    permissionToggleRow("Manage Topics", isOn: rightsBinding.canManageTopics, enabled: true)
+                    Divider().opacity(0.35).padding(.leading, 14)
+                    permissionToggleRow("Remain Anonymous", isOn: rightsBinding.isAnonymous, enabled: true)
+                    Divider().opacity(0.35).padding(.leading, 14)
+                }
+                permissionToggleRow("Manage Video Chats", isOn: rightsBinding.canManageVideoChats, enabled: true)
+                Divider().opacity(0.35).padding(.leading, 14)
+                permissionToggleRow("Add New Admins", isOn: rightsBinding.canPromoteMembers, enabled: true)
+            }
+            .messagesInspectorGroupCard(cornerRadius: 12)
+
+            if !isChannel {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Custom Title (Optional, max 16 chars)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    TextField("Admin", text: rightsBinding.customTitle)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .messagesInspectorGroupCard(cornerRadius: 12)
+            }
+
+            HStack(spacing: 10) {
+                if target.isExistingAdmin {
+                    Button(role: .destructive) {
+                        Task {
+                            try? await store.demoteChatAdminToMember(chatId: currentChatId, userId: target.userId)
+                            editingAdminTarget = nil
+                            await reloadMembers(for: .administrators)
+                            await reloadSnapshot(preserveSection: true)
+                        }
+                    } label: {
+                        Text("Dismiss Admin")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.destructive)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .functionalGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous), interactive: true)
+                }
+
+                Button {
+                    let payload = rightsBinding.wrappedValue
+                    Task {
+                        do {
+                            _ = try await store.promoteOrUpdateChatAdmin(
+                                chatId: currentChatId,
+                                userId: target.userId,
+                                rights: payload
+                            )
+                            editingAdminTarget = nil
+                            await reloadSnapshot(preserveSection: true)
+                            await reloadMembers(for: .administrators)
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
+                    }
+                } label: {
+                    Text("Save Admin Rights")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(GramgramPalette.iMessageBlue))
+                }
+                .buttonStyle(TactilePressButtonStyle())
+            }
+        }
+    }
+
 
 }
