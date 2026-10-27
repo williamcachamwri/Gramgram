@@ -216,5 +216,121 @@ public struct MyProfileContactsSheetView: View {
         }
     }
 
+    // MARK: - Centered `Contacts.app` Hero (`118×118pt` Avatar + `24pt` Bold Name + VIP Emoji Status)
+
+    private var heroHeaderSection: some View {
+        let displayTitle = user?.fullName ?? "My Profile"
+        let peerID = user?.id ?? 0
+        let palette = user.map { TelegramPeerColor(slot: $0.colorSlot) }
+
+        return VStack(spacing: GramgramSpacing.sm) {
+            Button {
+                pickAndUpdateProfilePhoto()
+            } label: {
+                ZStack {
+                    PeerAvatarView(
+                        peerID: peerID,
+                        title: displayTitle,
+                        avatarURL: store.currentUserAvatarURL,
+                        size: 118,
+                        isOnline: false,
+                        overridePalette: palette,
+                        isDecorative: false
+                    )
+                    .overlay {
+                        Circle()
+                            .strokeBorder(
+                                Color.white.opacity(colorScheme == .dark ? 0.24 : 0.48),
+                                lineWidth: 1.5
+                            )
+                    }
+                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.16), radius: 18, x: 0, y: 8)
+
+                    if isHoveringAvatar || isUpdatingPhoto {
+                        Circle()
+                            .fill(Color.black.opacity(0.46))
+                            .frame(width: 118, height: 118)
+                            .overlay {
+                                if isUpdatingPhoto {
+                                    ProgressView()
+                                        .controlSize(.regular)
+                                        .tint(.white)
+                                } else {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: "camera.fill")
+                                            .font(.system(size: 20, weight: .semibold))
+                                        Text("Set Photo")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                    }
+                                    .foregroundStyle(.white)
+                                }
+                            }
+                            .transition(.opacity)
+                    }
+                }
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.15)) {
+                    isHoveringAvatar = hovering
+                }
+            }
+            .disabled(isUpdatingPhoto)
+            .help("Set Profile Photo…")
+
+            if isEditing {
+                VStack(spacing: GramgramSpacing.xs) {
+                    HStack(spacing: GramgramSpacing.xs) {
+                        TextField("First name", text: $draftFirstName)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 16, weight: .semibold))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, GramgramSpacing.sm)
+                            .padding(.vertical, 7)
+                            .subsystemGroupCard(cornerRadius: 10)
+
+                        TextField("Last name", text: $draftLastName)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 16, weight: .semibold))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, GramgramSpacing.sm)
+                            .padding(.vertical, 7)
+                            .subsystemGroupCard(cornerRadius: 10)
+                    }
+                    .frame(maxWidth: 340)
+                }
+                .padding(.top, 2)
+            } else {
+                VStack(spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(displayTitle)
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+
+                        if let customEmojiId = user?.emojiStatusCustomEmojiId, customEmojiId != 0 {
+                            CustomEmojiInlineIconView(
+                                store: store,
+                                customEmojiId: customEmojiId,
+                                size: 20,
+                                allowsAnimation: true
+                            )
+                        } else if user?.isPremium == true {
+                            TelegramPremiumStarBadge(size: 16)
+                        }
+                    }
+
+                    Text(heroSubtitleText)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 4)
+    }
+
 
 }
