@@ -1751,5 +1751,66 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
+    private func commitOverviewSave() async {
+        guard let snap = snapshot else { return }
+        errorMessage = nil
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            _ = try await store.saveManagedPeerOverview(
+                original: snap,
+                title: draftTitle,
+                descriptionText: draftDescription,
+                isPublic: draftIsPublic,
+                publicUsername: draftUsername,
+                isAllHistoryAvailable: draftHistoryAvailable,
+                isForum: draftIsForum,
+                joinByRequest: draftJoinByRequest,
+                hasProtectedContent: draftProtectedContent,
+                signMessages: draftSignMessages,
+                showMessageSender: draftShowMessageSender,
+                linkedDiscussionChatId: draftLinkedChatId,
+                reactionsMode: draftReactionsMode
+            )
+            await reloadSnapshot(preserveSection: true)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
 
+    private func commitPermissionsSave() async {
+        guard let snap = snapshot else { return }
+        errorMessage = nil
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            _ = try await store.saveManagedChatPermissionsAndSlowMode(
+                chatId: currentChatId,
+                permissions: draftPermissions,
+                slowModeSeconds: draftSlowModeSeconds,
+                previousSlowModeSeconds: snap.slowModeSeconds
+            )
+            await reloadSnapshot(preserveSection: true)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func chooseNewPeerPhoto() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "Set Photo"
+        if panel.runModal() == .OK, let url = panel.url {
+            Task {
+                do {
+                    try await store.updateGroupOrChannelPhoto(chatId: currentChatId, imageURL: url)
+                    await reloadSnapshot(preserveSection: true)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
 }
