@@ -1693,5 +1693,63 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
+    // MARK: - Actions & Loaders
+
+    private func reloadSnapshot(preserveSection: Bool) async {
+        isLoading = true
+        defer { isLoading = false }
+        guard let snap = await store.loadManagedPeerChatSnapshot(chatId: currentChatId) else { return }
+        snapshot = snap
+        draftTitle = snap.title
+        draftDescription = snap.descriptionText
+        draftIsPublic = snap.isPublic
+        draftUsername = snap.publicUsername
+        draftHistoryAvailable = snap.isAllHistoryAvailable
+        draftIsForum = snap.isForum
+        draftJoinByRequest = snap.joinByRequest
+        draftProtectedContent = snap.hasProtectedContent
+        draftSignMessages = snap.signMessages
+        draftShowMessageSender = snap.showMessageSender
+        draftLinkedChatId = snap.linkedDiscussionChatId
+        draftReactionsMode = snap.reactionsMode
+        draftPermissions = snap.permissions
+        draftSlowModeSeconds = snap.slowModeSeconds
+
+        if snap.kind == .channel {
+            suitableDiscussionChats = await store.fetchSuitableDiscussionGroups()
+        }
+        if activeSection == .members || activeSection == .administrators || activeSection == .removedUsers {
+            await reloadMembers(for: activeSection)
+        }
+    }
+
+    private func reloadMembers(for section: ManagePeerChatSection) async {
+        isLoadingMembers = true
+        defer { isLoadingMembers = false }
+        loadedMembers = await store.fetchManagedChatMembers(
+            chatId: currentChatId,
+            section: section,
+            query: memberSearchQuery
+        )
+    }
+
+    private func scheduleUsernameCheck(_ rawValue: String) {
+        usernameCheckTask?.cancel()
+        let clean = rawValue.trimmingCharacters(in: CharacterSet(charactersIn: "@ \t\n"))
+        guard !clean.isEmpty, clean != snapshot?.publicUsername else {
+            usernameAvailability = .idle
+            return
+        }
+        usernameAvailability = .checking
+        let cid = currentChatId
+        usernameCheckTask = Task {
+            try? await Task.sleep(for: .milliseconds(280))
+            guard !Task.isCancelled else { return }
+            let result = await store.checkPeerUsernameAvailability(chatId: cid, username: clean)
+            guard !Task.isCancelled else { return }
+            usernameAvailability = result
+        }
+    }
+
 
 }
