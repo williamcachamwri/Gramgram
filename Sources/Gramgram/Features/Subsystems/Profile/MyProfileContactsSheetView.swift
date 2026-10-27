@@ -332,5 +332,59 @@ public struct MyProfileContactsSheetView: View {
         .padding(.bottom, 4)
     }
 
+    private var heroSubtitleText: String {
+        guard let user else { return "online" }
+        let presencePart = user.presence == .offline ? "online" : user.presence.subtitle
+        let uname = user.username.trimmingCharacters(in: .whitespacesAndNewlines)
+        if uname.isEmpty == false {
+            return "\(presencePart) · @\(uname)"
+        }
+        return presencePart
+    }
+
+    // MARK: - Inline QR Share Card & Story Composer Card
+
+    private var qrCodeShareCard: some View {
+        VStack(spacing: GramgramSpacing.sm) {
+            if let qrImage = Self.makeCrispQRCodeImage(for: profileShareLink, pointSize: 148) {
+                Image(nsImage: qrImage)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 148, height: 148)
+                    .padding(12)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
+            }
+
+            Text(profileShareLink)
+                .font(GramgramTypography.tabularMeta)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .lineLimit(1)
+
+            HStack(spacing: GramgramSpacing.sm) {
+                Button {
+                    copyToClipboard(profileShareLink, toastTitle: "Profile Link Copied")
+                } label: {
+                    Label("Copy Link", systemImage: "doc.on.doc")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+
+                Button("Hide") {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                        isQRCodeExpanded = false
+                    }
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+            }
+        }
+        .padding(GramgramSpacing.md)
+        .frame(maxWidth: .infinity)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
 
 }
