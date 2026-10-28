@@ -386,5 +386,77 @@ public struct MyProfileContactsSheetView: View {
         .subsystemGroupCard(cornerRadius: 14)
     }
 
+    private func storyComposerCard(for fileURL: URL) -> some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                if let preview = NSImage(contentsOf: fileURL) {
+                    Image(nsImage: preview)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 48, height: 48)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                } else {
+                    Image(systemName: "film.stack")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                        .frame(width: 48, height: 48)
+                        .background(SubsystemTahoeStyle.messagesBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("New Story")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Text(fileURL.lastPathComponent)
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Button {
+                    pendingStoryURL = nil
+                    pendingStoryCaption = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+                .buttonStyle(.plain)
+                .disabled(isPostingStory)
+            }
+
+            TextField("Add a story caption…", text: $pendingStoryCaption, axis: .vertical)
+                .lineLimit(1...3)
+                .textFieldStyle(.plain)
+                .font(GramgramTypography.bodyMessage)
+                .padding(.horizontal, GramgramSpacing.sm)
+                .padding(.vertical, 7)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+            HStack {
+                Spacer()
+                Button {
+                    publishPendingStory(url: fileURL)
+                } label: {
+                    HStack(spacing: 6) {
+                        if isPostingStory {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text("Publish Story")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .disabled(isPostingStory)
+            }
+        }
+        .padding(GramgramSpacing.md)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
 
 }
