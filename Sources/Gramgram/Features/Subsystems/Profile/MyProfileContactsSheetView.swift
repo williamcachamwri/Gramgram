@@ -674,5 +674,62 @@ public struct MyProfileContactsSheetView: View {
         .subsystemGroupCard(cornerRadius: 14)
     }
 
+    // MARK: - Card 3 (`Quick Actions` — matching `Send Message / Share Contact` at bottom of `Contacts.app`)
+
+    private var quickActionsCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            quickActionButtonRow(title: "Open Saved Messages") {
+                Task {
+                    await store.openSavedMessages()
+                    dismiss()
+                }
+            }
+
+            Divider()
+                .padding(.leading, GramgramSpacing.md)
+                .opacity(0.55)
+
+            quickActionButtonRow(title: "Copy Profile Link") {
+                copyToClipboard(profileShareLink, toastTitle: "Profile Link Copied")
+            }
+
+            Divider()
+                .padding(.leading, GramgramSpacing.md)
+                .opacity(0.55)
+
+            quickActionButtonRow(title: "Privacy & Active Sessions…", showsDisclosure: true) {
+                isPrivacySheetPresented = true
+            }
+        }
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
+    private func quickActionButtonRow(
+        title: String,
+        showsDisclosure: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                if showsDisclosure {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
 
 }
