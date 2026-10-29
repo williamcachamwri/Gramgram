@@ -509,5 +509,170 @@ public struct MyProfileContactsSheetView: View {
         .subsystemGroupCard(cornerRadius: 14)
     }
 
+    // MARK: - Card 2 (`mobile`, `username` & `Bio / Notes` — matching `Contacts.app` Details Card)
+
+    private var contactDetailsAndBioCard: some View {
+        let formattedPhone = Self.formatPhoneNumber(user?.phoneNumber ?? "")
+        let currentUsername = user?.username.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let currentBio = user?.bio.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        return VStack(alignment: .leading, spacing: 0) {
+            // 1. Mobile row
+            HStack(spacing: GramgramSpacing.sm) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("mobile")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                    Button {
+                        if formattedPhone.isEmpty == false {
+                            copyToClipboard(formattedPhone, toastTitle: "Phone Number Copied")
+                        }
+                    } label: {
+                        Text(formattedPhone.isEmpty ? "Hidden" : formattedPhone)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Click to copy phone number")
+                }
+
+                Spacer()
+
+                Button {
+                    if formattedPhone.isEmpty == false {
+                        copyToClipboard(formattedPhone, toastTitle: "Phone Number Copied")
+                    }
+                } label: {
+                    Image(systemName: "phone.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .frame(width: 28, height: 28)
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Copy Phone Number")
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.vertical, 12)
+
+            Divider()
+                .padding(.leading, GramgramSpacing.md)
+                .opacity(0.55)
+
+            // 2. Username row
+            HStack(spacing: GramgramSpacing.sm) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("username")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                    if isEditing {
+                        HStack(spacing: 2) {
+                            Text("@")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                            TextField("username", text: $draftUsername)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 14, weight: .medium))
+                        }
+                    } else if currentUsername.isEmpty == false {
+                        Button {
+                            copyToClipboard("@\(currentUsername)", toastTitle: "Username Copied")
+                        } label: {
+                            Text("@\(currentUsername)")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Click to copy @\(currentUsername)")
+                    } else {
+                        Button {
+                            syncDraftsFromCurrentUser()
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                isEditing = true
+                            }
+                        } label: {
+                            Text("Set a @username…")
+                                .font(.system(size: 14, weight: .regular))
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Spacer()
+
+                if !isEditing {
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            isQRCodeExpanded.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "qrcode")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(isQRCodeExpanded ? SubsystemTahoeStyle.messagesBlue : GramgramPalette.secondaryLabel)
+                            .frame(width: 28, height: 28)
+                            .background(Color.primary.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show QR Code")
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.vertical, 12)
+
+            Divider()
+                .padding(.leading, GramgramSpacing.md)
+                .opacity(0.55)
+
+            // 3. Bio (`Notes` section in `Contacts.app`)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("Bio")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                    Spacer()
+
+                    if isEditing {
+                        Text("\(max(0, 70 - draftBio.count))")
+                            .font(GramgramTypography.tabularMeta)
+                            .foregroundStyle(draftBio.count > 70 ? GramgramPalette.destructive : GramgramPalette.tertiaryLabel)
+                    }
+                }
+
+                if isEditing {
+                    TextField("Add a few words about yourself…", text: $draftBio, axis: .vertical)
+                        .lineLimit(2...5)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 14))
+                } else if currentBio.isEmpty == false {
+                    Text(currentBio)
+                        .font(.system(size: 14))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Button {
+                        syncDraftsFromCurrentUser()
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            isEditing = true
+                        }
+                    } label: {
+                        Text("Add a few words about yourself…")
+                            .font(.system(size: 14))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.md)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
 
 }
