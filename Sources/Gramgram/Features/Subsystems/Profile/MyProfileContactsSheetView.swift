@@ -822,5 +822,55 @@ public struct MyProfileContactsSheetView: View {
         }
     }
 
+    private func publishPendingStory(url: URL) {
+        guard !isPostingStory else { return }
+        inlineErrorMessage = nil
+        isPostingStory = true
+        let caption = pendingStoryCaption.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        Task {
+            do {
+                try await store.postMyPhotoStory(url, caption: caption)
+                isPostingStory = false
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    pendingStoryURL = nil
+                    pendingStoryCaption = ""
+                }
+            } catch {
+                inlineErrorMessage = error.localizedDescription
+                isPostingStory = false
+            }
+        }
+    }
+
+    private func copyToClipboard(_ value: String, toastTitle: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+        store.presentToast(toastTitle, subtitle: value, kind: .success)
+    }
+
+    private static func formatPhoneNumber(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return "" }
+        if trimmed.hasPrefix("+") {
+            return trimmed
+        }
+        return "+\(trimmed)"
+    }
+
+    private static func makeCrispQRCodeImage(for string: String, pointSize: CGFloat) -> NSImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(string.utf8), forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let output = filter.outputImage else { return nil }
+
+        let targetPixels = max(256, pointSize * 2.0)
+        let scaleX = floor(targetPixels / max(output.extent.width, 1))
+        let scaleY = floor(targetPixels / max(output.extent.height, 1))
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: max(scaleX, 1), y: max(scaleY, 1)))
+
+        let context = CIContext(options: [.useSoftwareRenderer: false])
+        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: NSSize(width: pointSize, height: pointSize))
+    }
 }
