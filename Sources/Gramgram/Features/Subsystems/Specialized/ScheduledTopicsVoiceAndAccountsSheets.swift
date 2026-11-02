@@ -110,5 +110,50 @@ public final class AccountSessionManager {
         }
     }
 
+    public func addNewAccountSlot() {
+        guard let slot = nextAvailableEmptySlot else { return }
+        switchToAccount(slot: slot)
+    }
+
+    private func persistRegistry() {
+        if let encoded = try? JSONEncoder().encode(knownAccounts) {
+            UserDefaults.standard.set(encoded, forKey: Self.accountsRegistryKey)
+        }
+    }
+}
+
+// MARK: - 2. GramgramStore Extensions for Forum Topic CRUD (P1.6), Prefetcher (P1.8), Voice Chat & Secret Chats (P2.10)
+
+public struct GroupCallParticipantItem: Identifiable, Equatable, Sendable {
+    public let id: Int64
+    public let displayName: String
+    public let avatarFileId: Int32?
+    public let colorSlot: PeerColorSlot
+    public let isMuted: Bool
+    public let isSpeaking: Bool
+    public let isCurrentUser: Bool
+}
+
+public struct ActiveGroupCallSnapshot: Equatable, Sendable {
+    public var groupCallId: Int32
+    public var title: String
+    public var participantCount: Int
+    public var isJoined: Bool
+    public var isMuted: Bool
+    public var canBeManaged: Bool
+    public var inviteLink: String
+    public var participants: [GroupCallParticipantItem]
+}
+
+extension GramgramStore {
+    public static func tdlibDirectory(forAccountSlot slot: Int) -> URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        let folderName = (slot <= 0) ? "Gramgram/tdlib" : "Gramgram/tdlib-slot-\(slot)"
+        let dir = appSupport.appendingPathComponent(folderName, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
 
 }
