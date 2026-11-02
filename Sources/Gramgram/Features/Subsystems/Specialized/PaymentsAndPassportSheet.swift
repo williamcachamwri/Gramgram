@@ -101,5 +101,90 @@ public struct PaymentsAndPassportSheet: View {
         }
     }
 
+    private var starsAndPaymentsContent: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.lg) {
+            HStack(spacing: GramgramSpacing.md) {
+                Image(systemName: "star.circle.fill")
+                    .font(.system(size: 36))
+                    .foregroundStyle(Color(nsColor: .systemYellow))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Telegram Stars")
+                        .font(GramgramTypography.captionMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Text("\(starBalance.formatted()) Stars")
+                        .font(GramgramTypography.authTitle.monospacedDigit())
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                }
+
+                Spacer()
+
+                Button {
+                    Task { await loadStarLedger() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .disabled(isLoadingStars)
+            }
+            .padding(GramgramSpacing.md)
+            .subsystemGroupCard(cornerRadius: 14)
+
+            if isLoadingStars && starTransactions.isEmpty {
+                VStack(spacing: GramgramSpacing.sm) {
+                    ProgressView()
+                    Text("Loading Stars ledger…")
+                        .font(GramgramTypography.sidebarSecondary)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if starTransactions.isEmpty {
+                ContentUnavailableView(
+                    "No Transactions",
+                    systemImage: "creditcard",
+                    description: Text(starsError ?? "Purchases, bot invoices, and creator Star reactions appear here.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(starTransactions.enumerated()), id: \.element.id) { index, tx in
+                            HStack(spacing: GramgramSpacing.sm) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(tx.partnerDescription)
+                                        .font(GramgramTypography.rowTitle)
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                    Text(tx.date.formatted(date: .abbreviated, time: .shortened))
+                                        .font(GramgramTypography.tabularMeta)
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                }
+
+                                Spacer()
+
+                                Text("\(tx.starCount >= 0 ? "+" : "")\(tx.starCount.formatted()) ★")
+                                    .font(GramgramTypography.rowTitle.monospacedDigit())
+                                    .foregroundStyle(tx.starCount >= 0 ? SubsystemTahoeStyle.callAcceptGreen : GramgramPalette.primaryLabel)
+                            }
+                            .padding(.horizontal, GramgramSpacing.md)
+                            .padding(.vertical, GramgramSpacing.sm)
+
+                            if index < starTransactions.count - 1 {
+                                Divider()
+                                    .opacity(0.40)
+                                    .padding(.leading, GramgramSpacing.md)
+                            }
+                        }
+                    }
+                    .subsystemGroupCard(cornerRadius: 14)
+                }
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .padding(GramgramSpacing.lg)
+    }
+
 
 }
