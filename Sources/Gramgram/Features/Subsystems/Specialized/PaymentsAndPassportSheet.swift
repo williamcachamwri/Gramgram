@@ -186,5 +186,96 @@ public struct PaymentsAndPassportSheet: View {
         .padding(GramgramSpacing.lg)
     }
 
+    private var passportContent: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.lg) {
+            if !hasUnlockedPassport {
+                VStack(alignment: .leading, spacing: GramgramSpacing.md) {
+                    HStack(spacing: GramgramSpacing.sm) {
+                        Image(systemName: "person.text.rectangle.fill")
+                            .font(GramgramTypography.authTitle)
+                            .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Telegram Passport")
+                                .font(GramgramTypography.sectionTitle)
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Text("Enter your Two-Step Verification password to decrypt saved identity elements.")
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+                    }
+
+                    HStack(spacing: GramgramSpacing.sm) {
+                        SecureField("Two-Step Verification Password", text: $twoFactorPassword)
+                            .textFieldStyle(.roundedBorder)
+                            .font(GramgramTypography.bodyMessage)
+                            .onSubmit {
+                                unlockPassport()
+                            }
+
+                        Button("Unlock") {
+                            unlockPassport()
+                        }
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.capsule)
+                        .tint(SubsystemTahoeStyle.messagesBlue)
+                        .disabled(twoFactorPassword.isEmpty || isLoadingPassport)
+                    }
+
+                    if let passportError {
+                        Text(passportError)
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.destructive)
+                    }
+                }
+                .padding(GramgramSpacing.md)
+                .subsystemGroupCard(cornerRadius: 14)
+
+                Spacer()
+            } else if passportElements.isEmpty {
+                ContentUnavailableView(
+                    "No Saved Passport Elements",
+                    systemImage: "checkmark.shield",
+                    description: Text("Your Telegram Passport vault contains zero stored identity documents.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(passportElements.enumerated()), id: \.element.id) { index, elem in
+                            HStack(spacing: GramgramSpacing.sm) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(elem.label)
+                                        .font(GramgramTypography.rowTitle)
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                    Text(elem.summary)
+                                        .font(GramgramTypography.captionMeta)
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                }
+                                Spacer()
+                                Button("Remove", role: .destructive) {
+                                    deletePassportElement(typeName: elem.typeName)
+                                }
+                                .font(GramgramTypography.controlLabel)
+                                .foregroundStyle(SubsystemTahoeStyle.callHangupRed)
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, GramgramSpacing.md)
+                            .padding(.vertical, GramgramSpacing.sm)
+
+                            if index < passportElements.count - 1 {
+                                Divider()
+                                    .opacity(0.40)
+                                    .padding(.leading, GramgramSpacing.md)
+                            }
+                        }
+                    }
+                    .subsystemGroupCard(cornerRadius: 14)
+                }
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .padding(GramgramSpacing.lg)
+    }
+
 
 }
