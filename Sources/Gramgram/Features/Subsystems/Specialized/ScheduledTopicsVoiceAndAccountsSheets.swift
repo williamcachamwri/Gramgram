@@ -405,5 +405,47 @@ extension GramgramStore {
         )
     }
 
+    public func toggleGroupCallMicMuted(groupCallId: Int32, isMuted: Bool) async {
+        guard groupCallId != 0, let myId = currentUser?.id else { return }
+        _ = try? await engine.send([
+            "@type": "toggleGroupCallParticipantIsMuted",
+            "group_call_id": .int(Int64(groupCallId)),
+            "participant_id": [
+                "@type": "messageSenderUser",
+                "user_id": .int(myId)
+            ],
+            "is_muted": .bool(isMuted)
+        ])
+    }
+
+    public func endOrLeaveGroupCall(groupCallId: Int32, endForEveryone: Bool, chatId: Int64) async {
+        if endForEveryone {
+            _ = try? await engine.send([
+                "@type": "endGroupCall",
+                "group_call_id": .int(Int64(groupCallId))
+            ])
+            if var d = dialogsById[chatId] {
+                d.activeGroupCallId = nil
+                dialogsById[chatId] = d
+                if selectedChatId == chatId { selectedDialog = d }
+            }
+        } else {
+            _ = try? await engine.send([
+                "@type": "leaveGroupCall",
+                "group_call_id": .int(Int64(groupCallId))
+            ])
+        }
+    }
+}
+
+// MARK: - 3. Scheduled Messages Queue Sheet (`P1.7`)
+
+public struct ScheduledMessagesSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let chatId: Int64
+
+    @State private var messages: [ChatMessage] = []
+    @State private var isLoading = true
+    @State private var reschedulingMessage: ChatMessage?
 
 }
