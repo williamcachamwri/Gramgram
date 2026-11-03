@@ -214,5 +214,48 @@ extension GramgramStore {
         }
     }
 
+    public func editExistingForumTopic(
+        chatId: Int64,
+        topicId: Int64,
+        name: String,
+        editIconCustomEmoji: Bool = false,
+        customEmojiId: Int64 = 0
+    ) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        _ = try await engine.send([
+            "@type": "editForumTopic",
+            "chat_id": .int(chatId),
+            "forum_topic_id": .int(topicId),
+            "name": .string(trimmed),
+            "edit_icon_custom_emoji": .bool(editIconCustomEmoji),
+            "icon_custom_emoji_id": .int(customEmojiId)
+        ])
+        loadedForumTopicChatIds.remove(chatId)
+        await loadForumTopics(for: chatId)
+    }
+
+    public func toggleForumTopicClosedState(chatId: Int64, topic: ForumTopicSummary) async {
+        _ = try? await engine.send([
+            "@type": "toggleForumTopicIsClosed",
+            "chat_id": .int(chatId),
+            "forum_topic_id": .int(topic.id),
+            "is_closed": .bool(!topic.isClosed)
+        ])
+        loadedForumTopicChatIds.remove(chatId)
+        await loadForumTopics(for: chatId)
+    }
+
+    public func toggleForumTopicPinnedState(chatId: Int64, topic: ForumTopicSummary) async {
+        _ = try? await engine.send([
+            "@type": "toggleForumTopicIsPinned",
+            "chat_id": .int(chatId),
+            "forum_topic_id": .int(topic.id),
+            "is_pinned": .bool(!topic.isPinned)
+        ])
+        loadedForumTopicChatIds.remove(chatId)
+        await loadForumTopics(for: chatId)
+    }
+
 
 }
