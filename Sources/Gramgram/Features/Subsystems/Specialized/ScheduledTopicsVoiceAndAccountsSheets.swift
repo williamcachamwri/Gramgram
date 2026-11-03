@@ -306,5 +306,52 @@ extension GramgramStore {
         return stateName == "secretChatStatePending" ? "Waiting for peer to come online…" : "End-to-End Encrypted"
     }
 
+    // MARK: P2.10 Group Voice Chat / Live Stream (`createVideoChat`, `getGroupCall`, `leaveGroupCall`, `endGroupCall`)
 
+    public func loadOrStartGroupCallSnapshot(chatId: Int64, createIfMissing: Bool = false) async -> ActiveGroupCallSnapshot? {
+        var callId = dialogsById[chatId]?.activeGroupCallId ?? 0
+        if callId == 0,
+           let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)])
+        {
+            ingestChat(chatJson)
+            callId = chatJson["video_chat"]["group_call_id"].int32Value ?? 0
+        }
+        if callId == 0 && createIfMissing {
+            if let created = try? await engine.send([
+                "@type": "createVideoChat",
+                "chat_id": .int(chatId),
+                "title": .string(dialogsById[chatId]?.title ?? "Voice Chat"),
+                "start_date": 0,
+                "is_rtmp_stream": false
+            ]) {
+                callId = created["group_call_id"].int32Value ?? Int32(created["id"].int64Value ?? 0)
+                if var d = dialogsById[chatId], callId != 0 {
+                    d.activeGroupCallId = callId
+                    dialogsById[chatId] = d
+                    if selectedChatId == chatId { selectedDialog = d }
+                }
+            }
+        }
+        guard callId != 0,
+              let gc = try? await engine.send([
+                  "@type": "getGroupCall",
+                  "group_call_id": .int(Int64(callId))
+              ])
+        else {
+            return nil
+        }
+
+        _ = try? await engine.send([
+            "@type": "loadGroupCallParticipants",
+            "group_call_id": .int(Int64(callId)),
+            "limit": 30
+        ])
+
+        let updatedGc = (try? await engine.send([
+            "@type": "getGroupCall",
+            "group_call_id": .int(Int64(callId))
+        ])) ?? gc
+
+
+}
 }
