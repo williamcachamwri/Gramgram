@@ -352,6 +352,58 @@ extension GramgramStore {
             "group_call_id": .int(Int64(callId))
         ])) ?? gc
 
+        var inviteURL = ""
+        if let linkResp = try? await engine.send([
+            "@type": "getVideoChatInviteLink",
+            "group_call_id": .int(Int64(callId)),
+            "can_self_unmute": true
+        ]) {
+            inviteURL = linkResp["url"].stringValue ?? ""
+        }
 
-}
+        var participants: [GroupCallParticipantItem] = []
+        for sp in (updatedGc["recent_speakers"].arrayValue ?? []) {
+            let pid = sp["participant_id"]["user_id"].int64Value ?? sp["participant_id"]["chat_id"].int64Value ?? 0
+            guard pid != 0 else { continue }
+            let u = usersById[pid]
+            let c = dialogsById[pid]
+            participants.append(
+                GroupCallParticipantItem(
+                    id: pid,
+                    displayName: u?.fullName ?? c?.title ?? "Participant",
+                    avatarFileId: u?.avatarFileId ?? c?.avatarFileId,
+                    colorSlot: u?.colorSlot ?? c?.colorSlot ?? .from(peerId: pid),
+                    isMuted: false,
+                    isSpeaking: sp["is_speaking"].boolValue ?? false,
+                    isCurrentUser: pid == currentUser?.id
+                )
+            )
+        }
+        if participants.isEmpty, let me = currentUser {
+            participants.append(
+                GroupCallParticipantItem(
+                    id: me.id,
+                    displayName: me.fullName,
+                    avatarFileId: me.avatarFileId,
+                    colorSlot: me.colorSlot,
+                    isMuted: false,
+                    isSpeaking: false,
+                    isCurrentUser: true
+                )
+            )
+        }
+
+        return ActiveGroupCallSnapshot(
+            groupCallId: callId,
+            title: updatedGc["title"].stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? (dialogsById[chatId]?.title ?? "Voice Chat"),
+            participantCount: max(participants.count, updatedGc["participant_count"].intValue ?? 1),
+            isJoined: updatedGc["is_joined"].boolValue ?? true,
+            isMuted: false,
+            canBeManaged: updatedGc["can_be_managed"].boolValue ?? effectivePermissions(for: chatId).canManageVideoChats,
+            inviteLink: inviteURL,
+            participants: participants
+        )
+    }
+
+
 }
