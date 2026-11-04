@@ -731,5 +731,50 @@ public struct ForumTopicEditorSheetView: View {
         .frame(width: 380, height: editingTopic == nil ? 250 : 196)
     }
 
+    private func saveTopic() {
+        isSaving = true
+        errorMessage = nil
+        Task {
+            do {
+                if let topic = editingTopic {
+                    try await store.editExistingForumTopic(
+                        chatId: chatId,
+                        topicId: topic.id,
+                        name: topicName
+                    )
+                } else {
+                    try await store.createNewForumTopic(
+                        chatId: chatId,
+                        name: topicName,
+                        iconColorRGB: selectedColorRGB
+                    )
+                }
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+                isSaving = false
+            }
+        }
+    }
+}
+
+// MARK: - 5. Group Voice Chat / Live Stream Sheet (`P2.10`)
+
+public struct GroupVoiceChatSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let chatId: Int64
+
+    @State private var snapshot: ActiveGroupCallSnapshot?
+    @State private var isLoading = true
+    @State private var isLocalMicMuted = true
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(store: GramgramStore, chatId: Int64) {
+        self.store = store
+        self.chatId = chatId
+    }
+
 
 }
