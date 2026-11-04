@@ -44,5 +44,55 @@ public struct ChannelStatisticsSheet: View {
         }
     }
 
+    private var headerBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(resolvedDialogTitle)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+
+                    if let statistics {
+                        Text(
+                            "\(statistics.periodStart.formatted(date: .abbreviated, time: .omitted)) – \(statistics.periodEnd.formatted(date: .abbreviated, time: .omitted))"
+                        )
+                        .font(GramgramTypography.tabularMeta)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    } else {
+                        Text("Channel & Supergroup Analytics")
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    Task { await loadStatistics() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .disabled(isLoading || resolvedChatId == nil)
+                .help("Reload Statistics")
+
+                Button("Done") {
+                    dismiss()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.vertical, GramgramSpacing.md)
+        }
+    }
+
+    @ViewBuilder
 
 }
