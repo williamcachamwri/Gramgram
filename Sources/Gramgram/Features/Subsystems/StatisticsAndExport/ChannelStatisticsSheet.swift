@@ -94,5 +94,62 @@ public struct ChannelStatisticsSheet: View {
     }
 
     @ViewBuilder
+    private var contentArea: some View {
+        if resolvedChatId == nil {
+            ContentUnavailableView(
+                "No Channel or Group Selected",
+                systemImage: "chart.line.uptrend.xyaxis",
+                description: Text("Select a channel or supergroup where you have administrator analytics access.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if isLoading && statistics == nil {
+            VStack(spacing: GramgramSpacing.sm) {
+                ProgressView()
+                Text("Fetching statistics…")
+                    .font(GramgramTypography.sidebarSecondary)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let statistics {
+            ScrollView {
+                VStack(alignment: .leading, spacing: GramgramSpacing.xl) {
+                    overviewMetricsGrid(for: statistics)
+
+                    if statistics.charts.isEmpty {
+                        ContentUnavailableView(
+                            "No Time-Series Graphs",
+                            systemImage: "chart.xyaxis.line",
+                            description: Text("Telegram returned summary counters without daily chart series for this period.")
+                        )
+                        .padding(GramgramSpacing.xl)
+                    } else {
+                        ForEach(statistics.charts) { series in
+                            chartCard(for: series)
+                        }
+                    }
+                }
+                .padding(GramgramSpacing.lg)
+            }
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        } else {
+            ContentUnavailableView {
+                Label("Statistics Unavailable", systemImage: "chart.bar.xaxis")
+            } description: {
+                Text(
+                    errorMessage
+                        ?? "Telegram provides statistics for channels and supergroups that meet minimum member thresholds and administrator permissions."
+                )
+            } actions: {
+                Button("Retry") {
+                    Task { await loadStatistics() }
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
 
 }
