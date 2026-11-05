@@ -205,5 +205,93 @@ public struct ChannelStatisticsSheet: View {
         }
     }
 
+    private func metricCard(title: String, metric: StatisticalMetricValue) -> some View {
+        let delta = metric.value - metric.previousValue
+        let isPositive = delta >= 0
 
+        return VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            Text(title)
+                .font(GramgramTypography.captionMeta)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            Text(Int(metric.value.rounded()).formatted())
+                .font(GramgramTypography.authTitle.monospacedDigit())
+                .contentTransition(.numericText())
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            HStack(spacing: GramgramSpacing.xxs) {
+                Image(systemName: isPositive ? "arrow.up.right" : "arrow.down.right")
+                    .font(GramgramTypography.captionMeta)
+                Text(String(format: "%@%.1f%%", isPositive ? "+" : "", metric.growthRatePercentage))
+                    .font(GramgramTypography.tabularMeta)
+            }
+            .foregroundStyle(isPositive ? SubsystemTahoeStyle.callAcceptGreen : SubsystemTahoeStyle.callHangupRed)
+        }
+        .padding(GramgramSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
+    private func chartCard(for chart: StatisticalChartSeries) -> some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.md) {
+            Text(chart.title)
+                .font(GramgramTypography.sectionTitle)
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            if let err = chart.errorMessage, chart.points.isEmpty {
+                Text(err)
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            } else if chart.points.isEmpty {
+                Text("No data points recorded for this interval.")
+                    .font(GramgramTypography.captionMeta)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+            } else {
+                let distinctSeries = Set(chart.points.map(\.seriesName))
+                Chart(chart.points) { point in
+                    LineMark(
+                        x: .value("Date", point.timestamp),
+                        y: .value("Count", point.value)
+                    )
+                    .foregroundStyle(by: .value("Series", point.seriesName))
+                    .interpolationMethod(.catmullRom)
+
+                    if distinctSeries.count == 1 {
+                        AreaMark(
+                            x: .value("Date", point.timestamp),
+                            y: .value("Count", point.value)
+                        )
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [SubsystemTahoeStyle.messagesBlue.opacity(0.24), SubsystemTahoeStyle.messagesBlue.opacity(0.0)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .interpolationMethod(.catmullRom)
+                    }
+                }
+                .chartLegend(distinctSeries.count > 1 ? .visible : .hidden)
+                .frame(height: 216)
+            }
+        }
+        .padding(GramgramSpacing.md)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
+    private func loadStatistics() async {
+        guard let targetId = resolvedChatId else { return }
+        isLoading = true
+        errorMessage = nil
+        do {
+            statistics = try await store.fetchChatStatistics(
+                chatId: targetId,
+                isDark: colorScheme == .dark
+            )
+        } catch {
+            statistics = nil
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
+    }
 }
