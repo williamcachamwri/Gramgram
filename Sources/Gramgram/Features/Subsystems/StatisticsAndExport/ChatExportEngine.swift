@@ -273,5 +273,79 @@ public enum ChatExportEngine {
         return try encoder.encode(envelope)
     }
 
+    private static func serializeHTML(
+        chatId: Int64,
+        chatTitle: String,
+        chatKindLabel: String,
+        messages: [ExportableMessageItem],
+        options: ChatExportOptions,
+        exportedAt: Date
+    ) -> String {
+        let escapedTitle = escapeHTML(chatTitle)
+        let exportedStamp = exportedAt.formatted(date: .abbreviated, time: .standard)
+
+        var out = """
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>\(escapedTitle) — Telegram Chat Export</title>
+          <style>
+            :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+            body { margin: 0; padding: 32px 20px; background: Canvas; color: CanvasText; line-height: 1.45; }
+            main { max-width: 760px; margin: 0 auto; }
+            header { padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid GrayText; }
+            h1 { font-size: 20px; margin: 0 0 4px 0; }
+            .meta { font-size: 12px; color: GrayText; }
+            .msg { padding: 12px 16px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, CanvasText 14%, transparent); border-radius: 10px; }
+            .msg-head { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; margin-bottom: 6px; }
+            .sender { font-weight: 600; }
+            .stamp { color: GrayText; font-variant-numeric: tabular-nums; }
+            .aux { font-size: 12px; color: GrayText; margin-bottom: 6px; }
+            .body { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+            .media { display: inline-block; margin-top: 6px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, CanvasText 8%, transparent); font-size: 12px; }
+            .reactions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+            .pill { padding: 2px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); }
+          </style>
+        </head>
+        <body>
+          <main>
+            <header>
+              <h1>\(escapedTitle)</h1>
+              <div class="meta">\(escapeHTML(chatKindLabel)) · Chat ID \(String(chatId)) · \(messages.count) messages · Exported \(escapeHTML(exportedStamp))</div>
+            </header>
+        """
+
+        for item in messages {
+            let stamp = item.timestamp.formatted(date: .abbreviated, time: .standard)
+            out += "\n    <article class=\"msg\" id=\"msg-\(String(item.id))\">\n"
+            out += "      <div class=\"msg-head\"><span class=\"sender\">\(escapeHTML(item.senderName))</span><span class=\"stamp\">\(escapeHTML(stamp))</span></div>\n"
+            if options.includeReplyReferences, let replyId = item.replyToMessageId {
+                out += "      <div class=\"aux\">In reply to <a href=\"#msg-\(String(replyId))\">#\(String(replyId))</a></div>\n"
+            }
+            if let forwardedFrom = item.forwardedFrom, !forwardedFrom.isEmpty {
+                out += "      <div class=\"aux\">Forwarded from \(escapeHTML(forwardedFrom))</div>\n"
+            }
+            if options.includeTextMessages, !item.text.isEmpty {
+                out += "      <div class=\"body\">\(escapeHTML(item.text))</div>\n"
+            }
+            if options.includeMediaDescriptions, let media = item.mediaSummary, !media.isEmpty {
+                out += "      <div class=\"media\">\(escapeHTML(media))</div>\n"
+            }
+            if options.includeReactions, !item.reactions.isEmpty {
+                out += "      <div class=\"reactions\">"
+                for reaction in item.reactions {
+                    out += "<span class=\"pill\">\(escapeHTML(reaction.emoji)) \(reaction.count)</span>"
+                }
+                out += "</div>\n"
+            }
+            out += "    </article>"
+        }
+
+        out += "\n  </main>\n</body>\n</html>\n"
+        return out
+    }
+
 
 }
