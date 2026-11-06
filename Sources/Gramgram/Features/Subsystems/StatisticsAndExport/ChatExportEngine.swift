@@ -187,5 +187,47 @@ public enum ChatExportEngine {
     }
 
     /// Serializes filtered messages into UTF-8 `Data` in the chosen format.
+    public static func serialize(
+        chatId: Int64,
+        chatTitle: String,
+        chatKindLabel: String,
+        messages: [ExportableMessageItem],
+        options: ChatExportOptions,
+        exportedAt: Date = .now
+    ) throws -> Data {
+        let filtered = filterMessages(messages, options: options)
+        switch options.format {
+        case .json:
+            return try serializeJSON(
+                chatId: chatId,
+                chatTitle: chatTitle,
+                chatKindLabel: chatKindLabel,
+                messages: filtered,
+                options: options,
+                exportedAt: exportedAt
+            )
+        case .html:
+            let html = serializeHTML(
+                chatId: chatId,
+                chatTitle: chatTitle,
+                chatKindLabel: chatKindLabel,
+                messages: filtered,
+                options: options,
+                exportedAt: exportedAt
+            )
+            return Data(html.utf8)
+        case .markdown:
+            let md = serializeMarkdown(
+                chatId: chatId,
+                chatTitle: chatTitle,
+                chatKindLabel: chatKindLabel,
+                messages: filtered,
+                options: options,
+                exportedAt: exportedAt
+            )
+            return Data(md.utf8)
+        }
+    }
+
 
 }
