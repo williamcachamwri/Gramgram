@@ -40,6 +40,68 @@ public struct ChatHistoryExportSheet: View {
     }
 
     private var effectiveOptions: ChatExportOptions {
+        var resolved = options
+        if restrictDateRange {
+            resolved.fromDate = Calendar.current.startOfDay(for: startDate)
+            resolved.toDate = Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: endDate) ?? endDate
+        } else {
+            resolved.fromDate = nil
+            resolved.toDate = nil
+        }
+        return resolved
+    }
 
-}
+    private var exportableItems: [ExportableMessageItem] {
+        fetchedMessages.map(convertMessage(_:))
+    }
+
+    private var filteredPreviewCount: Int {
+        ChatExportEngine.filterMessages(exportableItems, options: effectiveOptions).count
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            Divider().opacity(0.45)
+
+            if resolvedChatId == nil {
+                ContentUnavailableView(
+                    "No Conversation Selected",
+                    systemImage: "square.and.arrow.up",
+                    description: Text("Open a conversation first to export its message history.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: GramgramSpacing.lg) {
+                        formatPickerSection
+
+                        scopeAndFiltersSection
+
+                        dateFilterSection
+
+                        if let exportedFileURL {
+                            exportSuccessBanner(for: exportedFileURL)
+                        }
+
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(GramgramTypography.captionMeta)
+                                .foregroundStyle(GramgramPalette.destructive)
+                        }
+                    }
+                    .padding(GramgramSpacing.lg)
+                }
+                .scrollContentBackground(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+            }
+        }
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 600)
+        .task(id: FetchKey(chatId: resolvedChatId, limit: fetchLimit)) {
+            await refreshExportMessages()
+        }
+    }
+
+
 }
