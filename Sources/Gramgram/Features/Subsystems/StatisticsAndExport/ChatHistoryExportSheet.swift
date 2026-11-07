@@ -103,5 +103,50 @@ public struct ChatHistoryExportSheet: View {
         }
     }
 
+    private var headerBar: some View {
+        GlassEffectContainer(spacing: GramgramSpacing.sm) {
+            HStack(spacing: GramgramSpacing.sm) {
+                Button("Close") {
+                    dismiss()
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .keyboardShortcut(.cancelAction)
+
+                Spacer()
+
+                VStack(spacing: 2) {
+                    Text("Export Chat")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    if let dialog = resolvedDialog {
+                        Text("\(dialog.title) · \(filteredPreviewCount) messages")
+                            .font(GramgramTypography.tabularMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                if isFetchingHistory {
+                    ProgressView().controlSize(.small)
+                }
+
+                Button("Export…") {
+                    presentSavePanelAndWrite()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+                .keyboardShortcut(.defaultAction)
+                .disabled(resolvedChatId == nil || isFetchingHistory || isWritingArchive || filteredPreviewCount == 0)
+            }
+            .padding(.horizontal, GramgramSpacing.lg)
+            .padding(.vertical, GramgramSpacing.md)
+        }
+    }
+
 
 }
