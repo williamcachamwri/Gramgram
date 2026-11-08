@@ -192,5 +192,65 @@ public struct ChatHistoryExportSheet: View {
         .subsystemGroupCard(cornerRadius: 14)
     }
 
+    private var scopeAndFiltersSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.md) {
+            HStack {
+                Text("History Limit")
+                    .font(GramgramTypography.bodyMessage)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                Spacer()
+
+                Picker("Message Limit", selection: $fetchLimit) {
+                    ForEach(Self.fetchLimitChoices, id: \.self) { count in
+                        Text("\(count)").tag(count)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 220)
+            }
+
+            Divider().opacity(0.45)
+
+            Toggle("Text Messages", isOn: $options.includeTextMessages)
+                .font(GramgramTypography.bodyMessage)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+
+            Toggle("Media & Attachment Metadata", isOn: $options.includeMediaDescriptions)
+                .font(GramgramTypography.bodyMessage)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+
+            Toggle("Emoji Reactions", isOn: $options.includeReactions)
+                .font(GramgramTypography.bodyMessage)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+
+            Toggle("Reply Thread Links", isOn: $options.includeReplyReferences)
+                .font(GramgramTypography.bodyMessage)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+        }
+        .padding(GramgramSpacing.md)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
+    private var dateFilterSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
+            Toggle("Restrict Date Range", isOn: $restrictDateRange)
+                .font(GramgramTypography.bodyMessage)
+                .tint(SubsystemTahoeStyle.messagesBlue)
+
+            if restrictDateRange {
+                HStack(spacing: GramgramSpacing.lg) {
+                    DatePicker("From", selection: $startDate, displayedComponents: .date)
+                        .font(GramgramTypography.bodyMessage)
+                    DatePicker("To", selection: $endDate, displayedComponents: .date)
+                        .font(GramgramTypography.bodyMessage)
+                }
+            }
+        }
+        .padding(GramgramSpacing.md)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
+
 
 }
