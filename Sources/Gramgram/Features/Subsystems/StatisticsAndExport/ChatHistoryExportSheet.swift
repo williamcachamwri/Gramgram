@@ -338,5 +338,53 @@ public struct ChatHistoryExportSheet: View {
         )
     }
 
+    private func presentSavePanelAndWrite() {
+        guard let targetId = resolvedChatId else { return }
+        let title = resolvedDialog?.title ?? "telegram-chat-\(abs(targetId))"
+        let kindLabel = resolvedDialog?.kind.rawValue ?? "chat"
+        let safeSlug = title
+            .lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
+        let defaultName = "\(safeSlug.isEmpty ? "chat-export" : safeSlug).\(options.format.fileExtension)"
 
+        let savePanel = NSSavePanel()
+        savePanel.canCreateDirectories = true
+        savePanel.nameFieldStringValue = defaultName
+        switch options.format {
+        case .html:
+            savePanel.allowedContentTypes = [.html]
+        case .json:
+            savePanel.allowedContentTypes = [.json]
+        case .markdown:
+            savePanel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        }
+
+        guard savePanel.runModal() == .OK, let destinationURL = savePanel.url else {
+            return
+        }
+
+        errorMessage = nil
+        isWritingArchive = true
+        do {
+            let archiveData = try ChatExportEngine.serialize(
+                chatId: targetId,
+                chatTitle: title,
+                chatKindLabel: kindLabel,
+                messages: exportableItems,
+                options: effectiveOptions
+            )
+            try archiveData.write(to: destinationURL, options: .atomic)
+            exportedFileURL = destinationURL
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isWritingArchive = false
+    }
+}
+
+private struct FetchKey: Equatable {
+    let chatId: Int64?
+    let limit: Int
 }
