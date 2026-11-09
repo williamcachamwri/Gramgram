@@ -359,3 +359,72 @@ public struct BotMiniWebAppSheetView: View {
         }
     }
 
+    private func miniAppMenuRow(title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .frame(width: 18)
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6.5)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Dual `MainButton` + `SecondaryButton` Liquid Glass Action Bar (`Bot API 7.10+` / `tdesktop`)
+
+    private var bottomActionButtonsBar: some View {
+        let barBg = bridge.customBottomBarColor
+        let pos = bridge.secondaryButton.position
+
+        return ZStack {
+            if let barBg {
+                barBg.opacity(0.92)
+            }
+
+            GlassEffectContainer(spacing: 10) {
+                Group {
+                    if bridge.mainButton.isVisible && bridge.secondaryButton.isVisible {
+                        if pos == "top" {
+                            VStack(spacing: 8) {
+                                secondaryCapsuleButton
+                                mainCapsuleButton
+                            }
+                        } else if pos == "bottom" {
+                            VStack(spacing: 8) {
+                                mainCapsuleButton
+                                secondaryCapsuleButton
+                            }
+                        } else if pos == "right" {
+                            HStack(spacing: 10) {
+                                mainCapsuleButton
+                                secondaryCapsuleButton
+                            }
+                        } else {
+                            HStack(spacing: 10) {
+                                secondaryCapsuleButton
+                                mainCapsuleButton
+                            }
+                        }
+                    } else if bridge.mainButton.isVisible {
+                        mainCapsuleButton
+                    } else if bridge.secondaryButton.isVisible {
+                        secondaryCapsuleButton
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+        }
+        .overlay(alignment: .top) {
+            Divider().opacity(0.32)
+        }
+    }
+
