@@ -428,3 +428,55 @@ public struct BotMiniWebAppSheetView: View {
         }
     }
 
+    private var mainCapsuleButton: some View {
+        let tint = bridge.mainButton.customTint ?? GramgramPalette.iMessageBlue
+        let textCol = bridge.mainButton.customTextColor ?? .white
+
+        return Button {
+            bridge.triggerMainButtonPressed()
+        } label: {
+            HStack(spacing: 7) {
+                if bridge.mainButton.isProgressVisible {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Text(bridge.mainButton.text.isEmpty ? "Continue" : bridge.mainButton.text)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(textCol)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 38)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .functionalGlass(in: Capsule(), interactive: bridge.mainButton.isActive, tint: tint)
+        .disabled(!bridge.mainButton.isActive)
+    }
+
+    private var secondaryCapsuleButton: some View {
+        let tint = bridge.secondaryButton.customTint
+        let textCol = bridge.secondaryButton.customTextColor ?? GramgramPalette.primaryLabel
+
+        return Button {
+            bridge.triggerSecondaryButtonPressed()
+        } label: {
+            HStack(spacing: 7) {
+                if bridge.secondaryButton.isProgressVisible {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Text(bridge.secondaryButton.text.isEmpty ? "Cancel" : bridge.secondaryButton.text)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(textCol)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 38)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .functionalGlass(in: Capsule(), interactive: bridge.secondaryButton.isActive, tint: tint)
+        .disabled(!bridge.secondaryButton.isActive)
+    }
+
