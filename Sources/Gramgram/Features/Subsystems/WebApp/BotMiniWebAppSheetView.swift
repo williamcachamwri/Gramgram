@@ -529,3 +529,51 @@ public struct BotMiniWebAppSheetView: View {
         .background(GramgramPalette.windowBackground)
     }
 
+    // MARK: - Helpers
+
+    private func sanitizedHTTPURL(_ url: URL) -> URL? {
+        let clean = GramgramStore.sanitizeBotWebAppURLString(url.absoluteString)
+        guard let parsed = URL(string: clean),
+              let sc = parsed.scheme?.lowercased(),
+              (sc == "https" || sc == "http")
+        else {
+            return nil
+        }
+        return parsed
+    }
+
+    private func requestCloseMiniApp() {
+        if bridge.needsClosingConfirmation {
+            isConfirmingDiscardChanges = true
+        } else {
+            forceCloseMiniApp()
+        }
+    }
+
+    private func forceCloseMiniApp() {
+        store.closeActiveWebApp()
+        dismiss()
+    }
+
+    private func handleTelegramLink(_ rawLink: String) {
+        let trimmed = GramgramStore.sanitizeBotWebAppURLString(rawLink)
+        guard !trimmed.isEmpty else { return }
+
+        let resolvedString: String
+        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") || trimmed.hasPrefix("tg://") {
+            resolvedString = trimmed
+        } else if trimmed.hasPrefix("/") {
+            resolvedString = "https://t.me\(trimmed)"
+        } else {
+            resolvedString = "https://t.me/\(trimmed)"
+        }
+
+        if let url = URL(string: resolvedString) {
+            forceCloseMiniApp()
+            Task {
+                await store.openTelegramOrExternalURL(url)
+            }
+        }
+    }
+}
+
