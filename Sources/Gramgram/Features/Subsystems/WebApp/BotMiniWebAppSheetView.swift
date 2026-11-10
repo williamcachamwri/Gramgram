@@ -480,3 +480,52 @@ public struct BotMiniWebAppSheetView: View {
         .disabled(!bridge.secondaryButton.isActive)
     }
 
+    private func errorFallbackOverlay(_ loadError: String) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 32, weight: .light))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            Text("Unable to Load Mini App")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(GramgramPalette.primaryLabel)
+
+            Text(loadError)
+                .font(.system(size: 12.5))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
+
+            HStack(spacing: 10) {
+                Button {
+                    bridge.reload()
+                } label: {
+                    Text("Try Again")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .frame(height: 34)
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .functionalGlass(in: Capsule(), interactive: true, tint: GramgramPalette.iMessageBlue)
+
+                if let validWebURL = sanitizedHTTPURL(bridge.currentURL ?? session.url) {
+                    Button {
+                        NSWorkspace.shared.open(validWebURL)
+                    } label: {
+                        Text("Open in Browser")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .padding(.horizontal, 16)
+                            .frame(height: 34)
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .functionalGlass(in: Capsule(), interactive: true)
+                }
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(GramgramPalette.windowBackground)
+    }
+
