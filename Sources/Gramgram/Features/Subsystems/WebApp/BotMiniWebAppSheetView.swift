@@ -835,5 +835,49 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
         }
     }
 
+    func performBackAction() {
+        if isMiniAppBackButtonVisible {
+            dispatchWebAppEvent(type: "back_button_pressed", dataJSON: "{}")
+        } else if let webView, webView.canGoBack {
+            webView.goBack()
+        }
+    }
+
+    func triggerMainButtonPressed() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        dispatchWebAppEvent(type: "main_button_pressed", dataJSON: "{}")
+    }
+
+    func triggerSecondaryButtonPressed() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        dispatchWebAppEvent(type: "secondary_button_pressed", dataJSON: "{}")
+    }
+
+    func triggerSettingsButtonPressed() {
+        dispatchWebAppEvent(type: "settings_button_pressed", dataJSON: "{}")
+    }
+
+    func notifyViewportChanged() {
+        let width = max(Int((webView?.bounds.width ?? 460).rounded()), 320)
+        let height = max(Int((webView?.bounds.height ?? 600).rounded()), 320)
+        dispatchWebAppEvent(
+            type: "viewport_changed",
+            dataJSON: "{\"width\":\(width),\"height\":\(height),\"is_state_stable\":true,\"is_expanded\":true}"
+        )
+    }
+
+    func notifySafeAreaChanged() {
+        let zeroInsets = "{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0}"
+        dispatchWebAppEvent(type: "safe_area_changed", dataJSON: zeroInsets)
+        dispatchWebAppEvent(type: "content_safe_area_changed", dataJSON: zeroInsets)
+    }
+
+    func notifyFullscreenChanged() {
+        dispatchWebAppEvent(
+            type: "fullscreen_changed",
+            dataJSON: "{\"is_fullscreen\":\(isExpandedFullscreen ? "true" : "false")}"
+        )
+    }
+
 
 }
