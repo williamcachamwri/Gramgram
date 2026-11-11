@@ -725,5 +725,62 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
         }
     }
 
+    func teardown(webView: WKWebView) {
+        webView.stopLoading()
+        observations.forEach { $0.invalidate() }
+        observations.removeAll()
+        let contentController = webView.configuration.userContentController
+        contentController.removeScriptMessageHandler(forName: WeakScriptMessageRelay.handlerName)
+        contentController.removeAllScriptMessageHandlers()
+        contentController.removeAllUserScripts()
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        if self.webView === webView {
+            self.webView = nil
+        }
+        onCloseRequested = nil
+        onSendWebAppData = nil
+        onOpenTelegramLink = nil
+        onSwitchInlineQuery = nil
+        onInvokeCustomMethod = nil
+        onRequestWriteAccess = nil
+    }
+
+    static func makeSessionInitParamsScript(for url: URL) -> String {
+        guard let fragment = url.fragment, !fragment.isEmpty else {
+            return ""
+        }
+        var params: [String: String] = [:]
+        for pair in fragment.split(separator: "&") {
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { continue }
+            let rawKey = String(parts[0])
+            let rawVal = String(parts[1]).replacingOccurrences(of: "+", with: " ")
+            let key = rawKey.removingPercentEncoding ?? rawKey
+            let val = rawVal.removingPercentEncoding ?? rawVal
+            if !key.isEmpty {
+                params[key] = val
+            }
+        }
+        guard !params.isEmpty,
+              let jsonData = try? JSONSerialization.data(withJSONObject: params),
+              let jsonString = String(data: jsonData, encoding: .utf8)
+        else {
+            return ""
+        }
+        let escapedJSON = escapeJSString(jsonString)
+        let escapedHash = escapeJSString("#" + fragment)
+        return """
+        (function() {
+          try {
+            window.sessionStorage.setItem("__telegram__initParams", "\(escapedJSON)");
+            if (!window.location.hash && "\(escapedHash)".length > 1) {
+              try { window.history.replaceState(null, "", window.location.pathname + window.location.search + "\(escapedHash)"); } catch (e) {}
+            }
+          } catch (err) {}
+        })();
+        """
+    }
+
 
 }
