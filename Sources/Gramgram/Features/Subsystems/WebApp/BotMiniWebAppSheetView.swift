@@ -577,3 +577,47 @@ public struct BotMiniWebAppSheetView: View {
     }
 }
 
+// MARK: - Telegram WebView Bridge State & Controller (`tdesktop` `attach_bot_webview.cpp` 1:1 Port)
+
+@MainActor
+struct WebAppActionButtonState: Equatable {
+    var isVisible: Bool = false
+    var isActive: Bool = true
+    var isProgressVisible: Bool = false
+    var text: String = ""
+    var position: String = "left"
+    var customTint: Color?
+    var customTextColor: Color?
+}
+
+@MainActor
+private final class WeakScriptMessageRelay: NSObject, WKScriptMessageHandler {
+    static let handlerName = "TelegramWebviewProxy"
+    weak var target: WebAppBridgeController?
+
+    init(target: WebAppBridgeController) {
+        self.target = target
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        target?.handleScriptMessage(message)
+    }
+}
+
+@Observable
+@MainActor
+final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate {
+    var isLoading: Bool = true
+    var hasRenderedInitialDocument: Bool = false
+    var estimatedProgress: Double = 0.08
+    var canGoBack: Bool = false
+    var isMiniAppBackButtonVisible: Bool = false
+    var isSettingsButtonVisible: Bool = false
+    var needsClosingConfirmation: Bool = false
+    var isExpandedFullscreen: Bool = false
+    var pageTitle: String = ""
+
+}
