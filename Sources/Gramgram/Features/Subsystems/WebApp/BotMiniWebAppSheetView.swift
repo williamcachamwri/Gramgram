@@ -1363,3 +1363,52 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
     }
 }
 
+// MARK: - NSViewRepresentable Wrapper
+
+private struct BotMiniWebAppWebViewRepresentable: NSViewRepresentable {
+    let session: ActiveWebAppSession
+    let isDark: Bool
+    let bridge: WebAppBridgeController
+    let onCloseRequested: () -> Void
+    let onSendWebAppData: (String, String) -> Void
+    let onOpenTelegramLink: (String) -> Void
+    let onSwitchInlineQuery: (String) -> Void
+    let onInvokeCustomMethod: (String, String, String) -> Void
+    let onRequestWriteAccess: () -> Void
+
+    func makeNSView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+
+        let contentController = WKUserContentController()
+        let bootstrapScript = WKUserScript(
+            source: WebAppBridgeController.proxyBootstrapScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+        contentController.addUserScript(bootstrapScript)
+        contentController.add(
+            WeakScriptMessageRelay(target: bridge),
+            name: WeakScriptMessageRelay.handlerName
+        )
+        configuration.userContentController = contentController
+
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = bridge
+        webView.uiDelegate = bridge
+        webView.allowsBackForwardNavigationGestures = true
+        webView.setValue(false, forKey: "drawsBackground")
+
+        bridge.onCloseRequested = onCloseRequested
+        bridge.onSendWebAppData = onSendWebAppData
+        bridge.onOpenTelegramLink = onOpenTelegramLink
+        bridge.onSwitchInlineQuery = onSwitchInlineQuery
+        bridge.onInvokeCustomMethod = onInvokeCustomMethod
+        bridge.onRequestWriteAccess = onRequestWriteAccess
+        bridge.attach(to: webView)
+        bridge.loadSessionIfNeeded(session)
+        return webView
+    }
+
+
+}
