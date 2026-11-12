@@ -1153,5 +1153,55 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
         }
     }
 
+    private func applyButtonSetup(_ json: [String: Any], to button: inout WebAppActionButtonState) {
+        if let visible = json["is_visible"] as? Bool { button.isVisible = visible }
+        if let active = json["is_active"] as? Bool { button.isActive = active }
+        if let progress = json["is_progress_visible"] as? Bool { button.isProgressVisible = progress }
+        if let text = json["text"] as? String { button.text = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let pos = json["position"] as? String, !pos.isEmpty { button.position = pos }
+        if let hexColor = json["color"] as? String { button.customTint = Self.parseHexColor(hexColor) }
+        if let hexText = json["text_color"] as? String { button.customTextColor = Self.parseHexColor(hexText) }
+    }
+
+    private func presentNativePopup(from json: [String: Any]) {
+        let title = (json["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let message = (json["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawButtons = (json["buttons"] as? [[String: Any]]) ?? []
+
+        let alert = NSAlert()
+        alert.messageText = title.isEmpty ? "Mini App" : title
+        alert.informativeText = message
+
+        var buttonIDs: [String] = []
+        if rawButtons.isEmpty {
+            alert.addButton(withTitle: "OK")
+            buttonIDs.append("")
+        } else {
+            for item in rawButtons.prefix(3) {
+                let id = (item["id"] as? String) ?? ""
+                let type = (item["type"] as? String) ?? "default"
+                let customText = (item["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let label: String = switch type {
+                case "ok": "OK"
+                case "close": "Close"
+                case "cancel": "Cancel"
+                case "destructive": customText.isEmpty ? "Delete" : customText
+                default: customText.isEmpty ? "OK" : customText
+                }
+                let button = alert.addButton(withTitle: label)
+                if type == "destructive" {
+                    button.hasDestructiveAction = true
+                }
+                buttonIDs.append(id)
+            }
+        }
+
+        let response = alert.runModal()
+        let index = Int(response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue)
+        let selectedID = buttonIDs.indices.contains(index) ? buttonIDs[index] : ""
+        let escapedID = Self.escapeJSString(selectedID)
+        dispatchWebAppEvent(type: "popup_closed", dataJSON: "{\"button_id\":\"\(escapedID)\"}")
+    }
+
 
 }
