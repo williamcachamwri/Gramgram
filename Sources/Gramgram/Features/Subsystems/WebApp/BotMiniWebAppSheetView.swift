@@ -1203,5 +1203,73 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
         dispatchWebAppEvent(type: "popup_closed", dataJSON: "{\"button_id\":\"\(escapedID)\"}")
     }
 
+    private static func escapeJSString(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\r")
+    }
+
+    private static func parseHexColor(_ hex: String) -> Color? {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        guard cleaned.count == 6, let rgb = UInt64(cleaned, radix: 16) else { return nil }
+        let r = Double((rgb >> 16) & 0xFF) / 255.0
+        let g = Double((rgb >> 8) & 0xFF) / 255.0
+        let b = Double(rgb & 0xFF) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
+
+    // MARK: - WKNavigationDelegate & WKUIDelegate
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url,
+              let scheme = url.scheme?.lowercased()
+        else {
+            decisionHandler(.allow)
+            return
+        }
+
+        // Guard against TDLib pseudo-schemes (`menu://https://...` or `start://https://...`)
+        if scheme == "menu" || scheme == "start" {
+            let clean = GramgramStore.sanitizeBotWebAppURLString(url.absoluteString)
+            decisionHandler(.cancel)
+            if let sanitizedURL = URL(string: clean),
+               let sc = sanitizedURL.scheme?.lowercased(),
+               (sc == "https" || sc == "http") {
+                webView.load(URLRequest(url: sanitizedURL))
+            }
+            return
+        }
+
+        if scheme == "tg" {
+            onOpenTelegramLink?(url.absoluteString)
+            decisionHandler(.cancel)
+            return
+        }
+
+        if let host = url.host?.lowercased(),
+           (host == "t.me" || host == "telegram.me" || host == "telegram.dog"),
+           navigationAction.navigationType == .linkActivated {
+            onOpenTelegramLink?(url.absoluteString)
+            decisionHandler(.cancel)
+            return
+        }
+
+        if ["http", "https", "about", "blob", "data"].contains(scheme) {
+            decisionHandler(.allow)
+        } else {
+            // Only forward genuinely registered external schemes (`mailto:`, `tel:`, `ton:`), never unknown internal tokens
+            if ["mailto", "tel", "ton"].contains(scheme) {
+                NSWorkspace.shared.open(url)
+            }
+            decisionHandler(.cancel)
+        }
+    }
+
 
 }
