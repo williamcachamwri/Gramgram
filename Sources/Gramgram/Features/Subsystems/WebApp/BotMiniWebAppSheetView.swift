@@ -1271,5 +1271,52 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
         }
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loadErrorMessage = nil
+        hasRenderedInitialDocument = true
+        notifyViewportChanged()
+        notifySafeAreaChanged()
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: any Error
+    ) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+            return
+        }
+        loadErrorMessage = error.localizedDescription
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        guard navigationAction.targetFrame == nil,
+              let targetURL = navigationAction.request.url
+        else {
+            return nil
+        }
+
+        let scheme = targetURL.scheme?.lowercased() ?? ""
+        if scheme == "menu" || scheme == "start" {
+            let clean = GramgramStore.sanitizeBotWebAppURLString(targetURL.absoluteString)
+            if let valid = URL(string: clean) {
+                webView.load(URLRequest(url: valid))
+            }
+        } else if scheme == "tg" {
+            onOpenTelegramLink?(targetURL.absoluteString)
+        } else if scheme == "http" || scheme == "https" {
+            webView.load(navigationAction.request)
+        } else if ["mailto", "tel", "ton"].contains(scheme) {
+            NSWorkspace.shared.open(targetURL)
+        }
+        return nil
+    }
+
 
 }
