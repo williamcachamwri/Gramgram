@@ -53,5 +53,91 @@ public struct QuickSwitcherSheetView: View {
             + publicDialogs.map(SwitcherTarget.dialog)
     }
 
+    public var body: some View {
+        let targets = matchingTargets
+
+        VStack(spacing: 0) {
+            HStack(spacing: GramgramSpacing.sm) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                TextField("Jump to conversation, contact, or @username…", text: $filterText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 15))
+                    .focused($isSearchFieldFocused)
+                    .onSubmit {
+                        commitSelection()
+                    }
+
+                Button("Esc") {
+                    dismiss()
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(GramgramSpacing.md)
+
+            Divider()
+
+            if targets.isEmpty {
+                VStack(spacing: GramgramSpacing.xs) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 24, weight: .light))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Text("No Matching Conversations")
+                        .font(GramgramTypography.rowTitle)
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: GramgramSpacing.xxs) {
+                            ForEach(Array(targets.enumerated()), id: \.element.id) { idx, target in
+                                switcherRow(target, isHighlighted: idx == highlightedIndex)
+                                    .id(idx)
+                            }
+                        }
+                        .padding(GramgramSpacing.xs)
+                    }
+                    .onChange(of: highlightedIndex) { _, newIdx in
+                        proxy.scrollTo(newIdx, anchor: .center)
+                    }
+                }
+            }
+        }
+        .frame(width: 500, height: 380)
+        .onAppear {
+            isSearchFieldFocused = true
+        }
+        .onChange(of: filterText) { _, updated in
+            highlightedIndex = 0
+            searchTask?.cancel()
+            let trimmed = updated.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 2 else { return }
+            searchTask = Task {
+                try? await Task.sleep(for: .milliseconds(240))
+                guard !Task.isCancelled else { return }
+                await store.performGlobalChatSearch(trimmed)
+            }
+        }
+        .onKeyPress(.downArrow) {
+            let count = targets.count
+            if count > 0 {
+                highlightedIndex = (highlightedIndex + 1) % count
+            }
+            return .handled
+        }
+        .onKeyPress(.upArrow) {
+            let count = targets.count
+            if count > 0 {
+                highlightedIndex = (highlightedIndex - 1 + count) % count
+            }
+            return .handled
+        }
+    }
+
 
 }
