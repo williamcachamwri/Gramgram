@@ -1410,5 +1410,32 @@ private struct BotMiniWebAppWebViewRepresentable: NSViewRepresentable {
         return webView
     }
 
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        bridge.onCloseRequested = onCloseRequested
+        bridge.onSendWebAppData = onSendWebAppData
+        bridge.onOpenTelegramLink = onOpenTelegramLink
+        bridge.onSwitchInlineQuery = onSwitchInlineQuery
+        bridge.onInvokeCustomMethod = onInvokeCustomMethod
+        bridge.onRequestWriteAccess = onRequestWriteAccess
+        nsView.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        bridge.loadSessionIfNeeded(session)
+    }
 
+    static func dismantleNSView(_ nsView: WKWebView, coordinator: WebAppDismantleCoordinator) {
+        coordinator.bridge?.teardown(webView: nsView)
+        coordinator.bridge = nil
+    }
+
+    func makeCoordinator() -> WebAppDismantleCoordinator {
+        WebAppDismantleCoordinator(bridge: bridge)
+    }
+}
+
+@MainActor
+private final class WebAppDismantleCoordinator {
+    weak var bridge: WebAppBridgeController?
+
+    init(bridge: WebAppBridgeController) {
+        self.bridge = bridge
+    }
 }
