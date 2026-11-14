@@ -139,5 +139,77 @@ public struct QuickSwitcherSheetView: View {
         }
     }
 
+    private func switcherRow(_ target: SwitcherTarget, isHighlighted: Bool) -> some View {
+        Button {
+            activate(target)
+        } label: {
+            HStack(spacing: GramgramSpacing.sm) {
+                switch target {
+                case .dialog(let dialog):
+                    PeerAvatarView(
+                        dialog: dialog,
+                        avatarURL: store.fileURL(for: dialog.avatarFileId),
+                        size: 36
+                    )
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(dialog.title)
+                            .font(GramgramTypography.rowTitle)
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+
+                        Text(dialog.handle.isEmpty ? dialog.presence.subtitle : dialog.handle)
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    if dialog.unreadCount > 0 {
+                        Text(dialog.unreadCount, format: .number.grouping(.never))
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(GramgramPalette.unreadBadgeFill))
+                    }
+
+                case .contact(let contact):
+                    PeerAvatarView(
+                        peerID: contact.id,
+                        title: contact.fullName,
+                        avatarURL: store.fileURL(for: contact.avatarFileId),
+                        size: 36,
+                        isOnline: contact.presence.isOnlineIndicatorVisible,
+                        overridePalette: TelegramPeerColor(slot: contact.colorSlot)
+                    )
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(contact.fullName)
+                            .font(GramgramTypography.rowTitle)
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                            .lineLimit(1)
+
+                        Text(contact.username.isEmpty ? "Contact" : "@\(contact.username)")
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+                }
+            }
+            .padding(.horizontal, GramgramSpacing.sm)
+            .padding(.vertical, GramgramSpacing.xs)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isHighlighted ? GramgramPalette.accent.opacity(0.16) : .clear)
+            )
+            .contentShape(.rect(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+    }
+
 
 }
