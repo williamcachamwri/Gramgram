@@ -129,5 +129,60 @@ public final class MacNotificationManager: NSObject, @preconcurrency UNUserNotif
         UNUserNotificationCenter.current().add(req)
     }
 
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        let info = notification.request.content.userInfo
+        let chatId = (info["chatId"] as? NSNumber)?.int64Value
+        if NSApplication.shared.isActive && chatId != nil && store?.selectedChatId == chatId {
+            return []
+        }
+        return [.banner, .list, .sound]
+    }
 
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let info = response.notification.request.content.userInfo
+        guard let chatId = (info["chatId"] as? NSNumber)?.int64Value else { return }
+        let messageId = (info["messageId"] as? NSNumber)?.int64Value ?? 0
+
+        switch response.actionIdentifier {
+        case Self.inlineReplyActionId:
+            if let textResp = response as? UNTextInputNotificationResponse {
+                let trimmed = textResp.userText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty, let store {
+                    await store.sendText(
+                        trimmed,
+                        chatId: chatId,
+                        replyToMessageId: messageId != 0 ? messageId : nil
+                    )
+                }
+            }
+
+        case Self.markReadActionId:
+            if messageId != 0, let store {
+                await store.engine.sendFireAndForget([
+                    "@type": "viewMessages",
+                    "chat_id": .int(chatId),
+                    "message_ids": .array([.int(messageId)]),
+                    "force_read": true
+                ])
+            }
+
+        case UNNotificationDefaultActionIdentifier:
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            if let store {
+                store.selectedChatId = chatId
+                if messageId != 0 {
+                    await store.jumpToMessage(messageId, in: chatId)
+                }
+            }
+
+        default:
+            break
+        }
+    }
 }
