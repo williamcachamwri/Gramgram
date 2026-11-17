@@ -316,6 +316,77 @@ public struct MainWorkspaceWindowView: View {
             }
         }
 
+        private var storeTopicKey: String {
+            "edit"
+        }
+    }
 
-}
+    private var currentActiveWorkspaceSheet: UnifiedWorkspaceSheet? {
+        if let voiceCid = store.activeGroupVoiceChatId {
+            return .groupVoiceChat(voiceCid)
+        }
+        if let topicCid = store.forumTopicEditorChatId {
+            return .forumTopicEditor(topicCid)
+        }
+        if let schedCid = store.scheduledMessagesSheetChatId {
+            return .scheduledMessages(schedCid)
+        }
+        if let post = store.activeCommentsChannelPost {
+            return .channelComments(post)
+        }
+        if let manageChat = store.managePeerChatTarget {
+            return .managePeerChat(manageChat)
+        }
+        if let preview = store.activeJoinChatPreview {
+            return .joinChatPreview(preview)
+        }
+        if let shareTarget = store.shareBotLinkTarget {
+            return .shareBotLink(shareTarget)
+        }
+        if let addBotUid = store.addBotToGroupTargetUserId {
+            return .addBotToGroup(addBotUid)
+        }
+        if let manageBotUid = store.manageBotTargetUserId {
+            return .manageBot(manageBotUid)
+        }
+        if let reportCid = store.reportTargetChatId {
+            return .reportPeer(reportCid)
+        }
+        if let gift = store.inspectedReceivedGift {
+            return .receivedGift(gift)
+        }
+        if let uid = store.sendGiftTargetUserId {
+            return .sendGift(uid)
+        }
+        if let cid = store.adminEventLogChatId {
+            return .adminEventLog(cid)
+        }
+        if let setId = store.previewingStickerSetId {
+            return .stickerSetPreview(setId)
+        }
+        if let payload = router.pendingMediaEdit {
+            return .mediaEditor(payload)
+        }
+        if let session = store.activeWebAppSession {
+            return .webApp(session)
+        }
+        if store.isForwardSheetPresented {
+            return .forwardMessages
+        }
+        if store.isPostStorySheetPresented {
+            return .postStory
+        }
+        if store.isMyProfilePresented {
+            return .myProfile
+        }
+        if store.isQuickSwitcherPresented {
+            return .quickSwitcher
+        }
+        if let modal = router.activeModal {
+            return .subsystemModal(modal)
+        }
+        return nil
+    }
+
+
 }
