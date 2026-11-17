@@ -170,5 +170,60 @@ public struct MainWorkspaceWindowView: View {
         }
     }
 
+    // MARK: - 1:1 Apple Messages Tahoe Floating Liquid Glass Split Workspace
+
+    private var authenticatedFloatingSplitWorkspace: some View {
+        HStack(spacing: 0) {
+            if isSidebarVisible {
+                SidebarColumnView(
+                    store: store,
+                    router: router,
+                    isCompactMode: effectiveCompactSidebar
+                )
+                .frame(width: resolvedSidebarFrameWidth)
+                .padding(.leading, 8)
+                .padding(.vertical, 8)
+                .overlay(alignment: .trailing) {
+                    SidebarResizeDividerRepresentable(
+                        sidebarLeadingInset: 8,
+                        isCompact: effectiveCompactSidebar,
+                        onDragWindowX: { proposedSidebarWidth in
+                            handleSidebarDrag(proposedWidth: proposedSidebarWidth)
+                        },
+                        onDoubleClick: {
+                            toggleSidebarCompactWithSpring()
+                        }
+                    )
+                    .frame(width: 12)
+                    .offset(x: 6)
+                    .zIndex(50)
+                }
+                .zIndex(10)
+                .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+
+            ConversationDetailView(
+                store: store,
+                router: router,
+                composerFocusTick: $composerFocusTick,
+                isSidebarVisible: $isSidebarVisible,
+                isForumTopicsColumnVisible: $isForumTopicsColumnVisible
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if store.isInspectorVisible {
+                ChatInspectorColumnView(
+                    store: store,
+                    router: router,
+                    isForumTopicsColumnVisible: $isForumTopicsColumnVisible
+                )
+                .frame(width: 304)
+                .padding(.trailing, 8)
+                .padding(.vertical, 8)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+    }
+
 
 }
