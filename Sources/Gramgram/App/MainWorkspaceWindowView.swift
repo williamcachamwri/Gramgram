@@ -267,5 +267,55 @@ public struct MainWorkspaceWindowView: View {
 
     // MARK: - Single Unified Workspace Sheet Presenter (Eliminates Multi-SheetBridge Layout Crashes)
 
+    private enum UnifiedWorkspaceSheet: Identifiable {
+        case quickSwitcher
+        case myProfile
+        case postStory
+        case sendGift(Int64)
+        case receivedGift(ReceivedPeerGiftItem)
+        case adminEventLog(Int64)
+        case webApp(ActiveWebAppSession)
+        case forwardMessages
+        case mediaEditor(MediaEditPayload)
+        case subsystemModal(WorkspaceSheetRouter.ActiveModal)
+        case stickerSetPreview(Int64)
+        case manageBot(Int64)
+        case addBotToGroup(Int64)
+        case shareBotLink(ShareBotLinkTarget)
+        case reportPeer(Int64)
+        case joinChatPreview(PendingJoinChatPreviewInfo)
+        case managePeerChat(ManagePeerChatTarget)
+        case channelComments(ChatMessage)
+        case scheduledMessages(Int64)
+        case forumTopicEditor(Int64)
+        case groupVoiceChat(Int64)
 
+        var id: String {
+            switch self {
+            case .quickSwitcher: return "quick-switcher"
+            case .myProfile: return "my-profile"
+            case .postStory: return "post-story"
+            case .sendGift(let uid): return "send-gift-\(uid)"
+            case .receivedGift(let gift): return "received-gift-\(gift.id)"
+            case .adminEventLog(let cid): return "admin-log-\(cid)"
+            case .webApp(let s): return "webapp-\(s.id)"
+            case .forwardMessages: return "forward-messages"
+            case .mediaEditor(let p): return "media-edit-\(p.id)"
+            case .subsystemModal(let m): return "modal-\(m.id)"
+            case .stickerSetPreview(let sid): return "stickerset-\(sid)"
+            case .manageBot(let uid): return "manage-bot-\(uid)"
+            case .addBotToGroup(let uid): return "add-bot-group-\(uid)"
+            case .shareBotLink(let t): return "share-bot-\(t.id)"
+            case .reportPeer(let cid): return "report-peer-\(cid)"
+            case .joinChatPreview(let p): return "join-preview-\(p.id)"
+            case .managePeerChat(let m): return m.id
+            case .channelComments(let post): return "comments-\(post.chatId)-\(post.id)"
+            case .scheduledMessages(let cid): return "scheduled-\(cid)"
+            case .forumTopicEditor(let cid): return "forum-topic-editor-\(cid)-\(storeTopicKey)"
+            case .groupVoiceChat(let cid): return "group-voice-\(cid)"
+            }
+        }
+
+
+}
 }
