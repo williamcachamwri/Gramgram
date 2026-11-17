@@ -225,5 +225,47 @@ public struct MainWorkspaceWindowView: View {
         }
     }
 
+    private func handleSidebarDrag(proposedWidth: CGFloat) {
+        if !isSidebarCompact {
+            if proposedWidth < 156 {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    isSidebarCompact = true
+                }
+            } else {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) {
+                    sidebarWidth = min(380, max(240, Double(proposedWidth)))
+                }
+            }
+        } else {
+            if proposedWidth > 132 {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                let expandedWidth = min(380, max(268, Double(proposedWidth)))
+                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    sidebarWidth = expandedWidth
+                    isSidebarCompact = false
+                }
+            }
+        }
+    }
+
+    private func toggleSidebarCompactWithSpring() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+            if isSidebarCompact {
+                if sidebarWidth < 240 {
+                    sidebarWidth = 288
+                }
+                isSidebarCompact = false
+            } else {
+                isSidebarCompact = true
+            }
+        }
+    }
+
+    // MARK: - Single Unified Workspace Sheet Presenter (Eliminates Multi-SheetBridge Layout Crashes)
+
 
 }
