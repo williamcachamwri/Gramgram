@@ -388,5 +388,60 @@ public struct MainWorkspaceWindowView: View {
         return nil
     }
 
+    private var unifiedWorkspaceSheetBinding: Binding<UnifiedWorkspaceSheet?> {
+        Binding(
+            get: { currentActiveWorkspaceSheet },
+            set: { newValue in
+                guard newValue == nil, let dismissed = currentActiveWorkspaceSheet else { return }
+                switch dismissed {
+                case .quickSwitcher:
+                    store.isQuickSwitcherPresented = false
+                case .myProfile:
+                    store.isMyProfilePresented = false
+                case .postStory:
+                    store.isPostStorySheetPresented = false
+                case .sendGift:
+                    store.sendGiftTargetUserId = nil
+                case .receivedGift:
+                    store.inspectedReceivedGift = nil
+                case .adminEventLog:
+                    store.adminEventLogChatId = nil
+                case .webApp:
+                    store.activeWebAppSession = nil
+                case .forwardMessages:
+                    store.isForwardSheetPresented = false
+                case .mediaEditor:
+                    router.pendingMediaEdit = nil
+                case .subsystemModal:
+                    router.activeModal = nil
+                case .stickerSetPreview:
+                    store.dismissStickerSetPreview()
+                case .manageBot:
+                    store.manageBotTargetUserId = nil
+                case .addBotToGroup:
+                    store.addBotToGroupTargetUserId = nil
+                case .shareBotLink:
+                    store.shareBotLinkTarget = nil
+                case .reportPeer:
+                    store.reportTargetChatId = nil
+                case .joinChatPreview:
+                    store.activeJoinChatPreview = nil
+                case .managePeerChat:
+                    store.managePeerChatTarget = nil
+                case .channelComments:
+                    store.activeCommentsChannelPost = nil
+                case .scheduledMessages:
+                    store.scheduledMessagesSheetChatId = nil
+                case .forumTopicEditor:
+                    store.forumTopicEditorChatId = nil
+                    store.editingForumTopic = nil
+                case .groupVoiceChat:
+                    store.activeGroupVoiceChatId = nil
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
 
 }
