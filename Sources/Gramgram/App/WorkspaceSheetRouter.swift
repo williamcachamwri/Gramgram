@@ -43,6 +43,57 @@ public final class WorkspaceSheetRouter {
             }
         }
 
+        public var subsystemSheet: TelegramSubsystemSheet {
+            switch self {
+            case .contacts:
+                .contactsDirectory
+            case .createGroupOrChannel(let mode):
+                .createGroupOrChannel(mode: mode)
+            case .chatFolderEditor(let folderId):
+                .chatFolderEditor(editingFolderId: folderId)
+            case .createPoll(let chatId):
+                .createPoll(chatId: chatId)
+            case .blockAndPrivacy:
+                .blockAndPrivacy
+            case .callsHistory:
+                .callsHistory
+            case .channelStatistics(let chatId):
+                .channelStatistics(chatId: chatId)
+            case .exportChatHistory(let chatId):
+                .chatHistoryExport(chatId: chatId)
+            case .instantView(let url):
+                .instantViewReader(url: url)
+            case .paymentsAndPassport(let tab):
+                .paymentsAndPassport(initialTab: tab)
+            }
+        }
+    }
 
-}
+    public var activeModal: ActiveModal?
+    public var pendingMediaEdit: MediaEditPayload?
+
+    public init() {}
+
+    public func present(_ modal: ActiveModal) {
+        activeModal = modal
+    }
+
+    public func presentMediaEditor(
+        chatId: Int64,
+        urls: [URL],
+        initialCaption: String = "",
+        replyToMessageId: Int64? = nil
+    ) {
+        guard !urls.isEmpty else { return }
+        pendingMediaEdit = MediaEditPayload(
+            chatId: chatId,
+            fileURLs: urls,
+            initialCaption: initialCaption,
+            replyToMessageId: replyToMessageId
+        )
+    }
+
+    public func dismissModal() {
+        activeModal = nil
+    }
 }
