@@ -1,0 +1,48 @@
+import Foundation
+import Observation
+
+/// Coordinates payload-driven modal sheets and subsystem panels across the macOS workspace.
+@MainActor
+@Observable
+public final class WorkspaceSheetRouter {
+    /// Strongly-typed modal destination presented from payload state (never scattered booleans).
+    public enum ActiveModal: Identifiable, Hashable, Sendable {
+        case contacts
+        case createGroupOrChannel(mode: GroupOrChannelCreationMode)
+        case chatFolderEditor(folderId: Int32?)
+        case createPoll(chatId: Int64)
+        case blockAndPrivacy
+        case callsHistory
+        case channelStatistics(chatId: Int64)
+        case exportChatHistory(chatId: Int64)
+        case instantView(url: String)
+        case paymentsAndPassport(initialTab: PaymentsAndPassportSheet.Tab)
+
+        public var id: String {
+            switch self {
+            case .contacts:
+                "contacts"
+            case .createGroupOrChannel(let mode):
+                "create-peer-\(mode.rawValue)"
+            case .chatFolderEditor(let folderId):
+                "folder-editor-\(folderId.map(String.init) ?? "new")"
+            case .createPoll(let chatId):
+                "create-poll-\(chatId)"
+            case .blockAndPrivacy:
+                "block-and-privacy"
+            case .callsHistory:
+                "calls-history"
+            case .channelStatistics(let chatId):
+                "channel-stats-\(chatId)"
+            case .exportChatHistory(let chatId):
+                "export-history-\(chatId)"
+            case .instantView(let url):
+                "instant-view-\(url)"
+            case .paymentsAndPassport(let tab):
+                "payments-\(tab.rawValue)"
+            }
+        }
+
+
+}
+}
