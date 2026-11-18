@@ -443,5 +443,59 @@ public struct MainWorkspaceWindowView: View {
     }
 
     @ViewBuilder
-
+    private func unifiedWorkspaceSheetDestination(for sheet: UnifiedWorkspaceSheet) -> some View {
+        switch sheet {
+        case .quickSwitcher:
+            QuickSwitcherSheetView(store: store)
+        case .myProfile:
+            MyProfileContactsSheetView(store: store)
+        case .postStory:
+            PostStorySheetView(store: store)
+        case .sendGift(let uid):
+            SendGiftCatalogSheetView(store: store, recipientUserId: uid)
+        case .receivedGift(let gift):
+            ReceivedGiftDetailSheetView(store: store, gift: gift)
+        case .adminEventLog(let cid):
+            ChatAdminEventLogSheetView(store: store, chatId: cid)
+        case .webApp(let session):
+            BotMiniWebAppSheetView(store: store, session: session)
+        case .forwardMessages:
+            ForwardDestinationSheet(store: store, messagesToForward: store.forwardingMessages)
+        case .mediaEditor(let payload):
+            PreSendMediaEditorSheet(store: store, payload: payload)
+        case .subsystemModal(let modal):
+            TelegramSubsystemSheetView(store: store, sheet: modal.subsystemSheet)
+        case .stickerSetPreview(let setId):
+            StickerSetPreviewSheet(
+                store: store,
+                setId: setId,
+                onDismiss: { store.dismissStickerSetPreview() }
+            )
+        case .manageBot(let uid):
+            ManageOwnedBotSheetView(store: store, botUserId: uid)
+        case .addBotToGroup(let uid):
+            AddBotToGroupSheetView(store: store, botUserId: uid)
+        case .shareBotLink(let target):
+            ShareBotLinkPickerSheetView(
+                store: store,
+                botTitle: target.botTitle,
+                botLinkURL: target.botLinkURL
+            )
+        case .reportPeer(let cid):
+            ReportPeerSheetView(store: store, chatId: cid)
+        case .joinChatPreview(let preview):
+            JoinGroupOrChannelPreviewSheetView(store: store, preview: preview)
+        case .managePeerChat(let target):
+            ManageGroupAndChannelSheetView(store: store, target: target)
+        case .channelComments(let post):
+            ChannelCommentsThreadSheet(store: store, channelPost: post)
+        case .scheduledMessages(let cid):
+            ScheduledMessagesSheetView(store: store, chatId: cid)
+        case .forumTopicEditor(let cid):
+            ForumTopicEditorSheetView(store: store, chatId: cid, editingTopic: store.editingForumTopic)
+        case .groupVoiceChat(let cid):
+            GroupVoiceChatSheetView(store: store, chatId: cid)
+        }
+    }
 }
+
