@@ -499,3 +499,49 @@ public struct MainWorkspaceWindowView: View {
     }
 }
 
+// MARK: - AppKit Window-Coordinate Sidebar Resize Handle (`mouseDownCanMoveWindow == false`)
+
+private struct SidebarResizeDividerRepresentable: NSViewRepresentable {
+    let sidebarLeadingInset: CGFloat
+    let isCompact: Bool
+    let onDragWindowX: @MainActor (CGFloat) -> Void
+    let onDoubleClick: @MainActor () -> Void
+
+    func makeNSView(context: Context) -> DividerHandleNSView {
+        let view = DividerHandleNSView()
+        view.sidebarLeadingInset = sidebarLeadingInset
+        view.isCompact = isCompact
+        view.onDragWindowX = onDragWindowX
+        view.onDoubleClick = onDoubleClick
+        return view
+    }
+
+    func updateNSView(_ nsView: DividerHandleNSView, context: Context) {
+        nsView.sidebarLeadingInset = sidebarLeadingInset
+        nsView.isCompact = isCompact
+        nsView.onDragWindowX = onDragWindowX
+        nsView.onDoubleClick = onDoubleClick
+    }
+
+    final class DividerHandleNSView: NSView {
+        var sidebarLeadingInset: CGFloat = 8
+        var isCompact: Bool = false
+        var onDragWindowX: (@MainActor (CGFloat) -> Void)?
+        var onDoubleClick: (@MainActor () -> Void)?
+
+        private var trackingAreaRef: NSTrackingArea?
+        private var isDraggingDivider = false
+        private var grabOffsetFromRightEdge: CGFloat = 0
+
+        override var mouseDownCanMoveWindow: Bool { false }
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            addCursorRect(bounds, cursor: .resizeLeftRight)
+        }
+
+
+}
+}
