@@ -23,6 +23,19 @@ public struct TelegramUserProfile: Identifiable, Hashable, Codable, Sendable {
     private var rawBotActiveUserCount: Int?
     private var rawHasAnimatedAvatar: Bool?
     public var animatedAvatarFileId: Int32?
+    private var rawActiveStoryRingState: Int?
+    private var rawIsCloseFriend: Bool?
+
+    /// Live story ring state parsed from TDLib `user["active_story_state"]` (`1:1 tdesktop` `data_session.cpp:817`).
+    public var activeStoryState: ActiveStoryRingState {
+        get { rawActiveStoryRingState.flatMap(ActiveStoryRingState.init(rawValue:)) ?? .none }
+        set { rawActiveStoryRingState = (newValue == .none) ? nil : newValue.rawValue }
+    }
+
+    public var isCloseFriend: Bool {
+        get { rawIsCloseFriend ?? false }
+        set { rawIsCloseFriend = newValue ? true : nil }
+    }
 
     /// Whether this user's profile photo has an animated MP4 video loop (`profilePhoto.has_animation`).
     public var hasAnimatedAvatar: Bool {
