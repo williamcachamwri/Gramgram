@@ -528,13 +528,20 @@ public struct LiquidGlassStoryViewerOverlay: View {
                             }
                             .buttonStyle(.plain)
 
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(ring.title)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                Text(FastTimeFormatter.shortTime(for: story.date))
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.white.opacity(0.75))
+                            Spacer(minLength: 4)
+
+                            if story.isVideo {
+                                Button {
+                                    isVideoMuted.toggle()
+                                } label: {
+                                    Image(systemName: isVideoMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 28, height: 28)
+                                }
+                                .buttonStyle(TactilePressButtonStyle())
+                                .messagesCircularActionGlass()
+                                .help(isVideoMuted ? "Unmute Video" : "Mute Video")
                             }
 
                             Spacer()
