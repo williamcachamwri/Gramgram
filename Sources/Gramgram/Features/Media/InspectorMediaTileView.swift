@@ -139,14 +139,9 @@ public struct InspectorMediaTileView: View {
     }
 
     public var body: some View {
-        Color.clear
-            .aspectRatio(tileAspectRatio, contentMode: .fit)
-            .overlay {
-                GeometryReader { geo in
-                    ZStack(alignment: .bottomLeading) {
-                        tileVisualLayer(size: geo.size)
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped()
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+                .aspectRatio(tileAspectRatio, contentMode: .fit)
 
                         badgeOverlay
                     }
