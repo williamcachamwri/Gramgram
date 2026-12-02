@@ -729,6 +729,7 @@ extension GramgramStore {
 
     /// Accepts an incoming call (`acceptCall`).
     public func acceptCall(callId: Int32) async throws {
+        TelegramCallSoundPlayer.shared.stopLoopingRingtone()
         _ = try await engine.send([
             "@type": "acceptCall",
             "call_id": .int(Int64(callId)),
@@ -746,6 +747,8 @@ extension GramgramStore {
     /// Ends or dismisses a call (`discardCall`), clearing `activeCall` synchronously on `@MainActor` immediately
     /// so `.error` / timed-out / `.discarded` call overlays never remain stuck on screen.
     public func discardCall(callId: Int32, isDisconnected: Bool = false) async {
+        TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+        TelegramCallSoundPlayer.shared.playOneShot("call_end")
         let wasVideo = activeCall?.isVideo ?? false
         let duration = activeCall?.startedAt.map { Int(Date.now.timeIntervalSince($0)) } ?? 0
         callAutoDismissTask?.cancel()
@@ -764,6 +767,67 @@ extension GramgramStore {
             "connection_id": 0
         ])
         await loadCallHistory()
+    }
+
+    /// Adds additional participants (`userIds`) to an ongoing 1:1 VoIP call (`Unigram` / `tdesktop` conference upgrade):
+    /// seamlessly creates/opens a group call containing `[call.userId] + userIds`, invites all participants via TDLib 1.8.71
+    /// `inviteVideoChatParticipants` + `inviteGroupCallParticipant`, ends the 1:1 leg cleanly, and opens the live Group Call HUD!
+    public func addParticipantsToOngoingCall(call: ActiveCallSession, additionalUserIds: [Int64]) async {
+        let uniqueUserIds = Array(Set([call.userId] + additionalUserIds)).filter { $0 != 0 && $0 != currentUser?.id }
+        guard !uniqueUserIds.isEmpty else { return }
+
+        let peerNames = uniqueUserIds.compactMap { usersById[$0]?.firstName }.filter { !$0.isEmpty }
+        let groupTitle = peerNames.isEmpty ? "\(call.peerTitle) & Others" : peerNames.prefix(3).joined(separator: ", ")
+
+        do {
+            let newGroupChatId = try await createBasicGroup(title: groupTitle, userIds: uniqueUserIds)
+            guard newGroupChatId != 0 else { return }
+
+            var groupCallId: Int32 = dialogsById[newGroupChatId]?.activeGroupCallId ?? 0
+            if groupCallId == 0,
+               let vcResp = try? await engine.send([
+                   "@type": "createVideoChat",
+                   "chat_id": .int(newGroupChatId),
+                   "title": .string(groupTitle),
+                   "start_date": 0,
+                   "is_rtmp_stream": false
+               ])
+            {
+                groupCallId = vcResp["group_call_id"].int32Value ?? 0
+            }
+
+            if groupCallId != 0 {
+                await inviteParticipantsToGroupCall(groupCallId: groupCallId, userIds: uniqueUserIds, isVideo: call.isVideo)
+            }
+
+            await discardCall(callId: call.id)
+            TelegramCallSoundPlayer.shared.playOneShot("group_call_start")
+            activeGroupVoiceChatId = newGroupChatId
+            presentToast("Added \(additionalUserIds.count) \(additionalUserIds.count == 1 ? "person" : "people") to call", kind: .success)
+        } catch {
+            presentToast((error as? TDLibError)?.message ?? error.localizedDescription, kind: .error)
+        }
+    }
+
+    /// Invites one or more users into an active Group / Conference Call (`inviteVideoChatParticipants` + `inviteGroupCallParticipant`).
+    public func inviteParticipantsToGroupCall(groupCallId: Int32, userIds: [Int64], isVideo: Bool = false) async {
+        let cleanIds = userIds.filter { $0 != 0 }
+        guard groupCallId != 0, !cleanIds.isEmpty else { return }
+
+        _ = try? await engine.send([
+            "@type": "inviteVideoChatParticipants",
+            "group_call_id": .int(Int64(groupCallId)),
+            "user_ids": .array(cleanIds.map { .int($0) })
+        ])
+
+        for uid in cleanIds {
+            _ = try? await engine.send([
+                "@type": "inviteGroupCallParticipant",
+                "group_call_id": .int(Int64(groupCallId)),
+                "user_id": .int(uid),
+                "is_video": .bool(isVideo)
+            ])
+        }
     }
 
     /// Convenience helper that immediately clears `activeCall` on `@MainActor` and discards any active TDLib call session.
