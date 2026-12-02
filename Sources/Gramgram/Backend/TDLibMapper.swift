@@ -1078,7 +1078,25 @@ public enum TDLibMapper {
             botActiveUserCount: botActiveUsers
         )
         profile.hasAnimatedAvatar = hasAnimAvatar
+        let isCloseFriend = json["is_close_friend"].boolValue ?? false
+        profile.isCloseFriend = isCloseFriend
+        profile.activeStoryState = parseActiveStoryState(json["active_story_state"], isCloseFriend: isCloseFriend)
         return profile
+    }
+
+    /// Maps TDLib `ActiveStoryState` (`user.active_story_state` / `supergroup.active_story_state`) 1:1 to `ActiveStoryRingState` (`data_session.cpp:817, 1231`).
+    public static func parseActiveStoryState(_ node: TDJSON, isCloseFriend: Bool = false) -> ActiveStoryRingState {
+        guard node != .null else { return .none }
+        switch node.typeName {
+        case "activeStoryStateLive":
+            return .live
+        case "activeStoryStateUnread":
+            return isCloseFriend ? .closeFriends : .unread
+        case "activeStoryStateRead":
+            return .read
+        default:
+            return .none
+        }
     }
 
     public static func parseUserStatus(_ status: TDJSON) -> PresenceState {
