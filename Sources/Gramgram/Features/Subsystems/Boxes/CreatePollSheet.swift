@@ -462,6 +462,15 @@ public struct CreatePollSheet: View {
                             .foregroundStyle(GramgramPalette.secondaryLabel)
                     }
                 }
+
+                Spacer()
+
+                Toggle("Anonymous Voting", isOn: binding)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .tint(GramgramPalette.iMessageBlue)
+                    .disabled(isChannelTarget)
             }
 
             Spacer()
