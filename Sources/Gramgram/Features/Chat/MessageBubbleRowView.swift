@@ -1859,7 +1859,12 @@ public struct MessageBubbleRowView: View, Equatable {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .help("Jump to original message")
+        .help(reply.isStoryReply ? "View replied story" : "Jump to original message")
+        .task(id: reply.thumbnailFileId) {
+            if let fid = reply.thumbnailFileId, fid != 0, thumbURL == nil {
+                store.downloadFile(fileId: fid, priority: 20)
+            }
+        }
     }
 
     // MARK: - Single Message Payload Body (Text, Case 5 Single File, Voice, Poll, Location, Contact, Call)
