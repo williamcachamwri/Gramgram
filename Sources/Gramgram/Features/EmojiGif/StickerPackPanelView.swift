@@ -11,14 +11,18 @@ public struct StickerPackPanelView: View {
     public let onAfterSendSticker: () -> Void
 
     private enum PackSelection: Hashable {
+        case recent
+        case favorites
         case trending
         case pack(Int64)
     }
 
+    @State private var recentStickers: [StickerItem] = []
+    @State private var favoriteStickers: [StickerItem] = []
     @State private var installedSets: [StickerSetSummary] = []
     @State private var trendingSets: [StickerSetSummary] = []
     @State private var emojiMatchedStickers: [StickerItem] = []
-    @State private var selectedPack: PackSelection?
+    @State private var selectedPack: PackSelection? = .recent
     @State private var loupeSticker: StickerItem?
     @State private var isLoading = false
 
@@ -54,13 +58,20 @@ public struct StickerPackPanelView: View {
                         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !trimmed.isEmpty {
                             emojiOrKeywordSearchSection(query: trimmed)
-                        } else if selectedPack == .trending || installedSets.isEmpty {
+                        } else if selectedPack == .recent {
+                            recentAndFavoritesOverviewSection
+                        } else if selectedPack == .favorites {
+                            favoriteStickersSection
+                        } else if selectedPack == .trending || (installedSets.isEmpty && recentStickers.isEmpty && favoriteStickers.isEmpty) {
                             trendingStickersSection
                         } else if case .pack(let setId) = selectedPack,
                                   let pack = installedSets.first(where: { $0.id == setId })
                         {
                             singleStickerSetSection(pack)
                         } else {
+                            if !recentStickers.isEmpty {
+                                recentStickersGridBlock
+                            }
                             ForEach(installedSets) { pack in
                                 singleStickerSetSection(pack)
                             }
@@ -101,11 +112,18 @@ public struct StickerPackPanelView: View {
         }
         .task {
             isLoading = true
+            let loadedRecents = await actions.loadRecentStickers()
+            let loadedFavs = await actions.loadFavoriteStickers()
+            recentStickers = loadedRecents
+            favoriteStickers = loadedFavs
             let loadedInstalled = await actions.loadInstalledStickerSets()
             let loadedTrending = await actions.loadTrendingStickerSets()
             installedSets = loadedInstalled
             trendingSets = loadedTrending
-            if let first = loadedInstalled.first {
+
+            if !loadedRecents.isEmpty || !loadedFavs.isEmpty {
+                selectedPack = .recent
+            } else if let first = loadedInstalled.first {
                 selectedPack = .pack(first.id)
                 await hydrateSetIfNeeded(setId: first.id)
             } else {
