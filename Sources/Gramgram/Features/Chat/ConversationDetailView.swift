@@ -53,6 +53,8 @@ public struct ConversationDetailView: View {
     @State private var composeTapTrigger = 0
     @State private var pinActionTrigger = 0
     @State private var searchDebounceTask: Task<Void, Never>?
+    @State private var isJumpCalendarPresented = false
+    @State private var jumpCalendarDate = Date()
     @FocusState private var isSearchFieldFocused: Bool
     @Namespace private var detailGlassNamespace
 
@@ -453,13 +455,36 @@ public struct ConversationDetailView: View {
                     markRecentIncomingViewed(in: messages)
                 }
             }
-            .onChange(of: store.highlightedMessageId) { _, highlightedId in
-                guard let highlightedId else { return }
-                let targetClusterId = timelineItems.first(where: { $0.contains(messageId: highlightedId) })?.id
-                    ?? highlightedId
-                DispatchQueue.main.async {
-                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                        scrollProxy.scrollTo(targetClusterId, anchor: .center)
+            .onChange(of: store.jumpScrollTrigger) { _, _ in
+                guard let highlightedId = store.highlightedMessageId else { return }
+                let resolveClusterId: () -> Int64 = {
+                    let liveItems = timelineMemo.items
+                    return liveItems.first(where: { $0.contains(messageId: highlightedId) })?.id
+                        ?? timelineItems.first(where: { $0.contains(messageId: highlightedId) })?.id
+                        ?? highlightedId
+                }
+                let initialTargetId = resolveClusterId()
+
+                if store.isJumpTargetFarTeleport || reduceMotion {
+                    // 1:1 C++ `tdesktop` `ListWidget::showAroundPosition` + `AnimatedScroll::Part`:
+                    // Instant zero-animation slice center anchor so `LazyVStack` instantiates `0` offscreen intermediate rows!
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        scrollProxy.scrollTo(initialTargetId, anchor: .center)
+                    }
+                    DispatchQueue.main.async {
+                        var settleTx = Transaction()
+                        settleTx.disablesAnimations = true
+                        withTransaction(settleTx) {
+                            scrollProxy.scrollTo(resolveClusterId(), anchor: .center)
+                        }
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        withAnimation(.easeOut(duration: 0.20)) {
+                            scrollProxy.scrollTo(resolveClusterId(), anchor: .center)
+                        }
                     }
                 }
             }
@@ -556,7 +581,14 @@ public struct ConversationDetailView: View {
                             }
                         },
                         onJumpToMessage: { msgId, targetChatId in
-                            Task { await store.jumpToMessage(msgId, in: targetChatId) }
+                            let originId: Int64? = (targetChatId == dialog.id) ? clusterMessages.first?.id : nil
+                            Task {
+                                await store.jumpToMessage(
+                                    msgId,
+                                    in: targetChatId,
+                                    fromOriginMessageId: originId
+                                )
+                            }
                         },
                         onOpenComments: { channelPost in
                             store.activeCommentsChannelPost = channelPost
@@ -575,15 +607,40 @@ public struct ConversationDetailView: View {
     }
 
     private func bottomAccessoryAndComposerOverlay(for dialog: DialogSummary, messages: [ChatMessage]) -> some View {
+        let hasReplyReturnTarget = !(store.replyReturnStackByChatId[dialog.id]?.isEmpty ?? true)
+        let isViewingHistoricalSlice = store.detachedSliceChatIds.contains(dialog.id)
+        let showUnreadReactionsCorner = store.isInitialHistorySettled
+            && !store.isSelectingMessages
+            && dialog.unreadReactionCount > 0
+        let showUnreadMentionsCorner = store.isInitialHistorySettled
+            && !store.isSelectingMessages
+            && dialog.unreadMentionCount > 0
         let showJumpButton = store.isInitialHistorySettled
             && !store.isSelectingMessages
-            && ((!isNearBottom && messages.count > 8) || (!isNearBottom && dialog.unreadCount > 0))
+            && (hasReplyReturnTarget
+                || isViewingHistoricalSlice
+                || (!isNearBottom && messages.count > 8)
+                || (!isNearBottom && dialog.unreadCount > 0))
 
-        return VStack(alignment: .trailing, spacing: 12) {
-            if showJumpButton {
-                floatingJumpToBottomPill(dialog: dialog)
-                    .padding(.trailing, GramgramSpacing.md)
-                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+        return VStack(alignment: .trailing, spacing: 10) {
+            if showUnreadReactionsCorner || showUnreadMentionsCorner || showJumpButton {
+                VStack(alignment: .trailing, spacing: 8) {
+                    if showUnreadReactionsCorner {
+                        floatingUnreadReactionsCornerPill(dialog: dialog)
+                            .transition(.scale(scale: 0.92).combined(with: .opacity))
+                    }
+
+                    if showUnreadMentionsCorner {
+                        floatingUnreadMentionsCornerPill(dialog: dialog)
+                            .transition(.scale(scale: 0.92).combined(with: .opacity))
+                    }
+
+                    if showJumpButton {
+                        floatingJumpToBottomPill(dialog: dialog, hasReplyReturn: hasReplyReturnTarget)
+                            .transition(.scale(scale: 0.92).combined(with: .opacity))
+                    }
+                }
+                .padding(.trailing, GramgramSpacing.md)
             }
 
             LiquidGlassComposerBar(
@@ -796,7 +853,7 @@ public struct ConversationDetailView: View {
                 }
 
                 if store.isInChatSearchVisible {
-                    floatingInChatSearchBar
+                    floatingInChatSearchBar(for: dialog)
                 }
             }
             .padding(.horizontal, GramgramSpacing.md)
@@ -1097,8 +1154,9 @@ public struct ConversationDetailView: View {
         .glassEffectID("pinned-message-bar", in: detailGlassNamespace)
     }
 
-    private var floatingInChatSearchBar: some View {
+    private func floatingInChatSearchBar(for dialog: DialogSummary) -> some View {
         let matchCount = store.inChatSearchResults.count
+        let totalCount = max(store.inChatSearchTotalCount, matchCount)
         let trimmed = store.inChatSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return HStack(spacing: GramgramSpacing.xs) {
@@ -1116,7 +1174,7 @@ public struct ConversationDetailView: View {
                 .onChange(of: store.inChatSearchQuery) { _, updatedQuery in
                     searchDebounceTask?.cancel()
                     searchDebounceTask = Task {
-                        try? await Task.sleep(for: .milliseconds(260))
+                        try? await Task.sleep(for: .milliseconds(220))
                         guard !Task.isCancelled else { return }
                         await store.performInChatSearch(updatedQuery)
                     }
@@ -1130,7 +1188,7 @@ public struct ConversationDetailView: View {
                 Text(
                     matchCount == 0
                         ? "0 matches"
-                        : "\(store.inChatSearchSelectedIndex + 1) of \(matchCount)"
+                        : "\(store.inChatSearchSelectedIndex + 1) of \(totalCount)"
                 )
                 .font(GramgramTypography.tabularMeta)
                 .contentTransition(.numericText())
@@ -1155,6 +1213,58 @@ public struct ConversationDetailView: View {
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+            }
+
+            Button {
+                isJumpCalendarPresented.toggle()
+            } label: {
+                Image(systemName: "calendar")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(
+                        isJumpCalendarPresented
+                            ? GramgramPalette.iMessageBlue
+                            : GramgramPalette.floatingChromeIcon(for: colorScheme)
+                    )
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .help("Jump to Date")
+            .popover(isPresented: $isJumpCalendarPresented, arrowEdge: .top) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Jump to Date")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    DatePicker(
+                        "Conversation Date",
+                        selection: $jumpCalendarDate,
+                        in: ...Date(),
+                        displayedComponents: [.date]
+                    )
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+
+                    HStack {
+                        Spacer()
+                        Button("Cancel") {
+                            isJumpCalendarPresented = false
+                        }
+                        .controlSize(.small)
+
+                        Button("Jump") {
+                            let targetDate = jumpCalendarDate
+                            isJumpCalendarPresented = false
+                            Task {
+                                await store.jumpToConversationDate(targetDate, in: dialog.id)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(12)
+                .frame(width: 268)
             }
 
             Button("Close Search", systemImage: "xmark.circle.fill") {
@@ -1184,33 +1294,26 @@ public struct ConversationDetailView: View {
         }
     }
 
-    // MARK: - Floating Jump-to-Bottom & Unread Pill (`12pt` Above Composer)
+    // MARK: - 1:1 `tdesktop` `CornerButtons` (`❤️` Reactions, `@` Mentions & `[⌄]` Reply-Return / Jump-to-Bottom)
 
-    private func floatingJumpToBottomPill(dialog: DialogSummary) -> some View {
-        let compactUnread = dialog.formattedUnreadCount
-
-        return Button {
-            explicitBottomTrigger &+= 1
-            isNearBottom = true
-            markRecentIncomingViewed(in: store.activeMessages)
+    private func floatingUnreadReactionsCornerPill(dialog: DialogSummary) -> some View {
+        Button {
+            Task { await store.jumpToNextUnreadReaction(in: dialog.id) }
         } label: {
-            HStack(spacing: GramgramSpacing.xxs) {
-                if dialog.unreadCount > 0 && !compactUnread.isEmpty {
-                    Text(compactUnread)
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .contentTransition(.numericText())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(GramgramPalette.iMessageBlue))
-                }
+            HStack(spacing: 4) {
+                Text("\(dialog.unreadReactionCount)")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 5.5)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(Color.pink))
 
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
-                    .frame(width: 26, height: 26)
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.pink)
+                    .frame(width: 24, height: 24)
             }
-            .padding(.horizontal, dialog.unreadCount > 0 ? GramgramSpacing.xs : 4)
+            .padding(.horizontal, GramgramSpacing.xs)
             .padding(.vertical, 4)
         }
         .buttonStyle(TactilePressButtonStyle())
@@ -1221,11 +1324,87 @@ public struct ConversationDetailView: View {
             reduceTransparency: reduceTransparency,
             highContrast: contrast == .increased
         )
-        .help("Jump to Latest Messages")
+        .help("Jump to Unread Reactions")
+    }
+
+    private func floatingUnreadMentionsCornerPill(dialog: DialogSummary) -> some View {
+        Button {
+            Task { await store.jumpToNextUnreadMention(in: dialog.id) }
+        } label: {
+            HStack(spacing: 4) {
+                Text("\(dialog.unreadMentionCount)")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 5.5)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(GramgramPalette.iMessageBlue))
+
+                Image(systemName: "at")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                    .frame(width: 24, height: 24)
+            }
+            .padding(.horizontal, GramgramSpacing.xs)
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .help("Jump to Unread Mentions")
+    }
+
+    private func floatingJumpToBottomPill(dialog: DialogSummary, hasReplyReturn: Bool = false) -> some View {
+        let compactUnread = dialog.formattedUnreadCount
+
+        return Button {
+            Task {
+                let didReturnOrSnapSlice = await store.handleBottomCornerJumpAction()
+                if !didReturnOrSnapSlice {
+                    explicitBottomTrigger &+= 1
+                    isNearBottom = true
+                    markRecentIncomingViewed(in: store.activeMessages)
+                }
+            }
+        } label: {
+            HStack(spacing: GramgramSpacing.xxs) {
+                if !hasReplyReturn && dialog.unreadCount > 0 && !compactUnread.isEmpty {
+                    Text(compactUnread)
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(GramgramPalette.iMessageBlue))
+                }
+
+                Image(systemName: hasReplyReturn ? "arrow.turn.right.down" : "chevron.down")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                    .frame(width: 26, height: 26)
+            }
+            .padding(.horizontal, (!hasReplyReturn && dialog.unreadCount > 0) ? GramgramSpacing.xs : 4)
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .focusEffectDisabled()
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
+        .help(hasReplyReturn ? "Return to Replied Message" : "Jump to Latest Messages")
         .accessibilityLabel(
-            dialog.unreadCount > 0
-                ? "Jump to bottom, \(dialog.unreadCount) unread messages"
-                : "Jump to bottom"
+            hasReplyReturn
+                ? "Return to previous reply position"
+                : (dialog.unreadCount > 0
+                    ? "Jump to bottom, \(dialog.unreadCount) unread messages"
+                    : "Jump to bottom")
         )
     }
 
