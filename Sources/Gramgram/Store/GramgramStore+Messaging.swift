@@ -1393,7 +1393,12 @@ extension GramgramStore {
                 )
             }
         } else if let replyMsgId, replyMsgId != 0 {
-            if let target = messagesByChatId[replyChatId]?.first(where: { $0.id == replyMsgId }) {
+            let cachedOrBatchTarget: ChatMessage? = if replyChatId == chatId, let bTarget = batchLookup?[replyMsgId] {
+                bTarget
+            } else {
+                messagesByChatId[replyChatId]?.first(where: { $0.id == replyMsgId })
+            }
+            if let target = cachedOrBatchTarget {
                 let thumbId = Self.primaryReplyThumbnailFileId(for: target.content)
                 if let thumbId, thumbId != 0 {
                     downloadFile(fileId: thumbId, priority: 18)
@@ -1402,7 +1407,7 @@ extension GramgramStore {
                     chatId: replyChatId,
                     messageId: replyMsgId,
                     senderName: target.senderName,
-                    excerpt: target.text.isEmpty ? (target.content.sidebarMediaBadge ?? "Message") : target.text,
+                    excerpt: Self.replyExcerptText(for: target),
                     quoteText: replyQuoteText,
                     mediaBadge: target.content.sidebarMediaBadge,
                     thumbnailFileId: thumbId
@@ -3050,7 +3055,7 @@ extension GramgramStore {
                     chatId: targetChatId,
                     messageId: targetMessageId,
                     senderName: target.senderName,
-                    excerpt: target.text.isEmpty ? (target.content.sidebarMediaBadge ?? "Message") : target.text,
+                    excerpt: Self.replyExcerptText(for: target),
                     quoteText: quoteText,
                     mediaBadge: target.content.sidebarMediaBadge,
                     thumbnailFileId: thumbId
@@ -3150,7 +3155,7 @@ extension GramgramStore {
             chatId: message.chatId,
             messageId: message.id,
             senderName: message.senderName,
-            excerpt: message.text.isEmpty ? (message.content.sidebarMediaBadge ?? "Attachment") : message.text,
+            excerpt: Self.replyExcerptText(for: message),
             quoteText: quoteText,
             mediaBadge: message.content.sidebarMediaBadge,
             thumbnailFileId: thumbId
