@@ -1243,11 +1243,17 @@ extension GramgramStore {
                 downloadFile(fileId: thumbId, priority: 20)
             }
             replyPreview = ReplyPreview(
-                chatId: replyChatId,
-                messageId: replyMsgId,
-                senderName: "Quoted Reply",
-                excerpt: replyQuoteText,
-                quoteText: replyQuoteText
+                chatId: posterChatId,
+                messageId: 0,
+                senderName: posterTitle,
+                excerpt: (cachedStory != nil && !(cachedStory?.caption ?? "").isEmpty)
+                    ? "Story · \(cachedStory!.caption)"
+                    : "Story",
+                mediaBadge: "Story",
+                thumbnailFileId: thumbId,
+                isStoryReply: true,
+                storyPosterChatId: posterChatId,
+                storyId: storyId
             )
         }
 
