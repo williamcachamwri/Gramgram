@@ -194,6 +194,35 @@ extension GramgramStore {
         }
     }
 
+    /// Opens the full-window Liquid Glass Story Viewer for `chatId` (hydrating `getChatActiveStories` on demand when tapped from the chat list).
+    public func openStoriesForChat(_ chatId: Int64) async {
+        if storyRings.contains(where: { $0.peerChatId == chatId }) {
+            activeStoryViewerPeerId = chatId
+            return
+        }
+        if let resp = try? await engine.send([
+            "@type": "getChatActiveStories",
+            "chat_id": .int(chatId)
+        ]), resp.typeName == "chatActiveStories" {
+            await hydrateChatActiveStories(resp)
+        }
+        if storyRings.contains(where: { $0.peerChatId == chatId }) {
+            activeStoryViewerPeerId = chatId
+        }
+    }
+
+    private func syncDialogActiveStoryState(chatId: Int64, state: ActiveStoryRingState) {
+        guard var dialog = dialogsById[chatId] else { return }
+        if dialog.activeStoryState != state {
+            dialog.activeStoryState = state
+            dialogsById[chatId] = dialog
+            if selectedChatId == chatId {
+                selectedDialog = dialog
+            }
+            rebuildFilteredDialogs()
+        }
+    }
+
     internal func ingestChatActiveStoriesUpdate(_ activeStoriesJson: TDJSON) {
         guard activeStoriesJson != .null else { return }
         Task { [weak self] in
