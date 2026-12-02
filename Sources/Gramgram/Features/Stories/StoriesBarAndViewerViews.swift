@@ -246,6 +246,14 @@ public struct LiquidGlassStoryViewerOverlay: View {
     @State private var isViewersDrawerOpen: Bool = false
     @State private var isLoadingViewers: Bool = false
     @State private var storyViewers: [StoryViewerInteractionItem] = []
+    @State private var isShareDrawerOpen: Bool = false
+    @State private var shareFilterQuery: String = ""
+    @State private var selectedShareChatIds: Set<Int64> = []
+    @State private var shareCommentText: String = ""
+    @State private var isSendingShare: Bool = false
+
+    private let photoStoryDuration: Double = 5.0
+    private let quickStoryReactionEmojis = ["❤️", "🔥", "😍", "👏", "😂", "😮"]
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
