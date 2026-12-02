@@ -47,12 +47,13 @@ extension GramgramStore {
         // Saved Messages, 1-on-1 Direct Chats, Secret Chats & Bots
         switch dialog.kind {
         case .savedMessages, .direct, .secretChat, .bot, .replies:
-            let canSend = chatBaseCanSendByChatId[chatId] ?? true
+            let isClosedSecret = (dialog.kind == .secretChat && dialog.secretChatState == .closed)
+            let canSend = !isClosedSecret && (chatBaseCanSendByChatId[chatId] ?? true)
             return EffectivePeerPermissions(
                 isMember: true,
                 isCreator: dialog.kind == .savedMessages,
                 isAdminOrCreator: dialog.kind == .savedMessages,
-                hasProtectedContent: protectedContent,
+                hasProtectedContent: protectedContent || dialog.kind == .secretChat,
                 canSendBasicMessages: canSend,
                 canSendPhotos: canSend,
                 canSendVideos: canSend,
@@ -62,7 +63,7 @@ extension GramgramStore {
                 canSendVideoNotes: canSend,
                 canSendPolls: canSend && dialog.kind != .secretChat,
                 canSendOtherMessages: canSend,
-                canPinMessages: dialog.kind != .replies,
+                canPinMessages: dialog.kind != .replies && dialog.kind != .secretChat,
                 canManageTopics: false,
                 canInviteUsers: false,
                 canChangeInfo: dialog.kind == .direct || dialog.kind == .savedMessages,
