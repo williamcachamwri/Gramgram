@@ -272,7 +272,13 @@ extension GramgramStore {
                 "story_id": .int(Int64(sid)),
                 "only_local": false
             ]), storyJson.typeName == "story" {
-                if let parsed = Self.parseStoryJSON(storyJson, fallbackChatId: chatId) {
+                harvestFilesRecursively(from: storyJson)
+                if var parsed = Self.parseStoryJSON(storyJson, fallbackChatId: chatId) {
+                    if infoCloseFriends { parsed.isForCloseFriends = true }
+                    if infoIsLive { parsed.isLive = true }
+                    if let tid = parsed.thumbnailFileId ?? parsed.photoFileId {
+                        downloadFile(fileId: tid, priority: 12)
+                    }
                     loadedStories.append(parsed)
                 }
             }
