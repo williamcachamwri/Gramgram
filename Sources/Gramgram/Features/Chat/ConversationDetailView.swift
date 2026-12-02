@@ -323,6 +323,18 @@ public struct ConversationDetailView: View {
                 activeContextOverlayTarget = nil
                 rightClickRegistry.isOverlayCurrentlyPresented = false
                 rightClickRegistry.clearAll()
+                if !reduceMotion {
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        stageEntranceOpacity = 0.88
+                        stageEntranceOffsetY = 5
+                    }
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        stageEntranceOpacity = 1.0
+                        stageEntranceOffsetY = 0
+                    }
+                }
             }
             .onChange(of: store.selectedForumTopicId) { _, _ in
                 activeContextOverlayTarget = nil
@@ -357,6 +369,8 @@ public struct ConversationDetailView: View {
                 )
             }
             .id(scrollIdentity)
+            .opacity(stageEntranceOpacity)
+            .offset(y: stageEntranceOffsetY)
 
             attachScrollLifecycleObservers(
                 to: baseScroll,
