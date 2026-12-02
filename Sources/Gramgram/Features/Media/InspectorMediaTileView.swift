@@ -143,13 +143,14 @@ public struct InspectorMediaTileView: View {
             Color.clear
                 .aspectRatio(tileAspectRatio, contentMode: .fit)
 
-                        badgeOverlay
-                    }
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            tileVisualLayer
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                .clipped()
+
+            badgeOverlay
+        }
+        .aspectRatio(tileAspectRatio, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay {
                 if isHovered {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -192,7 +193,7 @@ public struct InspectorMediaTileView: View {
     }
 
     @ViewBuilder
-    private func tileVisualLayer(size: CGSize) -> some View {
+    private var tileVisualLayer: some View {
         let _ = decodeTick
         if kind == .animation && autoPlayGif {
             var gifView = NativeLoopingGifView(
@@ -208,21 +209,15 @@ public struct InspectorMediaTileView: View {
                 gifView.secondarySlot = secondarySlot
             }()
             gifView
-                .frame(width: size.width, height: size.height)
-                .clipped()
         } else if let warm = MinithumbnailImageDecoder.cachedImage(at: bestStaticURL, maxPixelSize: 240) {
             Image(nsImage: warm)
                 .resizable()
                 .scaledToFill()
-                .frame(width: size.width, height: size.height)
-                .clipped()
         } else if let mini = MinithumbnailImageDecoder.cachedDataImage(minithumbnailData, cacheKey: "insp-mini-\(itemID)") {
             Image(nsImage: mini)
                 .resizable()
                 .scaledToFill()
-                .frame(width: size.width, height: size.height)
                 .blur(radius: 8)
-                .clipped()
         } else {
             GramgramPalette.controlBackground
                 .overlay {
