@@ -62,6 +62,9 @@ public struct ActiveCallOverlayView: View {
     @State private var locallyDismissedCallIds: Set<Int32> = []
     @State private var isEncryptionPopoverPresented: Bool = false
     @State private var isMorePopoverPresented: Bool = false
+    @State private var isAddParticipantsPresented: Bool = false
+    @State private var participantSearchQuery: String = ""
+    @State private var selectedInviteUserIds: Set<Int64> = []
     @State private var isSpeakerOutputEnabled: Bool = true
     @State private var muteBounceTrigger: Int = 0
     @State private var videoBounceTrigger: Int = 0
@@ -116,6 +119,9 @@ public struct ActiveCallOverlayView: View {
         return GlassEffectContainer(spacing: GramgramSpacing.sm) {
             VStack(spacing: GramgramSpacing.md) {
                 topCallerAndWaveformRow(for: call)
+                    .popover(isPresented: $isEncryptionPopoverPresented, arrowEdge: .bottom) {
+                        encryptionKeyPopover(for: call)
+                    }
                     .background {
                         if hostedInFloatingPanel {
                             CallHeaderWindowDragRegion()
