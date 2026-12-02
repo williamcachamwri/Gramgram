@@ -468,9 +468,10 @@ public enum TDLibMapper {
             let lon = loc["longitude"].doubleValue ?? 0
             let acc = loc["horizontal_accuracy"].doubleValue ?? 0
             let live = content["live_period"].int32Value ?? 0
+            let expiresIn = content["expires_in"].int32Value ?? 0
             let summary = live > 0 ? "Live Location" : String(format: "%.5f, %.5f", lat, lon)
             return (
-                .location(latitude: lat, longitude: lon, horizontalAccuracy: acc, livePeriod: live),
+                .location(latitude: lat, longitude: lon, horizontalAccuracy: acc, livePeriod: live, expiresIn: expiresIn),
                 FormattedTextContent(text: summary)
             )
 
@@ -862,7 +863,9 @@ public enum TDLibMapper {
             isQuiz: isQuiz,
             correctOptionIndex: correctIdx,
             explanation: (explanation?.text.isEmpty == false) ? explanation : nil,
-            isClosed: json["is_closed"].boolValue ?? false
+            isClosed: json["is_closed"].boolValue ?? false,
+            openPeriodSeconds: json["open_period"].int32Value ?? 0,
+            closeDateUnix: json["close_date"].int64Value ?? 0
         )
     }
 
