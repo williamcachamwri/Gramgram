@@ -102,7 +102,7 @@ public struct PollAttachmentView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // 1. Clean typographic Question + Calm Subtitle (`history_view_poll.cpp`)
+            // 1. Clean typographic Question + Calm Subtitle + Live Poll Timer (`history_view_poll.cpp`)
             VStack(alignment: .leading, spacing: 2) {
                 FormattedTextView(
                     content: poll.question,
@@ -112,9 +112,43 @@ public struct PollAttachmentView: View {
                     lineSpacing: 2
                 )
 
-                Text(calmSubtitle)
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundStyle(secondaryFg)
+                HStack(spacing: 6) {
+                    Text(calmSubtitle)
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(secondaryFg)
+
+                    Spacer(minLength: 4)
+
+                    if !poll.isClosed && poll.closeDateUnix > 0 {
+                        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                            let closeDate = Date(timeIntervalSince1970: TimeInterval(poll.closeDateUnix))
+                            let remaining = max(0, Int(ceil(closeDate.timeIntervalSince(context.date))))
+                            if remaining > 0 {
+                                let total = Double(max(Int(poll.openPeriodSeconds), remaining, 1))
+                                let progress = min(max(Double(remaining) / total, 0.0), 1.0)
+                                HStack(spacing: 4) {
+                                    Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
+                                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                        .contentTransition(.numericText(countsDown: true))
+                                        .foregroundStyle(secondaryFg)
+
+                                    ZStack {
+                                        Circle()
+                                            .stroke(secondaryFg.opacity(0.28), lineWidth: 1.5)
+                                        Circle()
+                                            .trim(from: 0, to: progress)
+                                            .stroke(
+                                                isOutgoing ? Color.white : accentBlue,
+                                                style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
+                                            )
+                                            .rotationEffect(.degrees(-90))
+                                    }
+                                    .frame(width: 11, height: 11)
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // 2. Options List (Clean Apple Rows Pre-Vote -> Sleek 4pt Bar Results Post-Vote)
