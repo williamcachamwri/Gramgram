@@ -138,9 +138,6 @@ public struct LiquidGlassComposerBar: View {
             if dialog.kind == .channel {
                 return "Broadcast"
             }
-            if dialog.slowModeDelaySeconds > 0 && !store.effectivePermissions(for: dialog.id).isExemptFromSlowMode {
-                return "Message · Slow mode (\(Self.formatSlowModeDurationLabel(dialog.slowModeDelaySeconds)))"
-            }
         }
         return "Message"
     }
@@ -281,15 +278,6 @@ public struct LiquidGlassComposerBar: View {
 
         if armedDeliveryOption != .standard || store.composerSendWithSpoiler {
             armedSendModifiersStrip
-        }
-
-        if let dialog = store.selectedDialog,
-           let expiresAt = store.activeSlowModeExpiresAt(for: dialog.id),
-           store.editingMessageId == nil
-        {
-            slowModeModernCountdownBanner(dialog: dialog, expiresAt: expiresAt)
-                .glassEffectID("composer-slowmode-banner", in: composerGlassNamespace)
-                .glassEffectTransition(.matchedGeometry)
         }
 
         if store.editingMessageId != nil || store.activeReplyTarget != nil {
@@ -2556,90 +2544,7 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
-    // MARK: - P0.2 `⌘V` Clipboard Screenshot / Image / File Paste & P1.7 Replace Media + Slow Mode Helpers
-
-    private static func formatSlowModeDurationLabel(_ seconds: Int) -> String {
-        if seconds < 60 { return "\(seconds)s" }
-        if seconds < 3600 { return "\(seconds / 60)m" }
-        return "\(seconds / 3600)h"
-    }
-
-    private static func formatCountdownClock(_ remainingSeconds: Int) -> String {
-        let clamped = max(0, remainingSeconds)
-        let mins = clamped / 60
-        let secs = clamped % 60
-        return String(format: "%d:%02d", mins, secs)
-    }
-
-    @ViewBuilder
-    private func slowModeModernCountdownBanner(dialog: DialogSummary, expiresAt: Date) -> some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            let remRaw = expiresAt.timeIntervalSince(context.date)
-            if remRaw > 0.05 {
-                let total = Double(max(1, dialog.slowModeDelaySeconds))
-                let fraction = max(0.0, min(1.0, remRaw / total))
-                let remSeconds = max(1, Int(ceil(remRaw)))
-
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 2.2)
-                            .frame(width: 20, height: 20)
-
-                        Circle()
-                            .trim(from: 0, to: fraction)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [GramgramPalette.iMessageBlue, Color(red: 0.22, green: 0.80, blue: 0.98)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .frame(width: 20, height: 20)
-                            .animation(.linear(duration: 0.25), value: fraction)
-
-                        Image(systemName: "timer")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(GramgramPalette.iMessageBlue)
-                    }
-
-                    Text("Slow Mode active")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(GramgramPalette.primaryLabel)
-
-                    Spacer(minLength: 4)
-
-                    Text(Self.formatCountdownClock(remSeconds))
-                        .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
-                        .contentTransition(.numericText(countsDown: true))
-                        .animation(.spring(duration: 0.24, bounce: 0.0), value: remSeconds)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8.5)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [GramgramPalette.iMessageBlue, Color(red: 0.16, green: 0.66, blue: 0.98)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                        )
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6.5)
-                .adaptiveFunctionalGlass(
-                    in: Capsule(),
-                    interactive: false,
-                    reduceTransparency: reduceTransparency,
-                    highContrast: contrast == .increased
-                )
-            }
-        }
-    }
+    // MARK: - P0.2 `⌘V` Clipboard Screenshot / Image / File Paste & P1.7 Replace Media
 
     private func pickReplacementMediaForEditing(chatId: Int64, messageId: Int64) {
         let panel = NSOpenPanel()
@@ -2802,6 +2707,8 @@ public struct LiquidGlassComposerBar: View {
 }
 
 /// Sleek inline circular Slow Mode countdown button rendered inside the composer capsule (`1:1 tdesktop` + Tahoe Liquid Glass).
+/// Minimalist `tdesktop` `SendButton::paintSlowmode` (`send_button.cpp:401`) + Apple HIG tabular countdown
+/// replacing the send button during Slow Mode cooldown (`4:52` / `0:09` — zero neon gradients, zero duplicate banners).
 private struct SlowModeInlineCountdownRingView: View {
     let expiresAt: Date
     let totalDelaySeconds: Int
@@ -2810,54 +2717,48 @@ private struct SlowModeInlineCountdownRingView: View {
     let onExpired: () -> Void
 
     @State private var shakePhase: CGFloat = 0
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static func formatClock(_ seconds: Int) -> String {
+        let clamped = max(0, seconds)
+        let mins = clamped / 60
+        let secs = clamped % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
             let remRaw = expiresAt.timeIntervalSince(context.date)
             let remSec = max(0, Int(ceil(remRaw)))
-            let progress = max(0.0, min(1.0, remRaw / Double(max(1, totalDelaySeconds))))
 
             Button(action: onTapLocked) {
-                ZStack {
-                    Circle()
-                        .fill(GramgramPalette.iMessageBlue.opacity(0.14))
-                        .frame(width: 26, height: 26)
-
-                    Circle()
-                        .stroke(GramgramPalette.iMessageBlue.opacity(0.22), lineWidth: 2.2)
-                        .frame(width: 24, height: 24)
-
-                    Circle()
-                        .trim(from: 0, to: progress)
-                        .stroke(
-                            GramgramPalette.iMessageBlue,
-                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 24, height: 24)
-                        .animation(.linear(duration: 0.25), value: progress)
-
-                    Text(remSec >= 60 ? "\(remSec / 60)m" : "\(remSec)")
-                        .font(.system(size: 9.5, weight: .bold, design: .rounded).monospacedDigit())
-                        .contentTransition(.numericText(countsDown: true))
-                        .foregroundStyle(GramgramPalette.iMessageBlue)
-                }
-                .offset(x: shakePhase)
+                Text(Self.formatClock(remSec))
+                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(.spring(duration: 0.22, bounce: 0.0), value: remSec)
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .padding(.horizontal, 7.5)
+                    .frame(height: 23)
+                    .background(
+                        Capsule()
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.05))
+                    )
+                    .offset(x: shakePhase)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
-            .help("Slow Mode: wait \(remSec)s before sending your next message")
+            .help("Slow mode — next message available in \(Self.formatClock(remSec))")
             .onChange(of: remSec) { _, nextVal in
                 if nextVal <= 0 {
                     onExpired()
                 }
             }
             .onChange(of: shakeTrigger) { _, _ in
-                withAnimation(.spring(duration: 0.12, bounce: 0.6)) {
-                    shakePhase = -4
+                withAnimation(.spring(duration: 0.10, bounce: 0.55)) {
+                    shakePhase = -3.5
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                    withAnimation(.spring(duration: 0.22, bounce: 0.4)) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                    withAnimation(.spring(duration: 0.20, bounce: 0.35)) {
                         shakePhase = 0
                     }
                 }
