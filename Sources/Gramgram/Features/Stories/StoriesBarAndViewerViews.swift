@@ -899,6 +899,35 @@ public struct LiquidGlassStoryViewerOverlay: View {
         }
     }
 
+    private func resetTimerForStory(_ story: TelegramStoryItem) {
+        storyProgress = 0
+        isPausedByUser = false
+        storyRemainingSeconds = story.isVideo
+            ? (story.videoDurationSeconds > 0 ? story.videoDurationSeconds : 15.0)
+            : photoStoryDuration
+    }
+
+    private func triggerDoubleTapHeartBurst(ring: StoryPeerRingSummary, story: TelegramStoryItem) {
+        heartPopTrigger &+= 1
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.64)) {
+            showDoubleTapHeartBurst = true
+        }
+        Task {
+            await store.toggleStoryLike(
+                posterChatId: ring.peerChatId,
+                storyId: story.id,
+                emoji: "❤️",
+                forceSet: true
+            )
+            try? await Task.sleep(for: .milliseconds(720))
+            await MainActor.run {
+                withAnimation(.easeOut(duration: 0.22)) {
+                    showDoubleTapHeartBurst = false
+                }
+            }
+        }
+    }
+
     private func syncInitialUnreadIndex() {
         guard let ring = activeRing else { return }
         if let firstUnread = ring.stories.firstIndex(where: { $0.id > ring.maxReadStoryId }) {
