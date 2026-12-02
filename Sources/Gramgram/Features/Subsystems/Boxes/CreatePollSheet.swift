@@ -49,6 +49,7 @@ public struct CreatePollSheet: View {
     ]
     @State private var pollKind: PollKind = .singleChoice
     @State private var isAnonymous: Bool = true
+    @State private var openPeriodSeconds: Int = 0
     @State private var correctOptionID: UUID?
     @State private var quizExplanation: String = ""
     @State private var isSending: Bool = false
@@ -438,6 +439,15 @@ public struct CreatePollSheet: View {
             get: { isChannelTarget ? true : isAnonymous },
             set: { isAnonymous = $0 }
         )
+        let timerLabel: String = switch openPeriodSeconds {
+        case 0: "Off"
+        case 15: "15 Seconds"
+        case 30: "30 Seconds"
+        case 60: "1 Minute"
+        case 300: "5 Minutes"
+        case 600: "10 Minutes"
+        default: "\(openPeriodSeconds)s"
+        }
 
         return HStack(spacing: GramgramSpacing.sm) {
             VStack(alignment: .leading, spacing: 1.5) {
