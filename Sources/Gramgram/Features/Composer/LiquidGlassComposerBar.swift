@@ -771,10 +771,57 @@ public struct LiquidGlassComposerBar: View {
                     Label("Copy Image", systemImage: "photo.on.rectangle")
                         .font(.system(size: 12.5, weight: .medium))
                 }
-                store.endSelectingMessages()
-            } label: {
-                Label("Copy", systemImage: "doc.on.doc")
-                    .font(.system(size: 12.5, weight: .medium))
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .focusEffectDisabled()
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
+
+            if !downloadableMessages.isEmpty {
+                Button {
+                    let batch = downloadableMessages
+                    store.endSelectingMessages()
+                    Task { await store.downloadSelectedMessageFiles(batch) }
+                } label: {
+                    Label("Download", systemImage: "arrow.down.circle")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .focusEffectDisabled()
+                .help("Download all selected files")
+
+                Button {
+                    let batch = downloadableMessages
+                    store.endSelectingMessages()
+                    Task { await store.saveSelectedMessagesToDownloads(batch) }
+                } label: {
+                    Label("Save", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .focusEffectDisabled()
+                .help("Save selected photos and files to Downloads")
+            }
+
+            if selectedMessages.contains(where: { !$0.text.isEmpty }) {
+                Button {
+                    let combinedText = selectedMessages
+                        .map(\.text)
+                        .filter { !$0.isEmpty }
+                        .joined(separator: "\n\n")
+                    if !combinedText.isEmpty {
+                        store.copyToPasteboard(combinedText)
+                    }
+                    store.endSelectingMessages()
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .focusEffectDisabled()
             }
             .buttonStyle(.glass)
             .controlSize(.small)
