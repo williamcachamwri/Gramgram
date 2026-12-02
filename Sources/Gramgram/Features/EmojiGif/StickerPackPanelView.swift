@@ -631,6 +631,15 @@ private struct AsyncStickerGridCellView: View {
         }
         .contextMenu {
             Button("Send Sticker", systemImage: "paperplane", action: onSend)
+            Button(
+                isFavorite ? "Remove from Favorites" : "Add to Favorites",
+                systemImage: isFavorite ? "star.slash" : "star",
+                action: onToggleFavorite
+            )
+            if let onRemoveFromRecent {
+                Button("Remove from Recent", systemImage: "clock.badge.xmark", role: .destructive, action: onRemoveFromRecent)
+            }
+            Divider()
             Button("Enlarge Preview", systemImage: "arrow.up.left.and.arrow.down.right", action: onShowLoupe)
             if sticker.setId != 0 {
                 Button("View Full Pack…", systemImage: "sparkles.rectangle.stack", action: onOpenPack)
