@@ -600,34 +600,20 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             // Case 3: Stationary right at the very bottom (`<= 32pt`): keep flush above composer when previews/banners expand
             if !isUserLiveScrolling && now >= allowMidChatJumpUntil && isNearBottomReported && lockedDistFromBottom <= 32 {
                 let g = computeGeometry(sv: sv, doc: doc)
-                if lockedDistFromBottom <= 140 {
-                    // Near bottom: stay anchored to bottom so expanding media/previews don't clip below composer
-                    let restoredY = originYForDistFromBottom(
-                        lockedDistFromBottom,
-                        sv: sv,
-                        doc: doc,
-                        maxBottomOriginY: g.maxBottomOriginY
-                    )
-                    applyImmediateBoundsOriginY(restoredY, in: sv, doc: doc, updateLockedDist: false)
-                    return true
-                } else if g.distFromTop < 900 {
-                    // Upper history region: offscreen/upper LazyVStack row realized above viewport -> shift by `+deltaH`!
-                    let targetY = doc.isFlipped ? max(-sv.contentInsets.top, currentY + deltaH) : currentY
-                    applyImmediateBoundsOriginY(targetY, in: sv, doc: doc, updateLockedDist: true)
-                    return true
-                } else {
-                    // Mid-chat stationary: preserve exact `lockedOriginY` so messages on screen never budge!
-                    lastObservedDocHeight = newDocHeight
-                    if abs(currentY - lockedOriginY) > 1.5 {
-                        applyImmediateBoundsOriginY(lockedOriginY, in: sv, doc: doc, updateLockedDist: true)
-                    } else {
-                        lockedDistFromBottom = g.distFromBottom
-                    }
-                    return true
-                }
+                let restoredY = originYForDistFromBottom(
+                    lockedDistFromBottom,
+                    sv: sv,
+                    doc: doc,
+                    maxBottomOriginY: g.maxBottomOriginY
+                )
+                applyImmediateBoundsOriginY(restoredY, in: sv, doc: doc, updateLockedDist: false)
+                syncNearBottomHysteresis(distFromBottom: 0)
+                return true
             }
 
             lastObservedDocHeight = newDocHeight
+            let g = computeGeometry(sv: sv, doc: doc)
+            syncNearBottomHysteresis(distFromBottom: g.distFromBottom)
             return false
         }
 
