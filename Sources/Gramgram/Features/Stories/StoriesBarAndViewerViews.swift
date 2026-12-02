@@ -1311,6 +1311,50 @@ public struct LiquidGlassStoryViewerOverlay: View {
 
 private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
     let url: URL
+    let isPaused: Bool
+    let isMuted: Bool
+    let fallbackDuration: Double
+    let onProgress: @MainActor (Double, Double) -> Void
+    let onEnded: @MainActor () -> Void
+
+    @MainActor
+    final class Coordinator {
+        var currentURL: URL?
+        var player: AVPlayer?
+        var timeObserver: Any?
+        var endObserver: NSObjectProtocol?
+        var onProgress: @MainActor (Double, Double) -> Void
+        var onEnded: @MainActor () -> Void
+        var fallbackDuration: Double
+
+        init(
+            fallbackDuration: Double,
+            onProgress: @escaping @MainActor (Double, Double) -> Void,
+            onEnded: @escaping @MainActor () -> Void
+        ) {
+            self.fallbackDuration = fallbackDuration
+            self.onProgress = onProgress
+            self.onEnded = onEnded
+        }
+
+        func teardown() {
+            if let timeObserver, let player {
+                player.removeTimeObserver(timeObserver)
+            }
+            timeObserver = nil
+            if let endObserver {
+                NotificationCenter.default.removeObserver(endObserver)
+            }
+            endObserver = nil
+            player?.pause()
+            player = nil
+        }
+
+        func configure(view: AVPlayerView, url: URL, isPaused: Bool, isMuted: Bool) {
+            if currentURL != url {
+                teardown()
+                currentURL = url
+                let item = AVPlayerItem(url: url)
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
