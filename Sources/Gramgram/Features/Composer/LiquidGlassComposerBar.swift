@@ -1112,10 +1112,16 @@ public struct LiquidGlassComposerBar: View {
                 .help("Replace photo, video, or file in this message")
             }
 
-            Button("Cancel", systemImage: "xmark.circle.fill") {
+            Button {
                 withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
                     store.cancelTransientInteraction()
                 }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
             .labelStyle(.iconOnly)
             .font(.system(size: 13))
