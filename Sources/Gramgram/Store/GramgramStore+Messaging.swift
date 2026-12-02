@@ -4344,4 +4344,81 @@ extension GramgramStore {
     }
 
     /// Copies a single selected photo message directly onto the macOS system pasteboard (`NSImage` + PNG data).
+    public func copySingleSelectedPhoto(_ message: ChatMessage) async {
+        guard let info = Self.primaryDownloadableFileInfo(for: message), info.isPhoto else { return }
+        let resolvedPhotoURL: URL?
+        if let cached = localFileURLs[info.fileId] {
+            resolvedPhotoURL = cached
+        } else {
+            resolvedPhotoURL = await downloadFileAsync(fileId: info.fileId, priority: 32)
+        }
+        guard let srcURL = resolvedPhotoURL,
+              let img = NSImage(contentsOf: srcURL)
+        else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.writeObjects([img])
+        if let tiff = img.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:])
+        {
+            pb.setData(png, forType: .png)
+        }
+        presentToast("Photo Copied", kind: .copied)
+    }
+
+    // MARK: - `tdesktop` Greeting Stickers (`getGreetingStickers`) & Pinned Messages List (`searchMessagesFilterPinned`)
+
+    public func loadGreetingStickersIfNeeded() async {
+        guard authState.isReady, greetingStickers.isEmpty else { return }
+        guard let resp = try? await engine.send(["@type": "getGreetingStickers"]) else { return }
+        harvestFilesRecursively(from: resp)
+        let parsed = (resp["stickers"].arrayValue ?? []).compactMap { TDLibMapper.parseSticker($0) }
+        guard !parsed.isEmpty else { return }
+        greetingStickers = parsed
+        for item in parsed.prefix(6) {
+            downloadFile(fileId: item.fileId, priority: 26)
+            if let tid = item.thumbnailFileId {
+                downloadFile(fileId: tid, priority: 20)
+            }
+        }
+    }
+
+    /// Fetches all pinned messages in `chatId` (`searchMessagesFilterPinned`) for `PinnedMessagesListSheetView`.
+    public func fetchAllPinnedMessages(in chatId: Int64) async -> [ChatMessage] {
+        guard let resp = try? await engine.send([
+            "@type": "searchChatMessages",
+            "chat_id": .int(chatId),
+            "topic_id": .null,
+            "query": "",
+            "sender_id": .null,
+            "from_message_id": 0,
+            "offset": 0,
+            "limit": 100,
+            "filter": ["@type": "searchMessagesFilterPinned"]
+        ]) else {
+            return pinnedMessagesInActiveDialog
+        }
+        harvestFilesRecursively(from: resp)
+        let items = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        return items.sorted { $0.id > $1.id }
+    }
+
+    /// Unpins every pinned message in `chatId` (`unpinAllChatMessages`).
+    public func unpinAllMessages(in chatId: Int64) async {
+        do {
+            _ = try await engine.send([
+                "@type": "unpinAllChatMessages",
+                "chat_id": .int(chatId)
+            ])
+            if var list = messagesByChatId[chatId] {
+                for i in list.indices { list[i].isPinned = false }
+                messagesByChatId[chatId] = list
+                if selectedChatId == chatId { syncActiveChatDerivedMessages() }
+            }
+            presentToast("Unpinned all messages", kind: .info)
+        } catch {
+            presentToast(error.message, kind: .error)
+        }
+    }
 }
