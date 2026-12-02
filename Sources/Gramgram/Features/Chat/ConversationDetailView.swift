@@ -153,6 +153,17 @@ public struct ConversationDetailView: View {
                 isDropTargeted = targeted
             }
         }
+        .onCopyCommand {
+            guard store.isSelectingMessages,
+                  let cid = store.selectedChatId,
+                  !store.effectivePermissions(for: cid).hasProtectedContent
+            else { return [] }
+            let selected = store.activeMessages.filter { store.selectedMessageIds.contains($0.id) }
+            let joined = selected.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            guard !joined.isEmpty else { return [] }
+            store.presentToast("Copied \(selected.count) message\(selected.count == 1 ? "" : "s")", kind: .copied)
+            return [NSItemProvider(object: joined as NSString)]
+        }
     }
 
     // MARK: - Active 120fps Conversation Timeline (Sibling `ZStack` Overlays, `sv.contentInsets == 0`)
