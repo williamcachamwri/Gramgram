@@ -823,10 +823,6 @@ public struct LiquidGlassComposerBar: View {
                 .controlSize(.small)
                 .focusEffectDisabled()
             }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-            .focusEffectDisabled()
-            .disabled(selectedMessages.allSatisfy { $0.text.isEmpty })
 
             Button {
                 let toForward = selectedMessages
@@ -1800,20 +1796,28 @@ public struct LiquidGlassComposerBar: View {
                 .controlSize(.small)
                 .font(.system(size: 12))
 
-            Button {
-                let coord = parsedPinCoordinate
-                let venue = locationVenueTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                let addr = locationVenueAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-                let chatId = store.selectedChatId
-                isPlusPopoverPresented = false
-                Task {
-                    await store.sendLocationMessage(
-                        latitude: coord.latitude,
-                        longitude: coord.longitude,
-                        venueTitle: venue.isEmpty ? nil : venue,
-                        venueAddress: addr.isEmpty ? nil : addr,
-                        chatId: chatId
-                    )
+            HStack(spacing: 6) {
+                Button {
+                    let coord = parsedPinCoordinate
+                    let venue = locationVenueTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let addr = locationVenueAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let chatId = store.selectedChatId
+                    let silent = (armedDeliveryOption == .silent)
+                    isPlusPopoverPresented = false
+                    Task {
+                        await store.sendLocationMessage(
+                            latitude: coord.latitude,
+                            longitude: coord.longitude,
+                            venueTitle: venue.isEmpty ? nil : venue,
+                            venueAddress: addr.isEmpty ? nil : addr,
+                            disableNotification: silent,
+                            chatId: chatId
+                        )
+                    }
+                } label: {
+                    Text("Send Pin")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .frame(maxWidth: .infinity)
                 }
             } label: {
                 Text("Send Location")
