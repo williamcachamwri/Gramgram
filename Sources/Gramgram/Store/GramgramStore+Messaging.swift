@@ -2907,6 +2907,50 @@ extension GramgramStore {
             } else {
                 resolvedMsg = nil
             }
+
+            guard var list = self.messagesByChatId[chatId],
+                  let idx = list.firstIndex(where: { $0.id == messageId })
+            else { return }
+
+            if let target = resolvedMsg {
+                let thumbId = Self.primaryReplyThumbnailFileId(for: target.content)
+                if let thumbId, thumbId != 0 {
+                    self.downloadFile(fileId: thumbId, priority: 20)
+                }
+                list[idx].replyPreview = ReplyPreview(
+                    chatId: targetChatId,
+                    messageId: targetMessageId,
+                    senderName: target.senderName,
+                    excerpt: target.text.isEmpty ? (target.content.sidebarMediaBadge ?? "Message") : target.text,
+                    quoteText: quoteText,
+                    mediaBadge: target.content.sidebarMediaBadge,
+                    thumbnailFileId: thumbId
+                )
+            } else {
+                list[idx].replyPreview = ReplyPreview(
+                    chatId: targetChatId,
+                    messageId: targetMessageId,
+                    senderName: "Deleted Message",
+                    excerpt: quoteText ?? "Original message is unavailable",
+                    quoteText: quoteText
+                )
+            }
+            self.messagesByChatId[chatId] = list
+            if self.selectedChatId == chatId {
+                self.syncActiveChatDerivedMessages()
+            }
+        }
+    }
+
+    internal func scheduleStoryReplyHydration(
+        inChatId chatId: Int64,
+        messageId: Int64,
+        posterChatId: Int64,
+        storyId: Int32
+    ) {
+        let dedupeKey = "story:\(chatId):\(messageId):\(posterChatId):\(storyId)"
+        guard !inFlightReplyHydrations.contains(dedupeKey) else { return }
+        inFlightReplyHydrations.insert(dedupeKey)
     /// Begins replying to `message` inside the composer (optionally quoting a selected text substring via TDLib `inputTextQuote`).
     public func beginReply(to message: ChatMessage, quoteText: String? = nil) {
         editingMessageId = nil
