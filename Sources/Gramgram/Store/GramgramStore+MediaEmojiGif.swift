@@ -613,6 +613,30 @@ extension GramgramStore {
             showTransientStatus("Added to favorite stickers")
         }
     }
+
+    /// Removes a single sticker from Recently Used (`removeRecentSticker`).
+    public func removeRecentStickerItem(_ sticker: StickerItem) async {
+        recentStickers.removeAll { $0.fileId == sticker.fileId }
+        let inputSpec: TDJSON = if let remoteId = fileStates[sticker.fileId]?.remoteId, !remoteId.isEmpty {
+            ["@type": "inputFileRemote", "id": .string(remoteId)]
+        } else {
+            ["@type": "inputFileId", "id": .int(Int64(sticker.fileId))]
+        }
+        _ = try? await engine.send([
+            "@type": "removeRecentSticker",
+            "is_attached": false,
+            "sticker": inputSpec
+        ])
+    }
+
+    /// Clears all Recently Used stickers (`clearRecentStickers`).
+    public func clearRecentStickersList() async {
+        recentStickers.removeAll()
+        _ = try? await engine.send([
+            "@type": "clearRecentStickers",
+            "is_attached": false
+        ])
+        showTransientStatus("Cleared recent stickers")
     }
 
     /// Loads trending sticker sets (`getTrendingStickerSets`).
