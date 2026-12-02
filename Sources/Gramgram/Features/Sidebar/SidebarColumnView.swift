@@ -597,6 +597,7 @@ public struct SidebarColumnView: View {
                 ForEach(Array(activeDialogs.enumerated()), id: \.element.id) { index, dialog in
                     let nextIsSelected = (index + 1 < activeDialogs.count) && (activeDialogs[index + 1].id == selectedID)
                     let showsSeparator = (index + 1 < activeDialogs.count) && !nextIsSelected
+                    let isRowPinned = dialog.isPinned(in: store.selectedChatList)
 
                     EquatableView(
                         content: makeDialogRow(
@@ -605,6 +606,23 @@ public struct SidebarColumnView: View {
                             showsBottomSeparator: showsSeparator
                         )
                     )
+                    .draggable(isRowPinned ? "pinned-chat:\(dialog.id)" : "")
+                    .dropDestination(for: String.self) { items, _ in
+                        guard isRowPinned,
+                              let first = items.first,
+                              first.hasPrefix("pinned-chat:"),
+                              let draggedId = Int64(first.dropFirst("pinned-chat:".count)),
+                              draggedId != dialog.id
+                        else { return false }
+                        Task {
+                            await store.reorderPinnedDialogs(
+                                dragging: draggedId,
+                                onto: dialog.id,
+                                in: store.selectedChatList
+                            )
+                        }
+                        return true
+                    }
                     .onAppear {
                         triggerTailPaginationIfNeeded(index: index, totalCount: activeDialogs.count, dialogId: dialog.id)
                     }
