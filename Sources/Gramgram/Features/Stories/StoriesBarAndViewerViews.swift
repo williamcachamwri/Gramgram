@@ -280,6 +280,22 @@ public struct LiquidGlassStoryViewerOverlay: View {
         return ring.stories[safeIdx]
     }
 
+    private var isEffectivePaused: Bool {
+        isPausedByUser
+            || isPressHoldingCanvas
+            || isReplyFieldFocused
+            || !replyText.isEmpty
+            || isViewersDrawerOpen
+            || isShareDrawerOpen
+    }
+
+    private var formattedRemainingCountdown: String {
+        let totalSecs = max(0, Int(ceil(storyRemainingSeconds)))
+        let mins = totalSecs / 60
+        let secs = totalSecs % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
+
     public var body: some View {
         ZStack {
             Color.black.opacity(0.82)
