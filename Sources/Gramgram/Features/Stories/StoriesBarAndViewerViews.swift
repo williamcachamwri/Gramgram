@@ -85,10 +85,15 @@ public struct SidebarStoryRingsStripView: View {
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(GramgramPalette.secondaryLabel)
                     .lineLimit(1)
-                    .frame(width: 52)
+                    .frame(width: 54)
             }
         }
         .buttonStyle(TactilePressButtonStyle())
+        .task(id: me?.avatarFileId) {
+            if let fid = me?.avatarFileId, myAvatarURL == nil {
+                store.downloadFile(fileId: fid, priority: 14)
+            }
+        }
         .help("Post a New Story")
     }
 
