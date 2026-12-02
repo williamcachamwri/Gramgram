@@ -215,6 +215,41 @@ public struct DialogRowView: View, Equatable {
             .frame(width: 48, height: 44)
         }
     }
+
+    private func storyRingStroke(for state: ActiveStoryRingState) -> AnyShapeStyle {
+        if isSelected {
+            return AnyShapeStyle(Color.white.opacity(state == .read ? 0.52 : 0.94))
+        }
+        switch state {
+        case .live:
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [Color(red: 1.0, green: 0.21, blue: 0.45), Color(red: 0.96, green: 0.34, blue: 0.72)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .closeFriends:
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [Color(red: 0.20, green: 0.84, blue: 0.44), Color(red: 0.16, green: 0.76, blue: 0.54)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .unread:
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [GramgramPalette.iMessageBlue, Color(red: 0.22, green: 0.78, blue: 0.98)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .read, .none:
+            return AnyShapeStyle(GramgramPalette.secondaryLabel.opacity(0.45))
+        }
+    }
+
     // MARK: - Leading Unread Dot Column (Exact iMessage Placement)
 
     private var unreadLeadingDotColumn: some View {
