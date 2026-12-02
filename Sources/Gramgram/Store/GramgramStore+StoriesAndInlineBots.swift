@@ -273,6 +273,47 @@ extension GramgramStore {
         ]), resp.typeName == "chatActiveStories" {
             await hydrateChatActiveStories(resp)
         }
+
+        if let ring = storyRings.first(where: { $0.peerChatId == posterChatId }),
+           ring.stories.contains(where: { $0.id == storyId })
+        {
+            activeStoryViewerInitialStoryId = storyId
+            activeStoryViewerPeerId = posterChatId
+            return
+        }
+
+        // Archived / pinned single story that is still publicly accessible via `getStory`
+        if let single = await fetchAndCacheSingleStory(posterChatId: posterChatId, storyId: storyId) {
+            if dialogsById[posterChatId] == nil {
+                if let cJson = try? await engine.send(["@type": "getChat", "chat_id": .int(posterChatId)]) {
+                    ingestChatWithoutRebuild(cJson)
+                }
+            }
+            let dialog = dialogsById[posterChatId]
+            let isMe = (posterChatId == currentUser?.id) || (dialog?.kind == .savedMessages)
+            let tempRing = StoryPeerRingSummary(
+                peerChatId: posterChatId,
+                title: isMe ? "My Story" : (dialog?.title ?? usersById[posterChatId]?.fullName ?? "Story"),
+                avatarFileId: dialog?.avatarFileId ?? usersById[posterChatId]?.avatarFileId,
+                colorSlot: dialog?.colorSlot ?? .from(peerId: posterChatId),
+                maxReadStoryId: single.id,
+                isMyStories: isMe,
+                stories: [single]
+            )
+            if let existingIdx = storyRings.firstIndex(where: { $0.peerChatId == posterChatId }) {
+                if !storyRings[existingIdx].stories.contains(where: { $0.id == single.id }) {
+                    storyRings[existingIdx].stories.append(single)
+                }
+            } else {
+                storyRings.append(tempRing)
+            }
+            activeStoryViewerInitialStoryId = single.id
+            activeStoryViewerPeerId = posterChatId
+        } else {
+            showTransientStatus("This story has expired")
+        }
+    }
+
     private func syncDialogActiveStoryState(
         chatId: Int64,
         state: ActiveStoryRingState,
@@ -348,6 +389,7 @@ extension GramgramStore {
                 if var parsed = Self.parseStoryJSON(storyJson, fallbackChatId: chatId) {
                     if infoCloseFriends { parsed.isForCloseFriends = true }
                     if infoIsLive { parsed.isLive = true }
+                    cachedStoriesByCompositeKey["\(chatId):\(parsed.id)"] = parsed
                     if let tid = parsed.thumbnailFileId ?? parsed.photoFileId {
                         downloadFile(fileId: tid, priority: 12)
                     }
@@ -410,7 +452,7 @@ extension GramgramStore {
         )
     }
 
-    private static func parseStoryJSON(_ json: TDJSON, fallbackChatId: Int64) -> TelegramStoryItem? {
+    internal static func parseStoryJSON(_ json: TDJSON, fallbackChatId: Int64) -> TelegramStoryItem? {
         let sid = json["id"].int32Value ?? 0
         guard sid != 0 else { return nil }
         let posterId = json["poster_chat_id"].int64Value ?? fallbackChatId
