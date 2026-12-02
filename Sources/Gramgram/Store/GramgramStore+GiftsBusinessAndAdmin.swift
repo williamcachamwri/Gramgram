@@ -1476,10 +1476,17 @@ extension GramgramStore {
             }
             return false
         } else if let chatId = preview.publicChatId {
-            _ = try await engine.send([
-                "@type": "joinChat",
-                "chat_id": .int(chatId)
-            ])
+            do {
+                _ = try await engine.send([
+                    "@type": "joinChat",
+                    "chat_id": .int(chatId)
+                ])
+            } catch {
+                if preview.createsJoinRequest || error.message.localizedCaseInsensitiveContains("INVITE_REQUEST_SENT") {
+                    return false
+                }
+                throw error
+            }
             if preview.createsJoinRequest {
                 return false
             }
