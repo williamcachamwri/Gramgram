@@ -456,10 +456,11 @@ public struct CreatePollSheet: View {
                         .font(.system(size: 13.5, weight: .regular))
                         .foregroundStyle(GramgramPalette.primaryLabel)
 
-                if isChannelTarget {
-                    Text("Channel polls are always anonymous")
-                        .font(GramgramTypography.captionMeta)
-                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    if isChannelTarget {
+                        Text("Channel polls are always anonymous")
+                            .font(GramgramTypography.captionMeta)
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
                 }
             }
 
