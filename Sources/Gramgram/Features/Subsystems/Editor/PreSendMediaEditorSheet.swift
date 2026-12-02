@@ -591,8 +591,10 @@ public struct PreSendMediaEditorSheet: View {
                             Divider()
                             selfDestructMenuButton(title: "View Once", seconds: 0, index: index)
                             selfDestructMenuButton(title: "3s", seconds: 3, index: index)
+                            selfDestructMenuButton(title: "5s", seconds: 5, index: index)
                             selfDestructMenuButton(title: "10s", seconds: 10, index: index)
                             selfDestructMenuButton(title: "30s", seconds: 30, index: index)
+                            selfDestructMenuButton(title: "1m", seconds: 60, index: index)
                         } label: {
                             Label("Self-Destruct Timer", systemImage: "timer")
                         }
@@ -761,11 +763,12 @@ public struct PreSendMediaEditorSheet: View {
     }
 
     private var isPrivateDirectHumanChat: Bool {
-        store.dialogsById[payload.chatId]?.kind == .direct
+        let kind = store.dialogsById[payload.chatId]?.kind
+        return kind == .direct || kind == .secretChat
     }
 
     private var activeBatchSelfDestructSeconds: Int? {
-        items.first?.selfDestructSeconds
+        items.first(where: \.isEphemeralEligibleMedia)?.selfDestructSeconds
     }
 
     private func applyBatchSelfDestruct(_ seconds: Int?) {
