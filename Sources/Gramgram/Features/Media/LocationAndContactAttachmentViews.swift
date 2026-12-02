@@ -391,6 +391,7 @@ public struct SharedStoryAttachmentView: View {
     public let senderTitle: String
     public let storyId: Int32
     public let caption: String
+    public let thumbnailURL: URL?
     public let isOutgoing: Bool
     public let onOpenSenderChat: (() -> Void)?
 
@@ -398,12 +399,14 @@ public struct SharedStoryAttachmentView: View {
         senderTitle: String,
         storyId: Int32,
         caption: String,
+        thumbnailURL: URL? = nil,
         isOutgoing: Bool = false,
         onOpenSenderChat: (() -> Void)? = nil
     ) {
         self.senderTitle = senderTitle.isEmpty ? "Telegram Story" : senderTitle
         self.storyId = storyId
         self.caption = caption
+        self.thumbnailURL = thumbnailURL
         self.isOutgoing = isOutgoing
         self.onOpenSenderChat = onOpenSenderChat
     }
