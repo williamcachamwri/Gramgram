@@ -1736,3 +1736,85 @@ public struct PinnedMessagesListSheetView: View {
                             }
                             HStack(spacing: 10) {
                                 Button {
+                                    let targetId = msg.id
+                                    dismiss()
+                                    Task {
+                                        await store.jumpToMessage(targetId, in: chatId)
+                                    }
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        PeerAvatarView(
+                                            peerID: msg.senderUserId ?? msg.senderChatId ?? chatId,
+                                            title: msg.senderName,
+                                            avatarURL: store.fileURL(for: msg.senderAvatarFileId),
+                                            size: 36,
+                                            overridePalette: TelegramPeerColor(slot: msg.senderColorSlot),
+                                            isDecorative: true
+                                        )
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack {
+                                                Text(msg.senderName)
+                                                    .font(.system(size: 13, weight: .semibold))
+                                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                                    .lineLimit(1)
+                                                Spacer()
+                                                Text(msg.formattedTimeShort)
+                                                    .font(.system(size: 11).monospacedDigit())
+                                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                            }
+
+                                            Text(msg.text.isEmpty ? (msg.content.sidebarMediaBadge ?? "Attachment") : msg.text)
+                                                .font(.system(size: 12.5))
+                                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.leading)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                if canUnpin {
+                                    Button {
+                                        let targetId = msg.id
+                                        withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
+                                            pinnedItems.removeAll { $0.id == targetId }
+                                        }
+                                        Task {
+                                            await store.toggleMessagePin(
+                                                chatId: chatId,
+                                                messageId: targetId,
+                                                isPinned: true
+                                            )
+                                            if pinnedItems.isEmpty {
+                                                dismiss()
+                                            }
+                                        }
+                                    } label: {
+                                        Image(systemName: "pin.slash")
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .foregroundStyle(GramgramPalette.destructive)
+                                            .frame(width: 28, height: 28)
+                                            .background(Circle().fill(GramgramPalette.destructive.opacity(0.12)))
+                                    }
+                                    .buttonStyle(TactilePressButtonStyle())
+                                    .help("Unpin This Message")
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                        }
+                    }
+                    .messagesInspectorGroupCard(cornerRadius: 14)
+                    .padding(14)
+                }
+            }
+        }
+        .frame(width: 440, height: 470)
+        .task {
+            pinnedItems = await store.fetchAllPinnedMessages(in: chatId)
+            isLoading = false
+        }
+    }
+}
