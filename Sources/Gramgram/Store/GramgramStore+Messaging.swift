@@ -1057,9 +1057,10 @@ extension GramgramStore {
             }
         }
 
-        // Phase 2: Remote server synchronization (`only_local: false`), chaining up to 3 hops if < 25 messages
-        var cursorId: Int64 = 0
-        for hop in 0..<3 {
+        // Phase 2: Contiguous remote server synchronization (`only_local: false`) starting strictly from `0` downward
+        var remoteCursorId: Int64 = 0
+        var contiguousLoadedCount = 0
+        for hop in 0..<4 {
             if Task.isCancelled { return }
             let batch = await fetchHistoryBatch(chatId: chatId, fromMessageId: cursorId, offset: 0, limit: 50, onlyLocal: false)
             if batch.isEmpty {
