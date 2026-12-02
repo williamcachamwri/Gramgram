@@ -1935,3 +1935,36 @@ private struct TDesktopConversationSkeletonView: View {
             .init(id: 6, isOutgoing: false, width: 284, height: 68, twoLine: true, showsAvatar: true)
         ]
     }
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let incomingBase = isDark ? Color.white.opacity(0.065) : Color.black.opacity(0.048)
+        let outgoingBase = GramgramPalette.iMessageBlue.opacity(isDark ? 0.22 : 0.14)
+        let lineFill = isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07)
+
+        VStack(spacing: 8) {
+            Spacer(minLength: 40)
+
+            Capsule()
+                .fill(incomingBase)
+                .frame(width: 84, height: 18)
+                .padding(.bottom, 4)
+
+            ForEach(rows) { spec in
+                HStack(alignment: .bottom, spacing: 6) {
+                    if spec.isOutgoing {
+                        Spacer(minLength: 48)
+                    } else if isGroupOrChannel {
+                        if spec.showsAvatar {
+                            Circle()
+                                .fill(incomingBase)
+                                .frame(width: 28, height: 28)
+                        } else {
+                            Color.clear.frame(width: 28, height: 28)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(lineFill)
+                            .frame(width: spec.width * 0.72, height: 10)
