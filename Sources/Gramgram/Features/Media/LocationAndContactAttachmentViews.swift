@@ -425,11 +425,23 @@ public struct SharedStoryAttachmentView: View {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8)
                     )
-                    .frame(width: 38, height: 38)
+            } else {
+                ZStack {
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [GramgramPalette.iMessageBlue, Color(red: 0.22, green: 0.78, blue: 0.98)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 2
+                        )
+                        .frame(width: 40, height: 40)
 
-                Image(systemName: "circle.dashed.inset.filled")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(isOutgoing ? .white : GramgramPalette.iMessageBlue)
+                    Image(systemName: "circle.dashed.inset.filled")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? .white : GramgramPalette.iMessageBlue)
+                }
             }
 
             VStack(alignment: .leading, spacing: 2) {
