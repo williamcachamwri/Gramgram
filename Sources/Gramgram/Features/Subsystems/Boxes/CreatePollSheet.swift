@@ -484,14 +484,37 @@ public struct CreatePollSheet: View {
                     .font(.system(size: 13.5, weight: .regular))
                     .foregroundStyle(GramgramPalette.primaryLabel)
 
-            Spacer()
+                Spacer()
 
-            Toggle("Anonymous Voting", isOn: binding)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(GramgramPalette.iMessageBlue)
-                .disabled(isChannelTarget)
+                Menu {
+                    ForEach([(0, "Off"), (15, "15 Seconds"), (30, "30 Seconds"), (60, "1 Minute"), (300, "5 Minutes"), (600, "10 Minutes")], id: \.0) { secs, title in
+                        Button {
+                            openPeriodSeconds = secs
+                        } label: {
+                            if openPeriodSeconds == secs {
+                                Label(title, systemImage: "checkmark")
+                            } else {
+                                Text(title)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(timerLabel)
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundStyle(openPeriodSeconds > 0 ? GramgramPalette.iMessageBlue : GramgramPalette.secondaryLabel)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
