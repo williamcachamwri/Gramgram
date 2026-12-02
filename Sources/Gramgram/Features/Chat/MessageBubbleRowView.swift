@@ -826,6 +826,8 @@ public struct MessageBubbleRowView: View, Equatable {
                     .scaleEffect(isSelectedForBatch ? 1.0 : 0.4)
                     .opacity(isSelectedForBatch ? 1.0 : 0.0)
             }
+            .scaleEffect(isSelectedForBatch ? 1.04 : 1.0)
+            .animation(.spring(response: 0.24, dampingFraction: 0.74), value: isSelectedForBatch)
             .frame(width: 24, height: 24)
             .contentShape(Rectangle())
         }
@@ -1840,13 +1842,17 @@ public struct MessageBubbleRowView: View, Equatable {
                 isOutgoing: message.isOutgoing
             )
 
-        case .location(let latitude, let longitude, let horizontalAccuracy, let livePeriod):
+        case .location(let latitude, let longitude, let horizontalAccuracy, let livePeriod, let expiresIn):
             LocationAttachmentView(
                 latitude: latitude,
                 longitude: longitude,
                 horizontalAccuracy: horizontalAccuracy,
                 livePeriod: livePeriod,
-                isOutgoing: message.isOutgoing
+                expiresIn: expiresIn,
+                isOutgoing: message.isOutgoing,
+                onStopLiveLocation: (livePeriod > 0 && message.isOutgoing) ? {
+                    Task { await store.stopSharingLiveLocation(chatId: message.chatId, messageId: message.id) }
+                } : nil
             )
 
         case .venue(let title, let address, _, let latitude, let longitude):
