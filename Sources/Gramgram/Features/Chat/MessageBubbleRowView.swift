@@ -1762,6 +1762,8 @@ public struct MessageBubbleRowView: View, Equatable {
                 onJumpToMessage(fromMsgId, fromChatId)
             } else if let fromChatId = forward.fromChatId {
                 store.selectedChatId = fromChatId
+            } else if let fromUserId = forward.fromUserId, fromUserId != 0 {
+                Task { _ = await store.openPrivateChat(userId: fromUserId) }
             }
         } label: {
             HStack(spacing: GramgramSpacing.xxs) {
@@ -1775,7 +1777,7 @@ public struct MessageBubbleRowView: View, Equatable {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .disabled(forward.fromChatId == nil)
+        .disabled(forward.fromChatId == nil && (forward.fromUserId ?? 0) == 0)
     }
 
     private func replyHeaderButton(_ reply: ReplyPreview, isOutgoing: Bool) -> some View {
@@ -1785,6 +1787,8 @@ public struct MessageBubbleRowView: View, Equatable {
         let boxFill: Color = isOutgoing
             ? Color.white.opacity(0.16)
             : GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.14 : 0.09)
+        let thumbSlot = reply.thumbnailFileId.map { store.fileSlot(for: $0) }
+        let thumbURL = thumbSlot?.localURL ?? store.fileURL(for: reply.thumbnailFileId)
 
         return Button {
             onJumpToMessage(reply.messageId, reply.chatId)
