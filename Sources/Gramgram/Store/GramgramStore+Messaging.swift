@@ -1041,14 +1041,16 @@ extension GramgramStore {
         return addedCount
     }
 
-        // Phase 1: Instant local SQLite fetch (`only_local: true`) when RAM cache is cold
-        if accumulated.isEmpty, Task.isCancelled == false {
-            var localFast = await fetchHistoryBatch(chatId: chatId, fromMessageId: 0, offset: 0, limit: 40, onlyLocal: true)
+    /// Two-phase `getChatHistory` (`1:1 tdesktop` `HistoryWidget::firstLoadMessages`):
+    /// Phase 1 (`only_local: true`) reads TDLib SQLite in `<1ms` whenever `< 25` messages are in RAM (even if `lastMessage` was cached!);
+    /// Phase 2 (`only_local: false`) tracks `remoteCursorId` strictly from each batch's oldest message ID (never skipping gaps!)
+    /// and merges progressively into `messagesByChatId` so zero live messages are ever overwritten or lost.
+    public func loadInitialHistory(for chatId: Int64) async {
+        // Phase 1: Instant local SQLite fetch (`only_local: true`) whenever RAM has fewer than 25 messages
+        if (messagesByChatId[chatId]?.count ?? 0) < 25, Task.isCancelled == false {
+            let localFast = await fetchHistoryBatch(chatId: chatId, fromMessageId: 0, offset: 0, limit: 55, onlyLocal: true)
             if localFast.isEmpty == false {
-                localFast.sort(by: Self.isMessageOrderedBefore)
-                recomputeMessageClusters(&localFast)
-                accumulated = localFast
-                messagesByChatId[chatId] = localFast
+                mergeHistorySliceIntoChat(localFast, chatId: chatId)
                 if selectedChatId == chatId {
                     syncActiveChatDerivedMessages()
                 }
