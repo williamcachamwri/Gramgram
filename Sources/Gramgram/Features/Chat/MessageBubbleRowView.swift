@@ -173,6 +173,8 @@ public struct MessageBubbleRowView: View, Equatable {
               lhs.isHighlighted == rhs.isHighlighted,
               lhs.isSelectionMode == rhs.isSelectionMode,
               lhs.isSelectedForBatch == rhs.isSelectedForBatch,
+              lhs.connectsSelectionTop == rhs.connectsSelectionTop,
+              lhs.connectsSelectionBottom == rhs.connectsSelectionBottom,
               lhs.isFirstInGroup == rhs.isFirstInGroup,
               lhs.isLastInGroup == rhs.isLastInGroup,
               lhs.isLatestOutgoingInChat == rhs.isLatestOutgoingInChat,
@@ -551,8 +553,8 @@ public struct MessageBubbleRowView: View, Equatable {
             .allowsHitTesting(!isSelectionMode)
         }
         .padding(.top, topClusterGap)
-        .padding(.vertical, (isHighlighted || isSelectedForBatch) ? 4 : 0)
-        .padding(.horizontal, (isHighlighted || isSelectedForBatch) ? 6 : 0)
+        .padding(.vertical, isSelectionMode ? 2 : 0)
+        .padding(.horizontal, isSelectionMode ? 6 : 0)
         .background {
             if isHighlighted || isSelectedForBatch {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
