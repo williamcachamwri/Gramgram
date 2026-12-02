@@ -994,6 +994,53 @@ public struct LiquidGlassStoryViewerOverlay: View {
         }
     }
 
+    private func openShareDrawer() {
+        shareFilterQuery = ""
+        shareCommentText = ""
+        selectedShareChatIds.removeAll()
+        withAnimation(GramgramMotion.resolved(.spring(response: 0.30, dampingFraction: 0.86), reduceMotion: reduceMotion)) {
+            isViewersDrawerOpen = false
+            isShareDrawerOpen = true
+        }
+    }
+
+    private func storyShareLiquidGlassDrawer(ring: StoryPeerRingSummary, story: TelegramStoryItem) -> some View {
+        let writableDialogs = store.dialogs.filter { d in
+            guard store.effectivePermissions(for: d.id).canSendBasicMessages else { return false }
+            let q = shareFilterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            return q.isEmpty || d.title.localizedCaseInsensitiveContains(q) || d.handle.localizedCaseInsensitiveContains(q)
+        }
+
+        return VStack(spacing: 0) {
+            Spacer(minLength: 100)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Share Story")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Spacer()
+
+                    Button {
+                        Task {
+                            await store.copyStoryShareLink(posterChatId: ring.peerChatId, storyId: story.id)
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
+                                isShareDrawerOpen = false
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "link")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("Copy Link")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Color.white.opacity(0.16)))
+                    }
+                    .buttonStyle(.plain)
     private func openViewersDrawer(ring: StoryPeerRingSummary, story: TelegramStoryItem) {
         withAnimation(GramgramMotion.resolved(.spring(response: 0.30, dampingFraction: 0.86), reduceMotion: reduceMotion)) {
             isViewersDrawerOpen = true
