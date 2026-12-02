@@ -337,6 +337,8 @@ public final class GramgramStore {
     @ObservationIgnored internal var chatPermissionsByChatId: [Int64: TDJSON] = [:]
     @ObservationIgnored internal var chatHasProtectedContentByChatId: [Int64: Bool] = [:]
     @ObservationIgnored internal var chatAdminsByChatId: [Int64: [Int64: (title: String, kind: SenderRoleBadgeKind)]] = [:]
+    @ObservationIgnored internal var serverMainUnreadMessages: Int = 0
+    @ObservationIgnored internal var serverMainUnmutedUnreadMessages: Int = 0
     @ObservationIgnored internal var messageThreadTargets: [String: (discussionChatId: Int64, threadId: Int64)] = [:]
     @ObservationIgnored internal var callAutoDismissTask: Task<Void, Never>?
     @ObservationIgnored internal var dismissedCallIds: Set<Int32> = []
@@ -1631,6 +1633,13 @@ public final class GramgramStore {
                     ownedStarCount = stars
                 }
 
+            case "updateUnreadMessageCount":
+                if update["chat_list"].typeName == "chatListMain" {
+                    serverMainUnreadMessages = max(0, update["unread_count"].intValue ?? 0)
+                    serverMainUnmutedUnreadMessages = max(0, update["unread_unmuted_count"].intValue ?? 0)
+                    dialogsDirty = true
+                }
+
             default:
                 break
             }
@@ -2020,10 +2029,21 @@ public final class GramgramStore {
     internal func updateUnreadTotalsAndDockBadge(mainTotal: Int, archiveTotal: Int) {
         if totalUnreadCount != mainTotal {
             totalUnreadCount = mainTotal
-            NSApp?.dockTile.badgeLabel = mainTotal > 0 ? String(mainTotal) : nil
         }
         if archivedUnreadCount != archiveTotal {
             archivedUnreadCount = archiveTotal
+        }
+        refreshDockTileBadge()
+    }
+
+    /// Synchronizes the native macOS red Dock badge (`NSApplication.shared.dockTile.badgeLabel`) immediately,
+    /// calling `dockTile.display()` so AppKit always repaints the red capsule counter on launch and live updates.
+    public func refreshDockTileBadge() {
+        let desiredLabel: String? = totalUnreadCount > 0 ? String(totalUnreadCount) : nil
+        guard let app = NSApp else { return }
+        if app.dockTile.badgeLabel != desiredLabel {
+            app.dockTile.badgeLabel = desiredLabel
+            app.dockTile.display()
         }
     }
 }
