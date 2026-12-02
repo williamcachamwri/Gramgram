@@ -190,7 +190,7 @@ public struct SidebarStoryRingsStripView: View {
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(.white)
                         }
-                        .frame(width: 20, height: 20)
+                        .frame(width: 19, height: 19)
                         .overlay {
                             Circle()
                                 .strokeBorder(GramgramPalette.windowBackground, lineWidth: 1.75)
@@ -198,7 +198,7 @@ public struct SidebarStoryRingsStripView: View {
                         .contentShape(Circle())
                     }
                     .buttonStyle(TactilePressButtonStyle())
-                    .offset(x: 2, y: 2)
+                    .offset(x: 1, y: 1)
                     .help("Post New Story…")
                 }
             }
@@ -207,7 +207,7 @@ public struct SidebarStoryRingsStripView: View {
                 .font(.system(size: 10.5, weight: ring.hasUnreadStories ? .semibold : .regular))
                 .foregroundStyle(ring.hasUnreadStories ? GramgramPalette.primaryLabel : GramgramPalette.secondaryLabel)
                 .lineLimit(1)
-                .frame(width: 52)
+                .frame(width: 54)
         }
         .contextMenu {
             if ring.isMyStories {
