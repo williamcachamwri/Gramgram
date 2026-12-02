@@ -755,20 +755,21 @@ public struct LiquidGlassComposerBar: View {
         // Explicitly requested: Copy Image is ONLY enabled when exactly 1 photo is selected (turns off when >= 2 selected!)
         let canCopySingleImage = (selectedMessages.count == 1 && photoOnlyMessages.count == 1)
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
             Text("\(selectedIds.count) Selected")
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .contentTransition(.numericText())
                 .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
 
             Spacer()
 
-            Button {
-                let combinedText = selectedMessages
-                    .map(\.text)
-                    .filter { !$0.isEmpty }
-                    .joined(separator: "\n\n")
-                if !combinedText.isEmpty {
-                    store.copyToPasteboard(combinedText)
+            if canCopySingleImage, let singlePhotoMsg = photoOnlyMessages.first {
+                Button {
+                    store.endSelectingMessages()
+                    Task { await store.copySingleSelectedPhoto(singlePhotoMsg) }
+                } label: {
+                    Label("Copy Image", systemImage: "photo.on.rectangle")
+                        .font(.system(size: 12.5, weight: .medium))
                 }
                 store.endSelectingMessages()
             } label: {
