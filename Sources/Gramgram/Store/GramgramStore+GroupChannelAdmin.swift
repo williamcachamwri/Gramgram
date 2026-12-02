@@ -1043,4 +1043,56 @@ extension GramgramStore {
             return .member
         }
     }
+
+    /// Checks whether the current account satisfies Telegram's 2FA freshness rules for `transferChatOwnership` (`canTransferOwnership`).
+    public func checkCanTransferOwnership() async -> String? {
+        guard let resp = try? await engine.send(["@type": "canTransferOwnership"]) else {
+            return nil
+        }
+        switch resp.typeName {
+        case "canTransferOwnershipResultOk":
+            return nil
+        case "canTransferOwnershipResultPasswordNeeded":
+            return "Enable Two-Step Verification (Cloud Password) in Telegram Settings before transferring ownership."
+        case "canTransferOwnershipResultPasswordTooFresh":
+            let retryHours = max(1, (resp["retry_after"].intValue ?? 3600) / 3600)
+            return "Your Two-Step Verification password was enabled too recently. Try again in ~\(retryHours)h."
+        case "canTransferOwnershipResultSessionTooFresh":
+            let retryHours = max(1, (resp["retry_after"].intValue ?? 3600) / 3600)
+            return "This login session is too new to transfer ownership. Try again in ~\(retryHours)h."
+        default:
+            return nil
+        }
+    }
+
+    /// Transfers creator ownership of a Group, Supergroup, or Channel to `newOwnerUserId` (`transferChatOwnership`),
+    /// automatically upgrading a Basic Group to a Supergroup first if required by Telegram (`1:1 tdesktop` `EditAdminBox`).
+    @discardableResult
+    public func transferGroupOrChannelOwnership(
+        chatId: Int64,
+        toUserId: Int64,
+        twoFactorPassword: String
+    ) async throws -> Int64 {
+        let cleanPassword = twoFactorPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanPassword.isEmpty else {
+            throw TDLibError(code: 400, message: "Enter your Two-Step Verification password to confirm ownership transfer.")
+        }
+        if let blockMsg = await checkCanTransferOwnership() {
+            throw TDLibError(code: 400, message: blockMsg)
+        }
+        var workingChatId = chatId
+        if dialogsById[chatId]?.basicGroupId != nil, dialogsById[chatId]?.supergroupId == nil {
+            let upgraded = try await ensureSupergroupForAdvancedFeature(chatId: chatId)
+            workingChatId = upgraded.chatId
+        }
+        _ = try await engine.send([
+            "@type": "transferChatOwnership",
+            "chat_id": .int(workingChatId),
+            "user_id": .int(toUserId),
+            "password": .string(cleanPassword)
+        ])
+        await loadActivePeerFullInfo(for: workingChatId)
+        presentToast("Ownership transferred", kind: .success)
+        return workingChatId
+    }
 }
