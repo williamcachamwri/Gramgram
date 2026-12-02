@@ -231,6 +231,18 @@ public struct LiquidGlassStoryViewerOverlay: View {
     @State private var currentStoryIndex: Int = 0
     @State private var replyText: String = ""
     @State private var heartPopTrigger: Int = 0
+    @State private var showDoubleTapHeartBurst: Bool = false
+    @State private var showQuickReactionsStrip: Bool = false
+
+    // Live `tdesktop` Story Progress & Countdown State (Photos & Videos)
+    @State private var storyProgress: Double = 0
+    @State private var storyRemainingSeconds: Double = 5.0
+    @State private var isPausedByUser: Bool = false
+    @State private var isPressHoldingCanvas: Bool = false
+    @State private var isVideoMuted: Bool = false
+    @FocusState private var isReplyFieldFocused: Bool
+
+    // Viewers & Share Drawers
     @State private var isViewersDrawerOpen: Bool = false
     @State private var isLoadingViewers: Bool = false
     @State private var storyViewers: [StoryViewerInteractionItem] = []
