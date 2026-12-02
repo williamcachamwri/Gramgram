@@ -584,6 +584,8 @@ public struct PollAttachment: Hashable, Codable, Sendable {
         self.correctOptionIndex = correctOptionIndex
         self.explanation = explanation
         self.isClosed = isClosed
+        self.openPeriodSeconds = openPeriodSeconds
+        self.closeDateUnix = closeDateUnix
     }
 }
 
