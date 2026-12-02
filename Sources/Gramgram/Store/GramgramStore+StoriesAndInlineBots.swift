@@ -51,11 +51,14 @@ public struct TelegramStoryItem: Identifiable, Equatable, Sendable {
     public let posterChatId: Int64
     public let date: Date
     public let caption: String
+    public let formattedCaption: FormattedTextContent
     public let photoFileId: Int32?
     public let videoFileId: Int32?
     public let thumbnailFileId: Int32?
     public let viewCount: Int
     public var isLikedByMe: Bool
+    public var isForCloseFriends: Bool
+    public var isLive: Bool
 
     public var isVideo: Bool {
         videoFileId != nil && videoFileId != 0
@@ -74,7 +77,24 @@ public struct StoryPeerRingSummary: Identifiable, Equatable, Sendable {
     public var id: Int64 { peerChatId }
 
     public var hasUnreadStories: Bool {
-        stories.contains { $0.id > maxReadStoryId }
+        guard !isMyStories else { return false }
+        return stories.contains { $0.id > maxReadStoryId }
+    }
+
+    public var hasCloseFriendsStories: Bool {
+        !isMyStories && stories.contains { $0.id > maxReadStoryId && $0.isForCloseFriends }
+    }
+
+    public var hasLiveStories: Bool {
+        stories.contains(where: \.isLive)
+    }
+
+    public var ringDisplayState: ActiveStoryRingState {
+        if stories.isEmpty { return .none }
+        if hasLiveStories { return .live }
+        if hasCloseFriendsStories { return .closeFriends }
+        if hasUnreadStories { return .unread }
+        return .read
     }
 }
 
