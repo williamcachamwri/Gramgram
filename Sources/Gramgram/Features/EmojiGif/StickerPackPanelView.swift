@@ -281,6 +281,30 @@ public struct StickerPackPanelView: View {
             }
         }
     }
+
+    private var favoriteStickersSection: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            HStack(spacing: 5) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.orange)
+                Text("Favorite Stickers")
+                    .font(GramgramTypography.rowTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                Spacer()
+                Text("\(favoriteStickers.count)")
+                    .font(GramgramTypography.tabularMeta)
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+            }
+
+            LazyVGrid(columns: stickerGridColumns, spacing: GramgramSpacing.xs) {
+                ForEach(favoriteStickers) { sticker in
+                    stickerCell(sticker)
+                }
+            }
+        }
+    }
+
     private func singleStickerSetSection(_ pack: StickerSetSummary) -> some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
             HStack {
@@ -402,11 +426,14 @@ public struct StickerPackPanelView: View {
         }
     }
 
-    private func stickerCell(_ sticker: StickerItem) -> some View {
-        AsyncStickerGridCellView(
+    private func stickerCell(_ sticker: StickerItem, isFromRecentSection: Bool = false) -> some View {
+        let isFav = favoriteStickers.contains { $0.fileId == sticker.fileId } || actions.isFavoriteSticker(sticker)
+        return AsyncStickerGridCellView(
             sticker: sticker,
             mainSlot: actions.resolveFileSlot(sticker.fileId),
             thumbSlot: sticker.thumbnailFileId.map { actions.resolveFileSlot($0) },
+            isFavorite: isFav,
+            isFromRecentSection: isFromRecentSection,
             onRequestDownload: { fileId, priority in
                 actions.requestDownloadFile(fileId, priority)
             },
