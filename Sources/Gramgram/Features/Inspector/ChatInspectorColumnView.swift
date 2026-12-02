@@ -171,6 +171,8 @@ public struct ChatInspectorColumnView: View {
     private func peerHeroAndCircularActions(for dialog: DialogSummary, fullInfo: PeerFullInfo?) -> some View {
         let avatarSlot = dialog.avatarFileId.map { store.fileSlot(for: $0) }
         let resolvedAvatarURL = dialog.avatarLocalURL ?? avatarSlot?.localURL
+        let animAvatarSlot = dialog.animatedAvatarFileId.map { store.fileSlot(for: $0) }
+        let resolvedAnimAvatarURL = animAvatarSlot?.localURL ?? store.fileURL(for: dialog.animatedAvatarFileId)
         let canVoiceCall = (dialog.kind == .direct) || (fullInfo?.canCall == true)
         let canVideoCall = (dialog.kind == .direct) && (fullInfo?.canVideoCall != false)
         let activeUsersCount = max(dialog.botActiveUserCount, fullInfo?.botActiveUserCount ?? 0)
@@ -180,8 +182,10 @@ public struct ChatInspectorColumnView: View {
 
         return VStack(spacing: 12) {
             Button {
-                if resolvedAvatarURL != nil || dialog.avatarMinithumbnail != nil {
-                    if let fileId = dialog.avatarFileId {
+                if resolvedAnimAvatarURL != nil || resolvedAvatarURL != nil || dialog.avatarMinithumbnail != nil {
+                    if let animFid = dialog.animatedAvatarFileId {
+                        store.downloadFile(fileId: animFid, priority: 28)
+                    } else if let fileId = dialog.avatarFileId {
                         store.downloadFile(fileId: fileId, priority: 28)
                     }
                     MediaLightboxController.shared.present(
