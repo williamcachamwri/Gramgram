@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import ImageIO
 import SwiftUI
 
@@ -459,4 +460,70 @@ public struct PeerAvatarView: View {
 private struct AvatarLoadTaskID: Equatable {
     let url: URL?
     let bucket: Int
+}
+
+/// Seamless muted `AVPlayerLooper` circular video avatar (`chatPhoto.animation` / `profilePhoto.animation` `.mp4`).
+public struct LoopingVideoProfileAvatarView: NSViewRepresentable {
+    public let videoURL: URL
+
+    public init(videoURL: URL) {
+        self.videoURL = videoURL
+    }
+
+    public final class LoopingAvatarContainerNSView: NSView {
+        var currentURL: URL?
+        var queuePlayer: AVQueuePlayer?
+        var playerLooper: AVPlayerLooper?
+        let playerLayer = AVPlayerLayer()
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            playerLayer.videoGravity = .resizeAspectFill
+            layer?.addSublayer(playerLayer)
+        }
+
+        required init?(coder: NSCoder) {
+            nil
+        }
+
+        public override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            playerLayer.frame = bounds
+            CATransaction.commit()
+        }
+
+        func configure(with url: URL) {
+            guard currentURL != url else { return }
+            currentURL = url
+            queuePlayer?.pause()
+            playerLooper?.disableLooping()
+
+            let item = AVPlayerItem(url: url)
+            let qp = AVQueuePlayer(playerItem: item)
+            qp.isMuted = true
+            qp.preventsDisplaySleepDuringVideoPlayback = false
+            let looper = AVPlayerLooper(player: qp, templateItem: item)
+            playerLayer.player = qp
+            self.queuePlayer = qp
+            self.playerLooper = looper
+            qp.play()
+        }
+
+        deinit {
+            queuePlayer?.pause()
+        }
+    }
+
+    public func makeNSView(context: Context) -> LoopingAvatarContainerNSView {
+        let view = LoopingAvatarContainerNSView()
+        view.configure(with: videoURL)
+        return view
+    }
+
+    public func updateNSView(_ nsView: LoopingAvatarContainerNSView, context: Context) {
+        nsView.configure(with: videoURL)
+    }
 }
