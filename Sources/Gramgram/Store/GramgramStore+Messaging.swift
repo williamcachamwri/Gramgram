@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 import ImageIO
@@ -547,6 +548,22 @@ extension GramgramStore {
             applyLastMessage(chatJson["last_message"], to: &summary)
         }
         summary.hasScheduledMessages = chatJson["has_scheduled_messages"].boolValue ?? existing?.hasScheduledMessages ?? false
+        summary.hasAnimatedAvatar = chatJson["photo"]["has_animation"].boolValue ?? existing?.hasAnimatedAvatar ?? false
+        summary.animatedAvatarFileId = existing?.animatedAvatarFileId
+        let rawStoryStateType = chatJson["active_story_state"].typeName
+        if let rawStoryStateType {
+            summary.activeStoryState = switch rawStoryStateType {
+            case "chatActiveStoriesStateLive": .live
+            case "chatActiveStoriesStateCloseFriends": .closeFriends
+            case "chatActiveStoriesStateUnread": .unread
+            case "chatActiveStoriesStateRead": .read
+            default: .none
+            }
+        } else if let ring = storyRings.first(where: { $0.peerChatId == chatId }) {
+            summary.activeStoryState = ring.ringDisplayState
+        } else if let existingState = existing?.activeStoryState {
+            summary.activeStoryState = existingState
+        }
         let rawGroupCallId = chatJson["video_chat"]["group_call_id"].int32Value ?? 0
         summary.activeGroupCallId = rawGroupCallId != 0 ? rawGroupCallId : existing?.activeGroupCallId
         if typeObj.typeName == "chatTypeSecret" {
