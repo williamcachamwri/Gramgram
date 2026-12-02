@@ -863,7 +863,7 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
             ? (preview.memberCount == 1 ? "subscriber" : "subscribers")
             : (preview.memberCount == 1 ? "member" : "members")
         if preview.memberCount > 0 {
-            return "\(preview.kindBadge.rawValue) · \(preview.memberCount.formatted()) \(noun)"
+            return "\(preview.memberCount.formatted()) \(noun)"
         }
         return preview.kindBadge.rawValue
     }
@@ -873,9 +873,16 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
             return joinCompletedMessage
         }
         if preview.createsJoinRequest {
-            return "Request to Join \(preview.kindBadge.rawValue)"
+            return preview.kindBadge == .channel ? "Request to Join Channel" : "Request to Join Group"
         }
         return "Join \(preview.kindBadge.rawValue)"
+    }
+
+    private var joinRequestApprovalNote: String {
+        if preview.kindBadge == .channel {
+            return "This channel accepts new subscribers only after they are approved by its admins."
+        }
+        return "This group accepts new members only after they are approved by its admins."
     }
 
     public var body: some View {
