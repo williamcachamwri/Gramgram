@@ -195,6 +195,7 @@ extension GramgramStore {
 
         if activeMessages != current {
             activeMessages = current
+            activeMessagesVersion &+= 1
         }
         // Ensure visible animated emojis & stickers in the active chat pre-fetch at max priority (32)
         for msg in current.suffix(30) {
