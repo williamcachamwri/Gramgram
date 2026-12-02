@@ -95,6 +95,8 @@ public struct MessageBubbleRowView: View, Equatable {
         self.isHighlighted = isHighlighted
         self.isSelectionMode = isSelectionMode
         self.isSelectedForBatch = isSelectedForBatch
+        self.connectsSelectionTop = connectsSelectionTop
+        self.connectsSelectionBottom = connectsSelectionBottom
         self.isDisintegrating = isDisintegrating
         self.isRecentlySentEntrance = isRecentlySentEntrance
         self.translatedText = translatedText
@@ -121,6 +123,8 @@ public struct MessageBubbleRowView: View, Equatable {
         isHighlighted: Bool,
         isSelectionMode: Bool = false,
         isSelectedForBatch: Bool = false,
+        connectsSelectionTop: Bool = false,
+        connectsSelectionBottom: Bool = false,
         isDisintegrating: Bool = false,
         isRecentlySentEntrance: Bool = false,
         translatedText: String? = nil,
@@ -145,6 +149,8 @@ public struct MessageBubbleRowView: View, Equatable {
         self.isHighlighted = isHighlighted
         self.isSelectionMode = isSelectionMode
         self.isSelectedForBatch = isSelectedForBatch
+        self.connectsSelectionTop = connectsSelectionTop
+        self.connectsSelectionBottom = connectsSelectionBottom
         self.isDisintegrating = isDisintegrating
         self.isRecentlySentEntrance = isRecentlySentEntrance
         self.translatedText = translatedText
