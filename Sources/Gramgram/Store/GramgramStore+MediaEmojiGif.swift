@@ -544,9 +544,22 @@ extension GramgramStore {
         return summaries
     }
 
-        if let recentResp = try? await engine.send(["@type": "getRecentStickers", "is_attached": false]) {
-            harvestFilesRecursively(from: recentResp)
-            recentStickers = (recentResp["stickers"].arrayValue ?? []).compactMap { TDLibMapper.parseSticker($0) }
+    /// Loads recently used stickers (`getRecentStickers`, including animated `.tgs` Lottie & `.webm` video stickers) and pre-warms local files (`1:1 tdesktop`).
+    @discardableResult
+    public func getRecentStickersList() async -> [StickerItem] {
+        guard authState.isReady,
+              let recentResp = try? await engine.send(["@type": "getRecentStickers", "is_attached": false])
+        else {
+            return recentStickers
+        }
+        harvestFilesRecursively(from: recentResp)
+        let parsed = (recentResp["stickers"].arrayValue ?? []).compactMap { TDLibMapper.parseSticker($0) }
+        recentStickers = parsed
+        for item in parsed.prefix(24) {
+            if let tid = item.thumbnailFileId, tid != 0 {
+                downloadFile(fileId: tid, priority: 22)
+            }
+            downloadFile(fileId: item.fileId, priority: 20)
         }
         return summaries
     }
