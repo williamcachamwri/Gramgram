@@ -1636,3 +1636,51 @@ public struct ConversationDetailView: View {
         )
     }
 }
+
+// MARK: - Dedicated Pinned Messages View with Single-Message `Unpin` & `Unpin All`
+
+public struct PinnedMessagesListSheetView: View {
+    @Bindable public var store: GramgramStore
+    public let chatId: Int64
+
+    @State private var pinnedItems: [ChatMessage] = []
+    @State private var isLoading = true
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(store: GramgramStore, chatId: Int64) {
+        self.store = store
+        self.chatId = chatId
+    }
+
+    private var canUnpin: Bool {
+        store.effectivePermissions(for: chatId).canPinMessages
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+
+                Spacer()
+
+                VStack(spacing: 1) {
+                    Text("Pinned Messages")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    if !pinnedItems.isEmpty {
+                        Text("\(pinnedItems.count) pinned")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                }
