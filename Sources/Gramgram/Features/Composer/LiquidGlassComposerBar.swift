@@ -1819,10 +1819,38 @@ public struct LiquidGlassComposerBar: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
-            } label: {
-                Text("Send Location")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .frame(maxWidth: .infinity)
+                .buttonStyle(.glassProminent)
+                .tint(GramgramPalette.iMessageBlue)
+                .controlSize(.small)
+
+                Menu {
+                    ForEach([(900, "For 15 Minutes"), (3600, "For 1 Hour"), (28800, "For 8 Hours")], id: \.0) { seconds, label in
+                        Button {
+                            let coord = parsedPinCoordinate
+                            let chatId = store.selectedChatId
+                            let silent = (armedDeliveryOption == .silent)
+                            isPlusPopoverPresented = false
+                            Task {
+                                await store.sendLocationMessage(
+                                    latitude: coord.latitude,
+                                    longitude: coord.longitude,
+                                    livePeriodSeconds: seconds,
+                                    disableNotification: silent,
+                                    chatId: chatId
+                                )
+                            }
+                        } label: {
+                            Label(label, systemImage: "dot.radiowaves.left.and.right")
+                        }
+                    }
+                } label: {
+                    Label("Live", systemImage: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help("Share Live Location")
             }
             .buttonStyle(.glassProminent)
             .tint(GramgramPalette.iMessageBlue)
