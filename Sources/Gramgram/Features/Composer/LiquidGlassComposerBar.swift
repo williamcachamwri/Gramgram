@@ -524,9 +524,9 @@ public struct LiquidGlassComposerBar: View {
             Task { await store.joinActiveChat() }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "person.badge.plus")
+                Image(systemName: needsApproval ? "person.crop.circle.badge.clock" : "person.badge.plus")
                     .font(.system(size: 14, weight: .semibold))
-                Text(dialog.kind == .channel ? "Join Channel" : "Join Group")
+                Text(ctaLabel)
                     .font(.system(size: 13.5, weight: .semibold))
             }
             .frame(maxWidth: .infinity)
@@ -748,6 +748,12 @@ public struct LiquidGlassComposerBar: View {
     private var multiSelectBatchToolbar: some View {
         let selectedIds = store.selectedMessageIds
         let selectedMessages = store.activeMessages.filter { selectedIds.contains($0.id) }
+        let downloadableMessages = selectedMessages.filter { GramgramStore.primaryDownloadableFileInfo(for: $0) != nil }
+        let photoOnlyMessages = selectedMessages.filter {
+            GramgramStore.primaryDownloadableFileInfo(for: $0)?.isPhoto == true
+        }
+        // Explicitly requested: Copy Image is ONLY enabled when exactly 1 photo is selected (turns off when >= 2 selected!)
+        let canCopySingleImage = (selectedMessages.count == 1 && photoOnlyMessages.count == 1)
 
         return HStack(spacing: 12) {
             Text("\(selectedIds.count) Selected")
