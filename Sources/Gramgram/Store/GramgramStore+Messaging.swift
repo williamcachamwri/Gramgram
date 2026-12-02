@@ -1076,36 +1076,37 @@ extension GramgramStore {
                 break
             }
 
-            var addedCount = 0
-            for item in batch {
-                if let idx = accumulated.firstIndex(where: { $0.id == item.id }) {
-                    accumulated[idx] = item
-                } else {
-                    accumulated.append(item)
-                    addedCount += 1
+            let added = mergeHistorySliceIntoChat(batch, chatId: chatId)
+            contiguousLoadedCount += batch.count
+
+            // Surface the very first remote batch immediately on screen so large chats feel instantaneous!
+            if hop == 0, selectedChatId == chatId {
+                syncActiveChatDerivedMessages()
+                if (messagesByChatId[chatId]?.count ?? 0) >= 18 {
+                    isInitialHistorySettled = true
                 }
             }
-            accumulated.sort(by: Self.isMessageOrderedBefore)
 
-            if accumulated.count >= 30 || (hop > 0 && addedCount == 0) {
+            if contiguousLoadedCount >= 40 || (hop > 1 && added == 0 && batch.count <= 1) {
                 break
             }
-            guard let oldest = accumulated.first?.id, oldest != cursorId else {
+            guard let batchOldestId = batch.lazy.filter({ $0.id > 0 }).map(\.id).min(),
+                  batchOldestId != remoteCursorId
+            else {
                 break
             }
-            cursorId = oldest
+            remoteCursorId = batchOldestId
         }
 
-        recomputeMessageClusters(&accumulated)
-        messagesByChatId[chatId] = accumulated
+        let settledList = messagesByChatId[chatId] ?? []
         if selectedChatId == chatId {
             syncActiveChatDerivedMessages()
             isInitialHistorySettled = true
         }
-        prefetchViewportMediaThumbnails(for: accumulated.suffix(24))
+        prefetchViewportMediaThumbnails(for: settledList.suffix(28))
         scheduleDiskCacheSave()
 
-        let idsToMark = accumulated.suffix(30).map(\.id)
+        let idsToMark = settledList.suffix(30).filter { !$0.isOutgoing }.map(\.id)
         if idsToMark.isEmpty == false, selectedChatId == chatId, Task.isCancelled == false {
             markActiveChatMessagesViewed(idsToMark)
         }
@@ -1115,8 +1116,8 @@ extension GramgramStore {
     }
 
     /// Paginates upward to load older messages in the active conversation (`getChatHistory`),
-    /// returning the exact count of newly prepended messages (`only_local: true` first -> `only_local: false` fallback)
-    /// and updating `activeMessages` in a single atomic assignment without touching `activeChatScrollGeneration`.
+    /// chaining across TDLib's local-to-remote segment boundary without ever dropping newer messages at the tail
+    /// or falsely locking `canLoadOlderMessages = false`.
     @discardableResult
     public func loadOlderMessages() async -> Int {
         guard let chatId = selectedChatId,
@@ -1133,10 +1134,8 @@ extension GramgramStore {
         isLoadingOlderMessages = true
         defer { isLoadingOlderMessages = false }
 
-        // Phase 1: Instant SQLite fetch (`only_local: true`); Phase 2: Remote fetch if < 15 cached messages exist
-        var older = await fetchHistoryBatch(chatId: chatId, fromMessageId: oldestId, offset: 0, limit: 45, onlyLocal: true)
-        let currentIds = Set((messagesByChatId[chatId] ?? []).map(\.id))
-        let novelLocalCount = older.count(where: { currentIds.contains($0.id) == false })
+        let existingIds = Set((messagesByChatId[chatId] ?? []).map(\.id))
+        var collected: [ChatMessage] = []
 
         if novelLocalCount < 15 {
             let remoteOlder = await fetchHistoryBatch(chatId: chatId, fromMessageId: oldestId, offset: 0, limit: 45, onlyLocal: false)
