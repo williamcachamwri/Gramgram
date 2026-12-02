@@ -955,6 +955,25 @@ extension GramgramStore {
 
         // Immediate <0.2ms synchronous swap of cached messages before async TDLib hydration
         composerText = dialogsById[newChatId]?.draftText ?? ""
+        if let draftReplyId = dialogsById[newChatId]?.draftReplyToMessageId, draftReplyId != 0 {
+            if let cachedTarget = messagesByChatId[newChatId]?.first(where: { $0.id == draftReplyId }) {
+                beginReply(to: cachedTarget)
+            } else {
+                Task { [weak self] in
+                    guard let self else { return }
+                    if let msgJson = try? await self.engine.send([
+                        "@type": "getMessage",
+                        "chat_id": .int(newChatId),
+                        "message_id": .int(draftReplyId)
+                    ]),
+                    let fetched = self.parseMessage(msgJson),
+                    self.selectedChatId == newChatId,
+                    self.editingMessageId == nil {
+                        self.beginReply(to: fetched)
+                    }
+                }
+            }
+        }
         syncActiveChatDerivedMessages()
         if incomingTargetJumpId == nil {
             activeChatScrollGeneration &+= 1
@@ -1202,6 +1221,7 @@ extension GramgramStore {
         let editUnix = json["edit_date"].int64Value ?? 0
 
         let replyObj = json["reply_to"]
+        let replyType = replyObj.typeName
         let replyMsgId = replyObj["message_id"].int64Value
         let replyChatId = replyObj["chat_id"].int64Value ?? chatId
         let replyQuoteText = replyObj["quote"]["text"]["text"].stringValue
