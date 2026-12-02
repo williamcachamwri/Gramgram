@@ -297,12 +297,9 @@ public struct LiquidGlassStoryViewerOverlay: View {
     }
 
     public var body: some View {
-        ZStack {
-            Color.black.opacity(0.82)
-                .ignoresSafeArea()
-                .onTapGesture {
-                    dismissViewer()
-                }
+        GeometryReader { geo in
+            let cardHeight = min(656, max(396, geo.size.height - 36))
+            let cardWidth = round(cardHeight * 0.576)
 
             if let ring = activeRing, let story = currentStory {
                 storyStageCard(ring: ring, story: story)
