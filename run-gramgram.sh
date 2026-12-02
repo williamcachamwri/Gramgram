@@ -67,8 +67,17 @@ fi
 
 ICON_PNG="$ROOT_DIR/Design/gramgram-icon/apple/macOS/Default.png"
 ICON_COMPOSER_BUNDLE="$ROOT_DIR/Icon/AppIcon.icon"
+XCODE_DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
+ICTOOL_BIN="$XCODE_DEV_DIR/../Applications/Icon Composer.app/Contents/Executables/ictool"
 
-if [[ -f "$ICON_PNG" ]]; then
+if [[ -d "$ICON_COMPOSER_BUNDLE" && -x "$ICTOOL_BIN" ]]; then
+  "$ICTOOL_BIN" "$ICON_COMPOSER_BUNDLE" \
+    --export-image \
+    --output-file "$RESOURCES_DIR/gramgram-icon.png" \
+    --platform macOS \
+    --rendition Default \
+    --width 1024 --height 1024 --scale 1 >/dev/null 2>&1 || true
+elif [[ -f "$ICON_PNG" ]]; then
   cp "$ICON_PNG" "$RESOURCES_DIR/gramgram-icon.png"
 fi
 
