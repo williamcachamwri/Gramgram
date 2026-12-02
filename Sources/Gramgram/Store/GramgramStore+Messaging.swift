@@ -677,18 +677,20 @@ extension GramgramStore {
             selectedDialog = nextSelected
         }
 
-        // Compute main & archive unread badges once per rebuild
+        // Compute main & archive unread badges once per rebuild (`1:1 tdesktop` includes muted main-list chats by default)
         var mainUnread = 0
         var archiveUnread = 0
-        for dialog in allValues where dialog.isMuted == false && dialog.unreadCount > 0 {
+        for dialog in allValues where dialog.unreadCount > 0 || dialog.isMarkedAsUnread {
+            let effectiveCount = max(dialog.unreadCount, dialog.isMarkedAsUnread ? 1 : 0)
             if dialog.sortOrder(in: .main) != 0 {
-                mainUnread += dialog.unreadCount
+                mainUnread += effectiveCount
             }
-            if dialog.sortOrder(in: .archive) != 0 {
-                archiveUnread += dialog.unreadCount
+            if dialog.sortOrder(in: .archive) != 0 && !dialog.isMuted {
+                archiveUnread += effectiveCount
             }
         }
-        updateUnreadTotalsAndDockBadge(mainTotal: mainUnread, archiveTotal: archiveUnread)
+        let resolvedMainTotal = max(serverMainUnreadMessages, mainUnread)
+        updateUnreadTotalsAndDockBadge(mainTotal: resolvedMainTotal, archiveTotal: archiveUnread)
 
         let nextAllDialogs = allValues
             .filter { $0.sortOrder(in: .main) != 0 || ($0.positions.isEmpty && $0.lastMessageId != nil) }
