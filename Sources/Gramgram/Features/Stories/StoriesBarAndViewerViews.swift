@@ -322,14 +322,29 @@ public struct LiquidGlassStoryViewerOverlay: View {
             syncInitialUnreadIndex()
         }
         .onKeyPress(.escape) {
+            if isShareDrawerOpen {
+                withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) { isShareDrawerOpen = false }
+                return .handled
+            }
+            if isViewersDrawerOpen {
+                withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) { isViewersDrawerOpen = false }
+                return .handled
+            }
             dismissViewer()
             return .handled
         }
+        .onKeyPress(.space) {
+            guard !isReplyFieldFocused else { return .ignored }
+            isPausedByUser.toggle()
+            return .handled
+        }
         .onKeyPress(.leftArrow) {
+            guard !isReplyFieldFocused else { return .ignored }
             stepStory(forward: false)
             return .handled
         }
         .onKeyPress(.rightArrow) {
+            guard !isReplyFieldFocused else { return .ignored }
             stepStory(forward: true)
             return .handled
         }
