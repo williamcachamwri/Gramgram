@@ -1143,10 +1143,32 @@ extension GramgramStore {
             collected.append(msg)
         }
 
-        if older.isEmpty {
-            canLoadOlderMessagesByChatId[chatId] = false
-            if selectedChatId == chatId { canLoadOlderMessages = false }
-            return 0
+        // Phase 2: Remote fetch (`only_local: false`), chaining 1 extra hop if TDLib returned a tiny boundary segment (`< 12` msgs)
+        if collected.count < 20 {
+            let startCursor = collected.lazy.filter({ $0.id > 0 }).map(\.id).min() ?? oldestId
+            let remoteBatch1 = await fetchHistoryBatch(chatId: chatId, fromMessageId: startCursor, offset: 0, limit: 50, onlyLocal: false)
+            if remoteBatch1.isEmpty && collected.isEmpty {
+                canLoadOlderMessagesByChatId[chatId] = false
+                if selectedChatId == chatId { canLoadOlderMessages = false }
+                return 0
+            }
+            for item in remoteBatch1 where !existingIds.contains(item.id) && !collected.contains(where: { $0.id == item.id }) {
+                collected.append(item)
+            }
+            if collected.count < 14,
+               let nextCursor = (remoteBatch1.lazy.filter({ $0.id > 0 }).map(\.id).min()),
+               nextCursor != startCursor
+            {
+                let remoteBatch2 = await fetchHistoryBatch(chatId: chatId, fromMessageId: nextCursor, offset: 0, limit: 50, onlyLocal: false)
+                for item in remoteBatch2 where !existingIds.contains(item.id) && !collected.contains(where: { $0.id == item.id }) {
+                    collected.append(item)
+                }
+                if remoteBatch2.isEmpty && collected.isEmpty {
+                    canLoadOlderMessagesByChatId[chatId] = false
+                    if selectedChatId == chatId { canLoadOlderMessages = false }
+                    return 0
+                }
+            }
         }
 
         var current = messagesByChatId[chatId] ?? []
