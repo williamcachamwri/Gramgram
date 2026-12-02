@@ -408,6 +408,15 @@ extension GramgramStore {
         case "chatTypeSecret":
             peerId = typeObj["user_id"].int64Value ?? chatId
             kind = .secretChat
+            if let user = usersById[peerId] {
+                handle = user.username.isEmpty ? "" : "@\(user.username)"
+                presence = user.presence
+                isVerified = user.isVerified
+                isPremium = user.isPremium
+                isScam = user.isScam
+                isFake = user.isFake
+                emojiStatusId = user.emojiStatusCustomEmojiId ?? emojiStatusId
+            }
         case "chatTypeBasicGroup":
             let gid = typeObj["basic_group_id"].int64Value ?? 0
             basicGroupId = gid
@@ -550,24 +559,44 @@ extension GramgramStore {
         summary.hasScheduledMessages = chatJson["has_scheduled_messages"].boolValue ?? existing?.hasScheduledMessages ?? false
         summary.hasAnimatedAvatar = chatJson["photo"]["has_animation"].boolValue ?? existing?.hasAnimatedAvatar ?? false
         summary.animatedAvatarFileId = existing?.animatedAvatarFileId
-        let rawStoryStateType = chatJson["active_story_state"].typeName
-        if let rawStoryStateType {
-            summary.activeStoryState = switch rawStoryStateType {
-            case "chatActiveStoriesStateLive": .live
-            case "chatActiveStoriesStateCloseFriends": .closeFriends
-            case "chatActiveStoriesStateUnread": .unread
-            case "chatActiveStoriesStateRead": .read
-            default: .none
-            }
-        } else if let ring = storyRings.first(where: { $0.peerChatId == chatId }) {
+        if let ring = storyRings.first(where: { $0.peerChatId == chatId }), kind != .savedMessages {
             summary.activeStoryState = ring.ringDisplayState
+            summary.storySegmentTotal = ring.stories.count
+            summary.storySegmentUnread = ring.stories.filter { $0.id > ring.maxReadStoryId }.count
+        } else if kind == .savedMessages || kind == .bot || kind == .replies {
+            summary.activeStoryState = .none
+        } else if (kind == .direct || kind == .secretChat), let user = usersById[peerId] {
+            summary.activeStoryState = user.activeStoryState
+            summary.storySegmentTotal = existing?.storySegmentTotal ?? (user.activeStoryState == .none ? 0 : 1)
+            summary.storySegmentUnread = existing?.storySegmentUnread ?? 0
+        } else if let sgId = supergroupId, let sg = supergroupsById[sgId] {
+            let sgStoryState = TDLibMapper.parseActiveStoryState(sg["active_story_state"])
+            summary.activeStoryState = sgStoryState
+            summary.storySegmentTotal = existing?.storySegmentTotal ?? (sgStoryState == .none ? 0 : 1)
+            summary.storySegmentUnread = existing?.storySegmentUnread ?? 0
         } else if let existingState = existing?.activeStoryState {
             summary.activeStoryState = existingState
+            summary.storySegmentTotal = existing?.storySegmentTotal ?? 1
+            summary.storySegmentUnread = existing?.storySegmentUnread ?? 0
         }
         let rawGroupCallId = chatJson["video_chat"]["group_call_id"].int32Value ?? 0
         summary.activeGroupCallId = rawGroupCallId != 0 ? rawGroupCallId : existing?.activeGroupCallId
         if typeObj.typeName == "chatTypeSecret" {
-            summary.secretChatId = typeObj["secret_chat_id"].int32Value ?? existing?.secretChatId
+            let scId = typeObj["secret_chat_id"].int32Value ?? existing?.secretChatId
+            summary.secretChatId = scId
+            if let scId, let sc = secretChatsById[scId] {
+                let scState = Self.parseSecretChatLifecycleState(sc["state"])
+                summary.secretChatState = scState
+                summary.canSendMessages = (scState != .closed)
+            } else if let existingState = existing?.secretChatState, existing != nil {
+                summary.secretChatState = existingState
+                summary.canSendMessages = (existingState != .closed)
+                if let scId, scId != 0, secretChatsById[scId] == nil {
+                    Task { await refreshSecretChatState(secretChatId: scId, chatId: chatId) }
+                }
+            } else if let scId, scId != 0 {
+                Task { await refreshSecretChatState(secretChatId: scId, chatId: chatId) }
+            }
         }
         dialogsById[chatId] = summary
         if let avatarFileId {
@@ -627,8 +656,11 @@ extension GramgramStore {
                 dialog.kind = .savedMessages
                 dialog.title = "Saved Messages"
                 dialog.presence = .savedMessages
+                dialog.activeStoryState = .none
             } else {
-                dialog.kind = user.isBot ? .bot : .direct
+                if dialog.kind != .secretChat {
+                    dialog.kind = user.isBot ? .bot : .direct
+                }
                 if dialog.presence.isActiveChatAction == false {
                     dialog.presence = user.presence
                 }
@@ -640,6 +672,15 @@ extension GramgramStore {
                 dialog.emojiStatusCustomEmojiId = user.emojiStatusCustomEmojiId
                 dialog.hasMainWebApp = user.hasMainWebApp
                 dialog.botActiveUserCount = user.botActiveUserCount
+                if !user.isBot {
+                    if let hydratedRing = storyRings.first(where: { $0.peerChatId == chatId }) {
+                        dialog.activeStoryState = hydratedRing.ringDisplayState
+                        dialog.storySegmentTotal = hydratedRing.stories.count
+                        dialog.storySegmentUnread = hydratedRing.stories.filter { $0.id > hydratedRing.maxReadStoryId }.count
+                    } else {
+                        dialog.activeStoryState = user.activeStoryState
+                    }
+                }
             }
             dialogsById[chatId] = dialog
             didMutate = true
@@ -1738,6 +1779,36 @@ extension GramgramStore {
             activeReplyTarget = nil
         }
 
+        if dialogsById[targetChatId]?.kind == .secretChat {
+            if let scId = dialogsById[targetChatId]?.secretChatId, secretChatsById[scId] == nil {
+                await refreshSecretChatState(secretChatId: scId, chatId: targetChatId)
+            }
+            let scState = dialogsById[targetChatId]?.secretChatState ?? .ready
+            if scState == .closed {
+                showTransientStatus("Secret chat was cancelled")
+                return
+            }
+            if scState == .pending {
+                let tempId = insertOptimisticOutgoingTextMessage(
+                    text: trimmed,
+                    targetChatId: targetChatId,
+                    replyToMessageId: effectiveReplyId,
+                    replyPreview: replySnap
+                )
+                pendingSecretChatOutboxByChatId[targetChatId, default: []].append(
+                    .text(
+                        tempId: tempId,
+                        text: trimmed,
+                        replyToMessageId: effectiveReplyId,
+                        replyQuoteText: effectiveQuote
+                    )
+                )
+                let peerName = dialogsById[targetChatId]?.title ?? "recipient"
+                showTransientStatus("Queued — sends encrypted when \(peerName) comes online")
+                return
+            }
+        }
+
         let tempId = insertOptimisticOutgoingTextMessage(
             text: trimmed,
             targetChatId: targetChatId,
@@ -1861,13 +1932,44 @@ extension GramgramStore {
             ])
         }
 
+        let isSecretChat = (dialogsById[targetChatId]?.kind == .secretChat)
+        if isSecretChat {
+            if let scId = dialogsById[targetChatId]?.secretChatId, secretChatsById[scId] == nil {
+                await refreshSecretChatState(secretChatId: scId, chatId: targetChatId)
+            }
+            let scState = dialogsById[targetChatId]?.secretChatState ?? .ready
+            if scState == .closed {
+                showTransientStatus("Secret chat was cancelled")
+                return
+            }
+            if scState == .pending {
+                let tempId = insertOptimisticOutgoingTextMessage(
+                    text: trimmed,
+                    targetChatId: targetChatId,
+                    replyToMessageId: effectiveReplyId,
+                    replyPreview: replySnap
+                )
+                pendingSecretChatOutboxByChatId[targetChatId, default: []].append(
+                    .text(
+                        tempId: tempId,
+                        text: trimmed,
+                        replyToMessageId: effectiveReplyId,
+                        replyQuoteText: effectiveQuote
+                    )
+                )
+                let peerName = dialogsById[targetChatId]?.title ?? "recipient"
+                showTransientStatus("Queued — sends encrypted when \(peerName) comes online")
+                return
+            }
+        }
+
         var optionsObj: [String: TDJSON] = [
             "@type": "messageSendOptions",
             "disable_notification": .bool(disableNotification),
             "from_background": false,
             "update_order_of_installed_sticker_sets": false
         ]
-        let isScheduled = (scheduleDate != nil && (scheduleDate?.timeIntervalSinceNow ?? 0) > 5)
+        let isScheduled = !isSecretChat && (scheduleDate != nil && (scheduleDate?.timeIntervalSinceNow ?? 0) > 5)
         if let scheduleDate, isScheduled {
             optionsObj["scheduling_state"] = [
                 "@type": "messageSchedulingStateSendAtDate",
@@ -2115,7 +2217,21 @@ extension GramgramStore {
             ? selectedForumTopicId
             : nil
         let chatKind = dialogsById[chatId]?.kind
-        let isPrivateDirectChat = (chatKind == .direct || chatKind == .secretChat)
+        let isSecretChat = (chatKind == .secretChat)
+        if isSecretChat {
+            if let scId = dialogsById[chatId]?.secretChatId, secretChatsById[scId] == nil {
+                await refreshSecretChatState(secretChatId: scId, chatId: chatId)
+            }
+            let scState = dialogsById[chatId]?.secretChatState ?? .ready
+            if scState == .closed {
+                throw TDLibError(code: 400, message: "This Secret Chat has been cancelled.")
+            }
+            if scState == .pending {
+                let peerName = dialogsById[chatId]?.title ?? "the recipient"
+                throw TDLibError(code: 400, message: "Waiting for \(peerName) to come online to complete the Secret Chat encryption handshake.")
+            }
+        }
+        let isPrivateDirectChat = (chatKind == .direct)
 
         var stagedEntries: [(item: PreparedMediaSendItem, stagedURL: URL, stagedPath: String)] = []
         stagedEntries.reserveCapacity(items.count)
@@ -2253,7 +2369,7 @@ extension GramgramStore {
         }
 
         let hasAnySelfDestruct = stagedEntries.contains { $0.item.selfDestructSeconds != nil }
-        let canSendAsAlbum = stagedEntries.count >= 2 && stagedEntries.count <= 10 && !hasAnySelfDestruct && resolvedEffectId == nil
+        let canSendAsAlbum = !isSecretChat && stagedEntries.count >= 2 && stagedEntries.count <= 10 && !hasAnySelfDestruct && resolvedEffectId == nil
 
         if canSendAsAlbum {
             let albumContents: [TDJSON] = stagedEntries.enumerated().map { idx, entry in
@@ -2924,6 +3040,7 @@ extension GramgramStore {
         }
 
         if isOutgoing,
+           dialogsById[chatId]?.kind != .secretChat,
            let viewResp = try? await engine.send([
                "@type": "getMessageViewers",
                "chat_id": .int(chatId),
@@ -2961,10 +3078,10 @@ extension GramgramStore {
         return items
     }
 
-    /// P0.3 — Retries failed outgoing messages via TDLib `resendMessages` (with text re-send fallback for optimistic negative IDs).
+    /// P0.3 — Retries failed outgoing messages via TDLib `resendMessages` (with local re-dispatch for optimistic negative IDs).
     public func resendFailedMessages(chatId: Int64, messageIds: [Int64]) async {
         let positiveIds = messageIds.filter { $0 > 0 }
-        let negativeIds = messageIds.filter { $0 < 0 }
+        let negativeIds = Set(messageIds.filter { $0 <= 0 })
 
         if !positiveIds.isEmpty {
             if let resp = try? await engine.send([
@@ -2982,11 +3099,22 @@ extension GramgramStore {
             }
         }
 
-        if !negativeIds.isEmpty, let list = messagesByChatId[chatId] {
-            let optimisticTexts = list.filter { negativeIds.contains($0.id) }.map(\.text).filter { !$0.isEmpty }
-            await deleteMessages(chatId: chatId, messageIds: negativeIds, revoke: false)
-            for txt in optimisticTexts {
-                await sendText(txt, chatId: chatId)
+        if !negativeIds.isEmpty, var list = messagesByChatId[chatId] {
+            let optimisticItems = list.filter { negativeIds.contains($0.id) }
+            list.removeAll { negativeIds.contains($0.id) }
+            recomputeMessageClusters(&list)
+            messagesByChatId[chatId] = list
+            if chatId == selectedChatId {
+                syncActiveChatDerivedMessages()
+            }
+            pendingSecretChatOutboxByChatId[chatId]?.removeAll { negativeIds.contains($0.tempId) }
+
+            for item in optimisticItems {
+                if case .sticker(let sticker) = item.content {
+                    await sendSticker(sticker, chatId: chatId)
+                } else if !item.text.isEmpty {
+                    await sendText(item.text, chatId: chatId)
+                }
             }
         }
     }
@@ -3186,34 +3314,53 @@ extension GramgramStore {
     /// while playing Telegram's signature `0.95s` slow-floating GPU dust-particle disintegration effect and smooth row collapse.
     public func deleteMessages(chatId: Int64, messageIds: [Int64], revoke: Bool) async {
         guard messageIds.isEmpty == false else { return }
+        let positiveServerIds = messageIds.filter { $0 > 0 }
+        let localOnlyIds = Set(messageIds.filter { $0 <= 0 })
         let idSet = Set(messageIds)
-        if chatId == selectedChatId {
-            deletingMessageIds.formUnion(idSet)
+
+        if !localOnlyIds.isEmpty {
+            pendingSecretChatOutboxByChatId[chatId]?.removeAll { localOnlyIds.contains($0.tempId) }
+            if var list = messagesByChatId[chatId] {
+                list.removeAll { localOnlyIds.contains($0.id) }
+                recomputeMessageClusters(&list)
+                messagesByChatId[chatId] = list
+                if chatId == selectedChatId { syncActiveChatDerivedMessages() }
+            }
         }
+        guard !positiveServerIds.isEmpty else {
+            showTransientStatus("Deleted \(localOnlyIds.count == 1 ? "message" : "\(localOnlyIds.count) messages")")
+            return
+        }
+
+        let positiveIdSet = Set(positiveServerIds)
+        if chatId == selectedChatId {
+            deletingMessageIds.formUnion(positiveIdSet)
+        }
+        let effectiveRevoke = revoke || (dialogsById[chatId]?.kind == .secretChat)
 
         do {
             async let rpcResult = engine.send([
                 "@type": "deleteMessages",
                 "chat_id": .int(chatId),
-                "message_ids": .array(messageIds.map { .int($0) }),
-                "revoke": .bool(revoke)
+                "message_ids": .array(positiveServerIds.map { .int($0) }),
+                "revoke": .bool(effectiveRevoke)
             ])
             if chatId == selectedChatId {
                 try? await Task.sleep(for: .milliseconds(940))
             }
             _ = try await rpcResult
 
-            deletingMessageIds.subtract(idSet)
+            deletingMessageIds.subtract(positiveIdSet)
             if var list = messagesByChatId[chatId] {
                 list.removeAll { idSet.contains($0.id) }
                 recomputeMessageClusters(&list)
                 messagesByChatId[chatId] = list
                 if chatId == selectedChatId { syncActiveChatDerivedMessages() }
             }
-            let verb = revoke ? "Unsent" : "Deleted"
+            let verb = effectiveRevoke ? "Unsent" : "Deleted"
             showTransientStatus("\(verb) \(messageIds.count == 1 ? "message" : "\(messageIds.count) messages")")
         } catch {
-            deletingMessageIds.subtract(idSet)
+            deletingMessageIds.subtract(positiveIdSet)
             let errMsg = (error as? TDLibError)?.message ?? error.localizedDescription
             lastErrorMessage = errMsg
             presentToast(errMsg, kind: .error)
@@ -3566,8 +3713,17 @@ extension GramgramStore {
                 "revoke": .bool(revoke)
             ])
             messagesByChatId[chatId] = []
-            if selectedChatId == chatId { syncActiveChatDerivedMessages() }
-            showTransientStatus("Cleared chat history")
+            if removeFromChatList {
+                dialogsById.removeValue(forKey: chatId)
+                if selectedChatId == chatId {
+                    selectedChatId = nil
+                }
+                rebuildFilteredDialogs()
+                showTransientStatus("Chat deleted")
+            } else {
+                if selectedChatId == chatId { syncActiveChatDerivedMessages() }
+                showTransientStatus("Cleared chat history")
+            }
         } catch {
             lastErrorMessage = error.message
         }
