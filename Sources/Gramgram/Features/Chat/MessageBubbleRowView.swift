@@ -882,49 +882,26 @@ public struct MessageBubbleRowView: View, Equatable {
         .help("Filter by topic #\(topicName)")
     }
 
-    private func sideHoverAccessoryCluster(for inter: ChatMessage, isOutgoing: Bool) -> some View {
-        VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 4) {
-            if showsQuickForwardCircleOnHover {
-                Button {
-                    quickForwardTrigger &+= 1
-                    store.beginForwarding(messages)
-                } label: {
-                    AnimatedSymbolIcon(
-                        systemName: "arrowshape.turn.up.right.fill",
-                        preset: .sendLaunch,
-                        trigger: quickForwardTrigger,
-                        size: 11.5,
-                        weight: .semibold,
-                        foreground: GramgramPalette.floatingChromeIcon(for: colorScheme)
-                    )
-                    .frame(width: 28, height: 28)
-                    .background(
-                        Circle()
-                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.065))
-                            .overlay {
-                                Circle()
-                                    .strokeBorder(
-                                        Color.primary.opacity(colorScheme == .dark ? 0.20 : 0.11),
-                                        lineWidth: 0.8
-                                    )
-                            }
-                    )
-                }
-                .buttonStyle(TactilePressButtonStyle())
-                .focusEffectDisabled()
-                .help("Forward…")
-                .accessibilityLabel("Forward message")
-            }
-
-            if isFramelessPayload && showCompactTimestamps && !inter.formattedTimeShort.isEmpty {
-                Text(inter.formattedTimeShort)
-                    .font(.system(size: 10.5, weight: .regular).monospacedDigit())
-                    .foregroundStyle(GramgramPalette.tertiaryLabel)
-                    .fixedSize()
-                    .allowsHitTesting(false)
-            }
+    private var quickForwardHoverCircleButton: some View {
+        Button {
+            quickForwardTrigger &+= 1
+            store.beginForwarding(messages)
+        } label: {
+            AnimatedSymbolIcon(
+                systemName: "arrowshape.turn.up.right.fill",
+                preset: .sendLaunch,
+                trigger: quickForwardTrigger,
+                size: 12,
+                weight: .semibold,
+                foreground: GramgramPalette.floatingChromeIcon(for: colorScheme)
+            )
+            .frame(width: 30, height: 30)
+            .contentShape(Circle())
         }
-        .fixedSize()
+        .buttonStyle(TactilePressButtonStyle())
+        .messagesCircularActionGlass()
+        .help("Forward…")
+        .accessibilityLabel("Forward message")
     }
 
     @ViewBuilder
@@ -1213,7 +1190,7 @@ public struct MessageBubbleRowView: View, Equatable {
         let hasTopHeader = showsInsideBubbleSenderHeader(for: msg) || msg.forwardInfo != nil || msg.replyPreview != nil
         let captionContent = msg.formattedText
         let hasCaption = !captionContent.text.isEmpty
-        let showsFooterMeta = msg.isChannelPost || store.showCompactTimestamps || inter.editedAt != nil || inter.isPinned || !inter.reactions.isEmpty
+        let showsFooterMeta = hasCaption || msg.isChannelPost
         let secondaryFg: Color = msg.isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel
 
         return VStack(alignment: .leading, spacing: 0) {
@@ -1282,6 +1259,12 @@ public struct MessageBubbleRowView: View, Equatable {
                     default:
                         EmptyView()
                     }
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !showsFooterMeta {
+                    floatingMediaTimestampPill(for: inter)
+                        .padding(8)
                 }
             }
 
@@ -1538,7 +1521,7 @@ public struct MessageBubbleRowView: View, Equatable {
         .allowsHitTesting(false)
     }
 
-    // MARK: - Frameless Media Surface (Stickers, `104pt` Animated Emojis, Circular Video Notes, Dice)
+    // MARK: - `1:1 tdesktop` `UnwrappedMedia` Surface (Stickers, `104pt` Animated Emojis, Circular Video Notes, Dice)
 
     @ViewBuilder
     private func framelessContentSurface(for message: ChatMessage) -> some View {
