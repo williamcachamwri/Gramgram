@@ -170,7 +170,15 @@ public final class GramgramStore {
     public var isInChatSearchVisible: Bool = false
     public internal(set) var inChatSearchResults: [ChatMessage] = []
     public var inChatSearchSelectedIndex: Int = 0
+    public internal(set) var inChatSearchTotalCount: Int = 0
+    public internal(set) var inChatSearchHasMore: Bool = false
+    @ObservationIgnored internal var inChatSearchCacheByKey: [String: (items: [ChatMessage], total: Int, hasMore: Bool)] = [:]
     public var highlightedMessageId: Int64?
+    public internal(set) var jumpScrollTrigger: Int = 0
+    public internal(set) var isJumpTargetFarTeleport: Bool = false
+    @ObservationIgnored internal var pendingInitialJumpMessageId: Int64? = nil
+    @ObservationIgnored internal var detachedSliceChatIds: Set<Int64> = []
+    public internal(set) var replyReturnStackByChatId: [Int64: [Int64]] = [:]
     public var isInspectorVisible: Bool = false
     public var isQuickSwitcherPresented: Bool = false
     public var isNewMessageSheetPresented: Bool = false
@@ -2036,14 +2044,9 @@ public final class GramgramStore {
         refreshDockTileBadge()
     }
 
-    /// Synchronizes the native macOS red Dock badge (`NSApplication.shared.dockTile.badgeLabel`) immediately,
-    /// calling `dockTile.display()` so AppKit always repaints the red capsule counter on launch and live updates.
+    /// Synchronizes the native macOS red Dock badge (`NSDockTile.contentView` + `badgeLabel`) immediately,
+    /// bypassing ad-hoc bundle `usernoted` suppression so the Apple-Red unread counter always renders on the Dock icon.
     public func refreshDockTileBadge() {
-        let desiredLabel: String? = totalUnreadCount > 0 ? String(totalUnreadCount) : nil
-        guard let app = NSApp else { return }
-        if app.dockTile.badgeLabel != desiredLabel {
-            app.dockTile.badgeLabel = desiredLabel
-            app.dockTile.display()
-        }
+        MacDockBadgeRenderer.applyUnreadCount(totalUnreadCount)
     }
 }
