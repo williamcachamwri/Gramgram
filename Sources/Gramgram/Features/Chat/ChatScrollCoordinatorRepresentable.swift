@@ -721,23 +721,12 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             lockedOriginY = g.originY
 
             let now = CFAbsoluteTimeGetCurrent()
-            if isUserLiveScrolling || now < allowMidChatJumpUntil {
-                lockedDistFromBottom = g.distFromBottom
-                lockedOriginY = g.originY
-            }
+            syncNearBottomHysteresis(distFromBottom: g.distFromBottom)
 
-            // Hysteresis threshold (`<= 120pt` near bottom, `>= 180pt` away from bottom)
-            if isNearBottomReported {
-                if g.distFromBottom > 180 {
-                    reportNearBottomIfNeeded(false)
-                }
-            } else {
-                if g.distFromBottom <= 120 {
-                    reportNearBottomIfNeeded(true)
-                }
-            }
-
-            // Strict user-driven upward history fetch (`distFromTop < 340pt`, `0.35s` cooldown)
+            // `1:1 tdesktop` `HistoryWidget::preloadHistoryByScroll` (`kPreloadHeightsCount * scrollHeight`):
+            // Preload older messages > 2.4 screenfuls BEFORE reaching the top (`>= 1,400pt`), across ALL upward
+            // scroll modes (trackpad drag, momentum coasting, mouse wheel, and scrollbar thumb)!
+            let preloadThreshold = max(1_400, g.clipHeight * 2.4)
             guard allowPagination,
                   isUserLiveScrolling,
                   scrolledUpward,
