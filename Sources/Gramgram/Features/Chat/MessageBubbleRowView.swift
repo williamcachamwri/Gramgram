@@ -408,18 +408,9 @@ public struct MessageBubbleRowView: View, Equatable {
                         }
                     }
 
-                    bubbleAndMarkupStack(
-                        message: message,
-                        inter: inter,
-                        isOutgoing: isOutgoing,
-                        maxBubbleWidth: maxBubbleWidth,
-                        tapbackTopReserve: tapbackTopReserve
-                    )
-                    .overlay(alignment: isOutgoing ? .bottomLeading : .bottomTrailing) {
-                        if !isSelectionMode && (showsQuickForwardCircleOnHover || (isFramelessPayload && showCompactTimestamps && !inter.formattedTimeShort.isEmpty)) {
-                            sideHoverAccessoryCluster(for: inter, isOutgoing: isOutgoing)
-                                .padding(.bottom, 4)
-                                .padding(isOutgoing ? .trailing : .leading, 8)
+                    HStack(alignment: .center, spacing: 8) {
+                        if isOutgoing && hasQuickShareSlot {
+                            quickForwardHoverCircleButton
                                 .opacity(isHovered ? 1 : 0)
                                 .scaleEffect(isHovered ? 1 : 0.92)
                                 .allowsHitTesting(isHovered && showsQuickForwardCircleOnHover)
