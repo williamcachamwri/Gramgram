@@ -413,15 +413,17 @@ public struct SharedStoryAttachmentView: View {
 
     public var body: some View {
         HStack(spacing: GramgramSpacing.sm) {
-            ZStack {
-                Circle()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [GramgramPalette.iMessageBlue, Color.purple],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 2
+            if let thumbnailURL,
+               let img = MinithumbnailImageDecoder.cachedImage(at: thumbnailURL, maxPixelSize: 120) ?? NSImage(contentsOf: thumbnailURL)
+            {
+                Image(nsImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 44, height: 58)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8)
                     )
                     .frame(width: 38, height: 38)
 
