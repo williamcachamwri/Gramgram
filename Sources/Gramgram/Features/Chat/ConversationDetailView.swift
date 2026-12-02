@@ -391,16 +391,20 @@ public struct ConversationDetailView: View {
         topClearance: CGFloat,
         bottomClearance: CGFloat
     ) -> some View {
-        LazyVStack(spacing: 0) {
-            if store.isLoadingOlderMessages && !messages.isEmpty {
-                ProgressView()
-                    .controlSize(.small)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-            }
+        let showsSkeletonPlaceholders = timelineItems.isEmpty
+            && !store.isInitialHistorySettled
+            && (dialog.lastMessageId != nil || dialog.unreadCount > 0)
 
-            if timelineItems.isEmpty {
+        return LazyVStack(spacing: 0) {
+            if showsSkeletonPlaceholders {
+                TDesktopConversationSkeletonView(
+                    isGroupOrChannel: isMultiAuthor && dialog.kind != .channel,
+                    isChannel: dialog.kind == .channel
+                )
+                .transition(.opacity)
+            } else if timelineItems.isEmpty {
                 emptyConversationHistoryNotice(for: dialog)
+                    .transition(.opacity)
             } else {
                 ForEach(Array(timelineItems.enumerated()), id: \.element.id) { idx, item in
                     let currPhotoSelected = isSelectedPhotoOrMediaTimelineItem(item)
@@ -422,11 +426,13 @@ public struct ConversationDetailView: View {
                 .frame(height: 1)
                 .id("conversation-bottom-anchor")
         }
+        .animation(.easeOut(duration: 0.16), value: showsSkeletonPlaceholders)
         .padding(.horizontal, GramgramSpacing.md)
         .padding(.top, topClearance)
         .padding(.bottom, bottomClearance)
         .background {
             ChatScrollCoordinatorRepresentable(
+                store: store,
                 chatId: dialog.id,
                 topicId: store.selectedForumTopicId,
                 chatScrollGeneration: store.activeChatScrollGeneration,
