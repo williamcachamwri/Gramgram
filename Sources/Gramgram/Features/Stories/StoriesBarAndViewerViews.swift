@@ -97,6 +97,46 @@ public struct SidebarStoryRingsStripView: View {
         .help("Post a New Story")
     }
 
+    private func storyRingStrokeStyle(for ring: StoryPeerRingSummary) -> AnyShapeStyle {
+        switch ring.ringDisplayState {
+        case .live:
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        Color(red: 1.0, green: 0.21, blue: 0.45),
+                        Color(red: 0.96, green: 0.34, blue: 0.72)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .closeFriends:
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.20, green: 0.84, blue: 0.44),
+                        Color(red: 0.16, green: 0.76, blue: 0.54)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .unread:
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        GramgramPalette.iMessageBlue,
+                        Color(red: 0.22, green: 0.78, blue: 0.98)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .read, .none:
+            return AnyShapeStyle(Color.gray.opacity(0.62))
+        }
+    }
+
     private func storyRingButton(for ring: StoryPeerRingSummary) -> some View {
         let slot = ring.avatarFileId.map { store.fileSlot(for: $0) }
         return VStack(spacing: 3) {
