@@ -1982,6 +1982,13 @@ public struct MessageBubbleRowView: View, Equatable {
                     }
                 } : nil
             )
+            .task(id: "\(storySenderChatId):\(storyId)") {
+                if cachedStory == nil, storySenderChatId != 0, storyId != 0 {
+                    _ = await store.fetchAndCacheSingleStory(posterChatId: storySenderChatId, storyId: storyId)
+                } else if let thumbId, thumbId != 0, store.fileURL(for: thumbId) == nil {
+                    store.downloadFile(fileId: thumbId, priority: 20)
+                }
+            }
 
         case .paidMedia(let starCount, let caption):
             GameOrInvoiceAttachmentView(
