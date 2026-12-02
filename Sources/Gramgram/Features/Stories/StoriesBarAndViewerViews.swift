@@ -448,9 +448,28 @@ public struct LiquidGlassStoryViewerOverlay: View {
                         .allowsHitTesting(false)
                 }
 
+                // Top & bottom gradient scrims for guaranteed legibility over bright photos/videos
+                VStack {
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.52), Color.clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 92)
+                    Spacer()
+                    LinearGradient(
+                        colors: [Color.clear, Color.black.opacity(0.56)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 112)
+                }
+                .allowsHitTesting(false)
+
                 // Top & bottom Liquid Glass HUD
                 VStack(spacing: 0) {
                     VStack(spacing: 10) {
+                        // 1:1 `tdesktop` Animated Multi-Segment Progress Bar (runs smoothly for BOTH Photos & Videos)
                         HStack(spacing: 4) {
                             ForEach(Array(ring.stories.enumerated()), id: \.element.id) { idx, _ in
                                 Capsule()
