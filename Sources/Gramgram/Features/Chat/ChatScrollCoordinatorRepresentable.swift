@@ -529,18 +529,13 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             willStartLiveScrollImpl()
         }
 
-        /// Unified `0.0pt`-jump height compensator invoked at the very start of BOTH `clipBoundsDidChange` and
-        /// `documentFrameDidChange` BEFORE `lastObservedDocHeight` or `lockedDistFromBottom` is ever overwritten!
-        ///
-        /// Handles all 3 physical layout cases on flipped `NSClipView` (`y = 0` at top, `y = docHeight` at bottom):
-        /// 1. **Upward History Prepend / Realization (`isFetchingOlder` or `now < prependCompensationUntil`)**:
-        ///    Works **both while standing still AND during active live scrolling up or down** — shifts `clip.bounds.origin.y`
-        ///    by `+deltaH` on every single `LazyVStack` frame change so viewed messages NEVER jump downward!
-        /// 2. **New Message Appended at Bottom While Reading Above (`now < recentBottomAppendUntil`)**:
-        ///    Keeps `origin.y` untouched (`0.0pt` viewport shift) and updates `lockedDistFromBottom`.
-        /// 3. **Stationary Reading (`!isUserLiveScrolling`)**:
-        ///    Keeps bottom pinned when `lockedDistFromBottom <= 140`, compensates upper row realizations when near top,
-        ///    and keeps `origin.y` rock-solid in mid-chat.
+        /// Exact `0.0pt`-push height compensator that NEVER fights `NSScrollView` or `UpdatedHostingScrollView`:
+        /// 1. When `pendingPrependAnchor` is armed (`willPrependActiveChatHistory` -> `historyPrependGeneration`),
+        ///    restores the exact invariant `prevDistFromBottom` (`originY = maxBottomOriginY - prevDistFromBottom`) once
+        ///    `doc.frame.height` grows, yielding `0.0pt` scroll push whether stationary or mid-scroll!
+        /// 2. Keeps initial hydration pinned at bottom (`0pt`) and keeps near-bottom stationary chats (`<= 32pt`) flush
+        ///    when composer banners or bottom previews expand.
+        /// 3. Never forcibly resets `origin.y` in mid-chat during mouse wheel, trackpad momentum, or Inspector width resize!
         @discardableResult
         private func compensateDocHeightChangeIfNeeded(sv: NSScrollView, doc: NSView) -> Bool {
             let newDocHeight = doc.frame.height
@@ -567,8 +562,6 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
 
             let now = CFAbsoluteTimeGetCurrent()
-            let clip = sv.contentView
-            let currentY = clip.bounds.origin.y
 
             // Case 1: Prepend / upper-history load active — compensate `+deltaH` EVEN DURING LIVE SCROLLING!
             if isFetchingOlder || parent.isLoadingOlderMessages || now < prependCompensationUntil {
