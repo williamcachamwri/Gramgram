@@ -402,14 +402,27 @@ public struct LiquidGlassStoryViewerOverlay: View {
                             }
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                } else if let imgURL = mediaURL ?? thumbURL,
-                          let img = MinithumbnailImageDecoder.cachedImage(at: imgURL, maxPixelSize: 1200)
-                              ?? NSImage(contentsOf: imgURL)
-                {
-                    Image(nsImage: img)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if let img = resolvedPhotoImage {
+                        Image(nsImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    } else {
+                        ZStack {
+                            if let tURL = thumbURL,
+                               let tImg = MinithumbnailImageDecoder.cachedImage(at: tURL, maxPixelSize: 400) ?? NSImage(contentsOf: tURL)
+                            {
+                                Image(nsImage: tImg)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .blur(radius: 18)
+                                    .overlay(Color.black.opacity(0.35))
+                            }
+                            ProgressView()
+                                .controlSize(.regular)
+                                .tint(.white)
+                        }
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 } else {
                     ProgressView()
