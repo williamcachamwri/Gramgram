@@ -1137,11 +1137,10 @@ extension GramgramStore {
         let existingIds = Set((messagesByChatId[chatId] ?? []).map(\.id))
         var collected: [ChatMessage] = []
 
-        if novelLocalCount < 15 {
-            let remoteOlder = await fetchHistoryBatch(chatId: chatId, fromMessageId: oldestId, offset: 0, limit: 45, onlyLocal: false)
-            for item in remoteOlder where older.contains(where: { $0.id == item.id }) == false {
-                older.append(item)
-            }
+        // Phase 1: Instant SQLite fetch (`only_local: true`)
+        let localOlder = await fetchHistoryBatch(chatId: chatId, fromMessageId: oldestId, offset: 0, limit: 50, onlyLocal: true)
+        for msg in localOlder where !existingIds.contains(msg.id) {
+            collected.append(msg)
         }
 
         if older.isEmpty {
