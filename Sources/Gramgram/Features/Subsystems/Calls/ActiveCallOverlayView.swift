@@ -480,10 +480,12 @@ public struct ActiveCallOverlayView: View {
             if call.emojis.isEmpty == false {
                 Divider()
                 Button {
-                    store.copyToPasteboard(call.emojis.joined(separator: " "))
                     isMorePopoverPresented = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        isEncryptionPopoverPresented = true
+                    }
                 } label: {
-                    Label("Copy E2EE Key (\(call.emojis.joined(separator: " ")))", systemImage: "doc.on.doc")
+                    Label("Encryption Key (\(call.emojis.joined()))", systemImage: "lock.shield")
                         .font(GramgramTypography.controlLabel)
                 }
                 .buttonStyle(.plain)
