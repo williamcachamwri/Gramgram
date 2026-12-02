@@ -823,14 +823,14 @@ public struct LiquidGlassStoryViewerOverlay: View {
                             Button {
                                 openShareDrawer()
                             } label: {
-                                Image(systemName: story.isLikedByMe ? "heart.fill" : "heart")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(story.isLikedByMe ? Color(red: 1.0, green: 0.23, blue: 0.32) : .white)
-                                    .symbolEffect(.bounce, value: heartPopTrigger)
+                                Image(systemName: "paperplane.fill")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(.white)
                                     .frame(width: 34, height: 34)
                             }
                             .buttonStyle(TactilePressButtonStyle())
                             .messagesCircularActionGlass()
+                            .help("Share Story")
                         }
                         .padding(14)
                     }
@@ -841,14 +841,23 @@ public struct LiquidGlassStoryViewerOverlay: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .zIndex(20)
                 }
+
+                if isShareDrawerOpen {
+                    storyShareLiquidGlassDrawer(ring: ring, story: story)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .zIndex(22)
+                }
             }
-            .frame(width: 372, height: 644)
+            .frame(width: cardWidth, height: cardHeight)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .onChange(of: story.id) { _, _ in
+            .onChange(of: "\(ring.peerChatId)-\(story.id)") { _, _ in
+                resetTimerForStory(story)
                 isViewersDrawerOpen = false
+                isShareDrawerOpen = false
+                showQuickReactionsStrip = false
                 storyViewers = []
             }
-            .task(id: "\(ring.peerChatId)-\(story.id)") {
+            .task(id: "\(ring.peerChatId)-\(story.id)-\(isPhotoReady)") {
                 store.markStoryViewed(posterChatId: ring.peerChatId, storyId: story.id)
             }
 
