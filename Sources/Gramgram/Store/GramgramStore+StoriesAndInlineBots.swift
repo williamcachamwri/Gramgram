@@ -566,20 +566,22 @@ extension GramgramStore {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        _ = try? await engine.send([
-            "@type": "sendMessage",
-            "chat_id": .int(posterChatId),
-            "reply_to": [
-                "@type": "inputMessageReplyToStory",
-                "story_poster_chat_id": .int(posterChatId),
-                "story_id": .int(Int64(storyId))
-            ],
-            "input_message_content": [
-                "@type": "inputMessageText",
-                "text": [
-                    "@type": "formattedText",
-                    "text": .string(trimmed),
-                    "entities": .array([])
+        var destChatId = posterChatId
+        if dialogsById[destChatId] == nil, posterChatId > 0 {
+            if let opened = await openPrivateChat(userId: posterChatId) {
+                destChatId = opened
+            }
+        }
+
+        let formattedNode = Self.parseOutboundFormattedTextJSON(trimmed)
+        do {
+            let sent = try await engine.send([
+                "@type": "sendMessage",
+                "chat_id": .int(destChatId),
+                "reply_to": [
+                    "@type": "inputMessageReplyToStory",
+                    "story_poster_chat_id": .int(posterChatId),
+                    "story_id": .int(Int64(storyId))
                 ],
                 "clear_draft": false
             ]
