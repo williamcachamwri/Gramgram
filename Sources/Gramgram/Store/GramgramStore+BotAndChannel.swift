@@ -1442,6 +1442,12 @@ extension GramgramStore {
         var req: [String: TDJSON] = [
             "@type": "sendMessage",
             "chat_id": .int(targetChatId),
+            "options": [
+                "@type": "messageSendOptions",
+                "disable_notification": .bool(disableNotification),
+                "from_background": false,
+                "update_order_of_installed_sticker_sets": false
+            ],
             "input_message_content": content
         ]
         if let activeTopicId {
