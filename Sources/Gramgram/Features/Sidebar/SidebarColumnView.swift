@@ -309,6 +309,7 @@ public struct SidebarColumnView: View {
                         : GramgramPalette.floatingChromeIcon(for: colorScheme)
                 )
                 .frame(width: 28, height: 24)
+                .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
