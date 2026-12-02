@@ -424,10 +424,28 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                 .tint(.white)
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                } else {
-                    ProgressView()
-                        .controlSize(.regular)
-                        .tint(.white)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    guard !ring.isMyStories else { return }
+                    triggerDoubleTapHeartBurst(ring: ring, story: story)
+                }
+
+                // Double-tap floating ❤️ burst
+                if showDoubleTapHeartBurst {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 76, weight: .bold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Color(red: 1.0, green: 0.26, blue: 0.42), Color(red: 1.0, green: 0.14, blue: 0.28)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .shadow(color: .black.opacity(0.38), radius: 16, y: 6)
+                        .transition(.scale(scale: 0.45).combined(with: .opacity))
+                        .allowsHitTesting(false)
                 }
 
                 // Top & bottom Liquid Glass HUD
