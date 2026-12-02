@@ -35,9 +35,11 @@ public struct LocationAttachmentView: View {
         self.longitude = longitude
         self.horizontalAccuracy = horizontalAccuracy
         self.livePeriod = livePeriod
+        self.expiresIn = expiresIn
         self.venueTitle = venueTitle
         self.venueAddress = venueAddress
         self.isOutgoing = isOutgoing
+        self.onStopLiveLocation = onStopLiveLocation
     }
 
     private var cacheKey: String {
@@ -135,9 +137,24 @@ public struct LocationAttachmentView: View {
 
                 Spacer(minLength: GramgramSpacing.xxs)
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(secondaryFg)
+                if livePeriod > 0, isOutgoing, let onStopLiveLocation {
+                    Button {
+                        onStopLiveLocation()
+                    } label: {
+                        Text("Stop")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.red.opacity(0.85)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Stop Sharing Live Location")
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(secondaryFg)
+                }
             }
             .padding(.top, GramgramSpacing.xs)
             .padding(.horizontal, 2)
