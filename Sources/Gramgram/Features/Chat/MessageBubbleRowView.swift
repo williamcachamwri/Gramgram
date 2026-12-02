@@ -407,30 +407,29 @@ public struct MessageBubbleRowView: View, Equatable {
                         }
                     }
 
-                    HStack(alignment: .bottom, spacing: 8) {
-                        if isOutgoing && isHovered && !isSelectionMode {
-                            sideHoverAccessoryCluster(for: inter, isOutgoing: true)
+                    bubbleAndMarkupStack(
+                        message: message,
+                        inter: inter,
+                        isOutgoing: isOutgoing,
+                        maxBubbleWidth: maxBubbleWidth,
+                        tapbackTopReserve: tapbackTopReserve
+                    )
+                    .overlay(alignment: isOutgoing ? .bottomLeading : .bottomTrailing) {
+                        if !isSelectionMode && (showsQuickForwardCircleOnHover || (isFramelessPayload && showCompactTimestamps && !inter.formattedTimeShort.isEmpty)) {
+                            sideHoverAccessoryCluster(for: inter, isOutgoing: isOutgoing)
                                 .padding(.bottom, 4)
-                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                                .padding(isOutgoing ? .trailing : .leading, 8)
+                                .opacity(isHovered ? 1 : 0)
+                                .scaleEffect(isHovered ? 1 : 0.92)
+                                .allowsHitTesting(isHovered && showsQuickForwardCircleOnHover)
+                                .alignmentGuide(isOutgoing ? .leading : .trailing) { d in
+                                    isOutgoing ? d[.trailing] : d[.leading]
+                                }
                         }
-
-                        bubbleAndMarkupStack(
-                            message: message,
-                            inter: inter,
-                            isOutgoing: isOutgoing,
-                            maxBubbleWidth: maxBubbleWidth,
-                            tapbackTopReserve: tapbackTopReserve
-                        )
-                        .onDisappear {
-                            if rightClickRegistry?.hoveredMessages?.first?.id == message.id {
-                                rightClickRegistry?.hoveredMessages = nil
-                            }
-                        }
-
-                        if !isOutgoing && isHovered && !isSelectionMode {
-                            sideHoverAccessoryCluster(for: inter, isOutgoing: false)
-                                .padding(.bottom, 4)
-                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    }
+                    .onDisappear {
+                        if rightClickRegistry?.hoveredMessages?.first?.id == message.id {
+                            rightClickRegistry?.hoveredMessages = nil
                         }
                     }
                     .contentShape(Rectangle())
@@ -912,7 +911,7 @@ public struct MessageBubbleRowView: View, Equatable {
                 .accessibilityLabel("Forward message")
             }
 
-            if showCompactTimestamps && !inter.formattedTimeShort.isEmpty {
+            if isFramelessPayload && showCompactTimestamps && !inter.formattedTimeShort.isEmpty {
                 Text(inter.formattedTimeShort)
                     .font(.system(size: 10.5, weight: .regular).monospacedDigit())
                     .foregroundStyle(GramgramPalette.tertiaryLabel)
@@ -996,9 +995,8 @@ public struct MessageBubbleRowView: View, Equatable {
             let captionText = message.formattedText.text
             if captionText.isEmpty
                 && !hasTopHeaderChrome
-                && !hasChannelBottomChrome
-                && message.selfDestructSeconds == nil {
-                // Case 2 — Single Photo / Video / GIF ONLY (`📌` pin & `Edited` render directly inside the photo's bottom-right frosted pill, 1:1 `tdesktop`!)
+                && !hasChannelBottomChrome {
+                // Case 2 — Single Photo / Video / GIF / Self-Destruct Card ONLY (`📌` pin & `Edited` render directly inside the bottom-right frosted pill, 1:1 `tdesktop`!)
                 standaloneVisualMediaSurface(
                     for: message,
                     inter: inter,
@@ -1061,6 +1059,33 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func clusterBubbleClipRadii(
+        isOutgoing: Bool,
+        isChannelPost: Bool,
+        expandsToUnifiedMarkupWidth: Bool
+    ) -> RectangleCornerRadii {
+        let outerR: CGFloat = 18
+        let tightR: CGFloat = 6
+        let hasTail = isLastInGroup && !isChannelPost && !expandsToUnifiedMarkupWidth
+        let mergesPrev = !isFirstInGroup
+        let mergesNext = !isLastInGroup || expandsToUnifiedMarkupWidth
+        if isOutgoing {
+            return RectangleCornerRadii(
+                topLeading: outerR,
+                bottomLeading: outerR,
+                bottomTrailing: (!hasTail && mergesNext) ? tightR : outerR,
+                topTrailing: mergesPrev ? tightR : outerR
+            )
+        } else {
+            return RectangleCornerRadii(
+                topLeading: mergesPrev ? tightR : outerR,
+                bottomLeading: (!hasTail && mergesNext) ? tightR : outerR,
+                bottomTrailing: outerR,
+                topTrailing: outerR
+            )
+        }
+    }
+
     // MARK: - Case 2: Standalone Single Photo / Video / GIF + Frosted Timestamp Pill
 
     @ViewBuilder
@@ -1073,45 +1098,61 @@ public struct MessageBubbleRowView: View, Equatable {
         let maxW: CGFloat = expandsToUnifiedMarkupWidth
             ? min(message.isChannelPost ? 412 : 392, max(baseMaxW, estimatedInlineMarkupMinWidth))
             : baseMaxW
+        let clusterRadii = clusterBubbleClipRadii(
+            isOutgoing: message.isOutgoing,
+            isChannelPost: message.isChannelPost,
+            expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+        )
 
         Group {
-            switch message.content {
-            case .photo(let photo, _):
-                ProgressivePhotoMediaView(
-                    store: store,
-                    message: message,
-                    photo: photo,
-                    maxBubbleWidth: maxW,
-                    maxBubbleHeight: 460,
-                    fillsMaxBubbleWidth: expandsToUnifiedMarkupWidth,
-                    topCorners: 18,
-                    bottomCorners: 18
+            if let ttl = message.selfDestructSeconds {
+                ephemeralSelfDestructMediaCard(
+                    for: message,
+                    ttlSeconds: ttl,
+                    cardWidth: expandsToUnifiedMarkupWidth ? maxW : 244,
+                    topCorners: 0,
+                    bottomCorners: 0
                 )
+            } else {
+                switch message.content {
+                case .photo(let photo, _):
+                    ProgressivePhotoMediaView(
+                        store: store,
+                        message: message,
+                        photo: photo,
+                        maxBubbleWidth: maxW,
+                        maxBubbleHeight: 460,
+                        fillsMaxBubbleWidth: expandsToUnifiedMarkupWidth,
+                        topCorners: 0,
+                        bottomCorners: 0
+                    )
 
-            case .animation(let anim, _):
-                NativeLoopingGifView(
-                    store: store,
-                    animation: anim,
-                    contentMode: .fill,
-                    showsGifBadge: true
-                )
+                case .animation(let anim, _):
+                    NativeLoopingGifView(
+                        store: store,
+                        animation: anim,
+                        contentMode: .fill,
+                        showsGifBadge: true
+                    )
 
-            case .video(let video, _):
-                VideoAttachmentView(
-                    store: store,
-                    message: message,
-                    video: video,
-                    maxBubbleWidth: maxW,
-                    maxBubbleHeight: 460,
-                    fillsMaxBubbleWidth: expandsToUnifiedMarkupWidth,
-                    topCorners: 18,
-                    bottomCorners: 18
-                )
+                case .video(let video, _):
+                    VideoAttachmentView(
+                        store: store,
+                        message: message,
+                        video: video,
+                        maxBubbleWidth: maxW,
+                        maxBubbleHeight: 460,
+                        fillsMaxBubbleWidth: expandsToUnifiedMarkupWidth,
+                        topCorners: 0,
+                        bottomCorners: 0
+                    )
 
-            default:
-                EmptyView()
+                default:
+                    EmptyView()
+                }
             }
         }
+        .clipShape(UnevenRoundedRectangle(cornerRadii: clusterRadii, style: .continuous))
         .overlay(alignment: .bottomTrailing) {
             floatingMediaTimestampPill(for: inter)
                 .padding(8)
@@ -1168,7 +1209,6 @@ public struct MessageBubbleRowView: View, Equatable {
         let captionContent = msg.formattedText
         let hasCaption = !captionContent.text.isEmpty
         let showsFooterMeta = msg.isChannelPost || store.showCompactTimestamps || inter.editedAt != nil || inter.isPinned || !inter.reactions.isEmpty
-        let hasBottomSection = hasCaption || showsFooterMeta || hasChannelCommentsRow
         let secondaryFg: Color = msg.isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel
 
         return VStack(alignment: .leading, spacing: 0) {
@@ -1196,8 +1236,8 @@ public struct MessageBubbleRowView: View, Equatable {
                         for: msg,
                         ttlSeconds: ttl,
                         cardWidth: cardWidth,
-                        topCorners: hasTopHeader ? 0 : 18,
-                        bottomCorners: hasBottomSection ? 0 : 18
+                        topCorners: 0,
+                        bottomCorners: 0
                     )
                 } else {
                     switch msg.content {
@@ -1209,8 +1249,8 @@ public struct MessageBubbleRowView: View, Equatable {
                             maxBubbleWidth: cardWidth,
                             maxBubbleHeight: 460,
                             fillsMaxBubbleWidth: true,
-                            topCorners: hasTopHeader ? 0 : 18,
-                            bottomCorners: hasBottomSection ? 0 : 18
+                            topCorners: 0,
+                            bottomCorners: 0
                         )
 
                     case .video(let video, _):
@@ -1221,8 +1261,8 @@ public struct MessageBubbleRowView: View, Equatable {
                             maxBubbleWidth: cardWidth,
                             maxBubbleHeight: 460,
                             fillsMaxBubbleWidth: true,
-                            topCorners: hasTopHeader ? 0 : 18,
-                            bottomCorners: hasBottomSection ? 0 : 18
+                            topCorners: 0,
+                            bottomCorners: 0
                         )
 
                     case .animation(let anim, _):
@@ -1233,15 +1273,6 @@ public struct MessageBubbleRowView: View, Equatable {
                             showsGifBadge: true
                         )
                         .frame(width: cardWidth)
-                        .clipShape(
-                            UnevenRoundedRectangle(
-                                topLeadingRadius: hasTopHeader ? 0 : 18,
-                                bottomLeadingRadius: hasBottomSection ? 0 : 18,
-                                bottomTrailingRadius: hasBottomSection ? 0 : 18,
-                                topTrailingRadius: hasTopHeader ? 0 : 18,
-                                style: .continuous
-                            )
-                        )
 
                     default:
                         EmptyView()
@@ -1280,7 +1311,16 @@ public struct MessageBubbleRowView: View, Equatable {
         }
         .frame(width: cardWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .clipShape(.rect(cornerRadius: 18))
+        .clipShape(
+            UnevenRoundedRectangle(
+                cornerRadii: clusterBubbleClipRadii(
+                    isOutgoing: msg.isOutgoing,
+                    isChannelPost: msg.isChannelPost,
+                    expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+                ),
+                style: .continuous
+            )
+        )
         .iMessageBubbleBackground(
             isOutgoing: msg.isOutgoing,
             hasTail: isLastInGroup && !msg.isChannelPost && !expandsToUnifiedMarkupWidth,
@@ -1307,7 +1347,6 @@ public struct MessageBubbleRowView: View, Equatable {
         let firstCaptionMessage = messages.first { !$0.formattedText.text.isEmpty }
         let hasCaption = (firstCaptionMessage != nil)
         let showsFooterMeta = message.isChannelPost || store.showCompactTimestamps || inter.editedAt != nil || inter.isPinned || !inter.reactions.isEmpty
-        let hasBottomSection = hasCaption || showsFooterMeta || hasChannelCommentsRow
         let secondaryFg: Color = message.isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel
 
         return VStack(alignment: .leading, spacing: 0) {
@@ -1334,8 +1373,8 @@ public struct MessageBubbleRowView: View, Equatable {
                 messages: messages,
                 maxWidth: albumWidth,
                 fillsMaxWidth: true,
-                topCorners: hasTopHeader ? 0 : 18,
-                bottomCorners: hasBottomSection ? 0 : 18
+                topCorners: 0,
+                bottomCorners: 0
             )
 
             if hasCaption || showsFooterMeta {
@@ -1369,7 +1408,16 @@ public struct MessageBubbleRowView: View, Equatable {
         }
         .frame(width: albumWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .clipShape(.rect(cornerRadius: 18))
+        .clipShape(
+            UnevenRoundedRectangle(
+                cornerRadii: clusterBubbleClipRadii(
+                    isOutgoing: message.isOutgoing,
+                    isChannelPost: message.isChannelPost,
+                    expandsToUnifiedMarkupWidth: expandsToUnifiedMarkupWidth
+                ),
+                style: .continuous
+            )
+        )
         .iMessageBubbleBackground(
             isOutgoing: message.isOutgoing,
             hasTail: isLastInGroup && !message.isChannelPost && !expandsToUnifiedMarkupWidth,
