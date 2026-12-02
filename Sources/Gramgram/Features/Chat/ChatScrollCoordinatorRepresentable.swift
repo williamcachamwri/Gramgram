@@ -166,6 +166,18 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
         }
 
+        func capturePrePrependAnchor() {
+            guard let sv = scrollView, let doc = sv.documentView else { return }
+            let g = computeGeometry(sv: sv, doc: doc)
+            pendingPrependAnchor = PrependAnchor(
+                chatId: parent.chatId,
+                prevDistFromBottom: g.distFromBottom,
+                prevOriginY: g.originY,
+                prevDocHeight: g.docHeight,
+                armedAt: CFAbsoluteTimeGetCurrent()
+            )
+        }
+
         private func findEnclosingScrollView(from view: NSView) -> NSScrollView? {
             var cursor: NSView? = view
             while let current = cursor {
@@ -371,9 +383,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             // 3. Upward history prepend committed (`historyPrependGeneration` increments ONLY when `addedCount > 0`)
             if next.historyPrependGeneration != lastHistoryPrependGeneration {
                 lastHistoryPrependGeneration = next.historyPrependGeneration
-                // Keep top-growth compensation active across ALL subsequent `LazyVStack` realization passes (`0.65s`),
-                // whether the user is standing still OR actively live-scrolling up/down!
-                prependCompensationUntil = CFAbsoluteTimeGetCurrent() + 0.65
+                prependCompensationUntil = CFAbsoluteTimeGetCurrent() + 0.12
                 if let sv = scrollView, let doc = sv.documentView {
                     _ = compensateDocHeightChangeIfNeeded(sv: sv, doc: doc)
                 }
