@@ -327,11 +327,13 @@ extension GramgramStore {
         let caption = parsedFormattedCaption.text
         let viewCount = json["interaction_info"]["view_count"].intValue ?? 0
         let chosenReaction = json["chosen_reaction_type"].typeName != nil
+        let isCloseFriends = json["privacy_settings"].typeName == "storyPrivacySettingsCloseFriends"
 
         let content = json["content"]
         var photoFileId: Int32?
         var videoFileId: Int32?
         var thumbFileId: Int32?
+        let isLive = content.typeName == "storyContentLive"
 
         switch content.typeName {
         case "storyContentPhoto":
@@ -350,11 +352,14 @@ extension GramgramStore {
             posterChatId: posterId,
             date: Date(timeIntervalSince1970: ts),
             caption: caption,
+            formattedCaption: parsedFormattedCaption,
             photoFileId: photoFileId,
             videoFileId: videoFileId,
             thumbnailFileId: thumbFileId,
             viewCount: viewCount,
-            isLikedByMe: chosenReaction
+            isLikedByMe: chosenReaction,
+            isForCloseFriends: isCloseFriends,
+            isLive: isLive
         )
     }
 
