@@ -163,16 +163,17 @@ public struct SidebarStoryRingsStripView: View {
                                 overridePalette: TelegramPeerColor(slot: ring.colorSlot),
                                 isDecorative: true
                             )
-                            .frame(width: 48, height: 48)
+                        }
 
-                        PeerAvatarView(
-                            peerID: ring.peerChatId,
-                            title: ring.title,
-                            avatarURL: slot?.localURL ?? store.fileURL(for: ring.avatarFileId),
-                            size: 40,
-                            overridePalette: TelegramPeerColor(slot: ring.colorSlot),
-                            isDecorative: true
-                        )
+                        if ring.hasLiveStories && !ring.isMyStories {
+                            Text("LIVE")
+                                .font(.system(size: 8, weight: .heavy))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(Color(red: 1.0, green: 0.21, blue: 0.42)))
+                                .offset(y: 3)
+                        }
                     }
                 }
                 .buttonStyle(TactilePressButtonStyle())
