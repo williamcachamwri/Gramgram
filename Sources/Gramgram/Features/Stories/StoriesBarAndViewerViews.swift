@@ -859,6 +859,31 @@ public struct LiquidGlassStoryViewerOverlay: View {
             }
             .task(id: "\(ring.peerChatId)-\(story.id)-\(isPhotoReady)") {
                 store.markStoryViewed(posterChatId: ring.peerChatId, storyId: story.id)
+                guard !story.isVideo else { return }
+                // Wait until photo image is ready before ticking down the 5.0s timer (`1:1 tdesktop`)
+                guard isPhotoReady else {
+                    storyProgress = 0
+                    storyRemainingSeconds = photoStoryDuration
+                    return
+                }
+                var elapsed = storyProgress * photoStoryDuration
+                let stepSec: Double = 1.0 / 60.0
+                var lastTick = CACurrentMediaTime()
+                while !Task.isCancelled && elapsed < photoStoryDuration {
+                    try? await Task.sleep(for: .milliseconds(16))
+                    guard !Task.isCancelled else { return }
+                    let now = CACurrentMediaTime()
+                    let dt = min(0.08, max(0, now - lastTick))
+                    lastTick = now
+                    if !isEffectivePaused {
+                        elapsed += max(stepSec * 0.5, dt)
+                        storyProgress = min(1.0, elapsed / photoStoryDuration)
+                        storyRemainingSeconds = max(0, photoStoryDuration - elapsed)
+                    }
+                }
+                if !Task.isCancelled && elapsed >= photoStoryDuration {
+                    stepStory(forward: true)
+                }
             }
 
             Button {
