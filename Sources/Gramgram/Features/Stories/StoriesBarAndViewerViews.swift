@@ -350,11 +350,22 @@ public struct LiquidGlassStoryViewerOverlay: View {
         }
     }
 
-    private func storyStageCard(ring: StoryPeerRingSummary, story: TelegramStoryItem) -> some View {
+    private func storyStageCard(
+        ring: StoryPeerRingSummary,
+        story: TelegramStoryItem,
+        cardWidth: CGFloat,
+        cardHeight: CGFloat
+    ) -> some View {
         let mediaSlot = (story.videoFileId ?? story.photoFileId).map { store.fileSlot(for: $0) }
         let thumbSlot = story.thumbnailFileId.map { store.fileSlot(for: $0) }
         let mediaURL = mediaSlot?.localURL ?? store.fileURL(for: story.videoFileId ?? story.photoFileId)
         let thumbURL = thumbSlot?.localURL ?? store.fileURL(for: story.thumbnailFileId)
+        let resolvedPhotoImage: NSImage? = if !story.isVideo, let imgURL = mediaURL ?? thumbURL {
+            MinithumbnailImageDecoder.cachedImage(at: imgURL, maxPixelSize: 1200) ?? NSImage(contentsOf: imgURL)
+        } else {
+            nil
+        }
+        let isPhotoReady = !story.isVideo && resolvedPhotoImage != nil
 
         return HStack(spacing: 18) {
             Button {
