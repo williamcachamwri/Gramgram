@@ -318,7 +318,8 @@ extension GramgramStore {
         allowMultipleAnswers: Bool = false,
         isQuiz: Bool = false,
         correctOptionIndex: Int? = nil,
-        quizExplanation: String? = nil
+        quizExplanation: String? = nil,
+        openPeriodSeconds: Int = 0
     ) async throws {
         let cleanOptions = options
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -370,7 +371,7 @@ extension GramgramStore {
                 "allows_multiple_answers": .bool(!isQuiz && allowMultipleAnswers),
                 "allows_revoting": .bool(!isQuiz),
                 "type": pollType,
-                "open_period": 0,
+                "open_period": .int(Int64(max(0, min(openPeriodSeconds, 600)))),
                 "close_date": 0,
                 "is_closed": false
             ]
@@ -635,6 +636,7 @@ extension GramgramStore {
             phase = .pending(isCreated: false, isReceived: false)
         }
 
+        let prevPhase = activeCall?.state
         let session = ActiveCallSession(
             id: callId,
             userId: userId,
