@@ -772,7 +772,10 @@ public struct PreSendMediaEditorSheet: View {
     }
 
     private func applyBatchSelfDestruct(_ seconds: Int?) {
-        for i in items.indices where items[i].isRasterImage {
+        if seconds != nil {
+            isScheduling = false
+        }
+        for i in items.indices where items[i].isEphemeralEligibleMedia {
             items[i].selfDestructSeconds = seconds
         }
     }
@@ -787,7 +790,7 @@ public struct PreSendMediaEditorSheet: View {
                 .buttonBorderShape(.capsule)
                 .disabled(isUploading || isPackingZip)
 
-                if isPrivateDirectHumanChat && hasAnyRasterImage && !sendAsDocument {
+                if isPrivateDirectHumanChat && hasAnyEphemeralMedia && !sendAsDocument {
                     Menu {
                         Button {
                             applyBatchSelfDestruct(nil)
