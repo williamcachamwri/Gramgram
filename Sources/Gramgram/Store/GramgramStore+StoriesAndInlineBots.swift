@@ -233,10 +233,14 @@ extension GramgramStore {
     private func hydrateChatActiveStories(_ activeJson: TDJSON) async {
         guard let chatId = activeJson["chat_id"].int64Value, chatId != 0 else { return }
         let rawStoryInfos = activeJson["stories"].arrayValue ?? []
-        let maxReadId = activeJson["max_read_story_id"].int32Value ?? 0
+        let rawMaxReadId = activeJson["max_read_story_id"].int32Value ?? 0
 
         if rawStoryInfos.isEmpty {
-            storyRings.removeAll { $0.peerChatId == chatId }
+            let isMeChat = (chatId == currentUser?.id)
+                || (dialogsById[chatId]?.kind == .savedMessages)
+                || (dialogsById[chatId]?.peerId != nil && dialogsById[chatId]?.peerId == currentUser?.id)
+            storyRings.removeAll { $0.peerChatId == chatId || (isMeChat && $0.isMyStories) }
+            syncDialogActiveStoryState(chatId: chatId, state: .none)
             return
         }
 
