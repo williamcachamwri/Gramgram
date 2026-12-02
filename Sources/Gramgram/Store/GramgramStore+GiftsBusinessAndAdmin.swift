@@ -979,11 +979,19 @@ extension GramgramStore {
             activeRichPeerExtras?.autoDeleteTimeSeconds = clamped
         }
         do {
-            _ = try await engine.send([
-                "@type": "setChatMessageAutoDeleteTime",
-                "chat_id": .int(chatId),
-                "message_auto_delete_time": .int(Int64(clamped))
-            ])
+            if dialogsById[chatId]?.kind == .secretChat {
+                _ = try await engine.send([
+                    "@type": "sendChatSetMessageAutoDeleteTime",
+                    "chat_id": .int(chatId),
+                    "message_auto_delete_time": .int(Int64(clamped))
+                ])
+            } else {
+                _ = try await engine.send([
+                    "@type": "setChatMessageAutoDeleteTime",
+                    "chat_id": .int(chatId),
+                    "message_auto_delete_time": .int(Int64(clamped))
+                ])
+            }
             await loadRichPeerExtras(for: chatId)
         } catch {
             if activeRichPeerExtras?.chatId == chatId, let prev {
