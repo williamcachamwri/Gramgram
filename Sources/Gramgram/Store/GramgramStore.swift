@@ -251,6 +251,7 @@ public final class GramgramStore {
     // MARK: - Stories (#2), General Inline Bots (#3), Gifts & Business (#5), Admin (#7) & Media Utilities (#8)
 
     public internal(set) var storyRings: [StoryPeerRingSummary] = []
+    public internal(set) var greetingStickers: [StickerItem] = []
     public var activeStoryViewerPeerId: Int64?
     public var isPostStorySheetPresented: Bool = false
     public internal(set) var storyPostCelebrationTick: Int = 0
@@ -1198,6 +1199,8 @@ public final class GramgramStore {
                         dialog.avatarFileId = newAvatarId
                         dialog.avatarLocalURL = newAvatarId.flatMap { localFileURLs[$0] }
                         dialog.avatarMinithumbnail = TDLibMapper.parseMinithumbnail(photo["minithumbnail"])
+                        dialog.hasAnimatedAvatar = photo["has_animation"].boolValue ?? false
+                        dialog.animatedAvatarFileId = nil
                         dialogsById[chatId] = dialog
                         if let fileId = newAvatarId {
                             downloadFile(fileId: fileId, priority: 12)
@@ -1433,6 +1436,9 @@ public final class GramgramStore {
                     }
                     if let stable = matchedOptimistic?.stableClientId ?? (oldId < 0 ? oldId : nil) {
                         parsed.stableClientId = stable
+                    }
+                    if parsed.selfDestructSeconds == nil, let prevTTL = matchedOptimistic?.selfDestructSeconds {
+                        parsed.selfDestructSeconds = prevTTL
                     }
                     list.removeAll { item in
                         item.id == oldId
