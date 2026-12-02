@@ -69,11 +69,12 @@ public struct SidebarColumnView: View {
                 isSidebarSearchFocused = true
             }
         }
-        .task {
-            if store.contacts.isEmpty && store.authState.isReady {
+        .task(id: store.authState.isReady) {
+            guard store.authState.isReady else { return }
+            if store.contacts.isEmpty {
                 await store.loadContacts()
             }
-            if store.storyRings.isEmpty && store.authState.isReady {
+            if store.storyRings.isEmpty {
                 await store.loadActiveStoryRings()
             }
         }
