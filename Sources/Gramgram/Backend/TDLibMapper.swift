@@ -1053,9 +1053,10 @@ public enum TDLibMapper {
         let botActiveUsers = isBot ? (json["type"]["active_user_count"].intValue ?? 0) : 0
         let emojiStatusId = parseEmojiStatusCustomEmojiId(json["emoji_status"])
         let avatarId = json["profile_photo"]["small"]["id"].int32Value
+        let hasAnimAvatar = json["profile_photo"]["has_animation"].boolValue ?? false
         let status = isBot ? PresenceState.bot : parseUserStatus(json["status"])
         let verifyStatus = json["verification_status"]
-        return TelegramUserProfile(
+        var profile = TelegramUserProfile(
             id: userId,
             firstName: firstName,
             lastName: lastName,
@@ -1076,6 +1077,8 @@ public enum TDLibMapper {
             hasMainWebApp: hasMainWebApp,
             botActiveUserCount: botActiveUsers
         )
+        profile.hasAnimatedAvatar = hasAnimAvatar
+        return profile
     }
 
     public static func parseUserStatus(_ status: TDJSON) -> PresenceState {
