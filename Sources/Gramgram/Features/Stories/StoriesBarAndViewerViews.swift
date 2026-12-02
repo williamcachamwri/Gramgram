@@ -1086,6 +1086,88 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                         size: 34,
                                         isDecorative: true
                                     )
+
+                                    Text(d.title)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+
+                                    Spacer()
+
+                                    Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(isChosen ? GramgramPalette.iMessageBlue : .white.opacity(0.45))
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 230)
+
+                HStack(spacing: 8) {
+                    TextField("Add a comment…", text: $shareCommentText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .frame(height: 32)
+                        .background(
+                            Capsule().fill(Color.white.opacity(0.12))
+                        )
+
+                    Button {
+                        guard !selectedShareChatIds.isEmpty, !isSendingShare else { return }
+                        isSendingShare = true
+                        let targets = Array(selectedShareChatIds)
+                        let comment = shareCommentText
+                        Task {
+                            await store.shareStoryToChats(
+                                posterChatId: ring.peerChatId,
+                                storyId: story.id,
+                                destinationChatIds: targets,
+                                comment: comment
+                            )
+                            await MainActor.run {
+                                isSendingShare = false
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
+                                    isShareDrawerOpen = false
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(selectedShareChatIds.isEmpty ? "Select" : "Send (\(selectedShareChatIds.count))")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 13)
+                            .frame(height: 32)
+                            .background(
+                                Capsule().fill(selectedShareChatIds.isEmpty ? Color.white.opacity(0.18) : GramgramPalette.iMessageBlue)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(selectedShareChatIds.isEmpty || isSendingShare)
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
+            }
+            .background(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 22,
+                    bottomLeadingRadius: 24,
+                    bottomTrailingRadius: 24,
+                    topTrailingRadius: 22,
+                    style: .continuous
+                )
+                .fill(.ultraThinMaterial)
+                .environment(\.colorScheme, .dark)
+            )
+        }
+    }
+
     private func openViewersDrawer(ring: StoryPeerRingSummary, story: TelegramStoryItem) {
         withAnimation(GramgramMotion.resolved(.spring(response: 0.30, dampingFraction: 0.86), reduceMotion: reduceMotion)) {
             isViewersDrawerOpen = true
