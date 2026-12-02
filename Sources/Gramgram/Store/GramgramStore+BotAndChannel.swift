@@ -1535,4 +1535,23 @@ extension GramgramStore {
             presentToast(error.message, kind: .error)
         }
     }
+
+    /// Stops sharing an active outgoing Live Location (`editMessageLiveLocation` with `live_location: null`).
+    public func stopSharingLiveLocation(chatId: Int64, messageId: Int64) async {
+        do {
+            let updated = try await engine.send([
+                "@type": "editMessageLiveLocation",
+                "chat_id": .int(chatId),
+                "message_id": .int(messageId),
+                "reply_markup": .null,
+                "live_location": .null
+            ])
+            if let parsed = parseMessage(updated) {
+                upsertMessage(parsed)
+            }
+            presentToast("Stopped sharing live location", kind: .info)
+        } catch {
+            presentToast(error.message, kind: .error)
+        }
+    }
 }
