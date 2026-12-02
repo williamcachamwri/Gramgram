@@ -39,6 +39,14 @@ public struct PreSendMediaEditorSheet: View {
         var isRasterImage: Bool {
             MediaEditorGeometry.isRasterImageFile(stagedURL) && baseImage != nil
         }
+
+        var isVideoFile: Bool {
+            ["mp4", "mov", "m4v"].contains(stagedURL.pathExtension.lowercased())
+        }
+
+        var isEphemeralEligibleMedia: Bool {
+            isRasterImage || isVideoFile
+        }
     }
 
     private static let effectEmojis: [String] = ["👍", "👎", "❤️", "🔥", "🎉", "💩", "🥰"]
