@@ -153,6 +153,26 @@ public enum PeerKind: String, Codable, Hashable, Sendable {
     }
 }
 
+/// End-to-end encrypted Diffie-Hellman handshake lifecycle state (`secretChatStatePending` / `Ready` / `Closed`).
+public enum SecretChatLifecycleState: Int, Hashable, Codable, Sendable {
+    case ready = 0
+    case pending = 1
+    case closed = 2
+}
+
+/// Outbound message or sticker queued locally while a Secret Chat awaits peer Diffie-Hellman handshake (`secretChatStatePending`).
+public enum PendingSecretChatOutboxItem: Sendable {
+    case text(tempId: Int64, text: String, replyToMessageId: Int64?, replyQuoteText: String?)
+    case sticker(tempId: Int64, sticker: StickerItem, replyToMessageId: Int64?)
+
+    public var tempId: Int64 {
+        switch self {
+        case .text(let id, _, _, _): id
+        case .sticker(let id, _, _): id
+        }
+    }
+}
+
 /// Live presence, member count, or chat action status (`updateUserStatus` / `updateChatAction`).
 public enum PresenceState: Hashable, Codable, Sendable {
     case online
@@ -876,9 +896,36 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
     private var rawHasScheduledMessages: Bool?
     public var activeGroupCallId: Int32?
     public var secretChatId: Int32?
+    private var rawSecretChatState: Int?
     private var rawActiveStoryRingState: Int?
+    private var rawStorySegmentTotal: Int?
+    private var rawStorySegmentUnread: Int?
     private var rawHasAnimatedAvatar: Bool?
     public var animatedAvatarFileId: Int32?
+
+    /// Total active story segment count for `PaintOutlineSegments` (`dialogs_row.cpp:564`).
+    public var storySegmentTotal: Int {
+        get { max(rawStorySegmentTotal ?? (activeStoryState == .none ? 0 : 1), activeStoryState == .none ? 0 : 1) }
+        set { rawStorySegmentTotal = newValue > 1 ? newValue : nil }
+    }
+
+    /// Unread story segment count for `PaintOutlineSegments` (`dialogs_row.cpp:569`).
+    public var storySegmentUnread: Int {
+        get {
+            if let explicit = rawStorySegmentUnread { return explicit }
+            switch activeStoryState {
+            case .unread, .closeFriends, .live: return max(1, storySegmentTotal)
+            case .read, .none: return 0
+            }
+        }
+        set { rawStorySegmentUnread = newValue > 0 ? newValue : nil }
+    }
+
+    /// Live Diffie-Hellman lifecycle state of a Secret Chat (`pending` / `ready` / `closed`).
+    public var secretChatState: SecretChatLifecycleState {
+        get { rawSecretChatState.flatMap(SecretChatLifecycleState.init(rawValue:)) ?? .ready }
+        set { rawSecretChatState = (newValue == .ready) ? nil : newValue.rawValue }
+    }
 
     /// Story ring state displayed around the conversation's avatar in `DialogRowView` (`1:1 tdesktop`).
     public var activeStoryState: ActiveStoryRingState {
