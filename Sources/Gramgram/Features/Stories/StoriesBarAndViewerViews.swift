@@ -930,10 +930,18 @@ public struct LiquidGlassStoryViewerOverlay: View {
 
     private func syncInitialUnreadIndex() {
         guard let ring = activeRing else { return }
-        if let firstUnread = ring.stories.firstIndex(where: { $0.id > ring.maxReadStoryId }) {
+        if let explicitId = store.activeStoryViewerInitialStoryId,
+           let idx = ring.stories.firstIndex(where: { $0.id == explicitId })
+        {
+            currentStoryIndex = idx
+            store.activeStoryViewerInitialStoryId = nil
+        } else if let firstUnread = ring.stories.firstIndex(where: { $0.id > ring.maxReadStoryId }) {
             currentStoryIndex = firstUnread
         } else {
             currentStoryIndex = 0
+        }
+        if let s = currentStory {
+            resetTimerForStory(s)
         }
     }
 
@@ -957,8 +965,13 @@ public struct LiquidGlassStoryViewerOverlay: View {
                     let prevRing = store.storyRings[rIdx - 1]
                     store.activeStoryViewerPeerId = prevRing.peerChatId
                     currentStoryIndex = max(0, prevRing.stories.count - 1)
+                } else {
+                    storyProgress = 0
                 }
             }
+        }
+        if let s = currentStory {
+            resetTimerForStory(s)
         }
     }
 
@@ -966,6 +979,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
         let text = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         replyText = ""
+        isReplyFieldFocused = false
         Task {
             await store.sendReplyToStory(posterChatId: ring.peerChatId, storyId: story.id, text: text)
         }
@@ -974,6 +988,8 @@ public struct LiquidGlassStoryViewerOverlay: View {
     private func dismissViewer() {
         withAnimation(GramgramMotion.resolved(.spring(response: 0.28, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
             isViewersDrawerOpen = false
+            isShareDrawerOpen = false
+            store.activeStoryViewerInitialStoryId = nil
             store.activeStoryViewerPeerId = nil
         }
     }
