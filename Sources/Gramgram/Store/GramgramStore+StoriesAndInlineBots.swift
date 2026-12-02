@@ -151,19 +151,21 @@ extension GramgramStore {
     public func loadActiveStoryRings() async {
         guard authState.isReady else { return }
 
-        // 1. Exhaustively load active stories from `storyListMain` (looping up to 5 pages until TDLib returns 404)
-        for _ in 0..<5 {
-            do {
-                _ = try await engine.send([
-                    "@type": "loadActiveStories",
-                    "story_list": ["@type": "storyListMain"]
-                ])
-            } catch {
-                break
+        // 1. Exhaustively load active stories from BOTH `storyListMain` and `storyListArchive`
+        for listType in ["storyListMain", "storyListArchive"] {
+            for _ in 0..<4 {
+                do {
+                    _ = try await engine.send([
+                        "@type": "loadActiveStories",
+                        "story_list": ["@type": .string(listType)]
+                    ])
+                } catch {
+                    break
+                }
             }
         }
 
-        // 2. Hydrate current user's own active stories + any dialogs with `activeStoryState != .none` or top dialogs
+        // 2. Hydrate current user's own active stories + EVERY dialog whose `user`/`supergroup` reports `activeStoryState != .none`
         var candidateChatIds: [Int64] = []
         if let me = currentUser {
             if let savedChat = dialogsById.values.first(where: { $0.kind == .savedMessages })?.id {
@@ -177,14 +179,24 @@ extension GramgramStore {
                 candidateChatIds.append(me.id)
             }
         }
-        for dialog in dialogs where dialog.activeStoryState != .none && !candidateChatIds.contains(dialog.id) {
+        for dialog in dialogsById.values where dialog.activeStoryState != .none && !candidateChatIds.contains(dialog.id) {
             candidateChatIds.append(dialog.id)
         }
-        for dialog in dialogs.prefix(28) where !candidateChatIds.contains(dialog.id) {
-            candidateChatIds.append(dialog.id)
+        // Materialize chats for any contacts/users in `usersById` who have active stories but no open chat row yet
+        for user in usersById.values where user.activeStoryState != .none && user.id != currentUser?.id {
+            if !dialogsById.values.contains(where: { $0.peerId == user.id && $0.kind == .direct }) {
+                if let chatJson = try? await engine.send(["@type": "createPrivateChat", "user_id": .int(user.id), "force": false]),
+                   let cid = chatJson["id"].int64Value
+                {
+                    ingestChatWithoutRebuild(chatJson)
+                    if !candidateChatIds.contains(cid) {
+                        candidateChatIds.append(cid)
+                    }
+                }
+            }
         }
 
-        for cid in candidateChatIds.prefix(36) {
+        for cid in candidateChatIds.prefix(60) {
             if let resp = try? await engine.send([
                 "@type": "getChatActiveStories",
                 "chat_id": .int(cid)
@@ -192,6 +204,7 @@ extension GramgramStore {
                 await hydrateChatActiveStories(resp)
             }
         }
+        rebuildFilteredDialogs()
     }
 
     /// Opens the full-window Liquid Glass Story Viewer for `chatId` (hydrating `getChatActiveStories` on demand when tapped from the chat list).
@@ -211,10 +224,20 @@ extension GramgramStore {
         }
     }
 
-    private func syncDialogActiveStoryState(chatId: Int64, state: ActiveStoryRingState) {
-        guard var dialog = dialogsById[chatId] else { return }
-        if dialog.activeStoryState != state {
+    private func syncDialogActiveStoryState(
+        chatId: Int64,
+        state: ActiveStoryRingState,
+        totalCount: Int = 0,
+        unreadCount: Int = 0
+    ) {
+        guard var dialog = dialogsById[chatId], dialog.kind != .savedMessages else { return }
+        if dialog.activeStoryState != state
+            || (totalCount > 0 && dialog.storySegmentTotal != totalCount)
+            || dialog.storySegmentUnread != unreadCount
+        {
             dialog.activeStoryState = state
+            dialog.storySegmentTotal = totalCount
+            dialog.storySegmentUnread = unreadCount
             dialogsById[chatId] = dialog
             if selectedChatId == chatId {
                 selectedDialog = dialog
@@ -285,8 +308,22 @@ extension GramgramStore {
         }
 
         guard !loadedStories.isEmpty else {
-            storyRings.removeAll { $0.peerChatId == chatId || (isMe && $0.isMyStories) }
-            syncDialogActiveStoryState(chatId: chatId, state: .none)
+            // Preserve the lightweight ring state from `rawStoryInfos` even if full story payloads are still fetching
+            let infoIds = rawStoryInfos.compactMap { $0["story_id"].int32Value ?? $0["id"].int32Value }
+            if !infoIds.isEmpty, !isMe {
+                let anyLive = rawStoryInfos.contains { $0["is_live"].boolValue == true }
+                let unreadInfos = rawStoryInfos.filter { ($0["story_id"].int32Value ?? 0) > rawMaxReadId }
+                let anyClose = unreadInfos.contains { $0["is_for_close_friends"].boolValue == true }
+                let fallbackState: ActiveStoryRingState = anyLive
+                    ? .live
+                    : (!unreadInfos.isEmpty ? (anyClose ? .closeFriends : .unread) : .read)
+                syncDialogActiveStoryState(
+                    chatId: chatId,
+                    state: fallbackState,
+                    totalCount: infoIds.count,
+                    unreadCount: unreadInfos.count
+                )
+            }
             return
         }
 
@@ -315,7 +352,13 @@ extension GramgramStore {
             return (lhs.stories.last?.date ?? .distantPast) > (rhs.stories.last?.date ?? .distantPast)
         }
         storyRings = updated
-        syncDialogActiveStoryState(chatId: chatId, state: summary.ringDisplayState)
+        let unreadSegs = loadedStories.filter { $0.id > effectiveMaxRead }.count
+        syncDialogActiveStoryState(
+            chatId: chatId,
+            state: summary.ringDisplayState,
+            totalCount: loadedStories.count,
+            unreadCount: isMe ? 0 : unreadSegs
+        )
     }
 
     private static func parseStoryJSON(_ json: TDJSON, fallbackChatId: Int64) -> TelegramStoryItem? {
