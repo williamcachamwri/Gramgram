@@ -3407,6 +3407,60 @@ extension GramgramStore {
         }
     }
 
+    /// Reorders pinned conversations in `list` (`setPinnedChats`) by moving `draggedChatId` to `targetChatId`'s slot.
+    public func reorderPinnedDialogs(
+        dragging draggedChatId: Int64,
+        onto targetChatId: Int64,
+        in list: ChatListSelection? = nil
+    ) async {
+        guard draggedChatId != targetChatId else { return }
+        let targetList = list ?? selectedChatList
+        let sourceArray = (targetList == .archive) ? archivedDialogs : filteredDialogs
+        var pinnedIds = sourceArray.filter { $0.isPinned(in: targetList) }.map(\.id)
+        guard let fromIdx = pinnedIds.firstIndex(of: draggedChatId),
+              let toIdx = pinnedIds.firstIndex(of: targetChatId)
+        else { return }
+        pinnedIds.remove(at: fromIdx)
+        pinnedIds.insert(draggedChatId, at: toIdx)
+        await applyPinnedChatOrder(pinnedIds, in: targetList)
+    }
+
+    /// Moves a pinned conversation up (`direction = -1`) or down (`direction = +1`) inside `list` (`setPinnedChats`).
+    public func movePinnedDialog(_ chatId: Int64, direction: Int, in list: ChatListSelection? = nil) async {
+        let targetList = list ?? selectedChatList
+        let sourceArray = (targetList == .archive) ? archivedDialogs : filteredDialogs
+        var pinnedIds = sourceArray.filter { $0.isPinned(in: targetList) }.map(\.id)
+        guard let idx = pinnedIds.firstIndex(of: chatId) else { return }
+        let nextIdx = idx + direction
+        guard pinnedIds.indices.contains(nextIdx) else { return }
+        pinnedIds.swapAt(idx, nextIdx)
+        await applyPinnedChatOrder(pinnedIds, in: targetList)
+    }
+
+    private func applyPinnedChatOrder(_ orderedPinnedIds: [Int64], in targetList: ChatListSelection) async {
+        let baseOrder: Int64 = 9_223_372_036_854_700_000
+        for (offset, cid) in orderedPinnedIds.enumerated() {
+            if var d = dialogsById[cid] {
+                let syntheticOrder = baseOrder - Int64(offset) * 1_000
+                applySinglePosition(
+                    ChatListPositionEntry(list: targetList, order: syntheticOrder, isPinned: true),
+                    to: &d.positions
+                )
+                dialogsById[cid] = d
+            }
+        }
+        rebuildFilteredDialogs()
+        do {
+            _ = try await engine.send([
+                "@type": "setPinnedChats",
+                "chat_list": TDLibMapper.serializeChatList(targetList),
+                "chat_ids": .array(orderedPinnedIds.map { .int($0) })
+            ])
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
     /// Moves a conversation into or out of Archived Chats (`addChatToList`).
     public func toggleArchiveDialog(_ chatId: Int64) async {
         let currentlyArchived = dialogsById[chatId]?.isArchived ?? false
