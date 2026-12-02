@@ -4046,6 +4046,23 @@ extension GramgramStore {
         } else {
             let uid = dialog.peerId
             guard let full = try? await engine.send(["@type": "getUserFullInfo", "user_id": .int(uid)]) else { return }
+            harvestFilesRecursively(from: full["photo"])
+            harvestFilesRecursively(from: full["personal_photo"])
+            if let animAvatarId = full["personal_photo"]["animation"]["file"]["id"].int32Value
+                ?? full["photo"]["animation"]["file"]["id"].int32Value
+                ?? full["photo"]["small_animation"]["file"]["id"].int32Value,
+               animAvatarId > 0
+            {
+                downloadFile(fileId: animAvatarId, priority: 24)
+                usersById[uid]?.animatedAvatarFileId = animAvatarId
+                usersById[uid]?.hasAnimatedAvatar = true
+                if var d = dialogsById[chatId], d.animatedAvatarFileId != animAvatarId {
+                    d.animatedAvatarFileId = animAvatarId
+                    d.hasAnimatedAvatar = true
+                    dialogsById[chatId] = d
+                    if selectedChatId == chatId { selectedDialog = d }
+                }
+            }
             guard selectedChatId == chatId else { return }
             let user = usersById[uid]
             let bio = full["bio"]["text"].stringValue ?? ""
