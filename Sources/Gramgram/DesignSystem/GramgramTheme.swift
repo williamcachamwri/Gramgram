@@ -442,6 +442,7 @@ public struct TactilePressButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1.0)
             .opacity(configuration.isPressed ? 0.86 : 1.0)
             .animation(.easeOut(duration: 0.09), value: configuration.isPressed)
