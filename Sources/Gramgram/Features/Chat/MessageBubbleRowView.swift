@@ -1682,6 +1682,39 @@ public struct MessageBubbleRowView: View, Equatable {
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                     .fill(GramgramPalette.iMessageBlue)
                     .frame(width: 2.5, height: thumbURL != nil || reply.isStoryReply ? 30 : 26)
+
+                if let thumbURL,
+                   let nsImg = MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 80) ?? NSImage(contentsOf: thumbURL)
+                {
+                    Image(nsImage: nsImg)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                } else if reply.isStoryReply {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(GramgramPalette.iMessageBlue.opacity(0.16))
+                            .frame(width: 28, height: 28)
+                        Image(systemName: "circle.dashed.inset.filled")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 3.5) {
+                        Text(reply.senderName)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.iMessageBlue)
+                            .lineLimit(1)
+
+                        if reply.isStoryReply {
+                            Image(systemName: "circle.dashed")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(GramgramPalette.iMessageBlue.opacity(0.88))
+                        }
+                    }
     }
 
     // MARK: - 1:1 `tdesktop` Intrinsic-Width Solid iMessage Bubble Surface (`HistoryView::Message::performCountOptimalSize`)
