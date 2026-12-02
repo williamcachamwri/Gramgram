@@ -276,6 +276,14 @@ public struct ReplyPreview: Hashable, Codable, Sendable {
     public var quoteText: String?
     public var mediaBadge: String?
     public var thumbnailFileId: Int32?
+    private var rawIsStoryReply: Bool?
+    public var storyPosterChatId: Int64?
+    public var storyId: Int32?
+
+    public var isStoryReply: Bool {
+        get { rawIsStoryReply ?? (storyId != nil && storyId != 0) }
+        set { rawIsStoryReply = newValue ? true : nil }
+    }
 
     public init(
         chatId: Int64,
@@ -284,7 +292,10 @@ public struct ReplyPreview: Hashable, Codable, Sendable {
         excerpt: String,
         quoteText: String? = nil,
         mediaBadge: String? = nil,
-        thumbnailFileId: Int32? = nil
+        thumbnailFileId: Int32? = nil,
+        isStoryReply: Bool = false,
+        storyPosterChatId: Int64? = nil,
+        storyId: Int32? = nil
     ) {
         self.chatId = chatId
         self.messageId = messageId
@@ -294,6 +305,9 @@ public struct ReplyPreview: Hashable, Codable, Sendable {
         self.quoteText = trimmedQuote.isEmpty ? nil : trimmedQuote
         self.mediaBadge = mediaBadge
         self.thumbnailFileId = thumbnailFileId
+        self.rawIsStoryReply = isStoryReply ? true : nil
+        self.storyPosterChatId = storyPosterChatId
+        self.storyId = storyId
     }
 }
 
@@ -302,17 +316,20 @@ public struct ForwardOriginSummary: Hashable, Codable, Sendable {
     public var senderTitle: String
     public var fromChatId: Int64?
     public var fromMessageId: Int64?
+    public var fromUserId: Int64?
     public var originalDate: Date
 
     public init(
         senderTitle: String,
         fromChatId: Int64? = nil,
         fromMessageId: Int64? = nil,
+        fromUserId: Int64? = nil,
         originalDate: Date = .now
     ) {
         self.senderTitle = senderTitle
         self.fromChatId = fromChatId
         self.fromMessageId = fromMessageId
+        self.fromUserId = fromUserId
         self.originalDate = originalDate
     }
 }
