@@ -1062,7 +1062,13 @@ extension GramgramStore {
         var contiguousLoadedCount = 0
         for hop in 0..<4 {
             if Task.isCancelled { return }
-            let batch = await fetchHistoryBatch(chatId: chatId, fromMessageId: cursorId, offset: 0, limit: 50, onlyLocal: false)
+            let batch = await fetchHistoryBatch(
+                chatId: chatId,
+                fromMessageId: remoteCursorId,
+                offset: 0,
+                limit: 55,
+                onlyLocal: false
+            )
             if batch.isEmpty {
                 if hop > 0 {
                     canLoadOlderMessagesByChatId[chatId] = false
