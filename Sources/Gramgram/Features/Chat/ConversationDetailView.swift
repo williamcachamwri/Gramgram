@@ -450,13 +450,17 @@ public struct ConversationDetailView: View {
                     if isNearBottom != nowNearBottom {
                         isNearBottom = nowNearBottom
                     }
-                    if nowNearBottom && !store.isUserLiveScrolling {
-                        markRecentIncomingViewed(in: store.activeMessages)
+                    if nowNearBottom {
+                        store.clearReplyReturnStackAtBottomIfNeeded(for: dialog.id)
+                        if !store.isUserLiveScrolling {
+                            markRecentIncomingViewed(in: store.activeMessages)
+                        }
                     }
                 },
                 onLiveScrollStateChanged: { liveScrolling in
                     store.isUserLiveScrolling = liveScrolling
                     if !liveScrolling && isNearBottom {
+                        store.clearReplyReturnStackAtBottomIfNeeded(for: dialog.id)
                         markRecentIncomingViewed(in: store.activeMessages)
                     }
                 },
@@ -676,8 +680,9 @@ public struct ConversationDetailView: View {
     }
 
     private func bottomAccessoryAndComposerOverlay(for dialog: DialogSummary, messages: [ChatMessage]) -> some View {
-        let hasReplyReturnTarget = !(store.replyReturnStackByChatId[dialog.id]?.isEmpty ?? true)
         let isViewingHistoricalSlice = store.detachedSliceChatIds.contains(dialog.id)
+        let hasReplyReturnTarget = (!isNearBottom || isViewingHistoricalSlice)
+            && !(store.replyReturnStackByChatId[dialog.id]?.isEmpty ?? true)
         let showUnreadReactionsCorner = store.isInitialHistorySettled
             && !store.isSelectingMessages
             && dialog.unreadReactionCount > 0
@@ -686,10 +691,8 @@ public struct ConversationDetailView: View {
             && dialog.unreadMentionCount > 0
         let showJumpButton = store.isInitialHistorySettled
             && !store.isSelectingMessages
-            && (hasReplyReturnTarget
-                || isViewingHistoricalSlice
-                || (!isNearBottom && messages.count > 8)
-                || (!isNearBottom && dialog.unreadCount > 0))
+            && (isViewingHistoricalSlice
+                || (!isNearBottom && (hasReplyReturnTarget || messages.count > 8 || dialog.unreadCount > 0)))
 
         return VStack(alignment: .trailing, spacing: 10) {
             if showUnreadReactionsCorner || showUnreadMentionsCorner || showJumpButton {
@@ -1199,10 +1202,10 @@ public struct ConversationDetailView: View {
                 Image(systemName: "list.bullet")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
-                    .frame(width: 22, height: 22)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
+            .buttonStyle(TactilePressButtonStyle())
             .help("Pinned Messages")
             .sheet(isPresented: $isPinnedMessagesListPresented) {
                 PinnedMessagesListSheetView(
@@ -1212,7 +1215,7 @@ public struct ConversationDetailView: View {
             }
 
             if store.effectivePermissions(for: pinned.chatId).canPinMessages {
-                Button("Unpin Message", systemImage: "xmark") {
+                Button {
                     pinActionTrigger &+= 1
                     Task {
                         await store.toggleMessagePin(
@@ -1221,12 +1224,14 @@ public struct ConversationDetailView: View {
                             isPinned: true
                         )
                     }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
-                .labelStyle(.iconOnly)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
+                .buttonStyle(TactilePressButtonStyle())
                 .help("Unpin Message")
             }
         }
@@ -1282,16 +1287,22 @@ public struct ConversationDetailView: View {
                 .foregroundStyle(GramgramPalette.secondaryLabel)
 
                 HStack(spacing: GramgramSpacing.xxs) {
-                    Button("Previous Match", systemImage: "chevron.up") {
+                    Button {
                         store.selectPreviousSearchMatch()
+                    } label: {
+                        Image(systemName: "chevron.up")
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .focusEffectDisabled()
+                    .buttonStyle(TactilePressButtonStyle())
                     .disabled(matchCount == 0)
 
-                    Button("Next Match", systemImage: "chevron.down") {
+                    Button {
                         store.selectNextSearchMatch()
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
