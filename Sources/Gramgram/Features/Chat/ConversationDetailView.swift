@@ -1475,17 +1475,15 @@ public struct ConversationDetailView: View {
                     .font(GramgramTypography.headerTitle)
                     .foregroundStyle(GramgramPalette.primaryLabel)
 
-            Text(
-                dialog.kind == .savedMessages
-                    ? "Forward messages, store files, or write notes synced across all your devices."
-                    : (dialog.kind == .bot
-                        ? (botBio.isEmpty ? "Tap Start below to begin interacting with this Telegram bot." : botBio)
-                        : "Send a message, photo, GIF, or voice note below to start chatting.")
-            )
-            .font(GramgramTypography.bodyMessage)
-            .foregroundStyle(GramgramPalette.secondaryLabel)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 320)
+                Text(
+                    dialog.kind == .savedMessages
+                        ? "Forward messages, store files, or write notes synced across all your devices."
+                        : (botBio.isEmpty ? "Tap Start below to begin interacting with this Telegram bot." : botBio)
+                )
+                .font(GramgramTypography.bodyMessage)
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 320)
 
             if dialog.kind == .bot {
                 Button {
