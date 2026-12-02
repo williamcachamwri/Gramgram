@@ -4298,4 +4298,50 @@ extension GramgramStore {
             kind: .success
         )
     }
+
+    /// Downloads (if needed) and saves multiple selected photos, videos, or files directly into `~/Downloads`.
+    public func saveSelectedMessagesToDownloads(_ messages: [ChatMessage]) async {
+        let targets = messages.compactMap { Self.primaryDownloadableFileInfo(for: $0) }
+        guard !targets.isEmpty else { return }
+        let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
+        try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+
+        var savedCount = 0
+        var lastSavedURL: URL?
+        for target in targets {
+            let resolvedURL: URL?
+            if let cached = localFileURLs[target.fileId] {
+                resolvedURL = cached
+            } else {
+                resolvedURL = await downloadFileAsync(fileId: target.fileId, priority: 32)
+            }
+            guard let srcURL = resolvedURL else {
+                continue
+            }
+            let rawName = (target.suggestedName as NSString).lastPathComponent
+            let base = (rawName as NSString).deletingPathExtension
+            let ext = (rawName as NSString).pathExtension
+            var candidate = downloadsDir.appendingPathComponent(rawName)
+            var suffix = 1
+            while FileManager.default.fileExists(atPath: candidate.path) {
+                let numbered = ext.isEmpty ? "\(base) (\(suffix))" : "\(base) (\(suffix)).\(ext)"
+                candidate = downloadsDir.appendingPathComponent(numbered)
+                suffix += 1
+            }
+            if (try? FileManager.default.copyItem(at: srcURL, to: candidate)) != nil {
+                savedCount += 1
+                lastSavedURL = candidate
+            }
+        }
+        if savedCount > 0 {
+            presentToast(
+                savedCount == 1 ? "Saved to Downloads" : "Saved \(savedCount) items to Downloads",
+                subtitle: lastSavedURL?.lastPathComponent,
+                kind: .success
+            )
+        }
+    }
+
+    /// Copies a single selected photo message directly onto the macOS system pasteboard (`NSImage` + PNG data).
 }
