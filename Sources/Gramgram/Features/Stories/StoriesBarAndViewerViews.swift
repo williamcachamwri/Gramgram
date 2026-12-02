@@ -54,12 +54,30 @@ public struct SidebarStoryRingsStripView: View {
             store.isPostStorySheetPresented = true
         } label: {
             VStack(spacing: 3) {
-                ZStack {
-                    Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(GramgramPalette.iMessageBlue)
-                        .frame(width: 48, height: 48)
-                        .messagesCircularActionGlass()
+                ZStack(alignment: .bottomTrailing) {
+                    PeerAvatarView(
+                        peerID: me?.id ?? 0,
+                        title: me?.fullName ?? "My Story",
+                        avatarURL: myAvatarURL,
+                        size: 44,
+                        overridePalette: TelegramPeerColor(slot: me?.colorSlot ?? .blue),
+                        isDecorative: true
+                    )
+                    .frame(width: 48, height: 48)
+
+                    ZStack {
+                        Circle()
+                            .fill(GramgramPalette.iMessageBlue)
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 19, height: 19)
+                    .overlay {
+                        Circle()
+                            .strokeBorder(GramgramPalette.windowBackground, lineWidth: 1.75)
+                    }
+                    .offset(x: 1, y: 1)
                 }
                 .frame(width: 48, height: 48)
 
