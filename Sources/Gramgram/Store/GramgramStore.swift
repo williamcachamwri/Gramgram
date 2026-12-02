@@ -1656,6 +1656,29 @@ public final class GramgramStore {
             case "updateInstalledStickerSets":
                 refreshStickers = true
 
+            case "updateRecentStickers":
+                if !(update["is_attached"].boolValue ?? false) {
+                    Task { _ = await getRecentStickersList() }
+                }
+
+            case "updateFavoriteStickers":
+                Task { _ = await getFavoriteStickersList() }
+
+            case "updateChatOnlineMemberCount":
+                if let chatId = update["chat_id"].int64Value,
+                   var dialog = dialogsById[chatId],
+                   case .members(let total, _) = dialog.presence
+                {
+                    let online = max(0, update["online_member_count"].intValue ?? 0)
+                    let nextPresence = PresenceState.members(total: total, online: online)
+                    if dialog.presence != nextPresence {
+                        dialog.presence = nextPresence
+                        dialogsById[chatId] = dialog
+                        if selectedChatId == chatId { selectedDialog = dialog }
+                        dialogsDirty = true
+                    }
+                }
+
             case "updateCall":
                 handleCallUpdate(update["call"])
 
