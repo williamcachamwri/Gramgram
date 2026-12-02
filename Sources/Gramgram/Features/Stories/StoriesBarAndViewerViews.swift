@@ -544,7 +544,17 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                 .help(isVideoMuted ? "Unmute Video" : "Mute Video")
                             }
 
-                            Spacer()
+                            Button {
+                                isPausedByUser.toggle()
+                            } label: {
+                                Image(systemName: isEffectivePaused ? "play.fill" : "pause.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 28, height: 28)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .messagesCircularActionGlass()
+                            .help(isEffectivePaused ? "Resume Story (Space)" : "Pause Story (Space)")
 
                             if ring.isMyStories {
                                 Button {
