@@ -202,16 +202,25 @@ public struct ChatInspectorColumnView: View {
                                 caption: dialog.title
                             )
                         ],
-                        slots: avatarSlot.map { [$0] } ?? []
+                        slots: (useVideo ? animAvatarSlot : avatarSlot).map { [$0] } ?? []
                     )
                 }
             } label: {
-                PeerAvatarView(
-                    dialog: dialog,
-                    avatarURL: resolvedAvatarURL,
-                    size: 84,
-                    isDecorative: false
-                )
+                ZStack {
+                    PeerAvatarView(
+                        dialog: dialog,
+                        avatarURL: resolvedAvatarURL,
+                        size: 84,
+                        isDecorative: false
+                    )
+
+                    if let animURL = resolvedAnimAvatarURL {
+                        LoopingVideoProfileAvatarView(videoURL: animURL)
+                            .frame(width: 84, height: 84)
+                            .clipShape(Circle())
+                            .allowsHitTesting(false)
+                    }
+                }
                 .overlay {
                     Circle()
                         .strokeBorder(
