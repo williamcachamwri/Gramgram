@@ -165,8 +165,17 @@ extension GramgramStore {
 
         // 2. Hydrate current user's own active stories + any dialogs with `activeStoryState != .none` or top dialogs
         var candidateChatIds: [Int64] = []
-        if let me = currentUser, let myChatId = await openPrivateChat(userId: me.id) {
-            candidateChatIds.append(myChatId)
+        if let me = currentUser {
+            if let savedChat = dialogsById.values.first(where: { $0.kind == .savedMessages })?.id {
+                candidateChatIds.append(savedChat)
+            } else if let chatJson = try? await engine.send(["@type": "createPrivateChat", "user_id": .int(me.id), "force": false]),
+                      let myCid = chatJson["id"].int64Value
+            {
+                ingestChatWithoutRebuild(chatJson)
+                candidateChatIds.append(myCid)
+            } else {
+                candidateChatIds.append(me.id)
+            }
         }
         for dialog in dialogs.prefix(16) where !candidateChatIds.contains(dialog.id) {
             candidateChatIds.append(dialog.id)
