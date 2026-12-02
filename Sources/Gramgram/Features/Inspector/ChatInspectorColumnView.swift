@@ -550,6 +550,7 @@ public struct ChatInspectorColumnView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(GramgramPalette.primaryLabel)
                 .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -1268,11 +1269,11 @@ public struct ChatInspectorColumnView: View {
         }
     }
 
-    /// Strict 3-column `1:1` clipped square grid — eliminates all landscape photo overflow.
+    /// Strict 3-column `1:1` fixed-dimension square grid (`0` nested `LazyVGrid` height estimation jitter!).
     private func sharedPhotosAndVideosGrid(_ messages: [ChatMessage], chatId: Int64) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
+        let columns = Array(repeating: GridItem(.fixed(91), spacing: 2.5), count: 3)
 
-        return LazyVGrid(columns: columns, spacing: 2) {
+        return LazyVGrid(columns: columns, spacing: 2.5) {
             ForEach(messages) { msg in
                 InspectorMediaTileView(
                     store: store,
@@ -1281,6 +1282,7 @@ public struct ChatInspectorColumnView: View {
                     tileAspectRatio: 1.0,
                     cornerRadius: 4
                 )
+                .frame(width: 91, height: 91)
                 .contextMenu {
                     Button("Show in Conversation", systemImage: "arrow.forward.circle") {
                         Task { await store.jumpToMessage(msg.id, in: chatId) }
@@ -1291,9 +1293,9 @@ public struct ChatInspectorColumnView: View {
         .clipShape(.rect(cornerRadius: 12))
     }
 
-    /// Strict 2-column clipped GIF grid.
+    /// Strict 2-column fixed-dimension clipped GIF grid (`0` height oscillation during Inspector scroll).
     private func sharedGifsGrid(_ messages: [ChatMessage], chatId: Int64) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 2)
+        let columns = Array(repeating: GridItem(.fixed(136), spacing: 4), count: 2)
 
         return LazyVGrid(columns: columns, spacing: 4) {
             ForEach(messages) { msg in
@@ -1305,6 +1307,7 @@ public struct ChatInspectorColumnView: View {
                     cornerRadius: 6,
                     autoPlayGif: true
                 )
+                .frame(width: 136, height: 136)
                 .contextMenu {
                     if case .animation(let anim, _) = msg.content {
                         Button("Send GIF Again", systemImage: "paperplane") {
@@ -1331,7 +1334,7 @@ public struct ChatInspectorColumnView: View {
         .clipShape(.rect(cornerRadius: 12))
     }
 
-    // MARK: - 100% Leading-Aligned Date-Grouped Shared Files List (`#106` Image 1 Fix)
+    // MARK: - 100% Leading-Aligned Date-Grouped Shared Files List (`0` Nested `LazyVStack` Height Bounce!)
 
     private func sharedFilesList(_ messages: [ChatMessage]) -> some View {
         let docMessages = messages.filter {
@@ -1340,7 +1343,7 @@ public struct ChatInspectorColumnView: View {
         }
         let sections = groupMessagesByDateHeader(docMessages)
 
-        return LazyVStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             ForEach(sections) { section in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(section.title)
@@ -1348,7 +1351,7 @@ public struct ChatInspectorColumnView: View {
                         .foregroundStyle(GramgramPalette.secondaryLabel)
                         .padding(.horizontal, 4)
 
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(section.messages.enumerated()), id: \.element.id) { idx, msg in
                             if case .document(let doc, _) = msg.content {
                                 InspectorSharedFileRowView(
@@ -1375,12 +1378,12 @@ public struct ChatInspectorColumnView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - 1:1 `tdesktop` Date-Grouped Rich Shared Links Cards (`#106` Image 2 Fix)
+    // MARK: - 1:1 `tdesktop` Date-Grouped Rich Shared Links Cards (`0` Nested `LazyVStack` Height Bounce!)
 
     private func sharedLinksList(_ messages: [ChatMessage]) -> some View {
         let sections = groupMessagesByDateHeader(messages)
 
-        return LazyVStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             ForEach(sections) { section in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(section.title)
@@ -1388,7 +1391,7 @@ public struct ChatInspectorColumnView: View {
                         .foregroundStyle(GramgramPalette.secondaryLabel)
                         .padding(.horizontal, 4)
 
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(section.messages.enumerated()), id: \.element.id) { idx, msg in
                             InspectorSharedLinkRowView(
                                 store: store,
@@ -1417,7 +1420,7 @@ public struct ChatInspectorColumnView: View {
     private func sharedVoiceNotesList(_ messages: [ChatMessage]) -> some View {
         let sections = groupMessagesByDateHeader(messages)
 
-        return LazyVStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             ForEach(sections) { section in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(section.title)
