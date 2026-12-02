@@ -310,7 +310,7 @@ public enum MessageContentPayload: Hashable, Codable, Sendable {
     case audio(AudioAttachment, caption: FormattedTextContent)
     case document(DocumentAttachment, caption: FormattedTextContent)
     case poll(PollAttachment)
-    case location(latitude: Double, longitude: Double, horizontalAccuracy: Double, livePeriod: Int32)
+    case location(latitude: Double, longitude: Double, horizontalAccuracy: Double, livePeriod: Int32, expiresIn: Int32 = 0)
     case venue(title: String, address: String, provider: String, latitude: Double, longitude: Double)
     case contact(phoneNumber: String, firstName: String, lastName: String, userId: Int64, vcard: String)
     case dice(emoji: String, value: Int32)
@@ -339,7 +339,7 @@ public enum MessageContentPayload: Hashable, Codable, Sendable {
         case .audio(let audio, _): audio.title.isEmpty ? "Audio" : audio.title
         case .document(let doc, _): doc.fileName
         case .poll(let poll): "📊 \(poll.question.text)"
-        case .location(_, _, _, let livePeriod): livePeriod > 0 ? "📍 Live Location" : "📍 Location"
+        case .location(_, _, _, let livePeriod, _): livePeriod > 0 ? "📍 Live Location" : "📍 Location"
         case .venue(let title, _, _, _, _): title.isEmpty ? "📍 Venue" : "📍 \(title)"
         case .contact(_, let firstName, let lastName, _, _):
             "👤 \([firstName, lastName].filter { !$0.isEmpty }.joined(separator: " "))".trimmingCharacters(in: .whitespaces)
@@ -811,6 +811,15 @@ public struct ChatListPositionEntry: Hashable, Codable, Sendable {
         self.order = order
         self.isPinned = isPinned
     }
+}
+
+/// Active story ring indicator shown around peer avatars in the chat list (`1:1 tdesktop` `Dialogs::Stories::Content`).
+public enum ActiveStoryRingState: Int, Codable, Hashable, Sendable {
+    case none = 0
+    case read = 1
+    case unread = 2
+    case closeFriends = 3
+    case live = 4
 }
 
 /// Real TDLib conversation summary (`chat`) for the sidebar, folders, archive, MenuBarExtra, and Quick Switcher.
