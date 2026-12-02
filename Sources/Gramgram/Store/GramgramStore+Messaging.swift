@@ -3952,6 +3952,18 @@ extension GramgramStore {
 
         if let sgId = dialog.supergroupId {
             guard let full = try? await engine.send(["@type": "getSupergroupFullInfo", "supergroup_id": .int(sgId)]) else { return }
+            harvestFilesRecursively(from: full["photo"])
+            let animAvatarId = full["photo"]["animation"]["file"]["id"].int32Value
+                ?? full["photo"]["small_animation"]["file"]["id"].int32Value
+            if let animAvatarId, animAvatarId > 0 {
+                downloadFile(fileId: animAvatarId, priority: 24)
+                if var d = dialogsById[chatId], d.animatedAvatarFileId != animAvatarId {
+                    d.animatedAvatarFileId = animAvatarId
+                    d.hasAnimatedAvatar = true
+                    dialogsById[chatId] = d
+                    if selectedChatId == chatId { selectedDialog = d }
+                }
+            }
             let rawLinkedId = full["linked_chat_id"].int64Value ?? 0
             let resolvedLinkedId: Int64? = rawLinkedId != 0 ? rawLinkedId : nil
             let slowDelay = full["slow_mode_delay"].intValue ?? 0
