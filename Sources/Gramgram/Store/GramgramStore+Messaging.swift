@@ -1264,7 +1264,44 @@ extension GramgramStore {
         }
     }
 
-    internal func parseMessage(_ json: TDJSON) -> ChatMessage? {
+    /// `1:1 tdesktop` `HistoryWidget::checkReplyReturns` (`history_widget.cpp:5568`):
+    /// Clears pending reply-return stack (and resolved detached slice marker) as soon as the user reaches the latest bottom message!
+    public func clearReplyReturnStackAtBottomIfNeeded(for chatId: Int64) {
+        if replyReturnStackByChatId[chatId] != nil {
+            replyReturnStackByChatId.removeValue(forKey: chatId)
+        }
+        if detachedSliceChatIds.contains(chatId),
+           let lastKnownId = dialogsById[chatId]?.lastMessageId,
+           let tailLoadedId = messagesByChatId[chatId]?.last(where: { $0.id > 0 })?.id,
+           tailLoadedId >= lastKnownId
+        {
+            detachedSliceChatIds.remove(chatId)
+        }
+    }
+
+    internal static func replyExcerptText(for message: ChatMessage) -> String {
+        switch message.content {
+        case .sticker(let s):
+            return s.emoji.isEmpty ? "Sticker" : "\(s.emoji) Sticker"
+        case .animatedEmoji(let s, let emoji):
+            let em = emoji.isEmpty ? s.emoji : emoji
+            return em.isEmpty ? "Sticker" : em
+        case .animation(_, let cap):
+            return cap.text.isEmpty ? "GIF" : cap.text
+        case .videoNote:
+            return "Video message"
+        case .voiceNote(_, let cap):
+            return cap.text.isEmpty ? "Voice message" : cap.text
+        case .photo(_, let cap):
+            return cap.text.isEmpty ? "Photo" : cap.text
+        case .video(_, let cap):
+            return cap.text.isEmpty ? "Video" : cap.text
+        default:
+            return message.text.isEmpty ? (message.content.sidebarMediaBadge ?? "Message") : message.text
+        }
+    }
+
+    internal func parseMessage(_ json: TDJSON, batchLookup: [Int64: ChatMessage]? = nil) -> ChatMessage? {
         guard let msgId = json["id"].int64Value,
               let chatId = json["chat_id"].int64Value
         else {
