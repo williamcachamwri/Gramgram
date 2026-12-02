@@ -928,6 +928,14 @@ extension GramgramStore {
         if let full = try? await engine.send(["@type": "getUserFullInfo", "user_id": .int(me.id)]) {
             harvestFilesRecursively(from: full)
             me.bio = full["bio"]["text"].stringValue ?? ""
+            if let animId = full["photo"]["animation"]["file"]["id"].int32Value
+                ?? full["photo"]["small_animation"]["file"]["id"].int32Value,
+               animId > 0
+            {
+                me.animatedAvatarFileId = animId
+                me.hasAnimatedAvatar = true
+                downloadFile(fileId: animId, priority: 28)
+            }
         } else if let existingBio = currentUser?.bio, me.bio.isEmpty {
             me.bio = existingBio
         }
