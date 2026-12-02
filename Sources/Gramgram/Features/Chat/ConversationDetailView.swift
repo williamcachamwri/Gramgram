@@ -1531,6 +1531,54 @@ public struct ConversationDetailView: View {
                         Task {
                             await store.sendSticker(sticker, chatId: dialog.id)
                         }
+                    } label: {
+                        StickerBubbleView(
+                            stickerFileID: sticker.fileId,
+                            stickerSetID: sticker.setId,
+                            localStickerURL: store.fileURL(for: sticker.fileId),
+                            thumbnailURL: store.fileURL(for: sticker.thumbnailFileId),
+                            emoji: sticker.emoji,
+                            format: stickerFormat,
+                            onRequestDownload: {
+                                store.downloadFile(fileId: sticker.fileId, priority: 28)
+                            }
+                        )
+                        .scaleEffect(0.80)
+                        .frame(width: 132, height: 132)
+                        .allowsHitTesting(false)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .focusEffectDisabled()
+                    .help("Tap to send greeting sticker")
+                } else {
+                    Button {
+                        Task {
+                            await store.sendText("👋", chatId: dialog.id)
+                        }
+                    } label: {
+                        Text("👋")
+                            .font(.system(size: 76))
+                            .frame(width: 112, height: 112)
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .focusEffectDisabled()
+                    .help("Tap to say hello")
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 18)
+            .frame(width: 236)
+            .adaptiveFunctionalGlass(
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous),
+                reduceTransparency: reduceTransparency,
+                highContrast: contrast == .increased
+            )
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, GramgramSpacing.xxl)
+            .task(id: store.greetingStickers.isEmpty) {
+                if store.greetingStickers.isEmpty {
+                    await store.loadGreetingStickersIfNeeded()
                 }
                 .buttonStyle(.glassProminent)
                 .tint(GramgramPalette.iMessageBlue)
