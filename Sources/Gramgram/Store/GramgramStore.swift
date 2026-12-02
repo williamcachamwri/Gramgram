@@ -270,6 +270,9 @@ public final class GramgramStore {
     public var forumTopicEditorChatId: Int64?
     public var editingForumTopic: ForumTopicSummary?
     public var activeGroupVoiceChatId: Int64?
+    @ObservationIgnored internal var secretChatsById: [Int32: TDJSON] = [:]
+    @ObservationIgnored internal var pendingSecretChatOutboxByChatId: [Int64: [PendingSecretChatOutboxItem]] = [:]
+    @ObservationIgnored internal var requestedSecretChatMaterializations: Set<Int32> = []
     public internal(set) var recentlyReceivedRenderIds: Set<Int64> = []
     public internal(set) var slowModeExpiresAtByChatId: [Int64: Date] = [:]
 
@@ -1047,6 +1050,14 @@ public final class GramgramStore {
                             ensureCustomEmojisLoaded([sgEmojiId])
                         }
                         dialog.presence = isChannel ? .subscribers(count) : .members(total: count, online: 0)
+                        let sgStoryState = TDLibMapper.parseActiveStoryState(sg["active_story_state"])
+                        if let hydratedRing = storyRings.first(where: { $0.peerChatId == chatId }) {
+                            dialog.activeStoryState = hydratedRing.ringDisplayState
+                            dialog.storySegmentTotal = hydratedRing.stories.count
+                            dialog.storySegmentUnread = hydratedRing.stories.filter { $0.id > hydratedRing.maxReadStoryId }.count
+                        } else {
+                            dialog.activeStoryState = sgStoryState
+                        }
                         let rights = computeMembershipAndSendRights(
                             chatId: chatId,
                             kind: nextKind,
@@ -1069,6 +1080,34 @@ public final class GramgramStore {
                             requestedGroupMaterializations.insert(key)
                             supergroupsToMaterialize.insert(sgId)
                         }
+                    }
+                }
+
+            case "updateSecretChat":
+                let sc = update["secret_chat"]
+                if let scId = sc["id"].int32Value, scId != 0 {
+                    secretChatsById[scId] = sc
+                    let nextState = Self.parseSecretChatLifecycleState(sc["state"])
+                    var foundDialog = false
+                    for (chatId, var dialog) in dialogsById where dialog.secretChatId == scId {
+                        foundDialog = true
+                        let nextCanSend = (nextState != .closed)
+                        if dialog.secretChatState != nextState || dialog.canSendMessages != nextCanSend {
+                            dialog.secretChatState = nextState
+                            dialog.canSendMessages = nextCanSend
+                            dialogsById[chatId] = dialog
+                            if selectedChatId == chatId { selectedDialog = dialog }
+                            dialogsDirty = true
+                        }
+                        if nextState == .ready, !(pendingSecretChatOutboxByChatId[chatId] ?? []).isEmpty {
+                            Task { await flushPendingSecretChatOutbox(for: chatId) }
+                        } else if nextState == .closed {
+                            pendingSecretChatOutboxByChatId.removeValue(forKey: chatId)
+                        }
+                    }
+                    if !foundDialog && nextState != .closed && !requestedSecretChatMaterializations.contains(scId) {
+                        requestedSecretChatMaterializations.insert(scId)
+                        Task { await materializeSecretChatIfNeeded(secretChatId: scId) }
                     }
                 }
 
