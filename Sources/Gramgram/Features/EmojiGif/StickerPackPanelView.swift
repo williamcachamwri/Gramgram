@@ -233,6 +233,54 @@ public struct StickerPackPanelView: View {
 
     // MARK: - Sections
 
+    @ViewBuilder
+    private var recentAndFavoritesOverviewSection: some View {
+        if !favoriteStickers.isEmpty {
+            favoriteStickersSection
+        }
+        if !recentStickers.isEmpty {
+            recentStickersGridBlock
+        }
+        ForEach(installedSets.prefix(4)) { pack in
+            singleStickerSetSection(pack)
+        }
+        if recentStickers.isEmpty && favoriteStickers.isEmpty && installedSets.isEmpty {
+            trendingStickersSection
+        }
+    }
+
+    private var recentStickersGridBlock: some View {
+        VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            HStack {
+                HStack(spacing: 5) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Text("Recently Used")
+                        .font(GramgramTypography.rowTitle)
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                }
+
+                Spacer()
+
+                Button("Clear") {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                        recentStickers.removeAll()
+                    }
+                    Task { await actions.clearRecentStickers() }
+                }
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .buttonStyle(.plain)
+            }
+
+            LazyVGrid(columns: stickerGridColumns, spacing: GramgramSpacing.xs) {
+                ForEach(recentStickers) { sticker in
+                    stickerCell(sticker, isFromRecentSection: true)
+                }
+            }
+        }
+    }
     private func singleStickerSetSection(_ pack: StickerSetSummary) -> some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
             HStack {
