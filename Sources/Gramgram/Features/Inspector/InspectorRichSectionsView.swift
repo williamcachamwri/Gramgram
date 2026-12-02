@@ -535,11 +535,17 @@ struct InspectorRichSectionsView: View {
     private var chatUtilitiesAndAdminCard: some View {
         let currentTimerLabel: String = switch extras.autoDeleteTimeSeconds {
         case 0: "Off"
+        case 1..<60: "\(extras.autoDeleteTimeSeconds)s"
+        case 60..<3600: "\(extras.autoDeleteTimeSeconds / 60)m"
         case 3600: "1 Hour"
         case 86400: "24 Hours"
         case 604800: "7 Days"
         case 2592000: "1 Month"
-        default: "\(max(1, extras.autoDeleteTimeSeconds / 3600))h"
+        case 31536000: "1 Year"
+        default:
+            extras.autoDeleteTimeSeconds >= 86400
+                ? "\(extras.autoDeleteTimeSeconds / 86400)d"
+                : "\(max(1, extras.autoDeleteTimeSeconds / 3600))h"
         }
         let isTranslateOn = store.autoTranslateEnabledChatIds.contains(dialog.id)
         let perms = store.effectivePermissions(for: dialog.id)
