@@ -788,6 +788,20 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    private func triggerSmoothJumpIllumination() {
+        jumpHighlightFadeTask?.cancel()
+        withAnimation(.easeOut(duration: 0.18)) {
+            jumpHighlightIntensity = 1.0
+        }
+        jumpHighlightFadeTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(480))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 1.35)) {
+                jumpHighlightIntensity = 0.0
+            }
+        }
+    }
+
     private func selectionCheckmarkButton() -> some View {
         Button {
             toggleClusterSelection()
