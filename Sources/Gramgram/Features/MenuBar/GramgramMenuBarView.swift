@@ -234,8 +234,9 @@ public struct GramgramMenuBarView: View {
             HStack(spacing: 6) {
                 if store.shouldPresentWorkspaceImmediately {
                     headerCircleButton(systemName: "square.and.pencil", helpText: "New Message") {
-                        NSApp.activate(ignoringOtherApps: true)
-                        openWindow(id: "main-workspace")
+                        AboutGramgramWindowController.focusExistingMainWorkspaceWindow {
+                            openWindow(id: "main-workspace")
+                        }
                         store.beginComposingNewMessage()
                     }
                 }
@@ -322,6 +323,7 @@ public struct GramgramMenuBarView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 24)
         } else {
+            let calculatedHeight = min(324, CGFloat(items.count) * 54 + (replyingChatId != nil ? 42 : 0))
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 4) {
                     ForEach(items) { dialog in
@@ -329,7 +331,7 @@ public struct GramgramMenuBarView: View {
                     }
                 }
             }
-            .frame(maxHeight: 316)
+            .frame(height: calculatedHeight)
         }
     }
 
@@ -344,8 +346,9 @@ public struct GramgramMenuBarView: View {
                 Button {
                     store.selectedChatList = .main
                     store.selectedChatId = dialog.id
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "main-workspace")
+                    AboutGramgramWindowController.focusExistingMainWorkspaceWindow {
+                        openWindow(id: "main-workspace")
+                    }
                 } label: {
                     HStack(spacing: 10) {
                         ZStack(alignment: .bottomTrailing) {
@@ -526,8 +529,9 @@ public struct GramgramMenuBarView: View {
     private var footerActionStrip: some View {
         HStack(spacing: 8) {
             Button {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: "main-workspace")
+                AboutGramgramWindowController.focusExistingMainWorkspaceWindow {
+                    openWindow(id: "main-workspace")
+                }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "macwindow")
