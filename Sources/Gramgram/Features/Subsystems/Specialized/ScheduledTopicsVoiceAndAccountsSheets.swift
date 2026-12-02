@@ -767,6 +767,9 @@ public struct GroupVoiceChatSheetView: View {
     @State private var snapshot: ActiveGroupCallSnapshot?
     @State private var isLoading = true
     @State private var isLocalMicMuted = true
+    @State private var isInvitePopoverPresented = false
+    @State private var inviteSearchQuery = ""
+    @State private var selectedInviteIds: Set<Int64> = []
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -789,6 +792,24 @@ public struct GroupVoiceChatSheetView: View {
                         .font(.system(size: 16, weight: .bold))
                 }
                 Spacer()
+                if let snap = snapshot {
+                    Button {
+                        if store.contacts.isEmpty {
+                            Task { await store.loadContacts() }
+                        }
+                        inviteSearchQuery = ""
+                        selectedInviteIds.removeAll()
+                        isInvitePopoverPresented.toggle()
+                    } label: {
+                        Label("Add People", systemImage: "person.badge.plus")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .popover(isPresented: $isInvitePopoverPresented, arrowEdge: .bottom) {
+                        groupCallInvitePopover(snap: snap)
+                    }
+                }
                 Button {
                     dismiss()
                 } label: {
