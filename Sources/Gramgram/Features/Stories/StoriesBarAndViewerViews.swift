@@ -1408,12 +1408,15 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: AVPlayerView, context: Context) {
-        if (nsView.player?.currentItem?.asset as? AVURLAsset)?.url != url {
-            nsView.player?.pause()
-            let next = AVPlayer(url: url)
-            nsView.player = next
-            next.play()
-        }
+        context.coordinator.fallbackDuration = fallbackDuration
+        context.coordinator.onProgress = onProgress
+        context.coordinator.onEnded = onEnded
+        context.coordinator.configure(view: nsView, url: url, isPaused: isPaused, isMuted: isMuted)
+    }
+
+    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
+        coordinator.teardown()
+        nsView.player = nil
     }
 }
 
