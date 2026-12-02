@@ -1963,14 +1963,23 @@ public struct MessageBubbleRowView: View, Equatable {
             )
 
         case .story(let storySenderChatId, let storyId, let caption):
-            let resolvedSender = store.dialogs.first(where: { $0.id == storySenderChatId })?.title ?? message.senderName
+            let resolvedSender = store.dialogsById[storySenderChatId]?.title
+                ?? store.usersById[storySenderChatId]?.fullName
+                ?? message.senderName
+            let cachedStory = store.cachedStoriesByCompositeKey["\(storySenderChatId):\(storyId)"]
+                ?? store.storyRings.first(where: { $0.peerChatId == storySenderChatId })?.stories.first(where: { $0.id == storyId })
+            let thumbId = cachedStory?.thumbnailFileId ?? cachedStory?.photoFileId
+            let thumbSlot = thumbId.map { store.fileSlot(for: $0) }
             SharedStoryAttachmentView(
                 senderTitle: resolvedSender,
                 storyId: storyId,
                 caption: caption,
+                thumbnailURL: thumbSlot?.localURL ?? store.fileURL(for: thumbId),
                 isOutgoing: message.isOutgoing,
                 onOpenSenderChat: storySenderChatId != 0 ? {
-                    store.selectedChatId = storySenderChatId
+                    Task {
+                        await store.openSpecificStory(posterChatId: storySenderChatId, storyId: storyId)
+                    }
                 } : nil
             )
 
