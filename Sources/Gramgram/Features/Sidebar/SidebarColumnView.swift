@@ -631,6 +631,10 @@ public struct SidebarColumnView: View {
         }
         .padding(.horizontal, GramgramSpacing.xs)
         .padding(.bottom, GramgramSpacing.sm)
+        .animation(
+            GramgramMotion.resolved(.spring(response: 0.28, dampingFraction: 0.82), reduceMotion: reduceMotion),
+            value: activeDialogs.filter { $0.isPinned(in: store.selectedChatList) }.map(\.id)
+        )
     }
 
     private func triggerTailPaginationIfNeeded(index: Int, totalCount: Int, dialogId: Int64) {
@@ -940,6 +944,9 @@ public struct SidebarColumnView: View {
                 }
                 store.selectedChatId = dialog.id
             },
+            onOpenStory: dialog.activeStoryState != .none ? {
+                Task { await store.openStoriesForChat(dialog.id) }
+            } : nil,
             onOpenWebApp: dialog.hasMainWebApp ? {
                 store.selectedChatId = dialog.id
                 let isDark = (colorScheme == .dark)
