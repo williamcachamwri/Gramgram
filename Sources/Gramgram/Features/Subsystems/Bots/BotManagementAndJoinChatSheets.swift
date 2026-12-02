@@ -994,15 +994,12 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
                                 } else if joinCompletedMessage != nil {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 15, weight: .semibold))
-                                } else {
-                                    Image(systemName: preview.kindBadge == .channel ? "megaphone.fill" : "person.2.fill")
-                                        .font(.system(size: 13.5, weight: .semibold))
                                 }
                                 Text(primaryCTA)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: 14.5, weight: .semibold))
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 8)
                         }
                         .buttonStyle(.glassProminent)
                         .buttonBorderShape(.capsule)
