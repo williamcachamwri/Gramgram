@@ -1968,3 +1968,56 @@ private struct TDesktopConversationSkeletonView: View {
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(lineFill)
                             .frame(width: spec.width * 0.72, height: 10)
+
+                        if spec.twoLine {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(lineFill.opacity(0.75))
+                                .frame(width: spec.width * 0.48, height: 9)
+                        }
+                    }
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .frame(width: spec.width, height: spec.height, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(spec.isOutgoing ? outgoingBase : incomingBase)
+                    )
+
+                    if !spec.isOutgoing {
+                        Spacer(minLength: 48)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .overlay {
+            if !reduceMotion {
+                GeometryReader { geo in
+                    let w = max(240, geo.size.width)
+                    LinearGradient(
+                        colors: [
+                            .clear,
+                            Color.white.opacity(isDark ? 0.075 : 0.32),
+                            .clear
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: w * 0.55)
+                    .offset(x: shimmerPhase * w * 1.4)
+                }
+                .blendMode(.plusLighter)
+                .clipped()
+                .allowsHitTesting(false)
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.15).repeatForever(autoreverses: false)) {
+                shimmerPhase = 1.25
+            }
+        }
+    }
+}
