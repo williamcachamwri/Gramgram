@@ -300,11 +300,11 @@ public struct ActiveCallOverlayView: View {
         let isIncomingPending = !call.isOutgoing && isPendingState(call.state)
 
         return HStack(spacing: 0) {
-            // 1. Keypad / E2EE Key Verification (`circle.grid.3x3.fill`)
+            // 1. Add Participants to Ongoing Call (`person.badge.plus` — Unigram / FaceTime style)
             circularCallGlassButton(
-                symbol: "circle.grid.3x3.fill",
-                accessibilityTitle: "Encryption Key & Keypad",
-                isProminentWhite: isEncryptionPopoverPresented
+                symbol: "person.badge.plus",
+                accessibilityTitle: "Add People to Call",
+                isProminentWhite: isAddParticipantsPresented
             ) {
                 isEncryptionPopoverPresented.toggle()
             }
