@@ -1525,15 +1525,21 @@ public struct MessageBubbleRowView: View, Equatable {
 
     @ViewBuilder
     private func framelessContentSurface(for message: ChatMessage) -> some View {
-        VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: GramgramSpacing.xxs) {
-            if showsInsideBubbleSenderHeader(for: message) {
+        let inter = interactionMessage
+        let hasSideSurrounding = (message.replyPreview != nil)
+            || (message.forwardInfo != nil)
+            || (message.viaBotUsername?.isEmpty == false)
+
+        VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: 4) {
+            if showsInsideBubbleSenderHeader(for: message) && !hasSideSurrounding {
                 senderHeaderLine(for: message)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 9)
                     .padding(.vertical, 3)
                     .background(
                         Capsule()
-                            .fill(GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: contrast == .increased))
+                            .fill(Color.black.opacity(colorScheme == .dark ? 0.44 : 0.08))
                     )
+                    .fixedSize(horizontal: true, vertical: true)
             }
 
             if let reply = message.replyPreview {
