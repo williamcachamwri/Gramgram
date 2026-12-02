@@ -160,6 +160,61 @@ public struct DialogRowView: View, Equatable {
         .accessibilityAddTraits(.isButton)
     }
 
+    @ViewBuilder
+    private func dialogAvatarWithOptionalStoryRing(cutoutColor: Color) -> some View {
+        let storyState = dialog.activeStoryState
+        if storyState != .none, dialog.kind != .savedMessages {
+            Button {
+                if let onOpenStory {
+                    onOpenStory()
+                } else {
+                    onSelect()
+                }
+            } label: {
+                ZStack(alignment: .bottom) {
+                    ZStack {
+                        Circle()
+                            .strokeBorder(
+                                storyRingStroke(for: storyState),
+                                lineWidth: 2.15
+                            )
+                            .frame(width: 48, height: 48)
+
+                        PeerAvatarView(
+                            dialog: dialog,
+                            avatarURL: dialog.avatarLocalURL,
+                            size: 40,
+                            badgeCutoutColor: cutoutColor,
+                            isDecorative: true
+                        )
+                    }
+
+                    if storyState == .live {
+                        Text("LIVE")
+                            .font(.system(size: 7.5, weight: .heavy))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 0.8)
+                            .background(Capsule().fill(Color(red: 1.0, green: 0.21, blue: 0.42)))
+                            .offset(y: 2)
+                    }
+                }
+                .frame(width: 48, height: 48)
+                .contentShape(Circle())
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .help("View Story")
+        } else {
+            PeerAvatarView(
+                dialog: dialog,
+                avatarURL: dialog.avatarLocalURL,
+                size: 44,
+                badgeCutoutColor: cutoutColor,
+                isDecorative: true
+            )
+            .frame(width: 48, height: 44)
+        }
+    }
     // MARK: - Leading Unread Dot Column (Exact iMessage Placement)
 
     private var unreadLeadingDotColumn: some View {
