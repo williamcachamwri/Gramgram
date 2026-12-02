@@ -1355,14 +1355,55 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
                 teardown()
                 currentURL = url
                 let item = AVPlayerItem(url: url)
+                let newPlayer = AVPlayer(playerItem: item)
+                newPlayer.isMuted = isMuted
+                view.player = newPlayer
+                self.player = newPlayer
+
+                let interval = CMTime(seconds: 1.0 / 60.0, preferredTimescale: 600)
+                timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+                    MainActor.assumeIsolated {
+                        guard let self, let currentItem = self.player?.currentItem else { return }
+                        let rawDur = CMTimeGetSeconds(currentItem.duration)
+                        let dur = (rawDur.isFinite && rawDur > 0.2) ? rawDur : self.fallbackDuration
+                        let cur = max(0, CMTimeGetSeconds(time))
+                        self.onProgress(cur, dur)
+                    }
+                }
+
+                endObserver = NotificationCenter.default.addObserver(
+                    forName: .AVPlayerItemDidPlayToEndTime,
+                    object: item,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.onEnded()
+                    }
+                }
+            }
+
+            player?.isMuted = isMuted
+            if isPaused {
+                if player?.timeControlStatus != .paused {
+                    player?.pause()
+                }
+            } else {
+                if player?.timeControlStatus != .playing {
+                    player?.play()
+                }
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(fallbackDuration: fallbackDuration, onProgress: onProgress, onEnded: onEnded)
+    }
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
         view.controlsStyle = .none
         view.videoGravity = .resizeAspectFill
-        let player = AVPlayer(url: url)
-        view.player = player
-        player.play()
+        context.coordinator.configure(view: view, url: url, isPaused: isPaused, isMuted: isMuted)
         return view
     }
 
