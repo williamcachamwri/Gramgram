@@ -1450,10 +1450,16 @@ extension GramgramStore {
     public func confirmJoinFromPreview(_ preview: PendingJoinChatPreviewInfo) async throws -> Bool {
         if let invite = preview.inviteLink {
             if preview.createsJoinRequest {
-                _ = try? await engine.send([
-                    "@type": "joinChatByInviteLink",
-                    "invite_link": .string(invite)
-                ])
+                do {
+                    _ = try await engine.send([
+                        "@type": "joinChatByInviteLink",
+                        "invite_link": .string(invite)
+                    ])
+                } catch {
+                    if !error.message.localizedCaseInsensitiveContains("INVITE_REQUEST_SENT") {
+                        throw error
+                    }
+                }
                 return false
             }
             let joinedChat = try await engine.send([
