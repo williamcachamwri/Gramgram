@@ -440,13 +440,14 @@ public struct LiquidGlassComposerBar: View {
             || (store.activePeerFullInfo?.linkedChatId ?? 0) != 0
 
         if !dialog.isMember {
+            let needsApproval = store.requiresJoinApproval(for: dialog.id)
             Button {
                 Task { await store.joinActiveChat() }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "plus.circle.fill")
+                    Image(systemName: needsApproval ? "person.crop.circle.badge.clock" : "plus.circle.fill")
                         .font(.system(size: 14, weight: .semibold))
-                    Text("Join Channel")
+                    Text(needsApproval ? "Request to Join Channel" : "Join Channel")
                         .font(.system(size: 13.5, weight: .semibold))
                 }
                 .frame(maxWidth: .infinity)
@@ -513,7 +514,13 @@ public struct LiquidGlassComposerBar: View {
     }
 
     private func unjoinedGroupBottomBar(for dialog: DialogSummary) -> some View {
-        Button {
+        let needsApproval = store.requiresJoinApproval(for: dialog.id)
+        let ctaLabel: String = if needsApproval {
+            dialog.kind == .channel ? "Request to Join Channel" : "Request to Join Group"
+        } else {
+            dialog.kind == .channel ? "Join Channel" : "Join Group"
+        }
+        return Button {
             Task { await store.joinActiveChat() }
         } label: {
             HStack(spacing: 6) {
