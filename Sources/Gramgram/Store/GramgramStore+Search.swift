@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // MARK: - 1. Inline Apple Messages "New Message" ("To:") Models
 
@@ -82,6 +83,8 @@ public struct SidebarSearchedMessageItem: Identifiable, Equatable, Sendable {
     public let title: String
     public let senderPrefix: String?
     public let snippet: String
+    public let prebuiltNormalSnippet: AttributedString
+    public let prebuiltSelectedSnippet: AttributedString
     public let formattedTime: String
     public let timestamp: Date
     public let avatarPeerId: Int64
@@ -882,6 +885,18 @@ extension GramgramStore {
                 title: senderTitle,
                 senderPrefix: nil,
                 snippet: windowedSnippet,
+                prebuiltNormalSnippet: Self.buildHighlightedSearchSnippet(
+                    prefix: nil,
+                    snippet: windowedSnippet,
+                    query: query,
+                    isSelected: false
+                ),
+                prebuiltSelectedSnippet: Self.buildHighlightedSearchSnippet(
+                    prefix: nil,
+                    snippet: windowedSnippet,
+                    query: query,
+                    isSelected: true
+                ),
                 formattedTime: Self.searchResultTimestampString(for: msg.timestamp),
                 timestamp: msg.timestamp,
                 avatarPeerId: peerId,
@@ -905,6 +920,18 @@ extension GramgramStore {
                 title: chatTitle,
                 senderPrefix: prefix,
                 snippet: windowedSnippet,
+                prebuiltNormalSnippet: Self.buildHighlightedSearchSnippet(
+                    prefix: prefix,
+                    snippet: windowedSnippet,
+                    query: query,
+                    isSelected: false
+                ),
+                prebuiltSelectedSnippet: Self.buildHighlightedSearchSnippet(
+                    prefix: prefix,
+                    snippet: windowedSnippet,
+                    query: query,
+                    isSelected: true
+                ),
                 formattedTime: Self.searchResultTimestampString(for: msg.timestamp),
                 timestamp: msg.timestamp,
                 avatarPeerId: dialog?.peerId ?? msg.chatId,
@@ -1028,17 +1055,69 @@ extension GramgramStore {
         return String(text.prefix(maxChars))
     }
 
+    private static let searchWeekdayFormatStyle = Date.FormatStyle().weekday(.abbreviated)
+    private static let searchShortDateFormatStyle = Date.FormatStyle().day(.twoDigits).month(.twoDigits).year(.twoDigits)
+
     private static func searchResultTimestampString(for date: Date) -> String {
         let cal = Calendar.current
         if cal.isDateInToday(date) {
             return FastTimeFormatter.shortTime(for: date)
         }
-        let formatter = DateFormatter()
         if cal.isDate(date, equalTo: .now, toGranularity: .weekOfYear) {
-            formatter.dateFormat = "EEE"
-        } else {
-            formatter.dateFormat = "dd/MM/yy"
+            return date.formatted(searchWeekdayFormatStyle)
         }
-        return formatter.string(from: date)
+        return date.formatted(searchShortDateFormatStyle)
+    }
+
+    private static func buildHighlightedSearchSnippet(
+        prefix: String?,
+        snippet: String,
+        query: String,
+        isSelected: Bool
+    ) -> AttributedString {
+        let baseColor: Color = isSelected ? .white.opacity(0.86) : GramgramPalette.secondaryLabel
+        let matchColor: Color = isSelected ? .white : GramgramPalette.iMessageBlue
+
+        let fullString: String = if let prefix, !prefix.isEmpty {
+            "\(prefix): \(snippet)"
+        } else {
+            snippet
+        }
+
+        var attr = AttributedString(fullString)
+        attr.font = .system(size: 12.5, weight: .regular)
+        attr.foregroundColor = baseColor
+
+        if let prefix, !prefix.isEmpty {
+            let prefixLabel = "\(prefix):"
+            if let r = attr.range(of: prefixLabel) {
+                attr[r].font = .system(size: 12.5, weight: .medium)
+                attr[r].foregroundColor = isSelected ? .white.opacity(0.95) : GramgramPalette.primaryLabel.opacity(0.82)
+            }
+        }
+
+        let rawTokens = query
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+            .filter { !$0.isEmpty }
+
+        for token in rawTokens {
+            var searchRange = fullString.startIndex..<fullString.endIndex
+            while let found = fullString.range(
+                of: token,
+                options: [.caseInsensitive, .diacriticInsensitive],
+                range: searchRange
+            ) {
+                if let attrLower = AttributedString.Index(found.lowerBound, within: attr),
+                   let attrUpper = AttributedString.Index(found.upperBound, within: attr)
+                {
+                    attr[attrLower..<attrUpper].foregroundColor = matchColor
+                    attr[attrLower..<attrUpper].font = .system(size: 12.5, weight: .semibold)
+                }
+                searchRange = found.upperBound..<fullString.endIndex
+            }
+        }
+
+        return attr
     }
 }
