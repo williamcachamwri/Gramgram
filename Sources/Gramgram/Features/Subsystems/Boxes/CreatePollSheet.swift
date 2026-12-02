@@ -449,11 +449,12 @@ public struct CreatePollSheet: View {
         default: "\(openPeriodSeconds)s"
         }
 
-        return HStack(spacing: GramgramSpacing.sm) {
-            VStack(alignment: .leading, spacing: 1.5) {
-                Text("Anonymous Voting")
-                    .font(.system(size: 13.5, weight: .regular))
-                    .foregroundStyle(GramgramPalette.primaryLabel)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: GramgramSpacing.sm) {
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text("Anonymous Voting")
+                        .font(.system(size: 13.5, weight: .regular))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
 
                 if isChannelTarget {
                     Text("Channel polls are always anonymous")
