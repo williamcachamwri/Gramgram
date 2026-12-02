@@ -785,8 +785,43 @@ public struct LiquidGlassStoryViewerOverlay: View {
                             Button {
                                 heartPopTrigger &+= 1
                                 Task {
-                                    await store.toggleStoryLike(posterChatId: ring.peerChatId, storyId: story.id)
+                                    await store.toggleStoryLike(
+                                        posterChatId: ring.peerChatId,
+                                        storyId: story.id,
+                                        emoji: story.chosenReactionEmoji ?? "❤️"
+                                    )
                                 }
+                            } label: {
+                                Group {
+                                    if story.isLikedByMe,
+                                       let customEmoji = story.chosenReactionEmoji,
+                                       customEmoji != "❤️"
+                                    {
+                                        Text(customEmoji)
+                                            .font(.system(size: 16))
+                                    } else {
+                                        Image(systemName: story.isLikedByMe ? "heart.fill" : "heart")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(story.isLikedByMe ? Color(red: 1.0, green: 0.23, blue: 0.32) : .white)
+                                            .symbolEffect(.bounce, value: heartPopTrigger)
+                                    }
+                                }
+                                .frame(width: 34, height: 34)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .messagesCircularActionGlass()
+                            .onHover { hovering in
+                                if hovering {
+                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                                        showQuickReactionsStrip = true
+                                    }
+                                }
+                            }
+                            .help(story.isLikedByMe ? "Remove Reaction" : "Like Story (Double-click story)")
+
+                            // ↗ Share / Forward Story
+                            Button {
+                                openShareDrawer()
                             } label: {
                                 Image(systemName: story.isLikedByMe ? "heart.fill" : "heart")
                                     .font(.system(size: 15, weight: .semibold))
