@@ -29,6 +29,8 @@ public struct MessageBubbleRowView: View, Equatable {
     public let isHighlighted: Bool
     public let isSelectionMode: Bool
     public let isSelectedForBatch: Bool
+    public let connectsSelectionTop: Bool
+    public let connectsSelectionBottom: Bool
     public let isDisintegrating: Bool
     public let isRecentlySentEntrance: Bool
     public let translatedText: String?
@@ -49,6 +51,8 @@ public struct MessageBubbleRowView: View, Equatable {
     @State private var quickForwardTrigger = 0
     @State private var isFailedRetryPopoverPresented = false
     @State private var pendingEphemeralOpenAfterDownload = false
+    @State private var jumpHighlightIntensity: Double = 0
+    @State private var jumpHighlightFadeTask: Task<Void, Never>?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -66,6 +70,8 @@ public struct MessageBubbleRowView: View, Equatable {
         isHighlighted: Bool,
         isSelectionMode: Bool = false,
         isSelectedForBatch: Bool = false,
+        connectsSelectionTop: Bool = false,
+        connectsSelectionBottom: Bool = false,
         isDisintegrating: Bool = false,
         isRecentlySentEntrance: Bool = false,
         translatedText: String? = nil,
