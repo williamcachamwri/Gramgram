@@ -673,30 +673,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 return
             }
 
-            let now = CFAbsoluteTimeGetCurrent()
-            if !isUserLiveScrolling
-                && !isProgrammaticAnimating
-                && pendingSavedRestoreDistFromBottom == nil
-                && now >= allowMidChatJumpUntil {
-                let g = computeGeometry(sv: sv, doc: doc)
-                if lockedDistFromBottom <= 140 {
-                    if abs(g.distFromBottom - lockedDistFromBottom) > 2.0 {
-                        let restoredY = originYForDistFromBottom(
-                            lockedDistFromBottom,
-                            sv: sv,
-                            doc: doc,
-                            maxBottomOriginY: g.maxBottomOriginY
-                        )
-                        applyImmediateBoundsOriginY(restoredY, in: sv, doc: doc, updateLockedDist: false)
-                        return
-                    }
-                } else if abs(g.originY - lockedOriginY) > 2.0 {
-                    applyImmediateBoundsOriginY(lockedOriginY, in: sv, doc: doc, updateLockedDist: true)
-                    return
-                }
-            }
-
-            evaluateScrollMetrics(allowPagination: isUserLiveScrolling)
+            evaluateScrollMetrics(allowPagination: true)
         }
 
         @objc private func documentFrameDidChange(_ notification: Notification) {
@@ -740,6 +717,8 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             let scrolledUpward = doc.isFlipped ? (g.originY < lastOriginY - 0.5) : (g.originY > lastOriginY + 0.5)
             lastOriginY = g.originY
             lastObservedDocHeight = g.docHeight
+            lockedDistFromBottom = g.distFromBottom
+            lockedOriginY = g.originY
 
             let now = CFAbsoluteTimeGetCurrent()
             if isUserLiveScrolling || now < allowMidChatJumpUntil {
