@@ -246,6 +246,7 @@ public final class GramgramStore {
     public internal(set) var installedStickerSets: [StickerSetSummary] = []
     public internal(set) var trendingStickerSets: [StickerSetSummary] = []
     public internal(set) var recentStickers: [StickerItem] = []
+    public internal(set) var favoriteStickers: [StickerItem] = []
     public var previewingStickerSetId: Int64?
 
     // MARK: - Stories (#2), General Inline Bots (#3), Gifts & Business (#5), Admin (#7) & Media Utilities (#8)
@@ -253,6 +254,9 @@ public final class GramgramStore {
     public internal(set) var storyRings: [StoryPeerRingSummary] = []
     public internal(set) var greetingStickers: [StickerItem] = []
     public var activeStoryViewerPeerId: Int64?
+    public var activeStoryViewerInitialStoryId: Int32?
+    @ObservationIgnored internal var inFlightReplyHydrations: Set<String> = []
+    @ObservationIgnored internal var cachedStoriesByCompositeKey: [String: TelegramStoryItem] = [:]
     public var isPostStorySheetPresented: Bool = false
     public internal(set) var storyPostCelebrationTick: Int = 0
     public internal(set) var activeStoryUploadFileId: Int32? = nil
