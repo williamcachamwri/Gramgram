@@ -2951,6 +2951,65 @@ extension GramgramStore {
         let dedupeKey = "story:\(chatId):\(messageId):\(posterChatId):\(storyId)"
         guard !inFlightReplyHydrations.contains(dedupeKey) else { return }
         inFlightReplyHydrations.insert(dedupeKey)
+
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.inFlightReplyHydrations.remove(dedupeKey) }
+
+            if self.dialogsById[posterChatId] == nil {
+                if let cJson = try? await self.engine.send(["@type": "getChat", "chat_id": .int(posterChatId)]) {
+                    self.ingestChatWithoutRebuild(cJson)
+                }
+            }
+            let posterTitle = self.dialogsById[posterChatId]?.title
+                ?? self.usersById[posterChatId]?.fullName
+                ?? "Story"
+
+            var resolvedThumbId: Int32?
+            var resolvedExcerpt = "Story"
+            if let storyJson = try? await self.engine.send([
+                "@type": "getStory",
+                "story_poster_chat_id": .int(posterChatId),
+                "story_id": .int(Int64(storyId)),
+                "only_local": false
+            ]), storyJson.typeName == "story" {
+                self.harvestFilesRecursively(from: storyJson)
+                if let parsedStory = Self.parseStoryJSON(storyJson, fallbackChatId: posterChatId) {
+                    self.cachedStoriesByCompositeKey["\(posterChatId):\(storyId)"] = parsedStory
+                    resolvedThumbId = parsedStory.thumbnailFileId ?? parsedStory.photoFileId
+                    if let resolvedThumbId, resolvedThumbId != 0 {
+                        self.downloadFile(fileId: resolvedThumbId, priority: 22)
+                    }
+                    if !parsedStory.caption.isEmpty {
+                        resolvedExcerpt = "Story · \(parsedStory.caption)"
+                    }
+                }
+            } else {
+                resolvedExcerpt = "Expired Story"
+            }
+
+            guard var list = self.messagesByChatId[chatId],
+                  let idx = list.firstIndex(where: { $0.id == messageId })
+            else { return }
+
+            list[idx].replyPreview = ReplyPreview(
+                chatId: posterChatId,
+                messageId: 0,
+                senderName: posterTitle,
+                excerpt: resolvedExcerpt,
+                mediaBadge: "Story",
+                thumbnailFileId: resolvedThumbId,
+                isStoryReply: true,
+                storyPosterChatId: posterChatId,
+                storyId: storyId
+            )
+            self.messagesByChatId[chatId] = list
+            if self.selectedChatId == chatId {
+                self.syncActiveChatDerivedMessages()
+            }
+        }
+    }
+
     /// Begins replying to `message` inside the composer (optionally quoting a selected text substring via TDLib `inputTextQuote`).
     public func beginReply(to message: ChatMessage, quoteText: String? = nil) {
         editingMessageId = nil
