@@ -2143,7 +2143,7 @@ public struct MessageBubbleRowView: View, Equatable {
                             : (resolvedURL != nil ? "Click to view" : "Self-destructing media")
                     )
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.76))
+                        .foregroundStyle(.white.opacity(0.78))
                 }
             }
             .frame(width: cardWidth, height: 220)
@@ -2191,6 +2191,9 @@ public struct MessageBubbleRowView: View, Equatable {
             initialID: itemId,
             slots: slot.map { [$0] } ?? []
         )
+        // Only start local destruction countdown when viewing incoming ephemeral media (or Secret Chat);
+        // for outgoing 1-to-1 media, Telegram starts the timer once the recipient opens it (`updateMessageContentOpened`).
+        guard !msg.isOutgoing || store.dialogsById[msg.chatId]?.kind == .secretChat else { return }
         let effectiveSeconds = ttlSeconds > 0 ? ttlSeconds : 8
         Task { @MainActor in
             await store.openEphemeralMessageContent(
@@ -3109,5 +3112,61 @@ private struct StretchToPlacedColumnWidthLayout: Layout {
             anchor: .leading,
             proposal: ProposedViewSize(width: min(bounds.width, child.width), height: child.height)
         )
+    }
+}
+
+/// 120fps `Animatable` selection highlight shape (`Image 4`):
+/// - Standalone selected rows or text rows keep smooth `15pt` corners at top and bottom.
+/// - When 2 or more adjacent photo/visual-media messages are selected together, their shared touching edge
+///   animates smoothly (`topRadius` / `bottomRadius`: `15pt -> 0pt`) into one continuous straight vertical band!
+private struct ConnectedSelectionHighlightShape: Shape {
+    var topRadius: CGFloat
+    var bottomRadius: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(topRadius, bottomRadius) }
+        set {
+            topRadius = newValue.first
+            bottomRadius = newValue.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        UnevenRoundedRectangle(
+            topLeadingRadius: max(0, topRadius),
+            bottomLeadingRadius: max(0, bottomRadius),
+            bottomTrailingRadius: max(0, bottomRadius),
+            topTrailingRadius: max(0, topRadius),
+            style: .continuous
+        )
+        .path(in: rect)
+    }
+}
+
+/// `1:1 tdesktop` (`Image 3`) smooth bubble-background illumination when jumping to any incoming or outgoing message:
+/// brightens the bubble's own fill seamlessly without adding an outer rounded wrapper box or shifting row layout.
+private struct SmoothBubbleJumpIlluminationModifier: ViewModifier {
+    let intensity: Double
+    let isOutgoing: Bool
+    let isFrameless: Bool
+    let colorScheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        let clamped = min(max(intensity, 0), 1)
+        if clamped <= 0.001 || isFrameless {
+            content
+        } else {
+            let deltaBrightness: Double = isOutgoing
+                ? (clamped * 0.17)
+                : (colorScheme == .dark ? (clamped * 0.21) : (-clamped * 0.06))
+            content
+                .brightness(deltaBrightness)
+                .shadow(
+                    color: GramgramPalette.iMessageBlue.opacity(clamped * (colorScheme == .dark ? 0.34 : 0.22)),
+                    radius: 10 * clamped,
+                    x: 0,
+                    y: 0
+                )
+        }
     }
 }
