@@ -592,30 +592,6 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                 .help("Delete Story")
                             }
 
-                            if ring.isMyStories || story.viewCount > 0 {
-                                Button {
-                                    openViewersDrawer(ring: ring, story: story)
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "eye.fill")
-                                            .font(.system(size: 11, weight: .semibold))
-                                        Text("\(max(story.viewCount, storyViewers.count))")
-                                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                    }
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 28)
-                                }
-                                .buttonStyle(TactilePressButtonStyle())
-                                .adaptiveFunctionalGlass(
-                                    in: Capsule(),
-                                    interactive: true,
-                                    reduceTransparency: reduceTransparency,
-                                    highContrast: contrast == .increased
-                                )
-                                .help("See who viewed this story")
-                            }
-
                             Button {
                                 dismissViewer()
                             } label: {
@@ -662,7 +638,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
                             )
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxHeight: 108)
+                        .frame(maxHeight: 100)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
@@ -672,7 +648,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
                             highContrast: contrast == .increased
                         )
                         .padding(.horizontal, 14)
-                        .padding(.bottom, 8)
+                        .padding(.bottom, 6)
                     }
 
                     if ring.isMyStories {
