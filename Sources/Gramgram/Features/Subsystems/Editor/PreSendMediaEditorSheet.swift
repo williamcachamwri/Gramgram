@@ -1394,9 +1394,9 @@ public struct PreSendMediaEditorSheet: View {
                 preparedBatch.reserveCapacity(snapshotItems.count)
 
                 for entry in snapshotItems {
-                    let itemAsDocument = forceDocument || !entry.isRasterImage
+                    let itemAsDocument = forceDocument || (!entry.isRasterImage && !entry.isVideoFile)
                     let finalURL: URL
-                    if !itemAsDocument && entry.adjustments.hasGeometricTransforms {
+                    if entry.isRasterImage && !itemAsDocument && entry.adjustments.hasGeometricTransforms {
                         finalURL = try MediaEditorGeometry.renderAdjustedImageIfNeeded(
                             sourceURL: entry.stagedURL,
                             adjustments: entry.adjustments,
