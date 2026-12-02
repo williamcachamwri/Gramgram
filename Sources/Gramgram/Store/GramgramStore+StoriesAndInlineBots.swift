@@ -368,6 +368,7 @@ extension GramgramStore {
            storyId > storyRings[rIdx].maxReadStoryId
         {
             storyRings[rIdx].maxReadStoryId = storyId
+            syncDialogActiveStoryState(chatId: posterChatId, state: storyRings[rIdx].ringDisplayState)
         }
         if let ring = storyRings.first(where: { $0.peerChatId == posterChatId }),
            let story = ring.stories.first(where: { $0.id == storyId })
@@ -537,6 +538,9 @@ extension GramgramStore {
         storyRings[rIdx].stories.removeAll { $0.id == storyId }
         if storyRings[rIdx].stories.isEmpty {
             storyRings.remove(at: rIdx)
+            syncDialogActiveStoryState(chatId: posterChatId, state: .none)
+        } else {
+            syncDialogActiveStoryState(chatId: posterChatId, state: storyRings[rIdx].ringDisplayState)
         }
     }
 
@@ -596,7 +600,7 @@ extension GramgramStore {
             || (posterChatId == currentUser?.id)
             || (dialog?.peerId != nil && dialog?.peerId == currentUser?.id)
         let ringTitle = isMe ? "My Story" : (dialog?.title ?? "Story")
-        let ringAvatar = isMe ? currentUser?.avatarFileId : dialog?.avatarFileId
+        let ringAvatar = isMe ? (currentUser?.avatarFileId ?? dialog?.avatarFileId) : dialog?.avatarFileId
         let ringColor = isMe ? (currentUser?.colorSlot ?? .blue) : (dialog?.colorSlot ?? .blue)
 
         var updated = storyRings
