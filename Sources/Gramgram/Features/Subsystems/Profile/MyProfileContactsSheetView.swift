@@ -222,21 +222,32 @@ public struct MyProfileContactsSheetView: View {
         let displayTitle = user?.fullName ?? "My Profile"
         let peerID = user?.id ?? 0
         let palette = user.map { TelegramPeerColor(slot: $0.colorSlot) }
+        let myAnimAvatarSlot = user?.animatedAvatarFileId.map { store.fileSlot(for: $0) }
+        let myAnimAvatarURL = myAnimAvatarSlot?.localURL ?? store.fileURL(for: user?.animatedAvatarFileId)
 
         return VStack(spacing: GramgramSpacing.sm) {
             Button {
                 pickAndUpdateProfilePhoto()
             } label: {
                 ZStack {
-                    PeerAvatarView(
-                        peerID: peerID,
-                        title: displayTitle,
-                        avatarURL: store.currentUserAvatarURL,
-                        size: 118,
-                        isOnline: false,
-                        overridePalette: palette,
-                        isDecorative: false
-                    )
+                    ZStack {
+                        PeerAvatarView(
+                            peerID: peerID,
+                            title: displayTitle,
+                            avatarURL: store.currentUserAvatarURL,
+                            size: 118,
+                            isOnline: false,
+                            overridePalette: palette,
+                            isDecorative: false
+                        )
+
+                        if let myAnimAvatarURL {
+                            LoopingVideoProfileAvatarView(videoURL: myAnimAvatarURL)
+                                .frame(width: 118, height: 118)
+                                .clipShape(Circle())
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .overlay {
                         Circle()
                             .strokeBorder(
