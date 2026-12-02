@@ -150,12 +150,20 @@ extension GramgramStore {
 
     public func loadActiveStoryRings() async {
         guard authState.isReady else { return }
-        _ = try? await engine.send([
-            "@type": "loadActiveStories",
-            "story_list": ["@type": "storyListMain"]
-        ])
 
-        // Also check active stories for top pinned/recent chats if `storyRings` hasn't hydrated yet
+        // 1. Exhaustively load active stories from `storyListMain` (looping up to 5 pages until TDLib returns 404)
+        for _ in 0..<5 {
+            do {
+                _ = try await engine.send([
+                    "@type": "loadActiveStories",
+                    "story_list": ["@type": "storyListMain"]
+                ])
+            } catch {
+                break
+            }
+        }
+
+        // 2. Hydrate current user's own active stories + any dialogs with `activeStoryState != .none` or top dialogs
         var candidateChatIds: [Int64] = []
         if let me = currentUser, let myChatId = await openPrivateChat(userId: me.id) {
             candidateChatIds.append(myChatId)
