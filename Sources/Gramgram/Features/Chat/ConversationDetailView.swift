@@ -13,7 +13,10 @@ public struct ConversationDetailView: View {
         let chatId: Int64
         let openedLastReadInboxMessageId: Int64
         let openedUnreadCount: Int
-        let messages: [ChatMessage]
+        let messagesVersion: UInt64
+        let messageCount: Int
+        let firstMessageId: Int64
+        let lastMessageId: Int64
     }
 
     @MainActor
@@ -21,12 +24,12 @@ public struct ConversationDetailView: View {
         var lastKey: TimelineCacheKey?
         var items: [ConversationDisplayItem] = []
 
-        func resolve(for key: TimelineCacheKey) -> [ConversationDisplayItem] {
+        func resolve(for key: TimelineCacheKey, messages: [ChatMessage]) -> [ConversationDisplayItem] {
             if lastKey == key {
                 return items
             }
             let built = ConversationTimelineBuilder.build(
-                from: key.messages,
+                from: messages,
                 lastReadInboxMessageId: key.openedLastReadInboxMessageId,
                 unreadCount: key.openedUnreadCount
             )
@@ -56,6 +59,8 @@ public struct ConversationDetailView: View {
     @State private var isJumpCalendarPresented = false
     @State private var jumpCalendarDate = Date()
     @State private var isPinnedMessagesListPresented = false
+    @State private var stageEntranceOpacity: Double = 1.0
+    @State private var stageEntranceOffsetY: CGFloat = 0
     @FocusState private var isSearchFieldFocused: Bool
     @Namespace private var detailGlassNamespace
 
@@ -175,9 +180,12 @@ public struct ConversationDetailView: View {
             chatId: dialog.id,
             openedLastReadInboxMessageId: store.activeChatOpenedLastReadInboxId,
             openedUnreadCount: store.activeChatOpenedUnreadCount,
-            messages: messages
+            messagesVersion: store.activeMessagesVersion,
+            messageCount: messages.count,
+            firstMessageId: messages.first?.id ?? 0,
+            lastMessageId: messages.last?.id ?? 0
         )
-        let timelineItems = timelineMemo.resolve(for: currentKey)
+        let timelineItems = timelineMemo.resolve(for: currentKey, messages: messages)
         let showsFloatingForumStrip = dialog.isForum && !store.activeForumTopics.isEmpty && !isForumTopicsColumnVisible
 
         if isHeadlessCapture {
