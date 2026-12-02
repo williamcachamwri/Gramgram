@@ -412,11 +412,23 @@ public struct MessageBubbleRowView: View, Equatable {
                         if isOutgoing && hasQuickShareSlot {
                             quickForwardHoverCircleButton
                                 .opacity(isHovered ? 1 : 0)
-                                .scaleEffect(isHovered ? 1 : 0.92)
-                                .allowsHitTesting(isHovered && showsQuickForwardCircleOnHover)
-                                .alignmentGuide(isOutgoing ? .leading : .trailing) { d in
-                                    isOutgoing ? d[.trailing] : d[.leading]
-                                }
+                                .scaleEffect(isHovered ? 1 : 0.88)
+                                .allowsHitTesting(isHovered)
+                        }
+
+                        bubbleAndMarkupStack(
+                            message: message,
+                            inter: inter,
+                            isOutgoing: isOutgoing,
+                            maxBubbleWidth: maxBubbleWidth,
+                            tapbackTopReserve: tapbackTopReserve
+                        )
+
+                        if !isOutgoing && hasQuickShareSlot {
+                            quickForwardHoverCircleButton
+                                .opacity(isHovered ? 1 : 0)
+                                .scaleEffect(isHovered ? 1 : 0.88)
+                                .allowsHitTesting(isHovered)
                         }
                     }
                     .onDisappear {
@@ -518,7 +530,7 @@ public struct MessageBubbleRowView: View, Equatable {
                     }
 
                     if !isOutgoing {
-                        Spacer(minLength: 48)
+                        Spacer(minLength: hasQuickShareSlot ? 10 : 48)
                     }
                 }
 
