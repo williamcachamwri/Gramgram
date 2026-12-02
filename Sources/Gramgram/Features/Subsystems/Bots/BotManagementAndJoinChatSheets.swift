@@ -967,7 +967,13 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
                                 .font(.system(size: 14, weight: .regular))
                                 .foregroundStyle(GramgramPalette.primaryLabel.opacity(0.92))
                                 .multilineTextAlignment(.center)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .padding(.horizontal, 12)
+                        } else if let uname = preview.publicUsername {
+                            Text(uname)
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
                         }
 
                         if let errorMessage {
