@@ -650,37 +650,141 @@ extension GramgramStore {
         return combined
     }
 
-    /// Sends a sticker item (`inputMessageSticker`) to `chatId`.
+    /// Sends a sticker item (`inputMessageSticker`) to `chatId` (including End-to-End Encrypted Secret Chats & pending handshake queue).
     public func sendSticker(_ sticker: StickerItem, chatId: Int64? = nil) async {
+        guard let targetChatId = chatId ?? selectedChatId, sticker.fileId > 0 else { return }
+
+        if dialogsById[targetChatId]?.kind == .secretChat {
+            if let scId = dialogsById[targetChatId]?.secretChatId, secretChatsById[scId] == nil {
+                await refreshSecretChatState(secretChatId: scId, chatId: targetChatId)
+            }
+            let scState = dialogsById[targetChatId]?.secretChatState ?? .ready
+            if scState == .closed {
+                showTransientStatus("Secret chat was cancelled")
+                return
+            }
+            if scState == .pending {
+                let replySnap = (targetChatId == selectedChatId) ? activeReplyTarget : nil
+                if targetChatId == selectedChatId {
+                    activeReplyTarget = nil
+                }
+                let tempId = nextOptimisticMessageId
+                nextOptimisticMessageId &-= 1
+                let now = Date.now
+                let optimistic = ChatMessage(
+                    id: tempId,
+                    chatId: targetChatId,
+                    senderUserId: currentUser?.id,
+                    senderName: currentUser?.fullName ?? "You",
+                    senderAvatarFileId: currentUser?.avatarFileId,
+                    senderColorSlot: currentUser?.colorSlot ?? .blue,
+                    isOutgoing: true,
+                    content: .sticker(sticker),
+                    formattedText: FormattedTextContent(text: sticker.emoji, entities: []),
+                    timestamp: now,
+                    replyToMessageId: replySnap?.messageId,
+                    replyPreview: replySnap,
+                    deliveryStatus: .sending,
+                    stableClientId: tempId,
+                    formattedTimeShort: FastTimeFormatter.shortTime(for: now)
+                )
+                if targetChatId == selectedChatId {
+                    armOutgoingSendQuietWindow()
+                    recordOutgoingSendEntrance(renderId: tempId)
+                }
+                upsertMessage(optimistic)
+                if targetChatId == selectedChatId {
+                    outgoingSendScrollTrigger &+= 1
+                }
+                downloadFile(fileId: sticker.fileId, priority: 32)
+                if let thumbId = sticker.thumbnailFileId {
+                    downloadFile(fileId: thumbId, priority: 24)
+                }
+                pendingSecretChatOutboxByChatId[targetChatId, default: []].append(
+                    .sticker(tempId: tempId, sticker: sticker, replyToMessageId: replySnap?.messageId)
+                )
+                let peerName = dialogsById[targetChatId]?.title ?? "recipient"
+                showTransientStatus("Sticker queued — sends encrypted when \(peerName) comes online")
+                return
+            }
+        }
+
         await sendSticker(
             stickerFileId: sticker.fileId,
+            thumbnailFileId: sticker.thumbnailFileId,
             width: sticker.width,
             height: sticker.height,
             emoji: sticker.emoji,
-            chatId: chatId
+            chatId: targetChatId
         )
     }
 
-    /// Sends a sticker by TDLib `stickerFileId` (`inputMessageSticker` + TDLib 1.8.71 nested `inputSticker`).
+    /// Sends a sticker by TDLib `stickerFileId` (`inputMessageSticker` + TDLib 1.8.71 nested `inputSticker`),
+    /// automatically downloading & locally encrypting the sticker file when sending inside a Secret Chat.
     public func sendSticker(
         stickerFileId: Int32,
+        thumbnailFileId: Int32? = nil,
         width: Int = 512,
         height: Int = 512,
         emoji: String = "",
-        chatId: Int64? = nil
+        chatId: Int64? = nil,
+        explicitReplyToMessageId: Int64? = nil,
+        replacingTempId: Int64? = nil
     ) async {
         guard let targetChatId = chatId ?? selectedChatId, stickerFileId > 0 else { return }
-        let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
-        if targetChatId == selectedChatId {
+        let isSecretChat = (dialogsById[targetChatId]?.kind == .secretChat)
+
+        if isSecretChat {
+            if let scId = dialogsById[targetChatId]?.secretChatId, secretChatsById[scId] == nil {
+                await refreshSecretChatState(secretChatId: scId, chatId: targetChatId)
+            }
+            let scState = dialogsById[targetChatId]?.secretChatState ?? .ready
+            if scState == .closed {
+                showTransientStatus("Secret chat was cancelled")
+                return
+            }
+            if scState == .pending {
+                let synthSticker = StickerItem(
+                    stickerId: Int64(stickerFileId),
+                    setId: 0,
+                    fileId: stickerFileId,
+                    width: width,
+                    height: height,
+                    emoji: emoji,
+                    format: .webp,
+                    thumbnailFileId: thumbnailFileId
+                )
+                await sendSticker(synthSticker, chatId: targetChatId)
+                return
+            }
+        }
+
+        let replyId = explicitReplyToMessageId ?? ((targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil)
+        if explicitReplyToMessageId == nil && targetChatId == selectedChatId {
             activeReplyTarget = nil
         }
-        let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
+        let activeTopicId: Int64? = (!isSecretChat && targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
             ? selectedForumTopicId
             : nil
 
-        let inputStickerFile: TDJSON = if let remoteId = fileStates[stickerFileId]?.remoteId, remoteId.isEmpty == false {
+        // Secret Chats MUST encrypt local sticker bytes via `messages.sendEncryptedFile` — ensure the file is on disk first!
+        var ensuredLocalPath: String? = localFileURLs[stickerFileId]?.path(percentEncoded: false)
+        if isSecretChat {
+            if ensuredLocalPath == nil || !FileManager.default.isReadableFile(atPath: ensuredLocalPath ?? "") {
+                if let downloaded = await downloadFileAsync(fileId: stickerFileId, priority: 32) {
+                    ensuredLocalPath = downloaded.path(percentEncoded: false)
+                }
+            }
+            if let thumbnailFileId, thumbnailFileId > 0, localFileURLs[thumbnailFileId] == nil {
+                _ = await downloadFileAsync(fileId: thumbnailFileId, priority: 24)
+            }
+        }
+
+        let inputStickerFile: TDJSON = if isSecretChat {
+            ["@type": "inputFileId", "id": .int(Int64(stickerFileId))]
+        } else if let remoteId = fileStates[stickerFileId]?.remoteId, remoteId.isEmpty == false {
             ["@type": "inputFileRemote", "id": .string(remoteId)]
-        } else if let localPath = localFileURLs[stickerFileId]?.path(percentEncoded: false),
+        } else if let localPath = ensuredLocalPath,
                   !localPath.isEmpty,
                   FileManager.default.isReadableFile(atPath: localPath) {
             ["@type": "inputFileLocal", "path": .string(localPath)]
@@ -688,34 +792,76 @@ extension GramgramStore {
             ["@type": "inputFileId", "id": .int(Int64(stickerFileId))]
         }
 
-        var req: [String: TDJSON] = [
-            "@type": "sendMessage",
-            "chat_id": .int(targetChatId),
-            "input_message_content": [
-                "@type": "inputMessageSticker",
-                "sticker": [
-                    "@type": "inputSticker",
-                    "sticker": inputStickerFile,
-                    "width": .int(Int64(max(width, 1))),
-                    "height": .int(Int64(max(height, 1)))
-                ],
-                "emoji": .string(emoji)
+        func makeStickerRequest(fileSpec: TDJSON) -> [String: TDJSON] {
+            var stickerObj: [String: TDJSON] = [
+                "@type": "inputSticker",
+                "sticker": fileSpec,
+                "width": .int(Int64(max(width, 1))),
+                "height": .int(Int64(max(height, 1)))
             ]
-        ]
-        if let activeTopicId {
-            req["topic_id"] = [
-                "@type": "messageTopicForum",
-                "forum_topic_id": .int(activeTopicId)
+            if let thumbnailFileId, thumbnailFileId > 0,
+               let thumbPath = localFileURLs[thumbnailFileId]?.path(percentEncoded: false),
+               FileManager.default.isReadableFile(atPath: thumbPath)
+            {
+                stickerObj["thumbnail"] = [
+                    "@type": "inputThumbnail",
+                    "thumbnail": ["@type": "inputFileLocal", "path": .string(thumbPath)],
+                    "width": .int(Int64(min(max(width, 1), 100))),
+                    "height": .int(Int64(min(max(height, 1), 100)))
+                ]
+            }
+            var r: [String: TDJSON] = [
+                "@type": "sendMessage",
+                "chat_id": .int(targetChatId),
+                "input_message_content": [
+                    "@type": "inputMessageSticker",
+                    "sticker": .object(stickerObj),
+                    "emoji": .string(emoji)
+                ]
             ]
-        }
-        let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
-        if replySpec != .null {
-            req["reply_to"] = replySpec
+            if let activeTopicId {
+                r["topic_id"] = [
+                    "@type": "messageTopicForum",
+                    "forum_topic_id": .int(activeTopicId)
+                ]
+            }
+            if let replyId, replyId > 0 {
+                let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId)
+                if replySpec != .null {
+                    r["reply_to"] = replySpec
+                }
+            }
+            return r
         }
 
         do {
-            let sent = try await engine.send(req)
-            if let parsed = parseMessage(sent) {
+            let sent: TDJSON
+            do {
+                sent = try await engine.send(makeStickerRequest(fileSpec: inputStickerFile))
+            } catch {
+                // Fallback to staged `inputFileLocal` if `inputFileId` fails in an encrypted Secret Chat
+                if isSecretChat,
+                   let localPath = ensuredLocalPath,
+                   let staged = try? Self.stageUploadFile(URL(fileURLWithPath: localPath))
+                {
+                    let fallbackSpec: TDJSON = [
+                        "@type": "inputFileLocal",
+                        "path": .string(staged.path(percentEncoded: false))
+                    ]
+                    sent = try await engine.send(makeStickerRequest(fileSpec: fallbackSpec))
+                } else {
+                    throw error
+                }
+            }
+
+            if let replacingTempId, var list = messagesByChatId[targetChatId] {
+                list.removeAll { $0.id == replacingTempId }
+                messagesByChatId[targetChatId] = list
+            }
+            if var parsed = parseMessage(sent) {
+                if let replacingTempId {
+                    parsed.stableClientId = replacingTempId
+                }
                 upsertMessage(parsed)
                 if targetChatId == selectedChatId {
                     recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
@@ -723,8 +869,9 @@ extension GramgramStore {
                 }
             }
         } catch {
-            lastErrorMessage = error.message
-            presentNativeAlert(title: "Cannot Send Sticker", message: error.message)
+            let errMsg = (error as? TDLibError)?.message ?? error.localizedDescription
+            lastErrorMessage = errMsg
+            presentNativeAlert(title: "Cannot Send Sticker", message: errMsg)
         }
     }
 }
