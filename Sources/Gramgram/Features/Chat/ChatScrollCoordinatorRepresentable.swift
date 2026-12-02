@@ -728,10 +728,9 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             // scroll modes (trackpad drag, momentum coasting, mouse wheel, and scrollbar thumb)!
             let preloadThreshold = max(1_400, g.clipHeight * 2.4)
             guard allowPagination,
-                  isUserLiveScrolling,
-                  scrolledUpward,
-                  g.distFromTop < 340,
-                  now - lastPaginationRequestAt > 0.35,
+                  (scrolledUpward || g.distFromTop < 520),
+                  g.distFromTop < preloadThreshold,
+                  now - lastPaginationRequestAt > 0.22,
                   parent.isInitialHistorySettled,
                   parent.canLoadOlderMessages,
                   !parent.isLoadingOlderMessages,
@@ -744,18 +743,12 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             lastPaginationRequestAt = now
             lastAttemptedHeadCount = parent.messageCount
             isFetchingOlder = true
-            prependCompensationUntil = now + 2.0
 
             let loadAction = parent.onLoadOlderMessages
             Task { @MainActor [weak self] in
-                let added = await loadAction()
+                _ = await loadAction()
                 guard let self else { return }
                 self.isFetchingOlder = false
-                if added > 0 {
-                    self.prependCompensationUntil = CFAbsoluteTimeGetCurrent() + 0.65
-                } else {
-                    self.prependCompensationUntil = 0
-                }
             }
         }
 
