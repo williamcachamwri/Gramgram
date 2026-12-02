@@ -630,6 +630,13 @@ extension GramgramStore {
                 isMyStories: isMe,
                 stories: [story]
             )
+            updated.insert(created, at: 0)
+            syncDialogActiveStoryState(chatId: posterChatId, state: created.ringDisplayState)
+        }
+        updated.sort { lhs, rhs in
+            if lhs.isMyStories != rhs.isMyStories { return lhs.isMyStories }
+            if lhs.hasUnreadStories != rhs.hasUnreadStories { return lhs.hasUnreadStories }
+            return (lhs.stories.last?.date ?? .distantPast) > (rhs.stories.last?.date ?? .distantPast)
         }
         storyRings = updated
     }
