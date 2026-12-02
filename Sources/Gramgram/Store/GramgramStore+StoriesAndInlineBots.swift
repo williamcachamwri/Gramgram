@@ -250,9 +250,11 @@ extension GramgramStore {
             }
         }
         let dialog = dialogsById[chatId]
-        let isMe = (dialog?.kind == .savedMessages) || (dialog?.peerId != nil && dialog?.peerId == currentUser?.id)
+        let isMe = (chatId == currentUser?.id)
+            || (dialog?.kind == .savedMessages)
+            || (dialog?.peerId != nil && dialog?.peerId == currentUser?.id)
         let ringTitle = isMe ? "My Story" : (dialog?.title ?? "Story")
-        let ringAvatar = isMe ? currentUser?.avatarFileId : dialog?.avatarFileId
+        let ringAvatar = isMe ? (currentUser?.avatarFileId ?? dialog?.avatarFileId) : dialog?.avatarFileId
         let ringColor = isMe ? (currentUser?.colorSlot ?? .blue) : (dialog?.colorSlot ?? .blue)
 
         var loadedStories: [TelegramStoryItem] = []
