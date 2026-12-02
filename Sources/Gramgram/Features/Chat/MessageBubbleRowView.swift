@@ -1803,7 +1803,26 @@ public struct MessageBubbleRowView: View, Equatable {
                 HStack(spacing: 7) {
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(barColor)
-                        .frame(width: 3, height: 28)
+                        .frame(width: 3, height: thumbURL != nil || reply.isStoryReply ? 32 : 28)
+
+                    if let thumbURL,
+                       let nsImg = MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: 80) ?? NSImage(contentsOf: thumbURL)
+                    {
+                        Image(nsImage: nsImg)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 30, height: 30)
+                            .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+                    } else if reply.isStoryReply {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                .fill(isOutgoing ? Color.white.opacity(0.18) : GramgramPalette.iMessageBlue.opacity(0.15))
+                                .frame(width: 30, height: 30)
+                            Image(systemName: "circle.dashed.inset.filled")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(titleColor)
+                        }
+                    }
 
                     VStack(alignment: .leading, spacing: 1.5) {
                         HStack(spacing: 4) {
@@ -1812,7 +1831,11 @@ public struct MessageBubbleRowView: View, Equatable {
                                 .foregroundStyle(titleColor)
                                 .lineLimit(1)
 
-                            if reply.quoteText != nil {
+                            if reply.isStoryReply {
+                                Image(systemName: "circle.dashed")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(titleColor.opacity(0.88))
+                            } else if reply.quoteText != nil {
                                 Image(systemName: "quote.opening")
                                     .font(.system(size: 8.5, weight: .bold))
                                     .foregroundStyle(titleColor.opacity(0.85))
