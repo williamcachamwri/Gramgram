@@ -1,4 +1,69 @@
+import AVFoundation
 import Foundation
+
+/// Authentic `tdesktop` VoIP & Group Call sound player (`calls_instance.cpp:132`, `calls_call.cpp:759`)
+/// playing `call_incoming.mp3`, `call_outgoing.mp3`, `call_connect.mp3`, `call_busy.mp3`, `call_end.mp3`,
+/// `group_call_start.mp3`, and `group_call_end.mp3` extracted directly from `tdesktop/Telegram/Resources/sounds/`.
+@MainActor
+public final class TelegramCallSoundPlayer {
+    public static let shared = TelegramCallSoundPlayer()
+
+    private var loopingRingtonePlayer: AVAudioPlayer?
+    private var activeLoopingName: String?
+    private var oneShotPlayer: AVAudioPlayer?
+
+    private init() {}
+
+    private func resolveSoundURL(named baseName: String) -> URL? {
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("Sounds/\(baseName).mp3"),
+           FileManager.default.fileExists(atPath: bundled.path)
+        {
+            return bundled
+        }
+        let cwdURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Resources/Sounds/\(baseName).mp3")
+        if FileManager.default.fileExists(atPath: cwdURL.path) {
+            return cwdURL
+        }
+        return nil
+    }
+
+    public func startLoopingRingtone(isOutgoing: Bool) {
+        guard !AppWindowScreenshotExporter.isCaptureEnvironmentEnabled else { return }
+        let targetName = isOutgoing ? "call_outgoing" : "call_incoming"
+        if activeLoopingName == targetName, loopingRingtonePlayer?.isPlaying == true {
+            return
+        }
+        stopLoopingRingtone()
+        guard let url = resolveSoundURL(named: targetName),
+              let player = try? AVAudioPlayer(contentsOf: url)
+        else { return }
+        player.numberOfLoops = -1
+        player.volume = isOutgoing ? 0.65 : 0.85
+        player.prepareToPlay()
+        player.play()
+        loopingRingtonePlayer = player
+        activeLoopingName = targetName
+    }
+
+    public func stopLoopingRingtone() {
+        loopingRingtonePlayer?.stop()
+        loopingRingtonePlayer = nil
+        activeLoopingName = nil
+    }
+
+    public func playOneShot(_ soundName: String, volume: Float = 0.72) {
+        guard !AppWindowScreenshotExporter.isCaptureEnvironmentEnabled else { return }
+        guard let url = resolveSoundURL(named: soundName),
+              let player = try? AVAudioPlayer(contentsOf: url)
+        else { return }
+        player.numberOfLoops = 0
+        player.volume = volume
+        player.prepareToPlay()
+        player.play()
+        oneShotPlayer = player
+    }
+}
 
 extension GramgramStore {
     // MARK: - 1. Contacts & Group / Channel Creation
