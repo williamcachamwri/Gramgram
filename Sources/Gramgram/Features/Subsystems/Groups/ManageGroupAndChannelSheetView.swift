@@ -44,6 +44,10 @@ public struct ManageGroupAndChannelSheetView: View {
     @State private var addMemberFilterText: String = ""
     @State private var selectedNewMemberIds: Set<Int64> = []
     @State private var editingAdminTarget: (userId: Int64, fullName: String, rights: EditableAdminRightsState, isExistingAdmin: Bool)?
+    @State private var transferOwnershipTarget: (userId: Int64, fullName: String)?
+    @State private var transferTwoFactorPassword: String = ""
+    @State private var isTransferringOwnership: Bool = false
+    @State private var transferOwnershipError: String?
 
     // Invite Links State
     @State private var isCreatingExtraLink = false
@@ -1383,6 +1387,53 @@ public struct ManageGroupAndChannelSheetView: View {
                 .messagesInspectorGroupCard(cornerRadius: 12)
             }
 
+            if snapshot?.isCreator == true && target.userId != store.currentUser?.id {
+                Button {
+                    transferTwoFactorPassword = ""
+                    transferOwnershipError = nil
+                    transferOwnershipTarget = (target.userId, target.fullName)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "crown.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.orange)
+                        Text(isChannel ? "Transfer Channel Ownership…" : "Transfer Group Ownership…")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .messagesInspectorGroupCard(cornerRadius: 12)
+                .popover(
+                    isPresented: Binding(
+                        get: { transferOwnershipTarget?.userId == target.userId },
+                        set: { if !$0 { transferOwnershipTarget = nil } }
+                    ),
+                    arrowEdge: .bottom
+                ) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(
+                            isChannel ? "Transfer Channel Ownership" : "Transfer Group Ownership",
+                            systemImage: "crown.fill"
+                        )
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                        Text("This will make \(target.fullName) the full owner of \"\(snapshot?.title ?? "this chat")\". Enter your Two-Step Verification password to confirm.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        SecureField("2FA Cloud Password", text: $transferTwoFactorPassword)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 13))
             HStack(spacing: 10) {
                 if target.isExistingAdmin {
                     Button(role: .destructive) {
