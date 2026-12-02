@@ -470,8 +470,19 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                     }
                                 }
                             )
-                            .padding(.horizontal, 14)
-                            .padding(.bottom, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 108)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .adaptiveFunctionalGlass(
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous),
+                            reduceTransparency: reduceTransparency,
+                            highContrast: contrast == .increased
+                        )
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
                     }
 
                     if ring.isMyStories {
