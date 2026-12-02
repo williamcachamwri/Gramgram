@@ -549,7 +549,7 @@ struct InspectorRichSectionsView: View {
         }
         let isTranslateOn = store.autoTranslateEnabledChatIds.contains(dialog.id)
         let perms = store.effectivePermissions(for: dialog.id)
-        let canEditAutoDelete = dialog.kind == .direct || perms.canChangeInfo
+        let canEditAutoDelete = dialog.kind == .direct || dialog.kind == .secretChat || perms.canChangeInfo
         let supportsAutoDeleteTimer = dialog.kind != .savedMessages
             && dialog.kind != .bot
             && (canEditAutoDelete || extras.autoDeleteTimeSeconds > 0)
@@ -557,7 +557,7 @@ struct InspectorRichSectionsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             if supportsAutoDeleteTimer {
                 HStack {
-                    Text("Auto-Delete Messages")
+                    Text(dialog.kind == .secretChat ? "Self-Destruct Timer" : "Auto-Delete Messages")
                         .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(GramgramPalette.primaryLabel)
 
@@ -566,10 +566,20 @@ struct InspectorRichSectionsView: View {
                     if canEditAutoDelete {
                         Menu {
                             Button("Off") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 0) } }
-                            Button("1 Hour") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 3600) } }
-                            Button("24 Hours") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 86400) } }
-                            Button("7 Days") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 604800) } }
-                            Button("1 Month") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 2592000) } }
+                            Divider()
+                            if dialog.kind == .secretChat {
+                                Button("5 Seconds") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 5) } }
+                                Button("30 Seconds") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 30) } }
+                                Button("1 Minute") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 60) } }
+                                Button("1 Hour") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 3600) } }
+                                Button("24 Hours") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 86400) } }
+                                Button("7 Days") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 604800) } }
+                            } else {
+                                Button("24 Hours (1 Day)") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 86400) } }
+                                Button("7 Days (1 Week)") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 604800) } }
+                                Button("1 Month (30 Days)") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 2592000) } }
+                                Button("1 Year") { Task { await store.setChatAutoDeleteTimer(chatId: dialog.id, seconds: 31536000) } }
+                            }
                         } label: {
                             HStack(spacing: 4) {
                                 Text(currentTimerLabel)
