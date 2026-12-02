@@ -1904,6 +1904,10 @@ public final class GramgramStore {
         // Kick off exhaustive main & archive loading concurrently so ALL joined groups, channels, bots, and DMs populate!
         Task { await loadChatsExhaustively(for: .main) }
         Task { await loadChatsExhaustively(for: .archive) }
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            await loadActiveStoryRings()
+        }
         if let activeChatId = selectedChatId {
             Task {
                 await engine.sendFireAndForget(["@type": "openChat", "chat_id": .int(activeChatId)])
@@ -1917,6 +1921,7 @@ public final class GramgramStore {
         Task {
             _ = await getSavedAnimations()
             _ = await getInstalledStickerSets()
+            await loadGreetingStickersIfNeeded()
             await refreshStorageStatistics()
         }
     }
