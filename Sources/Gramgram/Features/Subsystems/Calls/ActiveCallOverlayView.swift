@@ -306,7 +306,12 @@ public struct ActiveCallOverlayView: View {
                 accessibilityTitle: "Add People to Call",
                 isProminentWhite: isAddParticipantsPresented
             ) {
-                isEncryptionPopoverPresented.toggle()
+                if store.contacts.isEmpty {
+                    Task { await store.loadContacts() }
+                }
+                participantSearchQuery = ""
+                selectedInviteUserIds.removeAll()
+                isAddParticipantsPresented.toggle()
             }
             .popover(isPresented: $isEncryptionPopoverPresented, arrowEdge: .bottom) {
                 encryptionKeyPopover(for: call)
