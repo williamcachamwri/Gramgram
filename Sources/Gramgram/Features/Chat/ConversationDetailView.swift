@@ -1456,18 +1456,20 @@ public struct ConversationDetailView: View {
         )
     }
 
-    // MARK: - Empty States (Including Bot `Start` Pill) & Drop Overlay
+    // MARK: - Empty States (`1:1 tdesktop` Greeting Sticker Card `Image 6`, Saved Messages & Bot `Start` Pill)
 
+    @ViewBuilder
     private func emptyConversationHistoryNotice(for dialog: DialogSummary) -> some View {
         let botBio = store.activePeerFullInfo?.bioOrDescription
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
-        return VStack(spacing: GramgramSpacing.sm) {
-            PeerAvatarView(
-                dialog: dialog,
-                avatarURL: dialog.avatarLocalURL,
-                size: 60
-            )
+        if dialog.kind == .savedMessages || dialog.kind == .bot {
+            VStack(spacing: GramgramSpacing.sm) {
+                PeerAvatarView(
+                    dialog: dialog,
+                    avatarURL: dialog.avatarLocalURL,
+                    size: 60
+                )
 
             Text(dialog.kind == .savedMessages ? "Saved Messages" : dialog.title)
                 .font(GramgramTypography.headerTitle)
