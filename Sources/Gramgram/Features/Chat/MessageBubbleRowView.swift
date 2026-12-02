@@ -1643,6 +1643,45 @@ public struct MessageBubbleRowView: View, Equatable {
             if let forwardInfo = message.forwardInfo {
                 forwardedHeaderLine(forwardInfo, isOutgoing: false)
             }
+
+            if let reply = message.replyPreview {
+                compactUnwrappedReplyPill(reply)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(pillBg)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(
+                            Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.07),
+                            lineWidth: 0.6
+                        )
+                }
+        )
+        .frame(maxWidth: 196, alignment: .leading)
+        .fixedSize(horizontal: true, vertical: true)
+    }
+
+    private func compactUnwrappedReplyPill(_ reply: ReplyPreview) -> some View {
+        let thumbSlot = reply.thumbnailFileId.map { store.fileSlot(for: $0) }
+        let thumbURL = thumbSlot?.localURL ?? store.fileURL(for: reply.thumbnailFileId)
+
+        return Button {
+            if reply.isStoryReply, let posterId = reply.storyPosterChatId, let sid = reply.storyId, sid != 0 {
+                Task {
+                    await store.openSpecificStory(posterChatId: posterId, storyId: sid)
+                }
+            } else if reply.messageId != 0 {
+                onJumpToMessage(reply.messageId, reply.chatId)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(GramgramPalette.iMessageBlue)
+                    .frame(width: 2.5, height: thumbURL != nil || reply.isStoryReply ? 30 : 26)
     }
 
     // MARK: - 1:1 `tdesktop` Intrinsic-Width Solid iMessage Bubble Surface (`HistoryView::Message::performCountOptimalSize`)
