@@ -1611,6 +1611,38 @@ public struct MessageBubbleRowView: View, Equatable {
                 EmptyView()
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if !inter.formattedTimeShort.isEmpty {
+                floatingMediaTimestampPill(for: inter)
+                    .offset(
+                        x: isStickerOrEmoji ? (message.isOutgoing ? 0 : 12) : 0,
+                        y: -2
+                    )
+            }
+        }
+        .padding(.trailing, (!message.isOutgoing && isStickerOrEmoji) ? 14 : 0)
+    }
+
+    /// `1:1 tdesktop` `UnwrappedMedia::drawSurrounding` (`history_view_media_unwrapped.cpp:351-392`):
+    /// Renders a snug, intrinsic-width floating translucent pill (`maxWidth: 196pt`) right beside a Sticker / VideoNote / Dice
+    /// so Sticker-replying-to-Sticker NEVER stretches a wide `392pt` bar across the screen!
+    private func unwrappedSurroundingContextCard(for message: ChatMessage) -> some View {
+        let pillBg = colorScheme == .dark
+            ? Color.black.opacity(0.46)
+            : GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: contrast == .increased)
+
+        return VStack(alignment: .leading, spacing: 4) {
+            if showsInsideBubbleSenderHeader(for: message) {
+                senderHeaderLine(for: message)
+            }
+
+            if let viaBot = message.viaBotUsername, !viaBot.isEmpty {
+                viaBotHeaderLine(viaBot, isOutgoing: false)
+            }
+
+            if let forwardInfo = message.forwardInfo {
+                forwardedHeaderLine(forwardInfo, isOutgoing: false)
+            }
     }
 
     // MARK: - 1:1 `tdesktop` Intrinsic-Width Solid iMessage Bubble Surface (`HistoryView::Message::performCountOptimalSize`)
