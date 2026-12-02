@@ -1377,13 +1377,15 @@ extension GramgramStore {
         }
     }
 
-    /// Sends a map coordinate (`inputMessageLocation`) or named place (`inputMessageVenue`) to `chatId`.
+    /// Sends a map coordinate (`inputMessageLocation`), live location (`inputMessageLiveLocation`), or named place (`inputMessageVenue`) to `chatId`.
     public func sendLocationMessage(
         latitude: Double,
         longitude: Double,
         horizontalAccuracy: Double = 0,
+        livePeriodSeconds: Int = 0,
         venueTitle: String? = nil,
         venueAddress: String? = nil,
+        disableNotification: Bool = false,
         chatId: Int64? = nil
     ) async {
         guard let targetChatId = chatId ?? selectedChatId else { return }
@@ -1403,7 +1405,18 @@ extension GramgramStore {
         ]
 
         let cleanVenueTitle = venueTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let content: TDJSON = if cleanVenueTitle.isEmpty == false {
+        let content: TDJSON = if livePeriodSeconds > 0 {
+            [
+                "@type": "inputMessageLiveLocation",
+                "live_location": [
+                    "@type": "liveLocation",
+                    "location": locationNode,
+                    "live_period": .int(Int64(livePeriodSeconds)),
+                    "heading": 0,
+                    "proximity_alert_radius": 0
+                ]
+            ]
+        } else if cleanVenueTitle.isEmpty == false {
             [
                 "@type": "inputMessageVenue",
                 "venue": [
