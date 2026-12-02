@@ -112,6 +112,10 @@ public struct PreSendMediaEditorSheet: View {
         items.contains(where: \.isRasterImage)
     }
 
+    private var hasAnyEphemeralMedia: Bool {
+        items.contains(where: \.isEphemeralEligibleMedia)
+    }
+
     private var allItemsAreRasterImages: Bool {
         items.isEmpty == false && items.allSatisfy(\.isRasterImage)
     }
@@ -563,11 +567,13 @@ public struct PreSendMediaEditorSheet: View {
                     Label("Replace attachment", systemImage: "arrow.triangle.2.circlepath")
                 }
 
-                if item.isRasterImage && !sendAsDocument {
-                    Button {
-                        openEditor(for: index)
-                    } label: {
-                        Label("Edit Image", systemImage: "paintbrush.pointed")
+                if item.isEphemeralEligibleMedia && !sendAsDocument {
+                    if item.isRasterImage {
+                        Button {
+                            openEditor(for: index)
+                        } label: {
+                            Label("Edit Image", systemImage: "paintbrush.pointed")
+                        }
                     }
 
                     Button {
