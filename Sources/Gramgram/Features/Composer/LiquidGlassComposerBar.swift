@@ -2433,19 +2433,22 @@ public struct LiquidGlassComposerBar: View {
                         )
                     }
                 } label: {
-                    if !hasTextToSend && !canRecordVoice {
-                        Image(systemName: "mic.slash.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(GramgramPalette.secondaryLabel)
-                            .frame(width: 23, height: 23)
-                    } else {
-                        ComposerActionMorphIcon(
-                            hasSendableContent: hasTextToSend,
-                            isEditingMessage: store.editingMessageId != nil,
-                            sendTrigger: sendPulseTrigger,
-                            size: 23
-                        )
+                    Group {
+                        if !hasTextToSend && !canRecordVoice {
+                            Image(systemName: "mic.slash.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        } else {
+                            ComposerActionMorphIcon(
+                                hasSendableContent: hasTextToSend,
+                                isEditingMessage: store.editingMessageId != nil,
+                                sendTrigger: sendPulseTrigger,
+                                size: 23
+                            )
+                        }
                     }
+                    .frame(width: 28, height: 26)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(TactilePressButtonStyle())
                 .focusEffectDisabled()
