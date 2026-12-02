@@ -115,6 +115,9 @@ public final class GramgramStore {
 
     @ObservationIgnored internal var messagesByChatId: [Int64: [ChatMessage]] = [:]
     public internal(set) var activeMessages: [ChatMessage] = []
+    public internal(set) var activeMessagesVersion: UInt64 = 0
+    @ObservationIgnored internal var willPrependActiveChatHistory: (@MainActor () -> Void)?
+    @ObservationIgnored internal var lastViewedMaxMessageIdByChatId: [Int64: Int64] = [:]
     public internal(set) var pinnedMessagesInActiveDialog: [ChatMessage] = []
     public internal(set) var isLoadingOlderMessages: Bool = false
     @ObservationIgnored public internal(set) var canLoadOlderMessagesByChatId: [Int64: Bool] = [:]
