@@ -472,9 +472,23 @@ public struct LiquidGlassStoryViewerOverlay: View {
                         // 1:1 `tdesktop` Animated Multi-Segment Progress Bar (runs smoothly for BOTH Photos & Videos)
                         HStack(spacing: 4) {
                             ForEach(Array(ring.stories.enumerated()), id: \.element.id) { idx, _ in
-                                Capsule()
-                                    .fill(idx <= currentStoryIndex ? Color.white : Color.white.opacity(0.32))
-                                    .frame(height: 2.5)
+                                GeometryReader { barGeo in
+                                    let fillFraction: CGFloat = if idx < currentStoryIndex {
+                                        1.0
+                                    } else if idx == currentStoryIndex {
+                                        CGFloat(min(max(storyProgress, 0), 1))
+                                    } else {
+                                        0.0
+                                    }
+                                    ZStack(alignment: .leading) {
+                                        Capsule()
+                                            .fill(Color.white.opacity(0.30))
+                                        Capsule()
+                                            .fill(Color.white)
+                                            .frame(width: max(0, barGeo.size.width * fillFraction))
+                                    }
+                                }
+                                .frame(height: 2.8)
                             }
                         }
 
