@@ -741,7 +741,7 @@ extension GramgramStore {
         // 4. Wait for TDLib to finish uploading & confirm on Telegram's servers (`updateStoryPostSucceeded` / `updateStoryPostFailed`)!
         if isBeingPosted && tempStoryId != 0 {
             let contKey = "\(actualPosterId):\(tempStoryId)"
-            _ = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<TelegramStoryItem, Error>) in
+            let confirmed = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<TelegramStoryItem, Error>) in
                 pendingStoryPostContinuations[contKey] = cont
                 // Safety timeout (90s for large video uploads) so UI can never hang indefinitely
                 Task { @MainActor [weak self] in
@@ -752,9 +752,18 @@ extension GramgramStore {
                     }
                 }
             }
+            upsertStoryIntoRing(confirmed, posterChatId: confirmed.posterChatId)
         } else if let immediate = Self.parseStoryJSON(storyResp, fallbackChatId: actualPosterId) {
             activeStoryUploadFileId = nil
             upsertStoryIntoRing(immediate, posterChatId: actualPosterId)
+        }
+
+        // Refresh authoritative `getChatActiveStories` so the grey viewed story ring on `My Story` & chat list appears 100% reliably
+        if let activeResp = try? await engine.send([
+            "@type": "getChatActiveStories",
+            "chat_id": .int(actualPosterId)
+        ]), activeResp.typeName == "chatActiveStories" {
+            await hydrateChatActiveStories(activeResp)
         }
 
         storyPostCelebrationTick &+= 1
