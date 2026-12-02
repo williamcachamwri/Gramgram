@@ -46,7 +46,11 @@ public struct SidebarStoryRingsStripView: View {
     }
 
     private var myNewStoryRingButton: some View {
-        Button {
+        let me = store.currentUser
+        let myAvatarSlot = me?.avatarFileId.map { store.fileSlot(for: $0) }
+        let myAvatarURL = myAvatarSlot?.localURL ?? store.fileURL(for: me?.avatarFileId)
+
+        return Button {
             store.isPostStorySheetPresented = true
         } label: {
             VStack(spacing: 3) {
