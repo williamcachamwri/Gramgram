@@ -493,14 +493,40 @@ public struct LiquidGlassStoryViewerOverlay: View {
                         }
 
                         HStack(spacing: 9) {
-                            PeerAvatarView(
-                                peerID: ring.peerChatId,
-                                title: ring.title,
-                                avatarURL: store.fileURL(for: ring.avatarFileId),
-                                size: 32,
-                                overridePalette: TelegramPeerColor(slot: ring.colorSlot),
-                                isDecorative: true
-                            )
+                            Button {
+                                let cid = ring.peerChatId
+                                dismissViewer()
+                                store.selectedChatId = cid
+                            } label: {
+                                HStack(spacing: 8) {
+                                    PeerAvatarView(
+                                        peerID: ring.peerChatId,
+                                        title: ring.title,
+                                        avatarURL: store.fileURL(for: ring.avatarFileId),
+                                        size: 32,
+                                        overridePalette: TelegramPeerColor(slot: ring.colorSlot),
+                                        isDecorative: true
+                                    )
+
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(ring.title)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .lineLimit(1)
+
+                                        HStack(spacing: 4) {
+                                            Text(FastTimeFormatter.shortTime(for: story.date))
+                                            Text("·")
+                                            Text(formattedRemainingCountdown)
+                                                .monospacedDigit()
+                                                .contentTransition(.numericText(countsDown: true))
+                                        }
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.82))
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(ring.title)
