@@ -1175,17 +1175,20 @@ extension GramgramStore {
             return 0
         }
 
-        current.sort(by: Self.isMessageOrderedBefore)
-        // Cap active chat buffer at 600 messages max in RAM even during extreme multi-year scrollback
-        if current.count > 600 {
-            current = Array(current.prefix(600))
+        // Snapshot exact `distFromBottom` in `ChatScrollCoordinatorRepresentable` BEFORE mutating `activeMessages`!
+        if selectedChatId == chatId {
+            willPrependActiveChatHistory?()
         }
-        recomputeMessageClusters(&current)
-        messagesByChatId[chatId] = current
+
+        let addedCount = mergeHistorySliceIntoChat(collected, chatId: chatId)
+        guard addedCount > 0 else { return 0 }
+
         if selectedChatId == chatId {
             historyPrependGeneration &+= 1
-            // Single atomic assignment to `activeMessages` (never mutates `activeChatScrollGeneration`!)
             syncActiveChatDerivedMessages()
+        }
+        if let updatedList = messagesByChatId[chatId] {
+            prefetchViewportMediaThumbnails(for: updatedList.prefix(min(24, addedCount)))
         }
         Task {
             await hydrateMissingReplyPreviews(in: chatId)
