@@ -1485,14 +1485,52 @@ public struct ConversationDetailView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 320)
 
-            if dialog.kind == .bot {
-                Button {
-                    Task { await store.startBot() }
-                } label: {
-                    Text("Start")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 6)
+                if dialog.kind == .bot {
+                    Button {
+                        Task { await store.startBot() }
+                    } label: {
+                        Text("Start")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(GramgramPalette.iMessageBlue)
+                    .focusEffectDisabled()
+                    .padding(.top, 4)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, GramgramSpacing.xxl)
+        } else {
+            let greetingSticker: StickerItem? = if !store.greetingStickers.isEmpty {
+                store.greetingStickers[Int(abs(dialog.id)) % store.greetingStickers.count]
+            } else {
+                nil
+            }
+
+            VStack(spacing: 12) {
+                VStack(spacing: 4) {
+                    Text("No messages here yet...")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+
+                    Text("Send a message or tap the greeting below.")
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .multilineTextAlignment(.center)
+                }
+
+                if let sticker = greetingSticker {
+                    let stickerFormat: TelegramStickerRenderFormat = switch sticker.format {
+                    case .webp: .webp
+                    case .webm: .webm
+                    case .tgs: .tgs
+                    }
+                    Button {
+                        Task {
+                            await store.sendSticker(sticker, chatId: dialog.id)
+                        }
                 }
                 .buttonStyle(.glassProminent)
                 .tint(GramgramPalette.iMessageBlue)
