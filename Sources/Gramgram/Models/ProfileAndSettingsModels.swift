@@ -21,6 +21,14 @@ public struct TelegramUserProfile: Identifiable, Hashable, Codable, Sendable {
     public var emojiStatusCustomEmojiId: Int64?
     private var rawHasMainWebApp: Bool?
     private var rawBotActiveUserCount: Int?
+    private var rawHasAnimatedAvatar: Bool?
+    public var animatedAvatarFileId: Int32?
+
+    /// Whether this user's profile photo has an animated MP4 video loop (`profilePhoto.has_animation`).
+    public var hasAnimatedAvatar: Bool {
+        get { rawHasAnimatedAvatar ?? ((animatedAvatarFileId ?? 0) != 0) }
+        set { rawHasAnimatedAvatar = newValue ? true : nil }
+    }
 
     /// Whether this bot user configures a main Telegram Mini Web App (`userTypeBot.has_main_web_app`).
     public var hasMainWebApp: Bool {
