@@ -663,18 +663,21 @@ public struct SidebarColumnView: View {
                     .padding(.bottom, 4)
                 }
 
-                ForEach(Array(messageHits.enumerated()), id: \.element.id) { index, hit in
-                    let isRowSelected = (store.selectedSidebarSearchResultID == hit.id)
-                    let nextIsSelected = (index + 1 < messageHits.count)
-                        && (store.selectedSidebarSearchResultID == messageHits[index + 1].id)
+                let lastHitID = messageHits.last?.id
+                let prefetchThresholdID: String? = messageHits.count >= 14
+                    ? messageHits[messageHits.count - 14].id
+                    : messageHits.first?.id
+                let selectedSearchID = store.selectedSidebarSearchResultID
+
+                ForEach(messageHits) { hit in
+                    let isRowSelected = (selectedSearchID == hit.id)
 
                     EquatableView(
                         content: SidebarSearchedMessageRowView(
+                            store: store,
                             item: hit,
-                            highlightQuery: trimmedSearchQuery,
                             isSelected: isRowSelected,
-                            showsBottomSeparator: (index + 1 < messageHits.count) && !nextIsSelected,
-                            avatarURL: store.fileURL(for: hit.avatarFileId),
+                            showsBottomSeparator: hit.id != lastHitID && !isRowSelected,
                             onSelect: {
                                 store.selectedSidebarSearchResultID = hit.id
                                 Task { await store.jumpToMessage(hit.messageId, in: hit.chatId) }
@@ -682,7 +685,9 @@ public struct SidebarColumnView: View {
                         )
                     )
                     .onAppear {
-                        triggerMessageSearchPaginationIfNeeded(index: index, totalLoaded: messageHits.count, itemID: hit.id)
+                        if hit.id == prefetchThresholdID || hit.id == lastHitID {
+                            triggerMessageSearchPaginationIfNeeded(totalLoaded: messageHits.count)
+                        }
                     }
                 }
 
@@ -766,18 +771,21 @@ public struct SidebarColumnView: View {
                     .padding(.top, GramgramSpacing.sm)
                     .padding(.bottom, GramgramSpacing.xxs)
 
-                    ForEach(Array(messageHits.enumerated()), id: \.element.id) { index, hit in
-                        let isRowSelected = (store.selectedSidebarSearchResultID == hit.id)
-                        let nextIsSelected = (index + 1 < messageHits.count)
-                            && (store.selectedSidebarSearchResultID == messageHits[index + 1].id)
+                    let lastHitID = messageHits.last?.id
+                    let prefetchThresholdID: String? = messageHits.count >= 14
+                        ? messageHits[messageHits.count - 14].id
+                        : messageHits.first?.id
+                    let selectedSearchID = store.selectedSidebarSearchResultID
+
+                    ForEach(messageHits) { hit in
+                        let isRowSelected = (selectedSearchID == hit.id)
 
                         EquatableView(
                             content: SidebarSearchedMessageRowView(
+                                store: store,
                                 item: hit,
-                                highlightQuery: trimmedSearchQuery,
                                 isSelected: isRowSelected,
-                                showsBottomSeparator: (index + 1 < messageHits.count) && !nextIsSelected,
-                                avatarURL: store.fileURL(for: hit.avatarFileId),
+                                showsBottomSeparator: hit.id != lastHitID && !isRowSelected,
                                 onSelect: {
                                     store.selectedSidebarSearchResultID = hit.id
                                     Task { await store.jumpToMessage(hit.messageId, in: hit.chatId) }
@@ -785,7 +793,9 @@ public struct SidebarColumnView: View {
                             )
                         )
                         .onAppear {
-                            triggerMessageSearchPaginationIfNeeded(index: index, totalLoaded: messageHits.count, itemID: hit.id)
+                            if hit.id == prefetchThresholdID || hit.id == lastHitID {
+                                triggerMessageSearchPaginationIfNeeded(totalLoaded: messageHits.count)
+                            }
                         }
                     }
                 }
@@ -817,9 +827,9 @@ public struct SidebarColumnView: View {
         return count == 1 ? "1 message found" : "\(formatted) messages found"
     }
 
-    private func triggerMessageSearchPaginationIfNeeded(index: Int, totalLoaded: Int, itemID: String) {
-        guard index >= max(0, totalLoaded - 4), store.hasMoreSidebarSearchMessages else { return }
-        let key = "\(itemID)-\(totalLoaded)"
+    private func triggerMessageSearchPaginationIfNeeded(totalLoaded: Int) {
+        guard store.hasMoreSidebarSearchMessages else { return }
+        let key = "page-\(totalLoaded)"
         if lastPaginatedSearchTailKey != key {
             lastPaginatedSearchTailKey = key
             Task { await store.loadMoreSidebarSearchMessages() }
