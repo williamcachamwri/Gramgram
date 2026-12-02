@@ -173,12 +173,12 @@ public struct DialogRowView: View, Equatable {
             } label: {
                 ZStack(alignment: .bottom) {
                     ZStack {
-                        Circle()
-                            .strokeBorder(
-                                storyRingStroke(for: storyState),
-                                lineWidth: 2.15
-                            )
-                            .frame(width: 48, height: 48)
+                        segmentedDialogStoryOutline(
+                            state: storyState,
+                            totalSegments: min(max(dialog.storySegmentTotal, 1), 24),
+                            unreadSegments: min(max(dialog.storySegmentUnread, 0), 24)
+                        )
+                        .frame(width: 48, height: 48)
 
                         PeerAvatarView(
                             dialog: dialog,
@@ -213,6 +213,51 @@ public struct DialogRowView: View, Equatable {
                 isDecorative: true
             )
             .frame(width: 48, height: 44)
+        }
+    }
+
+    /// 1:1 port of C++ `tdesktop` `Ui::PaintOutlineSegments` (`dialogs_row.cpp:548–580`):
+    /// Renders single or multi-story arc segments (`read` segments in muted grey + `unread` segments in gradient blue-cyan / close-friends green).
+    @ViewBuilder
+    private func segmentedDialogStoryOutline(
+        state: ActiveStoryRingState,
+        totalSegments: Int,
+        unreadSegments: Int
+    ) -> some View {
+        if state == .live || totalSegments <= 1 {
+            Circle()
+                .strokeBorder(
+                    storyRingStroke(for: state),
+                    lineWidth: state == .read ? 1.55 : 2.15
+                )
+        } else {
+            let clampedUnread = min(max(unreadSegments, 0), totalSegments)
+            let readCount = max(0, totalSegments - clampedUnread)
+            let gapDegrees: Double = totalSegments <= 6 ? 11.0 : max(4.5, 90.0 / Double(totalSegments))
+            let stepDegrees: Double = 360.0 / Double(totalSegments)
+            let arcSweep: Double = max(3.0, stepDegrees - gapDegrees)
+
+            ZStack {
+                ForEach(0..<totalSegments, id: \.self) { idx in
+                    let isUnreadSeg = idx >= readCount
+                    let segState: ActiveStoryRingState = isUnreadSeg ? state : .read
+                    let startDeg = -90.0 + Double(idx) * stepDegrees + gapDegrees * 0.5
+                    let trimStart = (startDeg + 90.0) / 360.0
+                    let trimEnd = trimStart + (arcSweep / 360.0)
+
+                    Circle()
+                        .inset(by: 1.1)
+                        .trim(from: trimStart, to: trimEnd)
+                        .stroke(
+                            storyRingStroke(for: segState),
+                            style: StrokeStyle(
+                                lineWidth: isUnreadSeg ? 2.15 : 1.50,
+                                lineCap: .round
+                            )
+                        )
+                        .rotationEffect(.degrees(-90))
+                }
+            }
         }
     }
 
@@ -364,6 +409,17 @@ public struct DialogRowView: View, Equatable {
 
     private var previewAttributedLine: Text {
         let selectedSecondary = GramgramPalette.sidebarSelectionSecondaryText
+
+        if dialog.kind == .secretChat {
+            if dialog.secretChatState == .closed {
+                return Text("Secret chat cancelled")
+                    .foregroundStyle(isSelected ? selectedSecondary : GramgramPalette.tertiaryLabel)
+            } else if dialog.secretChatState == .pending && dialog.lastMessagePreview.isEmpty && dialog.lastMessageMediaBadge == nil {
+                return Text("Waiting for \(dialog.title) to get online…")
+                    .foregroundStyle(isSelected ? .white : GramgramPalette.iMessageBlue)
+                    .fontWeight(.medium)
+            }
+        }
 
         if dialog.presence.isActiveChatAction {
             return Text(dialog.presence.subtitle)
