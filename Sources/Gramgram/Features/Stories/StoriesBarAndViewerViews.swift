@@ -651,8 +651,49 @@ public struct LiquidGlassStoryViewerOverlay: View {
                         .padding(.bottom, 6)
                     }
 
+                    // Quick Reaction Emoji Strip (when Reply focused or Heart hovered)
+                    if !ring.isMyStories && (isReplyFieldFocused || showQuickReactionsStrip) {
+                        HStack(spacing: 8) {
+                            ForEach(quickStoryReactionEmojis, id: \.self) { emoji in
+                                let isChosen = story.isLikedByMe && (story.chosenReactionEmoji == emoji)
+                                Button {
+                                    heartPopTrigger &+= 1
+                                    showQuickReactionsStrip = false
+                                    Task {
+                                        await store.toggleStoryLike(
+                                            posterChatId: ring.peerChatId,
+                                            storyId: story.id,
+                                            emoji: emoji
+                                        )
+                                    }
+                                } label: {
+                                    Text(emoji)
+                                        .font(.system(size: 19))
+                                        .scaleEffect(isChosen ? 1.18 : 1.0)
+                                        .frame(width: 34, height: 34)
+                                        .background(
+                                            Circle()
+                                                .fill(isChosen ? Color.white.opacity(0.26) : Color.clear)
+                                        )
+                                }
+                                .buttonStyle(TactilePressButtonStyle())
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .adaptiveFunctionalGlass(
+                            in: Capsule(),
+                            interactive: true,
+                            reduceTransparency: reduceTransparency,
+                            highContrast: contrast == .increased
+                        )
+                        .padding(.bottom, 6)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+
+                    // Bottom Action Bar: Viewers / Reply + ❤️ Tim Story + ↗ Share Story
                     if ring.isMyStories {
-                        HStack {
+                        HStack(spacing: 8) {
                             Button {
                                 openViewersDrawer(ring: ring, story: story)
                             } label: {
@@ -676,6 +717,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                 reduceTransparency: reduceTransparency,
                                 highContrast: contrast == .increased
                             )
+
                             Spacer()
                         }
                         .padding(14)
