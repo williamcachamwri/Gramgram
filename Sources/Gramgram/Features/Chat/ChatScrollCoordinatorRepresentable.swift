@@ -563,24 +563,42 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
 
             let now = CFAbsoluteTimeGetCurrent()
 
-            // Case 1: Prepend / upper-history load active — compensate `+deltaH` EVEN DURING LIVE SCROLLING!
-            if isFetchingOlder || parent.isLoadingOlderMessages || now < prependCompensationUntil {
-                let targetY = doc.isFlipped ? max(-sv.contentInsets.top, currentY + deltaH) : currentY
+            // Case 1: Exact `distFromBottom` invariant on upward history prepend (`0.0pt` scroll push!)
+            if let anchor = pendingPrependAnchor,
+               anchor.chatId == parent.chatId,
+               now - anchor.armedAt < 1.2,
+               newDocHeight > anchor.prevDocHeight + 4
+            {
+                let g = computeGeometry(sv: sv, doc: doc)
+                let userDeltaSinceArm = isUserLiveScrolling ? (g.originY - anchor.prevOriginY) : 0
+                // Only add upward user scroll delta if `originY` hasn't already been shifted by `+deltaH`
+                let adjustedDist = abs(userDeltaSinceArm) < 180
+                    ? max(0, anchor.prevDistFromBottom - userDeltaSinceArm)
+                    : anchor.prevDistFromBottom
+                let targetY = originYForDistFromBottom(
+                    adjustedDist,
+                    sv: sv,
+                    doc: doc,
+                    maxBottomOriginY: g.maxBottomOriginY
+                )
+                pendingPrependAnchor = nil
                 applyImmediateBoundsOriginY(targetY, in: sv, doc: doc, updateLockedDist: true)
+                syncNearBottomHysteresis(distFromBottom: computeGeometry(sv: sv, doc: doc).distFromBottom)
                 return true
             }
 
-            // Case 2: New message appended at bottom while reading older messages above — keep `origin.y` 100% still!
+            // Case 2: New message appended at bottom while reading older messages above — keep `origin.y` untouched!
             if now < recentBottomAppendUntil && !isNearBottomReported {
                 lastObservedDocHeight = newDocHeight
                 let g = computeGeometry(sv: sv, doc: doc)
                 lockedDistFromBottom = g.distFromBottom
                 lockedOriginY = g.originY
+                syncNearBottomHysteresis(distFromBottom: g.distFromBottom)
                 return true
             }
 
-            // Case 3: Stationary layout refinement (`!isUserLiveScrolling`)
-            if !isUserLiveScrolling && now >= allowMidChatJumpUntil {
+            // Case 3: Stationary right at the very bottom (`<= 32pt`): keep flush above composer when previews/banners expand
+            if !isUserLiveScrolling && now >= allowMidChatJumpUntil && isNearBottomReported && lockedDistFromBottom <= 32 {
                 let g = computeGeometry(sv: sv, doc: doc)
                 if lockedDistFromBottom <= 140 {
                     // Near bottom: stay anchored to bottom so expanding media/previews don't clip below composer
