@@ -1046,6 +1046,9 @@ public struct LiquidGlassComposerBar: View {
             ? "Return to save · Esc to cancel"
             : (store.activeReplyTarget?.excerpt ?? "")
 
+        let replyThumbSlot = store.activeReplyTarget?.thumbnailFileId.map { store.fileSlot(for: $0) }
+        let replyThumbURL = replyThumbSlot?.localURL ?? store.fileURL(for: store.activeReplyTarget?.thumbnailFileId)
+
         return HStack(spacing: GramgramSpacing.xs) {
             Button {
                 if let reply = store.activeReplyTarget {
