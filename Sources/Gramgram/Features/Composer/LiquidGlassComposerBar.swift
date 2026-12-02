@@ -1060,7 +1060,18 @@ public struct LiquidGlassComposerBar: View {
                 HStack(spacing: GramgramSpacing.xs) {
                     Capsule()
                         .fill(GramgramPalette.iMessageBlue)
-                        .frame(width: 2.5, height: 24)
+                        .frame(width: 2.5, height: 26)
+
+                    if !isEditing,
+                       let replyThumbURL,
+                       let nsImg = MinithumbnailImageDecoder.cachedImage(at: replyThumbURL, maxPixelSize: 64) ?? NSImage(contentsOf: replyThumbURL)
+                    {
+                        Image(nsImage: nsImg)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 26, height: 26)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    }
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
