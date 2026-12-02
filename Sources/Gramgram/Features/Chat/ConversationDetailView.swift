@@ -1684,3 +1684,55 @@ public struct PinnedMessagesListSheetView: View {
                             .foregroundStyle(GramgramPalette.secondaryLabel)
                     }
                 }
+
+                Spacer()
+
+                if canUnpin && pinnedItems.count > 1 {
+                    Button("Unpin All", role: .destructive) {
+                        Task {
+                            await store.unpinAllMessages(in: chatId)
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                pinnedItems.removeAll()
+                            }
+                            dismiss()
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .tint(GramgramPalette.destructive)
+                    .font(.system(size: 12, weight: .semibold))
+                } else {
+                    Color.clear.frame(width: 28, height: 28)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+
+            Divider().opacity(0.4)
+
+            if isLoading {
+                VStack {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+            } else if pinnedItems.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "pin.slash")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Text("No Pinned Messages")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Spacer()
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(pinnedItems.enumerated()), id: \.element.id) { idx, msg in
+                            if idx > 0 {
+                                Divider().opacity(0.35).padding(.leading, 58)
+                            }
+                            HStack(spacing: 10) {
+                                Button {
