@@ -472,6 +472,17 @@ public struct CreatePollSheet: View {
                     .tint(GramgramPalette.iMessageBlue)
                     .disabled(isChannelTarget)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
+            Divider()
+                .padding(.leading, 14)
+                .opacity(0.45)
+
+            HStack(spacing: GramgramSpacing.sm) {
+                Text("Poll Timer")
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
 
             Spacer()
 
