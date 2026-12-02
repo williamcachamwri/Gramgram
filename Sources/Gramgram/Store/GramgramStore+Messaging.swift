@@ -1007,11 +1007,39 @@ extension GramgramStore {
         }
     }
 
-    /// Two-phase `getChatHistory`:
-    /// Phase 1 (`only_local: true`) reads TDLib SQLite in `<1ms` when uncached in RAM for instant display;
-    /// Phase 2 (`only_local: false`) reconciles server history cleanly without resetting scroll if IDs match.
-    public func loadInitialHistory(for chatId: Int64) async {
-        var accumulated = messagesByChatId[chatId] ?? []
+    /// Merge a newly fetched history slice into `messagesByChatId[chatId]` in `O(N)` without clobbering
+    /// live `updateNewMessage`, `updateMessageContent`, or optimistic outgoing messages that arrived mid-RPC.
+    @discardableResult
+    internal func mergeHistorySliceIntoChat(_ slice: [ChatMessage], chatId: Int64) -> Int {
+        guard !slice.isEmpty else { return 0 }
+        let existing = messagesByChatId[chatId] ?? []
+        var byId: [Int64: ChatMessage] = Dictionary(minimumCapacity: existing.count + slice.count)
+        for msg in existing {
+            byId[msg.id] = msg
+        }
+        var addedCount = 0
+        for item in slice {
+            if let prev = byId[item.id] {
+                var merged = item
+                if merged.stableClientId == nil {
+                    merged.stableClientId = prev.stableClientId
+                }
+                if merged.senderCustomTitle == nil, let prevTitle = prev.senderCustomTitle {
+                    merged.senderCustomTitle = prevTitle
+                    merged.senderRoleBadgeKind = prev.senderRoleBadgeKind
+                }
+                byId[item.id] = merged
+            } else {
+                byId[item.id] = item
+                addedCount += 1
+            }
+        }
+        var mergedList = Array(byId.values)
+        mergedList.sort(by: Self.isMessageOrderedBefore)
+        recomputeMessageClusters(&mergedList)
+        messagesByChatId[chatId] = mergedList
+        return addedCount
+    }
 
         // Phase 1: Instant local SQLite fetch (`only_local: true`) when RAM cache is cold
         if accumulated.isEmpty, Task.isCancelled == false {
