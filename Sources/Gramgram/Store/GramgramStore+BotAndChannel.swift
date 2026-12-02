@@ -938,11 +938,16 @@ extension GramgramStore {
     /// Joins the active public channel or supergroup (`joinChat`) and refreshes posting/membership state (supporting `join_by_request`).
     public func joinActiveChat(chatId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId else { return }
+        let needsApproval = requiresJoinApproval(for: targetChatId)
         do {
             _ = try await engine.send([
                 "@type": "joinChat",
                 "chat_id": .int(targetChatId)
             ])
+            if needsApproval {
+                presentToast("Request to join sent to admins", kind: .info)
+                return
+            }
             if var dialog = dialogsById[targetChatId] {
                 dialog.isMember = true
                 if dialog.kind != .channel {
@@ -955,6 +960,10 @@ extension GramgramStore {
             await loadActivePeerFullInfo(for: targetChatId)
             await loadInitialHistory(for: targetChatId)
         } catch {
+            if error.message.localizedCaseInsensitiveContains("INVITE_REQUEST_SENT") {
+                presentToast("Request to join sent to admins", kind: .info)
+                return
+            }
             lastErrorMessage = error.message
             showTransientStatus(error.message)
         }
