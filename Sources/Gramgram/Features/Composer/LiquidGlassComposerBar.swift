@@ -138,6 +138,9 @@ public struct LiquidGlassComposerBar: View {
             if dialog.kind == .channel {
                 return "Broadcast"
             }
+            if dialog.kind == .secretChat && dialog.secretChatState == .pending {
+                return "Message (queued until online…)"
+            }
         }
         return "Message"
     }
@@ -206,6 +209,10 @@ public struct LiquidGlassComposerBar: View {
                 } else if let dialog = store.selectedDialog, !dialog.isMember && !dialog.canSendMessages {
                     unjoinedGroupBottomBar(for: dialog)
                         .glassEffectID("composer-join-group-bar", in: composerGlassNamespace)
+                        .glassEffectTransition(.matchedGeometry)
+                } else if let dialog = store.selectedDialog, dialog.kind == .secretChat && dialog.secretChatState == .closed {
+                    closedSecretChatBottomBar(for: dialog)
+                        .glassEffectID("composer-closed-secret-bar", in: composerGlassNamespace)
                         .glassEffectTransition(.matchedGeometry)
                 } else if let dialog = store.selectedDialog, !dialog.canSendMessages {
                     restrictedGroupNoticeBar
@@ -535,6 +542,62 @@ public struct LiquidGlassComposerBar: View {
         .buttonStyle(.glassProminent)
         .tint(GramgramPalette.iMessageBlue)
         .focusEffectDisabled()
+    }
+
+    private func closedSecretChatBottomBar(for dialog: DialogSummary) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.slash.fill")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+
+            Text("Secret chat cancelled")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            Button {
+                Task {
+                    await store.clearChatHistory(dialog.id, removeFromChatList: true, revoke: false)
+                }
+            } label: {
+                Text("Delete Chat")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.destructive)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+            }
+            .buttonStyle(.glass)
+            .focusEffectDisabled()
+
+            if dialog.peerId != 0 {
+                Button {
+                    Task {
+                        await store.startSecretChat(withUserId: dialog.peerId, forceCreateNew: true)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("New Secret Chat")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(GramgramPalette.iMessageBlue)
+                .focusEffectDisabled()
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 38)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
+        )
     }
 
     private var activeClosedForumTopicLockedForUser: ForumTopicSummary? {
