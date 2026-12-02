@@ -946,6 +946,17 @@ public struct ChatInspectorColumnView: View {
                         }
                     }
                 }
+
+                if dialog.secretChatState != .closed {
+                    insetCardDivider
+                    botInspectorIconRow(
+                        title: "Close Secret Chat",
+                        systemImage: "lock.slash.fill",
+                        tint: GramgramPalette.destructive
+                    ) {
+                        Task { await store.closeActiveSecretChat(chatId: dialog.id) }
+                    }
+                }
             }
 
             if !store.effectivePermissions(for: dialog.id).hasProtectedContent {

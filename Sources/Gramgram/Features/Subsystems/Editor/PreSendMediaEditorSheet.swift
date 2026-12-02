@@ -763,8 +763,7 @@ public struct PreSendMediaEditorSheet: View {
     }
 
     private var isPrivateDirectHumanChat: Bool {
-        let kind = store.dialogsById[payload.chatId]?.kind
-        return kind == .direct || kind == .secretChat
+        store.dialogsById[payload.chatId]?.kind == .direct
     }
 
     private var activeBatchSelfDestructSeconds: Int? {
