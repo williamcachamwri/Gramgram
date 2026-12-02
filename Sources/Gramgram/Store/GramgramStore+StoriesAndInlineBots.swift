@@ -177,11 +177,14 @@ extension GramgramStore {
                 candidateChatIds.append(me.id)
             }
         }
-        for dialog in dialogs.prefix(16) where !candidateChatIds.contains(dialog.id) {
+        for dialog in dialogs where dialog.activeStoryState != .none && !candidateChatIds.contains(dialog.id) {
+            candidateChatIds.append(dialog.id)
+        }
+        for dialog in dialogs.prefix(28) where !candidateChatIds.contains(dialog.id) {
             candidateChatIds.append(dialog.id)
         }
 
-        for cid in candidateChatIds {
+        for cid in candidateChatIds.prefix(36) {
             if let resp = try? await engine.send([
                 "@type": "getChatActiveStories",
                 "chat_id": .int(cid)
