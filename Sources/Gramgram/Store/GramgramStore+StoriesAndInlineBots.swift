@@ -256,11 +256,16 @@ extension GramgramStore {
         let ringTitle = isMe ? "My Story" : (dialog?.title ?? "Story")
         let ringAvatar = isMe ? (currentUser?.avatarFileId ?? dialog?.avatarFileId) : dialog?.avatarFileId
         let ringColor = isMe ? (currentUser?.colorSlot ?? .blue) : (dialog?.colorSlot ?? .blue)
+        if let ringAvatar {
+            downloadFile(fileId: ringAvatar, priority: 14)
+        }
 
         var loadedStories: [TelegramStoryItem] = []
-        for info in rawStoryInfos.prefix(12) {
+        for info in rawStoryInfos.prefix(16) {
             let sid = info["story_id"].int32Value ?? info["id"].int32Value ?? 0
             guard sid != 0 else { continue }
+            let infoCloseFriends = info["is_for_close_friends"].boolValue ?? false
+            let infoIsLive = info["is_live"].boolValue ?? false
             if let storyJson = try? await engine.send([
                 "@type": "getStory",
                 "story_poster_chat_id": .int(chatId),
