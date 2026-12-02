@@ -1542,15 +1542,21 @@ public struct MessageBubbleRowView: View, Equatable {
                     .fixedSize(horizontal: true, vertical: true)
             }
 
-            if let reply = message.replyPreview {
-                replyHeaderButton(reply, isOutgoing: false)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: contrast == .increased))
-                    )
+            HStack(alignment: .top, spacing: 8) {
+                if message.isOutgoing && hasSideSurrounding {
+                    unwrappedSurroundingContextCard(for: message)
+                        .padding(.top, 2)
+                }
+
+                unwrappedMediaCoreArtwork(for: message, inter: inter)
+
+                if !message.isOutgoing && hasSideSurrounding {
+                    unwrappedSurroundingContextCard(for: message)
+                        .padding(.top, 2)
+                }
             }
+        }
+    }
 
             switch message.content {
             case .sticker(let sticker):
