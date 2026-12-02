@@ -1002,10 +1002,18 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
                             .padding(.vertical, 8)
                         }
                         .buttonStyle(.glassProminent)
-                        .buttonBorderShape(.capsule)
+                        .buttonBorderShape(.roundedRectangle(radius: 12))
                         .tint(joinCompletedMessage != nil ? Color.green : GramgramPalette.iMessageBlue)
                         .disabled(isJoining || joinCompletedMessage != nil)
-                        .padding(.top, 4)
+                        .padding(.top, 6)
+
+                        if preview.createsJoinRequest {
+                            Text(joinRequestApprovalNote)
+                                .font(.system(size: 12.5, weight: .regular))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 16)
+                        }
                     }
                     .padding(.horizontal, GramgramSpacing.lg)
                     .padding(.bottom, GramgramSpacing.xl)
