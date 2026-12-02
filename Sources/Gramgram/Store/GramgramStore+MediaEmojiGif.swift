@@ -746,6 +746,14 @@ extension GramgramStore {
     public func sendSticker(_ sticker: StickerItem, chatId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId, sticker.fileId > 0 else { return }
 
+        // Optimistically bubble this sticker to the front of `recentStickers` immediately (`1:1 tdesktop` StickerPan)
+        var updatedRecents = recentStickers.filter { $0.fileId != sticker.fileId }
+        updatedRecents.insert(sticker, at: 0)
+        if updatedRecents.count > 40 {
+            updatedRecents = Array(updatedRecents.prefix(40))
+        }
+        recentStickers = updatedRecents
+
         if dialogsById[targetChatId]?.kind == .secretChat {
             if let scId = dialogsById[targetChatId]?.secretChatId, secretChatsById[scId] == nil {
                 await refreshSecretChatState(secretChatId: scId, chatId: targetChatId)
