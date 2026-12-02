@@ -2369,6 +2369,33 @@ public struct LiquidGlassComposerBar: View {
                 }
                 .buttonStyle(TactilePressButtonStyle())
                 .focusEffectDisabled()
+                .contextMenu {
+                    if hasTextToSend && store.editingMessageId == nil {
+                        Button {
+                            armedDeliveryOption = .silent
+                            submitComposerText()
+                        } label: {
+                            Label("Send Without Sound", systemImage: "bell.slash.fill")
+                        }
+
+                        Button {
+                            customScheduleDate = Date().addingTimeInterval(3600)
+                            plusPopoverPage = .sendLater
+                            isPlusPopoverPresented = true
+                        } label: {
+                            Label("Schedule Message…", systemImage: "calendar.badge.clock")
+                        }
+                    } else {
+                        Button {
+                            armedDeliveryOption = (armedDeliveryOption == .silent) ? .standard : .silent
+                        } label: {
+                            Label(
+                                armedDeliveryOption == .silent ? "Disable Silent Mode" : "Send Next Message Silently",
+                                systemImage: "bell.slash.fill"
+                            )
+                        }
+                    }
+                }
                 .help(
                     hasTextToSend
                         ? (store.editingMessageId != nil ? "Save Edited Message" : "Send Message")
