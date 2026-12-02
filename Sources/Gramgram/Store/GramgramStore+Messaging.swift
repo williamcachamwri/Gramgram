@@ -2114,7 +2114,8 @@ extension GramgramStore {
         let activeTopicId: Int64? = (chatId == selectedChatId && dialogsById[chatId]?.isForum == true)
             ? selectedForumTopicId
             : nil
-        let isPrivateDirectChat = (dialogsById[chatId]?.kind == .direct)
+        let chatKind = dialogsById[chatId]?.kind
+        let isPrivateDirectChat = (chatKind == .direct || chatKind == .secretChat)
 
         var stagedEntries: [(item: PreparedMediaSendItem, stagedURL: URL, stagedPath: String)] = []
         stagedEntries.reserveCapacity(items.count)
@@ -2338,7 +2339,10 @@ extension GramgramStore {
                 if idx == stagedEntries.count - 1 {
                     presentToast("Message scheduled", kind: .info)
                 }
-            } else if let parsed = parseMessage(sent) {
+            } else if var parsed = parseMessage(sent) {
+                if parsed.selfDestructSeconds == nil, let configuredTTL = entry.item.selfDestructSeconds {
+                    parsed.selfDestructSeconds = configuredTTL
+                }
                 if chatId == selectedChatId {
                     recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
                 }
