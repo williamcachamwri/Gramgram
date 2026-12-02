@@ -2862,6 +2862,51 @@ extension GramgramStore {
         }
     }
 
+    public static func primaryReplyThumbnailFileId(for content: MessageContentPayload) -> Int32? {
+        switch content {
+        case .photo(let photo, _):
+            return (photo.previewVariant ?? photo.bestDisplayVariant)?.fileId
+        case .video(let video, _):
+            return video.thumbnailFileId
+        case .animation(let anim, _):
+            return anim.thumbnailFileId
+        case .sticker(let sticker), .animatedEmoji(let sticker, _):
+            return sticker.thumbnailFileId ?? (sticker.format == .webp ? sticker.fileId : nil)
+        case .videoNote(let vn):
+            return vn.thumbnailFileId
+        default:
+            return nil
+        }
+    }
+
+    internal func scheduleMessageReplyHydration(
+        inChatId chatId: Int64,
+        messageId: Int64,
+        targetChatId: Int64,
+        targetMessageId: Int64,
+        quoteText: String?
+    ) {
+        let dedupeKey = "msg:\(chatId):\(messageId):\(targetChatId):\(targetMessageId)"
+        guard !inFlightReplyHydrations.contains(dedupeKey) else { return }
+        inFlightReplyHydrations.insert(dedupeKey)
+
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.inFlightReplyHydrations.remove(dedupeKey) }
+
+            let resolvedMsg: ChatMessage?
+            if let inRam = self.messagesByChatId[targetChatId]?.first(where: { $0.id == targetMessageId }) {
+                resolvedMsg = inRam
+            } else if let raw = try? await self.engine.send([
+                "@type": "getMessage",
+                "chat_id": .int(targetChatId),
+                "message_id": .int(targetMessageId)
+            ]) {
+                self.harvestFilesRecursively(from: raw)
+                resolvedMsg = self.parseMessage(raw)
+            } else {
+                resolvedMsg = nil
+            }
     /// Begins replying to `message` inside the composer (optionally quoting a selected text substring via TDLib `inputTextQuote`).
     public func beginReply(to message: ChatMessage, quoteText: String? = nil) {
         editingMessageId = nil
