@@ -1171,15 +1171,7 @@ extension GramgramStore {
             }
         }
 
-        var current = messagesByChatId[chatId] ?? []
-        var addedCount = 0
-        for msg in older where current.contains(where: { $0.id == msg.id }) == false {
-            current.append(msg)
-            addedCount += 1
-        }
-        if addedCount == 0 {
-            canLoadOlderMessagesByChatId[chatId] = false
-            if selectedChatId == chatId { canLoadOlderMessages = false }
+        guard !collected.isEmpty else {
             return 0
         }
 
