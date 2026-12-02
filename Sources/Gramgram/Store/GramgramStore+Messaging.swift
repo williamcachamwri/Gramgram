@@ -1226,17 +1226,22 @@ extension GramgramStore {
         let replyChatId = replyObj["chat_id"].int64Value ?? chatId
         let replyQuoteText = replyObj["quote"]["text"]["text"].stringValue
         var replyPreview: ReplyPreview?
-        if let replyMsgId, replyMsgId != 0,
-           let target = messagesByChatId[replyChatId]?.first(where: { $0.id == replyMsgId }) {
-            replyPreview = ReplyPreview(
-                chatId: replyChatId,
-                messageId: replyMsgId,
-                senderName: target.senderName,
-                excerpt: target.text.isEmpty ? (target.content.sidebarMediaBadge ?? "Message") : target.text,
-                quoteText: replyQuoteText,
-                mediaBadge: target.content.sidebarMediaBadge
-            )
-        } else if let replyQuoteText, !replyQuoteText.isEmpty, let replyMsgId, replyMsgId != 0 {
+
+        if replyType == "messageReplyToStory" {
+            let posterChatId = replyObj["story_poster_chat_id"].int64Value
+                ?? replyObj["story_sender_chat_id"].int64Value
+                ?? chatId
+            let storyId = replyObj["story_id"].int32Value ?? 0
+            let storyKey = "\(posterChatId):\(storyId)"
+            let cachedStory = cachedStoriesByCompositeKey[storyKey]
+                ?? storyRings.first(where: { $0.peerChatId == posterChatId })?.stories.first(where: { $0.id == storyId })
+            let posterTitle = dialogsById[posterChatId]?.title
+                ?? usersById[posterChatId]?.fullName
+                ?? (posterChatId == currentUser?.id ? (currentUser?.fullName ?? "Story") : "Story")
+            let thumbId = cachedStory?.thumbnailFileId ?? cachedStory?.photoFileId
+            if let thumbId, thumbId != 0 {
+                downloadFile(fileId: thumbId, priority: 20)
+            }
             replyPreview = ReplyPreview(
                 chatId: replyChatId,
                 messageId: replyMsgId,
