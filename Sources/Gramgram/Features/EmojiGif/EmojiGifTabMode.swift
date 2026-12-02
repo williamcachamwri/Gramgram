@@ -42,6 +42,12 @@ public struct EmojiGifStudioActions {
 
     public var loadInstalledStickerSets: () async -> [StickerSetSummary]
     public var loadTrendingStickerSets: () async -> [StickerSetSummary]
+    public var loadRecentStickers: () async -> [StickerItem]
+    public var loadFavoriteStickers: () async -> [StickerItem]
+    public var isFavoriteSticker: (StickerItem) -> Bool
+    public var toggleFavoriteSticker: (StickerItem) async -> Void
+    public var removeRecentSticker: (StickerItem) async -> Void
+    public var clearRecentStickers: () async -> Void
     public var hydrateStickerSet: (Int64) async -> StickerSetSummary?
     public var searchStickersByEmoji: (String) async -> [StickerItem]
     public var sendSticker: (StickerItem) async -> Void
@@ -63,6 +69,12 @@ public struct EmojiGifStudioActions {
         removeSavedAnimation: @escaping (Int32) async -> Void = { _ in },
         loadInstalledStickerSets: @escaping () async -> [StickerSetSummary],
         loadTrendingStickerSets: @escaping () async -> [StickerSetSummary],
+        loadRecentStickers: @escaping () async -> [StickerItem] = { [] },
+        loadFavoriteStickers: @escaping () async -> [StickerItem] = { [] },
+        isFavoriteSticker: @escaping (StickerItem) -> Bool = { _ in false },
+        toggleFavoriteSticker: @escaping (StickerItem) async -> Void = { _ in },
+        removeRecentSticker: @escaping (StickerItem) async -> Void = { _ in },
+        clearRecentStickers: @escaping () async -> Void = {},
         hydrateStickerSet: @escaping (Int64) async -> StickerSetSummary?,
         searchStickersByEmoji: @escaping (String) async -> [StickerItem],
         sendSticker: @escaping (StickerItem) async -> Void,
@@ -82,6 +94,12 @@ public struct EmojiGifStudioActions {
         self.removeSavedAnimation = removeSavedAnimation
         self.loadInstalledStickerSets = loadInstalledStickerSets
         self.loadTrendingStickerSets = loadTrendingStickerSets
+        self.loadRecentStickers = loadRecentStickers
+        self.loadFavoriteStickers = loadFavoriteStickers
+        self.isFavoriteSticker = isFavoriteSticker
+        self.toggleFavoriteSticker = toggleFavoriteSticker
+        self.removeRecentSticker = removeRecentSticker
+        self.clearRecentStickers = clearRecentStickers
         self.hydrateStickerSet = hydrateStickerSet
         self.searchStickersByEmoji = searchStickersByEmoji
         self.sendSticker = sendSticker
