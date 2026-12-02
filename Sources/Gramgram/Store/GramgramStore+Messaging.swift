@@ -3013,13 +3013,18 @@ extension GramgramStore {
     /// Begins replying to `message` inside the composer (optionally quoting a selected text substring via TDLib `inputTextQuote`).
     public func beginReply(to message: ChatMessage, quoteText: String? = nil) {
         editingMessageId = nil
+        let thumbId = Self.primaryReplyThumbnailFileId(for: message.content)
+        if let thumbId, thumbId != 0 {
+            downloadFile(fileId: thumbId, priority: 22)
+        }
         activeReplyTarget = ReplyPreview(
             chatId: message.chatId,
             messageId: message.id,
             senderName: message.senderName,
             excerpt: message.text.isEmpty ? (message.content.sidebarMediaBadge ?? "Attachment") : message.text,
             quoteText: quoteText,
-            mediaBadge: message.content.sidebarMediaBadge
+            mediaBadge: message.content.sidebarMediaBadge,
+            thumbnailFileId: thumbId
         )
     }
 
@@ -3051,6 +3056,8 @@ extension GramgramStore {
             composerText = selectedDialog?.draftText ?? ""
         } else if activeReplyTarget != nil {
             activeReplyTarget = nil
+        } else if isSelectingMessages {
+            endSelectingMessages()
         } else if isInChatSearchVisible {
             isInChatSearchVisible = false
             inChatSearchQuery = ""
