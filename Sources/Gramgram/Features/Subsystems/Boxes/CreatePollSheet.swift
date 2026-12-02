@@ -516,8 +516,6 @@ public struct CreatePollSheet: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .messagesInspectorGroupCard(cornerRadius: 12)
     }
@@ -572,7 +570,8 @@ public struct CreatePollSheet: View {
                     allowMultipleAnswers: allowMultiple,
                     isQuiz: isQuiz,
                     correctOptionIndex: correctIndex,
-                    quizExplanation: explanation.isEmpty ? nil : explanation
+                    quizExplanation: explanation.isEmpty ? nil : explanation,
+                    openPeriodSeconds: openPeriodSeconds
                 )
                 isSending = false
                 dismiss()
