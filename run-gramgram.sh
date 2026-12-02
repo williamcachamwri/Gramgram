@@ -17,13 +17,18 @@ if [[ -d "$ROOT_DIR/tdesktop/.git" ]]; then
   echo "    tdesktop working tree is 100% clean."
 fi
 
-echo "==> Building Universal Gramgram (arm64 + x86_64, Swift 6 + TDLib + C++20 CTDesktopBridge)..."
-SWIFT_UNIVERSAL_FLAGS=(-c release --arch arm64 --arch x86_64 -Xcc -O3)
+echo "==> Building native arm64 Gramgram (fast incremental build reusing prebuilt TDLib & CTDesktopBridge)..."
+# Pass GRAMGRAM_UNIVERSAL=1 only when explicitly packaging a dual-arch distribution binary
+if [[ "${GRAMGRAM_UNIVERSAL:-0}" == "1" ]]; then
+  SWIFT_BUILD_FLAGS=(-c release --arch arm64 --arch x86_64 -Xcc -O3)
+else
+  SWIFT_BUILD_FLAGS=(--arch arm64)
+fi
 
-swift build "${SWIFT_UNIVERSAL_FLAGS[@]}"
-BIN_DIR="$(swift build "${SWIFT_UNIVERSAL_FLAGS[@]}" --show-bin-path)"
+swift build "${SWIFT_BUILD_FLAGS[@]}"
+BIN_DIR="$(swift build "${SWIFT_BUILD_FLAGS[@]}" --show-bin-path)"
 BIN_PATH="$BIN_DIR/Gramgram"
-echo "==> Universal Mach-O architectures: $(lipo -archs "$BIN_PATH" 2>/dev/null || echo unknown)"
+echo "==> Mach-O architectures: $(lipo -archs "$BIN_PATH" 2>/dev/null || echo unknown)"
 
 APP_BUNDLE="$ROOT_DIR/build/Gramgram.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
@@ -75,33 +80,46 @@ fi
 XCODE_DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
 ICTOOL_BIN="$XCODE_DEV_DIR/../Applications/Icon Composer.app/Contents/Executables/ictool"
 
-if [[ -d "$ICON_COMPOSER_BUNDLE" && -x "$ICTOOL_BIN" ]]; then
-  "$ICTOOL_BIN" "$ICON_COMPOSER_BUNDLE" \
-    --export-image \
-    --output-file "$RESOURCES_DIR/gramgram-icon.png" \
-    --platform macOS \
-    --rendition Default \
-    --width 1024 --height 1024 --scale 1 >/dev/null 2>&1 || true
-elif [[ -f "$ICON_PNG" ]]; then
-  cp "$ICON_PNG" "$RESOURCES_DIR/gramgram-icon.png"
-fi
+ICON_CACHE_DIR="$ROOT_DIR/build/.icon-cache"
+mkdir -p "$ICON_CACHE_DIR"
+ICON_JSON="$ICON_COMPOSER_BUNDLE/icon.json"
 
-if [[ -d "$ICON_COMPOSER_BUNDLE" ]] && command -v actool >/dev/null 2>&1; then
-  echo "==> Compiling native macOS 26 Liquid Glass Icon/AppIcon.icon via actool..."
-  PARTIAL_PLIST="$ROOT_DIR/build/assetcatalog_generated_info.plist"
-  actool "$ICON_COMPOSER_BUNDLE" \
-    --compile "$RESOURCES_DIR" \
-    --output-format human-readable-text \
-    --notices --warnings --errors \
-    --output-partial-info-plist "$PARTIAL_PLIST" \
-    --app-icon AppIcon \
-    --include-all-app-icons \
-    --enable-on-demand-resources NO \
-    --development-region en \
-    --target-device mac \
-    --minimum-deployment-target 26.0 \
-    --platform macosx
-elif [[ -f "$ICON_PNG" ]]; then
+if [[ -f "$ICON_CACHE_DIR/Assets.car" && -f "$ICON_CACHE_DIR/AppIcon.icns" && ( ! -f "$ICON_JSON" || "$ICON_CACHE_DIR/Assets.car" -nt "$ICON_JSON" ) ]]; then
+  echo "==> Reusing cached Liquid Glass Assets.car & AppIcon.icns..."
+  cp -f "$ICON_CACHE_DIR/Assets.car" "$RESOURCES_DIR/Assets.car"
+  cp -f "$ICON_CACHE_DIR/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+  [[ -f "$ICON_CACHE_DIR/gramgram-icon.png" ]] && cp -f "$ICON_CACHE_DIR/gramgram-icon.png" "$RESOURCES_DIR/gramgram-icon.png"
+else
+  if [[ -d "$ICON_COMPOSER_BUNDLE" && -x "$ICTOOL_BIN" ]]; then
+    "$ICTOOL_BIN" "$ICON_COMPOSER_BUNDLE" \
+      --export-image \
+      --output-file "$RESOURCES_DIR/gramgram-icon.png" \
+      --platform macOS \
+      --rendition Default \
+      --width 1024 --height 1024 --scale 1 >/dev/null 2>&1 || true
+  elif [[ -f "$ICON_PNG" ]]; then
+    cp "$ICON_PNG" "$RESOURCES_DIR/gramgram-icon.png"
+  fi
+
+  if [[ -d "$ICON_COMPOSER_BUNDLE" ]] && command -v actool >/dev/null 2>&1; then
+    echo "==> Compiling native macOS 26 Liquid Glass Icon/AppIcon.icon via actool..."
+    PARTIAL_PLIST="$ROOT_DIR/build/assetcatalog_generated_info.plist"
+    actool "$ICON_COMPOSER_BUNDLE" \
+      --compile "$RESOURCES_DIR" \
+      --output-format human-readable-text \
+      --notices --warnings --errors \
+      --output-partial-info-plist "$PARTIAL_PLIST" \
+      --app-icon AppIcon \
+      --include-all-app-icons \
+      --enable-on-demand-resources NO \
+      --development-region en \
+      --target-device mac \
+      --minimum-deployment-target 26.0 \
+      --platform macosx
+    [[ -f "$RESOURCES_DIR/Assets.car" ]] && cp -f "$RESOURCES_DIR/Assets.car" "$ICON_CACHE_DIR/Assets.car"
+    [[ -f "$RESOURCES_DIR/AppIcon.icns" ]] && cp -f "$RESOURCES_DIR/AppIcon.icns" "$ICON_CACHE_DIR/AppIcon.icns"
+    [[ -f "$RESOURCES_DIR/gramgram-icon.png" ]] && cp -f "$RESOURCES_DIR/gramgram-icon.png" "$ICON_CACHE_DIR/gramgram-icon.png"
+  elif [[ -f "$ICON_PNG" ]]; then
   echo "==> Fallback packaging multi-resolution AppIcon.icns..."
   ICONSET_DIR="$ROOT_DIR/build/AppIcon.iconset"
   rm -rf "$ICONSET_DIR"
@@ -120,6 +138,7 @@ elif [[ -f "$ICON_PNG" ]]; then
 
   iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns"
   rm -rf "$ICONSET_DIR"
+  fi
 fi
 
 cat > "$CONTENTS_DIR/Info.plist" << 'PLIST'
