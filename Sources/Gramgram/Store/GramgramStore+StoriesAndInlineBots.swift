@@ -460,13 +460,22 @@ extension GramgramStore {
         let parsedFormattedCaption = TDLibMapper.parseFormattedText(json["caption"])
         let caption = parsedFormattedCaption.text
         let viewCount = json["interaction_info"]["view_count"].intValue ?? 0
-        let chosenReaction = json["chosen_reaction_type"].typeName != nil
+        let chosenTypeNode = json["chosen_reaction_type"]
+        let chosenEmoji: String? = switch chosenTypeNode.typeName {
+        case "reactionTypeEmoji": chosenTypeNode["emoji"].stringValue
+        case "reactionTypePaid": "⭐️"
+        case .some: "❤️"
+        case nil: nil
+        }
+        let chosenReaction = (chosenEmoji != nil)
         let isCloseFriends = json["privacy_settings"].typeName == "storyPrivacySettingsCloseFriends"
+        let canForward = json["can_be_forwarded"].boolValue ?? true
 
         let content = json["content"]
         var photoFileId: Int32?
         var videoFileId: Int32?
         var thumbFileId: Int32?
+        var videoDuration: Double = 0
         let isLive = content.typeName == "storyContentLive"
 
         switch content.typeName {
@@ -477,6 +486,8 @@ extension GramgramStore {
         case "storyContentVideo":
             videoFileId = content["video"]["video"]["id"].int32Value
             thumbFileId = content["video"]["thumbnail"]["file"]["id"].int32Value
+            videoDuration = content["video"]["duration"].doubleValue
+                ?? Double(content["video"]["duration"].intValue ?? 0)
         default:
             break
         }
@@ -490,10 +501,13 @@ extension GramgramStore {
             photoFileId: photoFileId,
             videoFileId: videoFileId,
             thumbnailFileId: thumbFileId,
+            videoDurationSeconds: videoDuration,
             viewCount: viewCount,
             isLikedByMe: chosenReaction,
+            chosenReactionEmoji: chosenEmoji,
             isForCloseFriends: isCloseFriends,
-            isLive: isLive
+            isLive: isLive,
+            canBeForwarded: canForward
         )
     }
 
@@ -523,16 +537,20 @@ extension GramgramStore {
         }
     }
 
-    public func toggleStoryLike(posterChatId: Int64, storyId: Int32) async {
+    public func toggleStoryLike(posterChatId: Int64, storyId: Int32, emoji: String = "❤️", forceSet: Bool = false) async {
         guard let rIdx = storyRings.firstIndex(where: { $0.peerChatId == posterChatId }),
               let sIdx = storyRings[rIdx].stories.firstIndex(where: { $0.id == storyId })
         else { return }
 
-        let nextLiked = !storyRings[rIdx].stories[sIdx].isLikedByMe
+        let currentEmoji = storyRings[rIdx].stories[sIdx].chosenReactionEmoji
+        let shouldClear = !forceSet && storyRings[rIdx].stories[sIdx].isLikedByMe && (currentEmoji == emoji || currentEmoji == nil)
+        let nextLiked = !shouldClear
         storyRings[rIdx].stories[sIdx].isLikedByMe = nextLiked
+        storyRings[rIdx].stories[sIdx].chosenReactionEmoji = nextLiked ? emoji : nil
+        cachedStoriesByCompositeKey["\(posterChatId):\(storyId)"] = storyRings[rIdx].stories[sIdx]
 
         let reactionSpec: TDJSON = nextLiked
-            ? ["@type": "reactionTypeEmoji", "emoji": "❤️"]
+            ? ["@type": "reactionTypeEmoji", "emoji": .string(emoji)]
             : .null
 
         _ = try? await engine.send([
@@ -540,7 +558,7 @@ extension GramgramStore {
             "story_poster_chat_id": .int(posterChatId),
             "story_id": .int(Int64(storyId)),
             "reaction_type": reactionSpec,
-            "update_recent_reactions": false
+            "update_recent_reactions": true
         ])
     }
 
