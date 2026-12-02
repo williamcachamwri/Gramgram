@@ -196,6 +196,10 @@ private struct GramgramQRCenterBadge: View {
     }
 
     private static func loadBundledAppIcon() -> NSImage? {
+        if let pngURL = Bundle.main.url(forResource: "gramgram-icon", withExtension: "png"),
+           let image = NSImage(contentsOf: pngURL) {
+            return image
+        }
         if Bundle.main.bundleURL.pathExtension == "app",
            let appIcon = NSApp?.applicationIconImage {
             return appIcon
