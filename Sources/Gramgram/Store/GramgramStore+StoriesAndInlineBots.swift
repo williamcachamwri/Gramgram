@@ -602,6 +602,9 @@ extension GramgramStore {
         let ringTitle = isMe ? "My Story" : (dialog?.title ?? "Story")
         let ringAvatar = isMe ? (currentUser?.avatarFileId ?? dialog?.avatarFileId) : dialog?.avatarFileId
         let ringColor = isMe ? (currentUser?.colorSlot ?? .blue) : (dialog?.colorSlot ?? .blue)
+        if let ringAvatar {
+            downloadFile(fileId: ringAvatar, priority: 14)
+        }
 
         var updated = storyRings
         if let idx = updated.firstIndex(where: { $0.peerChatId == posterChatId || (isMe && $0.isMyStories) }) {
@@ -610,6 +613,13 @@ extension GramgramStore {
             } else {
                 updated[idx].stories.append(story)
             }
+            if isMe {
+                updated[idx].isMyStories = true
+                updated[idx].title = "My Story"
+                updated[idx].avatarFileId = ringAvatar
+                updated[idx].maxReadStoryId = max(updated[idx].maxReadStoryId, story.id)
+            }
+            syncDialogActiveStoryState(chatId: posterChatId, state: updated[idx].ringDisplayState)
         } else {
             updated.insert(
                 StoryPeerRingSummary(
