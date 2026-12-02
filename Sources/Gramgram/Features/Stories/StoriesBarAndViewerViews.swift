@@ -1041,6 +1041,51 @@ public struct LiquidGlassStoryViewerOverlay: View {
                         .background(Capsule().fill(Color.white.opacity(0.16)))
                     }
                     .buttonStyle(.plain)
+
+                    Button {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
+                            isShareDrawerOpen = false
+                        }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+
+                TextField("Search chats…", text: $shareFilterQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.white.opacity(0.12))
+                    )
+                    .padding(.horizontal, 14)
+
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(writableDialogs.prefix(40)) { d in
+                            let isChosen = selectedShareChatIds.contains(d.id)
+                            Button {
+                                if isChosen {
+                                    selectedShareChatIds.remove(d.id)
+                                } else {
+                                    selectedShareChatIds.insert(d.id)
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    PeerAvatarView(
+                                        dialog: d,
+                                        avatarURL: d.avatarLocalURL,
+                                        size: 34,
+                                        isDecorative: true
+                                    )
     private func openViewersDrawer(ring: StoryPeerRingSummary, story: TelegramStoryItem) {
         withAnimation(GramgramMotion.resolved(.spring(response: 0.30, dampingFraction: 0.86), reduceMotion: reduceMotion)) {
             isViewersDrawerOpen = true
