@@ -538,7 +538,9 @@ public struct ConversationDetailView: View {
     private func renderTimelineItem(
         _ item: ConversationDisplayItem,
         dialog: DialogSummary,
-        isMultiAuthor: Bool
+        isMultiAuthor: Bool,
+        connectsSelectionTop: Bool = false,
+        connectsSelectionBottom: Bool = false
     ) -> some View {
         VStack(spacing: 0) {
             switch item {
@@ -586,6 +588,8 @@ public struct ConversationDetailView: View {
                         isHighlighted: isHighlighted,
                         isSelectionMode: isSelectionMode,
                         isSelectedForBatch: isSelectedForBatch,
+                        connectsSelectionTop: connectsSelectionTop,
+                        connectsSelectionBottom: connectsSelectionBottom,
                         isDisintegrating: isDisintegrating,
                         isRecentlySentEntrance: isRecentlySentEntrance,
                         translatedText: primaryTranslated,
