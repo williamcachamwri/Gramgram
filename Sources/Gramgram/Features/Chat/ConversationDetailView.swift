@@ -1510,18 +1510,44 @@ public struct ConversationDetailView: View {
             }
 
             VStack(spacing: 12) {
-                VStack(spacing: 4) {
-                    Text("No messages here yet...")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(GramgramPalette.primaryLabel)
+                if dialog.kind == .secretChat {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 5) {
+                            Image(systemName: dialog.secretChatState == .closed ? "lock.slash.fill" : "lock.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(dialog.secretChatState == .closed ? GramgramPalette.secondaryLabel : GramgramPalette.onlineIndicator)
+                            Text(dialog.secretChatState == .closed ? "Secret chat cancelled" : "End-to-End Encrypted")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                        }
 
-                    Text("Send a message or tap the greeting below.")
-                        .font(.system(size: 12.5, weight: .regular))
+                        Text(
+                            dialog.secretChatState == .closed
+                                ? "Encryption keys have been discarded."
+                                : (dialog.secretChatState == .pending
+                                    ? "Waiting for \(dialog.title) to get online…\nTap the greeting below or type to queue."
+                                    : "Leaves no trace on servers • Forwarding off.\nSend a message or tap the greeting below.")
+                        )
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(GramgramPalette.secondaryLabel)
                         .multilineTextAlignment(.center)
+                    }
+                } else {
+                    VStack(spacing: 4) {
+                        Text("No messages here yet...")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+
+                        Text("Send a message or tap the greeting below.")
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .multilineTextAlignment(.center)
+                    }
                 }
 
-                if let sticker = greetingSticker {
+                if dialog.kind == .secretChat && dialog.secretChatState == .closed {
+                    EmptyView()
+                } else if let sticker = greetingSticker {
                     let stickerFormat: TelegramStickerRenderFormat = switch sticker.format {
                     case .webp: .webp
                     case .webm: .webm
@@ -1568,7 +1594,7 @@ public struct ConversationDetailView: View {
             }
             .padding(.horizontal, 22)
             .padding(.vertical, 18)
-            .frame(width: 236)
+            .frame(width: dialog.kind == .secretChat ? 268 : 236)
             .adaptiveFunctionalGlass(
                 in: RoundedRectangle(cornerRadius: 20, style: .continuous),
                 reduceTransparency: reduceTransparency,
