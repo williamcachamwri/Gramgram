@@ -2844,10 +2844,19 @@ extension GramgramStore {
     public func sendTypingAction(in chatId: Int64? = nil) {
         guard let target = chatId ?? selectedChatId else { return }
         Task {
+            guard dialogsById[target]?.kind != .channel,
+                  dialogsById[target]?.kind != .savedMessages
+            else { return }
+            let topicSpec: TDJSON = if dialogsById[target]?.isForum == true, let tid = selectedForumTopicId {
+                ["@type": "messageTopicForum", "forum_topic_id": .int(tid)]
+            } else {
+                .null
+            }
             await engine.sendFireAndForget([
                 "@type": "sendChatAction",
                 "chat_id": .int(target),
-                "message_thread_id": 0,
+                "topic_id": topicSpec,
+                "business_connection_id": "",
                 "action": ["@type": "chatActionTyping"]
             ])
         }
