@@ -1580,14 +1580,8 @@ public struct ConversationDetailView: View {
                 if store.greetingStickers.isEmpty {
                     await store.loadGreetingStickersIfNeeded()
                 }
-                .buttonStyle(.glassProminent)
-                .tint(GramgramPalette.iMessageBlue)
-                .focusEffectDisabled()
-                .padding(.top, 4)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, GramgramSpacing.xxl)
     }
 
     private var emptySelectionStage: some View {
