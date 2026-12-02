@@ -67,6 +67,11 @@ fi
 
 ICON_PNG="$ROOT_DIR/Design/gramgram-icon/apple/macOS/Default.png"
 ICON_COMPOSER_BUNDLE="$ROOT_DIR/Icon/AppIcon.icon"
+
+if [[ -d "$ROOT_DIR/Resources/Sounds" ]]; then
+  mkdir -p "$RESOURCES_DIR/Sounds"
+  cp -f "$ROOT_DIR/Resources/Sounds/"*.mp3 "$RESOURCES_DIR/Sounds/" 2>/dev/null || true
+fi
 XCODE_DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
 ICTOOL_BIN="$XCODE_DEV_DIR/../Applications/Icon Composer.app/Contents/Executables/ictool"
 
