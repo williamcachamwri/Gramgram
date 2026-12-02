@@ -961,6 +961,12 @@ public struct SidebarColumnView: View {
             onTogglePin: {
                 Task { await store.togglePinDialog(dialog.id, in: listContext) }
             },
+            onMovePinUp: dialog.isPinned(in: listContext) ? {
+                Task { await store.movePinnedDialog(dialog.id, direction: -1, in: listContext) }
+            } : nil,
+            onMovePinDown: dialog.isPinned(in: listContext) ? {
+                Task { await store.movePinnedDialog(dialog.id, direction: 1, in: listContext) }
+            } : nil,
             onToggleArchive: {
                 Task { await store.toggleArchiveDialog(dialog.id) }
             },
