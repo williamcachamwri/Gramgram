@@ -1715,6 +1715,23 @@ public struct MessageBubbleRowView: View, Equatable {
                                 .foregroundStyle(GramgramPalette.iMessageBlue.opacity(0.88))
                         }
                     }
+
+                    Text(reply.quoteText ?? reply.excerpt)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.88) : GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help(reply.isStoryReply ? "View replied story" : "Jump to original message")
+        .task(id: reply.thumbnailFileId) {
+            if let fid = reply.thumbnailFileId, fid != 0, thumbURL == nil {
+                store.downloadFile(fileId: fid, priority: 20)
+            }
+        }
     }
 
     // MARK: - 1:1 `tdesktop` Intrinsic-Width Solid iMessage Bubble Surface (`HistoryView::Message::performCountOptimalSize`)
@@ -3306,16 +3323,18 @@ private struct BubbleHeaderSpreadLayout: Layout {
     }
 }
 
-/// Reports natural content width during column width measurement (`proposal.height == nil`), then expands to
-/// the full placed column width (`proposal.height != nil`) so reply quote backgrounds fill `100%` of the bubble width!
+/// Reports capped natural content width (`<= 252pt` `1:1 tdesktop` `HistoryView::Reply`) during column width measurement
+/// (`proposal.height == nil`) so short `"ok"` replies don't stretch to `392pt`, then expands to the full placed column width
+/// (`proposal.height != nil`) so reply quote backgrounds fill `100%` of wider bubbles!
 private struct StretchToPlacedColumnWidthLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let first = subviews.first else { return .zero }
-        let child = first.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
         if proposal.height != nil, let placedW = proposal.width, placedW.isFinite {
+            let child = first.sizeThatFits(ProposedViewSize(width: placedW, height: nil))
             return CGSize(width: max(child.width, placedW), height: child.height)
         }
-        return child
+        let cappedMeasureW = min(proposal.width ?? 252, 252)
+        return first.sizeThatFits(ProposedViewSize(width: cappedMeasureW, height: nil))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
