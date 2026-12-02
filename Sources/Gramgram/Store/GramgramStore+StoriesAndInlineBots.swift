@@ -298,13 +298,13 @@ extension GramgramStore {
             title: ringTitle,
             avatarFileId: ringAvatar,
             colorSlot: ringColor,
-            maxReadStoryId: maxReadId,
+            maxReadStoryId: effectiveMaxRead,
             isMyStories: isMe,
             stories: loadedStories
         )
 
         var updated = storyRings
-        if let idx = updated.firstIndex(where: { $0.peerChatId == chatId }) {
+        if let idx = updated.firstIndex(where: { $0.peerChatId == chatId || (isMe && $0.isMyStories) }) {
             updated[idx] = summary
         } else {
             updated.append(summary)
@@ -315,6 +315,7 @@ extension GramgramStore {
             return (lhs.stories.last?.date ?? .distantPast) > (rhs.stories.last?.date ?? .distantPast)
         }
         storyRings = updated
+        syncDialogActiveStoryState(chatId: chatId, state: summary.ringDisplayState)
     }
 
     private static func parseStoryJSON(_ json: TDJSON, fallbackChatId: Int64) -> TelegramStoryItem? {
@@ -322,7 +323,8 @@ extension GramgramStore {
         guard sid != 0 else { return nil }
         let posterId = json["poster_chat_id"].int64Value ?? fallbackChatId
         let ts = TimeInterval(json["date"].int64Value ?? Int64(Date().timeIntervalSince1970))
-        let caption = json["caption"]["text"].stringValue ?? ""
+        let parsedFormattedCaption = TDLibMapper.parseFormattedText(json["caption"])
+        let caption = parsedFormattedCaption.text
         let viewCount = json["interaction_info"]["view_count"].intValue ?? 0
         let chosenReaction = json["chosen_reaction_type"].typeName != nil
 
