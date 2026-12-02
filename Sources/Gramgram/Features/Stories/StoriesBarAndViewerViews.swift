@@ -301,10 +301,19 @@ public struct LiquidGlassStoryViewerOverlay: View {
             let cardHeight = min(656, max(396, geo.size.height - 36))
             let cardWidth = round(cardHeight * 0.576)
 
-            if let ring = activeRing, let story = currentStory {
-                storyStageCard(ring: ring, story: story)
-                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+            ZStack {
+                Color.black.opacity(0.84)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        dismissViewer()
+                    }
+
+                if let ring = activeRing, let story = currentStory {
+                    storyStageCard(ring: ring, story: story, cardWidth: cardWidth, cardHeight: cardHeight)
+                        .transition(.scale(scale: 0.92).combined(with: .opacity))
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .onAppear {
             syncInitialUnreadIndex()
