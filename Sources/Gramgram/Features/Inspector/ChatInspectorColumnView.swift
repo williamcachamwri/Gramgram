@@ -188,13 +188,14 @@ public struct ChatInspectorColumnView: View {
                     } else if let fileId = dialog.avatarFileId {
                         store.downloadFile(fileId: fileId, priority: 28)
                     }
+                    let useVideo = resolvedAnimAvatarURL != nil
                     MediaLightboxController.shared.present(
                         items: [
                             MediaLightboxItem(
                                 id: "peer-avatar-\(dialog.id)",
-                                fileID: dialog.avatarFileId,
-                                kind: .photo,
-                                localFileURL: resolvedAvatarURL,
+                                fileID: useVideo ? dialog.animatedAvatarFileId : dialog.avatarFileId,
+                                kind: useVideo ? .video : .photo,
+                                localFileURL: resolvedAnimAvatarURL ?? resolvedAvatarURL,
                                 minithumbnailData: dialog.avatarMinithumbnail?.jpegData,
                                 pixelWidth: 640,
                                 pixelHeight: 640,
