@@ -2137,7 +2137,11 @@ public struct MessageBubbleRowView: View, Equatable {
                         .padding(.vertical, 4)
                         .background(Capsule().fill(Color.black.opacity(0.45)))
 
-                    Text(resolvedURL != nil ? "Click to view" : "Downloading…")
+                    Text(
+                        msg.isOutgoing
+                            ? (resolvedURL != nil ? "Timer starts when viewed · Click to preview" : "Self-destructing media sent")
+                            : (resolvedURL != nil ? "Click to view" : "Self-destructing media")
+                    )
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.76))
                 }
