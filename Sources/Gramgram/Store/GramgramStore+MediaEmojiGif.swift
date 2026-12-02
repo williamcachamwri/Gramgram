@@ -561,7 +561,58 @@ extension GramgramStore {
             }
             downloadFile(fileId: item.fileId, priority: 20)
         }
-        return summaries
+        return parsed
+    }
+
+    /// Loads favorite stickers (`getFavoriteStickers`) and pre-warms animated `.tgs` / `.webm` / `.webp` files.
+    @discardableResult
+    public func getFavoriteStickersList() async -> [StickerItem] {
+        guard authState.isReady,
+              let favResp = try? await engine.send(["@type": "getFavoriteStickers"])
+        else {
+            return favoriteStickers
+        }
+        harvestFilesRecursively(from: favResp)
+        let parsed = (favResp["stickers"].arrayValue ?? []).compactMap { TDLibMapper.parseSticker($0) }
+        favoriteStickers = parsed
+        for item in parsed.prefix(20) {
+            if let tid = item.thumbnailFileId, tid != 0 {
+                downloadFile(fileId: tid, priority: 22)
+            }
+            downloadFile(fileId: item.fileId, priority: 20)
+        }
+        return parsed
+    }
+
+    public func isFavoriteSticker(_ sticker: StickerItem) -> Bool {
+        favoriteStickers.contains { $0.fileId == sticker.fileId }
+    }
+
+    /// Adds or removes `sticker` from Telegram Favorite Stickers (`addFavoriteSticker` / `removeFavoriteSticker`).
+    public func toggleFavoriteSticker(_ sticker: StickerItem) async {
+        guard sticker.fileId > 0 else { return }
+        let inputSpec: TDJSON = if let remoteId = fileStates[sticker.fileId]?.remoteId, !remoteId.isEmpty {
+            ["@type": "inputFileRemote", "id": .string(remoteId)]
+        } else {
+            ["@type": "inputFileId", "id": .int(Int64(sticker.fileId))]
+        }
+        let currentlyFav = isFavoriteSticker(sticker)
+        if currentlyFav {
+            favoriteStickers.removeAll { $0.fileId == sticker.fileId }
+            _ = try? await engine.send([
+                "@type": "removeFavoriteSticker",
+                "sticker": inputSpec
+            ])
+            showTransientStatus("Removed from favorite stickers")
+        } else {
+            favoriteStickers.insert(sticker, at: 0)
+            _ = try? await engine.send([
+                "@type": "addFavoriteSticker",
+                "sticker": inputSpec
+            ])
+            showTransientStatus("Added to favorite stickers")
+        }
+    }
     }
 
     /// Loads trending sticker sets (`getTrendingStickerSets`).
