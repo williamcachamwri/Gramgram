@@ -876,6 +876,21 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
     private var rawHasScheduledMessages: Bool?
     public var activeGroupCallId: Int32?
     public var secretChatId: Int32?
+    private var rawActiveStoryRingState: Int?
+    private var rawHasAnimatedAvatar: Bool?
+    public var animatedAvatarFileId: Int32?
+
+    /// Story ring state displayed around the conversation's avatar in `DialogRowView` (`1:1 tdesktop`).
+    public var activeStoryState: ActiveStoryRingState {
+        get { rawActiveStoryRingState.flatMap(ActiveStoryRingState.init(rawValue:)) ?? .none }
+        set { rawActiveStoryRingState = (newValue == .none) ? nil : newValue.rawValue }
+    }
+
+    /// Whether this peer's profile photo has an animated MP4 video loop (`chatPhotoInfo.has_animation`).
+    public var hasAnimatedAvatar: Bool {
+        get { rawHasAnimatedAvatar ?? ((animatedAvatarFileId ?? 0) != 0) }
+        set { rawHasAnimatedAvatar = newValue ? true : nil }
+    }
 
     /// Whether TDLib reports pending scheduled messages in this conversation (`chat.has_scheduled_messages`).
     public var hasScheduledMessages: Bool {
