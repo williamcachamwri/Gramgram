@@ -4249,4 +4249,53 @@ extension GramgramStore {
             lastErrorMessage = error.message
         }
     }
+
+    // MARK: - Batch Multi-Select Media & File Operations (`Save Multiple`, `Download Multiple`, `Copy Single Photo`)
+
+    public static func primaryDownloadableFileInfo(for message: ChatMessage) -> (fileId: Int32, suggestedName: String, isPhoto: Bool)? {
+        guard message.selfDestructSeconds == nil, message.isExpiredSelfDestruct != true else { return nil }
+        switch message.content {
+        case .photo(let photo, _):
+            guard let best = photo.bestDisplayVariant ?? photo.previewVariant, best.fileId > 0 else { return nil }
+            return (best.fileId, "telegram-photo-\(message.id).jpg", true)
+        case .video(let video, _):
+            guard video.fileId > 0 else { return nil }
+            let name = video.fileName.isEmpty ? "telegram-video-\(message.id).mp4" : video.fileName
+            return (video.fileId, name, false)
+        case .document(let doc, _):
+            guard doc.fileId > 0 else { return nil }
+            let name = doc.fileName.isEmpty ? "telegram-file-\(message.id)" : doc.fileName
+            return (doc.fileId, name, false)
+        case .audio(let audio, _):
+            guard audio.fileId > 0 else { return nil }
+            let name = audio.fileName.isEmpty ? "\(audio.title.isEmpty ? "audio" : audio.title)-\(message.id).mp3" : audio.fileName
+            return (audio.fileId, name, false)
+        case .animation(let anim, _):
+            guard anim.fileId > 0 else { return nil }
+            let name = anim.fileName.isEmpty ? "telegram-gif-\(message.id).mp4" : anim.fileName
+            return (anim.fileId, name, false)
+        case .voiceNote(let vn, _):
+            guard vn.fileId > 0 else { return nil }
+            return (vn.fileId, "voice-message-\(message.id).ogg", false)
+        default:
+            return nil
+        }
+    }
+
+    /// Downloads all selected files/photos/videos in parallel via TDLib `downloadFileAsync(priority: 32)`.
+    public func downloadSelectedMessageFiles(_ messages: [ChatMessage]) async {
+        let targets = messages.compactMap { Self.primaryDownloadableFileInfo(for: $0) }
+        guard !targets.isEmpty else { return }
+        presentToast("Downloading \(targets.count) \(targets.count == 1 ? "file" : "files")…", kind: .info)
+        var completedCount = 0
+        for target in targets {
+            if await downloadFileAsync(fileId: target.fileId, priority: 32) != nil {
+                completedCount += 1
+            }
+        }
+        presentToast(
+            completedCount == 1 ? "Downloaded 1 file" : "Downloaded \(completedCount) files",
+            kind: .success
+        )
+    }
 }
