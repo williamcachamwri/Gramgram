@@ -930,7 +930,12 @@ extension GramgramStore {
         )
     }
 
-    /// Joins the active public channel or supergroup (`joinChat`) and refreshes posting/membership state.
+    public func requiresJoinApproval(for chatId: Int64) -> Bool {
+        guard let sgId = dialogsById[chatId]?.supergroupId else { return false }
+        return supergroupsById[sgId]?["join_by_request"].boolValue ?? false
+    }
+
+    /// Joins the active public channel or supergroup (`joinChat`) and refreshes posting/membership state (supporting `join_by_request`).
     public func joinActiveChat(chatId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId else { return }
         do {
