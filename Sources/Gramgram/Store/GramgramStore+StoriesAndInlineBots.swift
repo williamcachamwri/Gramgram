@@ -285,9 +285,13 @@ extension GramgramStore {
         }
 
         guard !loadedStories.isEmpty else {
-            storyRings.removeAll { $0.peerChatId == chatId }
+            storyRings.removeAll { $0.peerChatId == chatId || (isMe && $0.isMyStories) }
+            syncDialogActiveStoryState(chatId: chatId, state: .none)
             return
         }
+
+        let maxStoryId = loadedStories.map(\.id).max() ?? 0
+        let effectiveMaxRead: Int32 = isMe ? max(rawMaxReadId, maxStoryId) : rawMaxReadId
 
         let summary = StoryPeerRingSummary(
             peerChatId: chatId,
