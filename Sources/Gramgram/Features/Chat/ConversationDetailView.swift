@@ -520,6 +520,21 @@ public struct ConversationDetailView: View {
         }
     }
 
+    private func isSelectedPhotoOrMediaTimelineItem(_ item: ConversationDisplayItem) -> Bool {
+        guard store.isSelectingMessages, !store.selectedMessageIds.isEmpty else { return false }
+        guard case .messageCluster(let msgs, _, _, _, _) = item else { return false }
+        let isSelected = msgs.contains { store.selectedMessageIds.contains($0.id) }
+        guard isSelected else { return false }
+        return msgs.contains { msg in
+            switch msg.content {
+            case .photo, .video, .animation:
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
     private func renderTimelineItem(
         _ item: ConversationDisplayItem,
         dialog: DialogSummary,
