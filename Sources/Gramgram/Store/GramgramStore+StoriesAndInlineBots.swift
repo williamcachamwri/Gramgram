@@ -621,17 +621,14 @@ extension GramgramStore {
             }
             syncDialogActiveStoryState(chatId: posterChatId, state: updated[idx].ringDisplayState)
         } else {
-            updated.insert(
-                StoryPeerRingSummary(
-                    peerChatId: posterChatId,
-                    title: ringTitle,
-                    avatarFileId: ringAvatar,
-                    colorSlot: ringColor,
-                    maxReadStoryId: isMe ? story.id : 0,
-                    isMyStories: isMe,
-                    stories: [story]
-                ),
-                at: 0
+            let created = StoryPeerRingSummary(
+                peerChatId: posterChatId,
+                title: ringTitle,
+                avatarFileId: ringAvatar,
+                colorSlot: ringColor,
+                maxReadStoryId: isMe ? story.id : 0,
+                isMyStories: isMe,
+                stories: [story]
             )
         }
         storyRings = updated
