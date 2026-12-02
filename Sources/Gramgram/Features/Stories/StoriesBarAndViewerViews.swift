@@ -443,15 +443,32 @@ public struct LiquidGlassStoryViewerOverlay: View {
                     Spacer()
 
                     if !story.caption.isEmpty {
-                        Text(story.caption)
-                            .font(.system(size: 13.5))
-                            .foregroundStyle(.white)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color.black.opacity(0.45))
+                        ScrollView(.vertical, showsIndicators: false) {
+                            FormattedTextView(
+                                content: story.formattedCaption.text.isEmpty
+                                    ? FormattedTextContent(text: story.caption)
+                                    : story.formattedCaption,
+                                isOutgoingBubble: true,
+                                baseFont: .system(size: 13.5, weight: .regular),
+                                baseFontSize: 13.5,
+                                lineSpacing: 2,
+                                cacheKey: "story-cap-\(story.posterChatId)-\(story.id)",
+                                enablesTextSelection: true,
+                                onEntityAction: { action in
+                                    switch action {
+                                    case .url(let url):
+                                        Task { await store.openTelegramOrExternalURL(url) }
+                                    case .mention(let handle):
+                                        let clean = handle.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                                        dismissViewer()
+                                        Task { await store.openTelegramUsernameInApp(clean) }
+                                    case .mentionUser(let uid, _):
+                                        dismissViewer()
+                                        Task { _ = await store.openPrivateChat(userId: uid) }
+                                    default:
+                                        break
+                                    }
+                                }
                             )
                             .padding(.horizontal, 14)
                             .padding(.bottom, 8)
