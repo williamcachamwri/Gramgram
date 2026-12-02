@@ -146,22 +146,22 @@ public struct SidebarStoryRingsStripView: View {
                         store.activeStoryViewerPeerId = ring.peerChatId
                     }
                 } label: {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(
-                                ring.hasUnreadStories
-                                    ? AnyShapeStyle(
-                                        LinearGradient(
-                                            colors: [
-                                                GramgramPalette.iMessageBlue,
-                                                Color(red: 0.22, green: 0.78, blue: 0.98)
-                                            ],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    : AnyShapeStyle(GramgramPalette.separator.opacity(0.65)),
-                                lineWidth: 2.2
+                    ZStack(alignment: .bottom) {
+                        ZStack {
+                            Circle()
+                                .strokeBorder(
+                                    storyRingStrokeStyle(for: ring),
+                                    lineWidth: 2.3
+                                )
+                                .frame(width: 48, height: 48)
+
+                            PeerAvatarView(
+                                peerID: ring.peerChatId,
+                                title: ring.title,
+                                avatarURL: slot?.localURL ?? store.fileURL(for: ring.avatarFileId),
+                                size: 40,
+                                overridePalette: TelegramPeerColor(slot: ring.colorSlot),
+                                isDecorative: true
                             )
                             .frame(width: 48, height: 48)
 
