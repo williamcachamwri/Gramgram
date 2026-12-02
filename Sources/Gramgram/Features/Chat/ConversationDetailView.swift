@@ -55,6 +55,7 @@ public struct ConversationDetailView: View {
     @State private var searchDebounceTask: Task<Void, Never>?
     @State private var isJumpCalendarPresented = false
     @State private var jumpCalendarDate = Date()
+    @State private var isPinnedMessagesListPresented = false
     @FocusState private var isSearchFieldFocused: Bool
     @Namespace private var detailGlassNamespace
 
@@ -368,9 +369,19 @@ public struct ConversationDetailView: View {
             if timelineItems.isEmpty {
                 emptyConversationHistoryNotice(for: dialog)
             } else {
-                ForEach(timelineItems) { item in
-                    renderTimelineItem(item, dialog: dialog, isMultiAuthor: isMultiAuthor)
-                        .id(item.id)
+                ForEach(Array(timelineItems.enumerated()), id: \.element.id) { idx, item in
+                    let currPhotoSelected = isSelectedPhotoOrMediaTimelineItem(item)
+                    let connectsTop = currPhotoSelected && idx > 0 && isSelectedPhotoOrMediaTimelineItem(timelineItems[idx - 1])
+                    let connectsBottom = currPhotoSelected && (idx + 1 < timelineItems.count) && isSelectedPhotoOrMediaTimelineItem(timelineItems[idx + 1])
+
+                    renderTimelineItem(
+                        item,
+                        dialog: dialog,
+                        isMultiAuthor: isMultiAuthor,
+                        connectsSelectionTop: connectsTop,
+                        connectsSelectionBottom: connectsBottom
+                    )
+                    .id(item.id)
                 }
             }
 
