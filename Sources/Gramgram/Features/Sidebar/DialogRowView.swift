@@ -490,6 +490,15 @@ public struct DialogRowView: View, Equatable {
             action: onTogglePin
         )
 
+        if isPinned {
+            if let onMovePinUp {
+                Button("Move Pin Up", systemImage: "arrow.up", action: onMovePinUp)
+            }
+            if let onMovePinDown {
+                Button("Move Pin Down", systemImage: "arrow.down", action: onMovePinDown)
+            }
+        }
+
         if dialog.kind != .savedMessages {
             Button(
                 dialog.isArchived ? "Unarchive Conversation" : "Archive Conversation",
