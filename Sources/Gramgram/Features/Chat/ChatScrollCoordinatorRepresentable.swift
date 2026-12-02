@@ -18,6 +18,7 @@ import SwiftUI
 /// 4. **Zero Popover / Focus Drift**:
 ///    Maintains `lockedDistFromBottom` when idle so opening `+` or `🙂` popovers never shifts scroll position.
 struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
+    let store: GramgramStore
     let chatId: Int64
     let topicId: Int64?
     let chatScrollGeneration: Int
@@ -81,6 +82,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
     final class Coordinator: NSObject {
         private struct PrependAnchor {
             let chatId: Int64
+            let prevDistFromBottom: CGFloat
             let prevOriginY: CGFloat
             let prevDocHeight: CGFloat
             let armedAt: CFAbsoluteTime
@@ -146,9 +148,15 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
         }
 
         func attachIfNeeded(from probe: NSView) {
+            parent.store.willPrependActiveChatHistory = { [weak self] in
+                self?.capturePrePrependAnchor()
+            }
             guard let foundScrollView = findEnclosingScrollView(from: probe) else { return }
             if scrollView !== foundScrollView {
                 teardownAll()
+                parent.store.willPrependActiveChatHistory = { [weak self] in
+                    self?.capturePrePrependAnchor()
+                }
                 scrollView = foundScrollView
                 setupObservers(for: foundScrollView)
                 lockedDistFromBottom = 0
