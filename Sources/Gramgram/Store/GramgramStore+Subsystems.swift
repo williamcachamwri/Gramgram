@@ -652,8 +652,45 @@ extension GramgramStore {
         )
         activeCall = session
 
+        // Drive authentic `tdesktop` call ringtones (`call_incoming.mp3`, `call_outgoing.mp3`, `call_connect.mp3`, `call_busy.mp3`, `call_end.mp3`)
         switch phase {
-        case .discarded, .error:
+        case .pending:
+            TelegramCallSoundPlayer.shared.startLoopingRingtone(isOutgoing: isOut)
+        case .exchangingKeys:
+            if isOut {
+                TelegramCallSoundPlayer.shared.startLoopingRingtone(isOutgoing: true)
+            } else {
+                TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+                TelegramCallSoundPlayer.shared.playOneShot("call_connect")
+            }
+        case .ready:
+            TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+            if case .ready = prevPhase {} else {
+                TelegramCallSoundPlayer.shared.playOneShot("call_connect")
+            }
+        case .hangingUp:
+            TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+        case .discarded(let reason):
+            TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+            let lowered = reason.lowercased()
+            if lowered.contains("busy") || lowered.contains("declined") {
+                TelegramCallSoundPlayer.shared.playOneShot("call_busy")
+            } else {
+                TelegramCallSoundPlayer.shared.playOneShot("call_end")
+            }
+            callAutoDismissTask?.cancel()
+            callAutoDismissTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard Task.isCancelled == false, let self else { return }
+                if self.activeCall?.id == callId {
+                    self.dismissedCallIds.insert(callId)
+                    self.activeCall = nil
+                }
+                await self.loadCallHistory()
+            }
+        case .error:
+            TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+            TelegramCallSoundPlayer.shared.playOneShot("call_end")
             callAutoDismissTask?.cancel()
             callAutoDismissTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(1500))
