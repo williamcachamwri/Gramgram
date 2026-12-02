@@ -644,15 +644,6 @@ public struct MessageBubbleRowView: View, Equatable {
                 .opacity(abs(dragOffsetX) > 8 ? min(1.0, abs(dragOffsetX) / 32.0) : 0)
                 .allowsHitTesting(false)
         }
-        .overlay(alignment: isOutgoing ? .topLeading : .topTrailing) {
-            if usesCornerTapbackOverlay {
-                cornerTapbackOverlay(for: inter)
-                    .offset(
-                        x: isFramelessPayload ? (isOutgoing ? 6 : -6) : (isOutgoing ? -4 : 4),
-                        y: isFramelessPayload ? 6 : 0
-                    )
-            }
-        }
         .onTapGesture(count: 2) {
             if !isSelectionMode && store.effectivePermissions(for: message.chatId).canSendBasicMessages {
                 onReply(inter)
