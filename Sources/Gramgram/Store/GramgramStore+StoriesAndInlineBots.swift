@@ -55,10 +55,13 @@ public struct TelegramStoryItem: Identifiable, Equatable, Sendable {
     public let photoFileId: Int32?
     public let videoFileId: Int32?
     public let thumbnailFileId: Int32?
+    public let videoDurationSeconds: Double
     public let viewCount: Int
     public var isLikedByMe: Bool
+    public var chosenReactionEmoji: String?
     public var isForCloseFriends: Bool
     public var isLive: Bool
+    public var canBeForwarded: Bool
 
     public var isVideo: Bool {
         videoFileId != nil && videoFileId != 0
@@ -209,6 +212,7 @@ extension GramgramStore {
 
     /// Opens the full-window Liquid Glass Story Viewer for `chatId` (hydrating `getChatActiveStories` on demand when tapped from the chat list).
     public func openStoriesForChat(_ chatId: Int64) async {
+        activeStoryViewerInitialStoryId = nil
         if storyRings.contains(where: { $0.peerChatId == chatId }) {
             activeStoryViewerPeerId = chatId
             return
