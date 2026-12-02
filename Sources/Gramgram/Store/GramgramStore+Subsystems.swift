@@ -701,26 +701,30 @@ extension GramgramStore {
                 }
                 await self.loadCallHistory()
             }
-        default:
-            break
         }
     }
 
     /// Starts an outgoing 1:1 VoIP or video call (`createCall`).
     public func startCall(userId: Int64, isVideo: Bool = false) async throws {
-        _ = try await engine.send([
-            "@type": "createCall",
-            "user_id": .int(userId),
-            "protocol": [
-                "@type": "callProtocol",
-                "udp_p2p": true,
-                "udp_reflector": true,
-                "min_layer": 65,
-                "max_layer": 92,
-                "library_versions": .array(["4.0.0"])
-            ],
-            "is_video": .bool(isVideo)
-        ])
+        TelegramCallSoundPlayer.shared.startLoopingRingtone(isOutgoing: true)
+        do {
+            _ = try await engine.send([
+                "@type": "createCall",
+                "user_id": .int(userId),
+                "protocol": [
+                    "@type": "callProtocol",
+                    "udp_p2p": true,
+                    "udp_reflector": true,
+                    "min_layer": 65,
+                    "max_layer": 92,
+                    "library_versions": .array(["4.0.0"])
+                ],
+                "is_video": .bool(isVideo)
+            ])
+        } catch {
+            TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+            throw error
+        }
     }
 
     /// Accepts an incoming call (`acceptCall`).
