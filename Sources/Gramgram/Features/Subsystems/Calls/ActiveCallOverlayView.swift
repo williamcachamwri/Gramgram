@@ -603,6 +603,33 @@ public struct ActiveCallOverlayView: View {
                 }
             }
             .frame(height: 196)
+
+            HStack {
+                Button("Cancel") {
+                    isAddParticipantsPresented = false
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+
+                Spacer()
+
+                Button("Add to Call") {
+                    let chosen = Array(selectedInviteUserIds)
+                    isAddParticipantsPresented = false
+                    Task {
+                        await store.addParticipantsToOngoingCall(call: call, additionalUserIds: chosen)
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .tint(GramgramPalette.iMessageBlue)
+                .controlSize(.small)
+                .disabled(selectedInviteUserIds.isEmpty)
+            }
+        }
+        .padding(12)
+        .frame(width: 272)
+    }
+
     private func encryptionKeyPopover(for call: ActiveCallSession) -> some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
             Label("End-to-End Encrypted Call", systemImage: "lock.shield.fill")
