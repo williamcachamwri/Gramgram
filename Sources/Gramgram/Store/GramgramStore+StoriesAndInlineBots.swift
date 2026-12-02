@@ -583,9 +583,54 @@ extension GramgramStore {
                     "story_poster_chat_id": .int(posterChatId),
                     "story_id": .int(Int64(storyId))
                 ],
-                "clear_draft": false
-            ]
-        ])
+                "input_message_content": [
+                    "@type": "inputMessageText",
+                    "text": formattedNode,
+                    "clear_draft": false
+                ]
+            ])
+            if let parsed = parseMessage(sent) {
+                upsertMessage(parsed)
+                if selectedChatId == destChatId {
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+            showTransientStatus("Replied to story")
+        } catch {
+            presentToast(error.message, kind: .error)
+        }
+    }
+
+    /// Shares / forwards a Story (`inputMessageStory`) to one or more chats (including Saved Messages), with an optional text comment.
+    public func shareStoryToChats(
+        posterChatId: Int64,
+        storyId: Int32,
+        destinationChatIds: [Int64],
+        comment: String = ""
+    ) async {
+        guard posterChatId != 0, storyId != 0, !destinationChatIds.isEmpty else { return }
+        let cleanComment = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        var sentCount = 0
+
+        for destChatId in destinationChatIds {
+            if let sentStory = try? await engine.send([
+                "@type": "sendMessage",
+                "chat_id": .int(destChatId),
+                "input_message_content": [
+                    "@type": "inputMessageStory",
+                    "story_poster_chat_id": .int(posterChatId),
+                    "story_id": .int(Int64(storyId))
+                ]
+            ]) {
+                sentCount += 1
+                if let parsed = parseMessage(sentStory) {
+                    upsertMessage(parsed)
+                }
+                if !cleanComment.isEmpty {
+                    await sendText(cleanComment, chatId: destChatId)
+                }
+            }
+        }
     }
 
     public static func describeCanPostStoryResult(_ result: TDJSON) -> String? {
