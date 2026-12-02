@@ -1558,6 +1558,14 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
+    @ViewBuilder
+    private func unwrappedMediaCoreArtwork(for message: ChatMessage, inter: ChatMessage) -> some View {
+        let isStickerOrEmoji: Bool = switch message.content {
+        case .sticker, .animatedEmoji: true
+        default: false
+        }
+
+        Group {
             switch message.content {
             case .sticker(let sticker):
                 StickerBubbleView(
