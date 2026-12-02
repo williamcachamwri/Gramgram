@@ -289,15 +289,15 @@ public struct MessageBubbleRowView: View, Equatable {
         return !primaryMessage.isChannelPost && !usesCornerTapbackOverlay
     }
 
-    /// Indicates whether a `tdesktop`-style circular Quick Forward button should appear beside the bubble on hover.
+    /// Indicates whether a `tdesktop`-style circular Quick Forward / Share button should appear beside the bubble on hover.
     private var showsQuickForwardCircleOnHover: Bool {
         guard primaryMessage.canBeForwarded else { return false }
         if isMultiItemAlbum { return true }
         switch primaryMessage.content {
-        case .photo, .animation, .video, .document, .audio, .voiceNote, .videoNote, .location, .venue:
+        case .photo, .animation, .video, .sticker, .document, .audio, .voiceNote, .videoNote, .location, .venue, .story:
             return true
         default:
-            return false
+            return primaryMessage.isChannelPost
         }
     }
 
@@ -365,7 +365,8 @@ public struct MessageBubbleRowView: View, Equatable {
         let showGroupAvatarColumn = !isOutgoing && isGroupOrChannel && !message.isChannelPost
         let maxBubbleWidth: CGFloat = message.isChannelPost ? 412 : 392
         let topClusterGap: CGFloat = (showsDateHeader != nil) ? 2 : (isFirstInGroup ? 8 : 2)
-        let tapbackTopReserve: CGFloat = (usesCornerTapbackOverlay && !isFramelessPayload) ? 8 : 0
+        let tapbackTopReserve: CGFloat = usesCornerTapbackOverlay ? 12 : 0
+        let hasQuickShareSlot = !isSelectionMode && showsQuickForwardCircleOnHover
 
         return HStack(alignment: .center, spacing: 10) {
             if isSelectionMode {
@@ -387,7 +388,7 @@ public struct MessageBubbleRowView: View, Equatable {
 
                 HStack(alignment: .bottom, spacing: 6) {
                     if isOutgoing {
-                        Spacer(minLength: 48)
+                        Spacer(minLength: hasQuickShareSlot ? 10 : 48)
                     } else if showGroupAvatarColumn {
                         if isLastInGroup {
                             SenderAvatarLeafView(
