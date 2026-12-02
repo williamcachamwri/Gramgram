@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// Dedicated native AppKit controller presenting the custom Gaussian-blur + Liquid Glass
-/// `About Gramgram` window from `Gramgram > About Gramgram` on the macOS menu bar.
+/// `About Gramgram` window from `Gramgram > About Gramgram` on the macOS menu bar,
+/// AND rendering the guaranteed Retina Apple-Red unread badge onto `NSDockTile`!
 @MainActor
 public final class AboutGramgramWindowController: NSObject {
     public static let shared = AboutGramgramWindowController()
@@ -11,6 +12,24 @@ public final class AboutGramgramWindowController: NSObject {
 
     private override init() {
         super.init()
+    }
+
+    /// Focuses the single existing `Gramgram` workspace window (deminiaturizing if needed)
+    /// without EVER spawning a duplicate window!
+    public static func focusExistingMainWorkspaceWindow(openWindowFallback: (() -> Void)? = nil) {
+        NSApp.activate(ignoringOtherApps: true)
+        if let mainWin = NSApp.windows.first(where: { win in
+            win.className.contains("AppKitWindow")
+                && win.title != "About Gramgram"
+                && win.frame.width >= 560
+        }) {
+            if mainWin.isMiniaturized {
+                mainWin.deminiaturize(nil)
+            }
+            mainWin.makeKeyAndOrderFront(nil)
+            return
+        }
+        openWindowFallback?()
     }
 
     public func showWindow() {
@@ -22,6 +41,8 @@ public final class AboutGramgramWindowController: NSObject {
         }
 
         let contentRect = NSRect(x: 0, y: 0, width: 528, height: 272)
+        // Borderless + custom traffic lights OR titled fullSizeContentView with masked 16pt continuous layer corners
+        // so ALL FOUR CORNERS (top-left, top-right, bottom-left, bottom-right) are 100% smoothly rounded!
         let panel = NSWindow(
             contentRect: contentRect,
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
@@ -38,13 +59,183 @@ public final class AboutGramgramWindowController: NSObject {
         panel.isReleasedWhenClosed = false
         panel.standardWindowButton(.zoomButton)?.isEnabled = false
 
+        let container = RoundedAboutContainerView(frame: contentRect)
         let hosting = NSHostingView(rootView: AboutGramgramView())
-        hosting.frame = contentRect
+        hosting.frame = container.bounds
         hosting.autoresizingMask = [.width, .height]
-        panel.contentView = hosting
+        container.addSubview(hosting)
+
+        panel.contentView = container
+        // Ensure `NSThemeFrame` clips bottom corners too
+        panel.contentView?.superview?.wantsLayer = true
+        panel.contentView?.superview?.layer?.cornerRadius = 16
+        panel.contentView?.superview?.layer?.cornerCurve = .continuous
+        panel.contentView?.superview?.layer?.masksToBounds = true
+
         panel.center()
         panel.makeKeyAndOrderFront(nil)
+        panel.invalidateShadow()
         self.window = panel
+    }
+}
+
+/// Clips all 4 corners (including bottom-left and bottom-right) of the `NSVisualEffectView` + SwiftUI host
+/// to a continuous `16pt` Apple window squircle with a crisp `0.8pt` specular rim.
+private final class RoundedAboutContainerView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 16
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.borderWidth = 0.75
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+}
+
+// MARK: - Guaranteed Native Apple-HIG Retina Red Dock Tile Badge (`NSDockTile.contentView`)
+
+/// Renders the live Dock icon + bright Apple System Red (`#FF3B30`) unread count capsule directly onto `NSDockTile.contentView`.
+/// Bypasses macOS `usernoted` suppression of `badgeLabel` on ad-hoc signed SwiftPM bundles so the red unread badge
+/// is 100% guaranteed to appear in the Dock at launch and on every live TDLib message update!
+@MainActor
+public enum MacDockBadgeRenderer {
+    private static var cachedLightIcon: NSImage?
+    private static var cachedDarkIcon: NSImage?
+    private static var lastRenderedLabel: String? = "__uninitialized__"
+
+    private static func loadBaseDockIcon() -> NSImage? {
+        if cachedLightIcon == nil {
+            if let url = Bundle.main.url(forResource: "gramgram-icon", withExtension: "png"),
+               let img = NSImage(contentsOf: url)
+            {
+                cachedLightIcon = img
+            } else if let icnsURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+                      let img = NSImage(contentsOf: icnsURL)
+            {
+                cachedLightIcon = img
+            }
+        }
+        return cachedLightIcon ?? NSApp?.applicationIconImage
+    }
+
+    public static func applyUnreadCount(_ count: Int) {
+        guard let app = NSApp else { return }
+        let label: String? = if count <= 0 {
+            nil
+        } else if count < 10_000 {
+            String(count)
+        } else {
+            GramgramStore.formatCompactCount(count)
+        }
+
+        // Also set standard `badgeLabel` for systems with Apple Developer notification entitlements
+        app.dockTile.badgeLabel = label
+
+        guard let label, !label.isEmpty else {
+            if lastRenderedLabel != nil {
+                lastRenderedLabel = nil
+                app.dockTile.contentView = nil
+                app.dockTile.display()
+            }
+            return
+        }
+
+        if lastRenderedLabel == label && app.dockTile.contentView != nil {
+            return
+        }
+        lastRenderedLabel = label
+
+        guard let baseIcon = loadBaseDockIcon() else {
+            app.dockTile.display()
+            return
+        }
+
+        let tileSize = app.dockTile.size.width > 16 ? app.dockTile.size : NSSize(width: 128, height: 128)
+        let tileView = DockBadgedIconView(frame: NSRect(origin: .zero, size: tileSize), icon: baseIcon, badgeText: label)
+        app.dockTile.contentView = tileView
+        app.dockTile.display()
+    }
+}
+
+private final class DockBadgedIconView: NSView {
+    private let icon: NSImage
+    private let badgeText: String
+
+    init(frame frameRect: NSRect, icon: NSImage, badgeText: String) {
+        self.icon = icon
+        self.badgeText = badgeText
+        super.init(frame: frameRect)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let b = bounds
+        guard b.width > 8, b.height > 8 else { return }
+
+        // 1. Draw standard macOS Dock icon footprint (`~82.5%` centered inside the `128×128` Dock tile, exact Apple HIG!)
+        let iconMargin = b.width * 0.088
+        let iconRect = b.insetBy(dx: iconMargin, dy: iconMargin)
+        NSGraphicsContext.current?.imageInterpolation = .high
+        icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
+
+        // 2. Draw authentic Apple HIG System Red (`#FF3B30` -> `#E02019`) capsule badge at top-right of the Dock tile!
+        let badgeHeight = round(b.height * 0.265)
+        let fontSize = round(badgeHeight * 0.62)
+        let font = NSFont.systemFont(ofSize: fontSize, weight: .bold)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.white
+        ]
+        let nsStr = badgeText as NSString
+        let textSize = nsStr.size(withAttributes: attrs)
+        let horizontalPad = round(badgeHeight * 0.36)
+        let badgeWidth = max(badgeHeight, ceil(textSize.width) + horizontalPad * 2)
+
+        let badgeX = min(b.maxX - badgeWidth - b.width * 0.02, iconRect.maxX - badgeWidth * 0.62 + badgeWidth * 0.36)
+        let badgeY = min(b.maxY - badgeHeight - b.height * 0.02, iconRect.maxY - badgeHeight * 0.64)
+        let badgeRect = NSRect(x: badgeX, y: badgeY, width: badgeWidth, height: badgeHeight)
+        let radius = badgeHeight * 0.5
+
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.36)
+        shadow.shadowBlurRadius = b.width * 0.035
+        shadow.shadowOffset = NSSize(width: 0, height: -b.height * 0.016)
+        shadow.set()
+
+        let pillPath = NSBezierPath(roundedRect: badgeRect, xRadius: radius, yRadius: radius)
+        let redTop = NSColor(srgbRed: 1.0, green: 0.27, blue: 0.22, alpha: 1.0)
+        let redBottom = NSColor(srgbRed: 0.91, green: 0.13, blue: 0.10, alpha: 1.0)
+        if let grad = NSGradient(starting: redTop, ending: redBottom) {
+            grad.draw(in: pillPath, angle: -90)
+        } else {
+            redTop.setFill()
+            pillPath.fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        // Crisp subtle top inner highlight on the red capsule
+        let rimPath = NSBezierPath(roundedRect: badgeRect.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
+        NSColor.white.withAlphaComponent(0.22).setStroke()
+        rimPath.lineWidth = 0.8
+        rimPath.stroke()
+
+        let textOrigin = NSPoint(
+            x: badgeRect.midX - textSize.width * 0.5,
+            y: badgeRect.midY - textSize.height * 0.5 + 0.5
+        )
+        nsStr.draw(at: textOrigin, withAttributes: attrs)
     }
 }
 
@@ -59,6 +250,10 @@ private struct BehindWindowGaussianBlurView: NSViewRepresentable {
         view.material = material
         view.state = .active
         view.isEmphasized = true
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 16
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
         return view
     }
 
@@ -68,7 +263,7 @@ private struct BehindWindowGaussianBlurView: NSViewRepresentable {
     }
 }
 
-/// Translucent Gaussian-blur + macOS 26 Tahoe Liquid Glass `About Gramgram` panel.
+/// Translucent Gaussian-blur + macOS 26 Tahoe Liquid Glass `About Gramgram` panel with all 4 corners smoothly rounded.
 public struct AboutGramgramView: View {
     @State private var isAcknowledgmentsPresented = false
     @State private var didCopyBuildInfo = false
@@ -99,17 +294,15 @@ public struct AboutGramgramView: View {
 
     public var body: some View {
         ZStack {
-            // 1. Deep real-time behind-window Gaussian blur (`NSVisualEffectView`)
             if reduceTransparency {
-                Rectangle()
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(GramgramPalette.windowBackground)
             } else {
                 BehindWindowGaussianBlurView(
                     material: colorScheme == .dark ? .hudWindow : .popover
                 )
 
-                // Subtle dark/light optical veil + ambient sapphire bloom matching our new Liquid Glass icon
-                Rectangle()
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(
                         colorScheme == .dark
                             ? Color(red: 0.06, green: 0.07, blue: 0.10).opacity(0.42)
@@ -129,9 +322,7 @@ public struct AboutGramgramView: View {
                 .allowsHitTesting(false)
             }
 
-            // 2. Main 2-column horizontal composition (`1:1` Moc proportions + Liquid Glass)
             HStack(alignment: .center, spacing: 26) {
-                // Left Hero Liquid Glass App Icon (`156 × 156pt`)
                 Group {
                     if let img = heroIconImage {
                         Image(nsImage: img)
@@ -152,7 +343,6 @@ public struct AboutGramgramView: View {
                     y: 10
                 )
 
-                // Right Column: Title, Version, Description & Action Pills
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Gramgram")
                         .font(.system(size: 33, weight: .bold))
@@ -190,7 +380,6 @@ public struct AboutGramgramView: View {
 
                     Spacer(minLength: 16)
 
-                    // Bottom Liquid Glass Buttons (`Acknowledgments` + `TDLib Core`)
                     GlassEffectContainer(spacing: 10) {
                         HStack(spacing: 10) {
                             Button {
@@ -245,6 +434,7 @@ public struct AboutGramgramView: View {
             .padding(.bottom, 22)
         }
         .frame(width: 528, height: 272)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .ignoresSafeArea()
     }
 
