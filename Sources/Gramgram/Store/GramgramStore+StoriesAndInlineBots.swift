@@ -228,6 +228,51 @@ extension GramgramStore {
         }
     }
 
+    /// Fetches and caches a single story (`getStory`) for Story Reply bubbles and Shared Story cards.
+    @discardableResult
+    public func fetchAndCacheSingleStory(posterChatId: Int64, storyId: Int32) async -> TelegramStoryItem? {
+        let key = "\(posterChatId):\(storyId)"
+        if let existing = cachedStoriesByCompositeKey[key] {
+            return existing
+        }
+        guard posterChatId != 0, storyId != 0,
+              let storyJson = try? await engine.send([
+                  "@type": "getStory",
+                  "story_poster_chat_id": .int(posterChatId),
+                  "story_id": .int(Int64(storyId)),
+                  "only_local": false
+              ]), storyJson.typeName == "story"
+        else {
+            return nil
+        }
+        harvestFilesRecursively(from: storyJson)
+        guard let parsed = Self.parseStoryJSON(storyJson, fallbackChatId: posterChatId) else {
+            return nil
+        }
+        cachedStoriesByCompositeKey[key] = parsed
+        if let tid = parsed.thumbnailFileId ?? parsed.photoFileId, tid != 0 {
+            downloadFile(fileId: tid, priority: 22)
+        }
+        return parsed
+    }
+
+    /// Opens `LiquidGlassStoryViewerOverlay` directly to `(posterChatId, storyId)` when clicking a Story Reply bubble or Shared Story card.
+    public func openSpecificStory(posterChatId: Int64, storyId: Int32) async {
+        guard posterChatId != 0, storyId != 0 else { return }
+        if let ring = storyRings.first(where: { $0.peerChatId == posterChatId }),
+           ring.stories.contains(where: { $0.id == storyId })
+        {
+            activeStoryViewerInitialStoryId = storyId
+            activeStoryViewerPeerId = posterChatId
+            return
+        }
+
+        if let resp = try? await engine.send([
+            "@type": "getChatActiveStories",
+            "chat_id": .int(posterChatId)
+        ]), resp.typeName == "chatActiveStories" {
+            await hydrateChatActiveStories(resp)
+        }
     private func syncDialogActiveStoryState(
         chatId: Int64,
         state: ActiveStoryRingState,
