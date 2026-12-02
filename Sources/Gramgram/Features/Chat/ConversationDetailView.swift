@@ -1154,6 +1154,24 @@ public struct ConversationDetailView: View {
             .buttonStyle(.plain)
             .focusEffectDisabled()
 
+            Button {
+                isPinnedMessagesListPresented = true
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .help("Pinned Messages")
+            .sheet(isPresented: $isPinnedMessagesListPresented) {
+                PinnedMessagesListSheetView(
+                    store: store,
+                    chatId: pinned.chatId
+                )
+            }
+
             if store.effectivePermissions(for: pinned.chatId).canPinMessages {
                 Button("Unpin Message", systemImage: "xmark") {
                     pinActionTrigger &+= 1
