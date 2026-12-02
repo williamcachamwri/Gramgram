@@ -557,6 +557,8 @@ public struct PollAttachment: Hashable, Codable, Sendable {
     public var correctOptionIndex: Int?
     public var explanation: FormattedTextContent?
     public var isClosed: Bool
+    public var openPeriodSeconds: Int32
+    public var closeDateUnix: Int64
 
     public init(
         pollId: Int64,
@@ -568,7 +570,9 @@ public struct PollAttachment: Hashable, Codable, Sendable {
         isQuiz: Bool = false,
         correctOptionIndex: Int? = nil,
         explanation: FormattedTextContent? = nil,
-        isClosed: Bool = false
+        isClosed: Bool = false,
+        openPeriodSeconds: Int32 = 0,
+        closeDateUnix: Int64 = 0
     ) {
         self.pollId = pollId
         self.question = question
