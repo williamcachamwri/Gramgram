@@ -804,21 +804,27 @@ public struct MessageBubbleRowView: View, Equatable {
 
     private func selectionCheckmarkButton() -> some View {
         Button {
-            toggleClusterSelection()
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.80)) {
+                toggleClusterSelection()
+            }
         } label: {
             ZStack {
-                if isSelectedForBatch {
-                    Circle()
-                        .fill(GramgramPalette.iMessageBlue)
-                        .frame(width: 22, height: 22)
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                } else {
-                    Circle()
-                        .strokeBorder(GramgramPalette.secondaryLabel.opacity(0.55), lineWidth: 1.5)
-                        .frame(width: 22, height: 22)
-                }
+                Circle()
+                    .strokeBorder(
+                        isSelectedForBatch ? GramgramPalette.iMessageBlue : GramgramPalette.secondaryLabel.opacity(0.55),
+                        lineWidth: 1.5
+                    )
+                    .background(
+                        Circle()
+                            .fill(isSelectedForBatch ? GramgramPalette.iMessageBlue : Color.clear)
+                    )
+                    .frame(width: 22, height: 22)
+
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .scaleEffect(isSelectedForBatch ? 1.0 : 0.4)
+                    .opacity(isSelectedForBatch ? 1.0 : 0.0)
             }
             .frame(width: 24, height: 24)
             .contentShape(Rectangle())
