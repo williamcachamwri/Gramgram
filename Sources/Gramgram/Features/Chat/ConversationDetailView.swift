@@ -1471,9 +1471,9 @@ public struct ConversationDetailView: View {
                     size: 60
                 )
 
-            Text(dialog.kind == .savedMessages ? "Saved Messages" : dialog.title)
-                .font(GramgramTypography.headerTitle)
-                .foregroundStyle(GramgramPalette.primaryLabel)
+                Text(dialog.kind == .savedMessages ? "Saved Messages" : dialog.title)
+                    .font(GramgramTypography.headerTitle)
+                    .foregroundStyle(GramgramPalette.primaryLabel)
 
             Text(
                 dialog.kind == .savedMessages
