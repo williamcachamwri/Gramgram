@@ -623,6 +623,16 @@ public struct MessageBubbleRowView: View, Equatable {
                 colorScheme: colorScheme
             )
         )
+        .overlay(alignment: isOutgoing ? .topLeading : .topTrailing) {
+            if usesCornerTapbackOverlay {
+                cornerTapbackOverlay(for: inter)
+                    .offset(
+                        x: isOutgoing ? -10 : 10,
+                        y: -11
+                    )
+                    .zIndex(12)
+            }
+        }
         .padding(.top, tapbackTopReserve)
         .offset(x: dragOffsetX)
         .overlay(alignment: .trailing) {
