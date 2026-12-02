@@ -671,22 +671,51 @@ struct SidebarSearchSenderFilterPopover: View {
     }
 }
 
-// MARK: - 4. 1:1 Apple Messages Search Result Row with `#0A84FF` Highlighted Tokens
+// MARK: - 4. 1:1 Apple Messages Search Result Row with Zero-Allocation Prebuilt `#0A84FF` Snippet
+
+private struct SearchHitAvatarLeafView: View {
+    let store: GramgramStore
+    let peerId: Int64
+    let title: String
+    let avatarFileId: Int32?
+    let colorSlot: PeerColorSlot
+
+    var body: some View {
+        let resolvedURL: URL? = if let fid = avatarFileId {
+            store.fileURL(for: fid)
+        } else {
+            nil
+        }
+
+        PeerAvatarView(
+            peerID: peerId,
+            title: title,
+            avatarURL: resolvedURL,
+            size: 40,
+            overridePalette: TelegramPeerColor(slot: colorSlot),
+            isDecorative: true
+        )
+        .onAppear {
+            if let fid = avatarFileId, resolvedURL == nil {
+                store.downloadFile(fileId: fid, priority: 12)
+            }
+        }
+    }
+}
 
 struct SidebarSearchedMessageRowView: View, Equatable {
+    let store: GramgramStore
     let item: SidebarSearchedMessageItem
-    let highlightQuery: String
     let isSelected: Bool
     let showsBottomSeparator: Bool
-    let avatarURL: URL?
     let onSelect: () -> Void
 
     nonisolated static func == (lhs: SidebarSearchedMessageRowView, rhs: SidebarSearchedMessageRowView) -> Bool {
-        lhs.item == rhs.item
-            && lhs.highlightQuery == rhs.highlightQuery
+        lhs.item.id == rhs.item.id
+            && lhs.item.snippet == rhs.item.snippet
+            && lhs.item.avatarFileId == rhs.item.avatarFileId
             && lhs.isSelected == rhs.isSelected
             && lhs.showsBottomSeparator == rhs.showsBottomSeparator
-            && lhs.avatarURL == rhs.avatarURL
     }
 
     var body: some View {
@@ -696,13 +725,12 @@ struct SidebarSearchedMessageRowView: View, Equatable {
                     Color.clear
                         .frame(width: 10, height: 8)
 
-                    PeerAvatarView(
-                        peerID: item.avatarPeerId,
+                    SearchHitAvatarLeafView(
+                        store: store,
+                        peerId: item.avatarPeerId,
                         title: item.avatarTitle,
-                        avatarURL: avatarURL,
-                        size: 40,
-                        overridePalette: TelegramPeerColor(slot: item.colorSlot),
-                        isDecorative: true
+                        avatarFileId: item.avatarFileId,
+                        colorSlot: item.colorSlot
                     )
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -720,7 +748,7 @@ struct SidebarSearchedMessageRowView: View, Equatable {
                                 .monospacedDigit()
                         }
 
-                        Text(makeHighlightedSnippet())
+                        Text(isSelected ? item.prebuiltSelectedSnippet : item.prebuiltNormalSnippet)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                     }
@@ -746,53 +774,5 @@ struct SidebarSearchedMessageRowView: View, Equatable {
             .contentShape(RoundedRectangle(cornerRadius: GramgramPalette.sidebarSelectionCornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
-    }
-
-    private func makeHighlightedSnippet() -> AttributedString {
-        let baseColor: Color = isSelected ? .white.opacity(0.86) : GramgramPalette.secondaryLabel
-        let matchColor: Color = isSelected ? .white : GramgramPalette.iMessageBlue
-
-        var fullString = ""
-        if let prefix = item.senderPrefix, !prefix.isEmpty {
-            fullString = "\(prefix): \(item.snippet)"
-        } else {
-            fullString = item.snippet
-        }
-
-        var attr = AttributedString(fullString)
-        attr.font = .system(size: 12.5, weight: .regular)
-        attr.foregroundColor = baseColor
-
-        if let prefix = item.senderPrefix, !prefix.isEmpty {
-            let prefixLabel = "\(prefix):"
-            if let r = attr.range(of: prefixLabel) {
-                attr[r].font = .system(size: 12.5, weight: .medium)
-                attr[r].foregroundColor = isSelected ? .white.opacity(0.95) : GramgramPalette.primaryLabel.opacity(0.82)
-            }
-        }
-
-        let rawTokens = highlightQuery
-            .split(whereSeparator: \.isWhitespace)
-            .map(String.init)
-            .filter { !$0.isEmpty }
-
-        for token in rawTokens {
-            var searchRange = fullString.startIndex..<fullString.endIndex
-            while let found = fullString.range(
-                of: token,
-                options: [.caseInsensitive, .diacriticInsensitive],
-                range: searchRange
-            ) {
-                if let attrLower = AttributedString.Index(found.lowerBound, within: attr),
-                   let attrUpper = AttributedString.Index(found.upperBound, within: attr)
-                {
-                    attr[attrLower..<attrUpper].foregroundColor = matchColor
-                    attr[attrLower..<attrUpper].font = .system(size: 12.5, weight: .semibold)
-                }
-                searchRange = found.upperBound..<fullString.endIndex
-            }
-        }
-
-        return attr
     }
 }
