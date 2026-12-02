@@ -631,6 +631,38 @@ extension GramgramStore {
                 }
             }
         }
+
+        if sentCount > 0 {
+            showTransientStatus(sentCount == 1 ? "Story shared" : "Story shared to \(sentCount) chats")
+        } else {
+            showTransientStatus("This story cannot be forwarded due to privacy settings")
+        }
+    }
+
+    /// Resolves and copies the shareable `https://t.me/<username>/s/<story_id>` link (`getInternalLink` `internalLinkTypeStory`).
+    public func copyStoryShareLink(posterChatId: Int64, storyId: Int32) async {
+        let dialog = dialogsById[posterChatId]
+        let rawHandle = (dialog?.handle ?? usersById[posterChatId]?.username ?? "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "@ \t\n"))
+        if !rawHandle.isEmpty {
+            if let linkResp = try? await engine.send([
+                "@type": "getInternalLink",
+                "type": [
+                    "@type": "internalLinkTypeStory",
+                    "story_poster_username": .string(rawHandle),
+                    "story_id": .int(Int64(storyId))
+                ],
+                "is_http": true
+            ]), let urlStr = linkResp["url"].stringValue, !urlStr.isEmpty {
+                copyToPasteboard(urlStr)
+                showTransientStatus("Story link copied")
+                return
+            }
+            copyToPasteboard("https://t.me/\(rawHandle)/s/\(storyId)")
+            showTransientStatus("Story link copied")
+            return
+        }
+        showTransientStatus("Public link requires a @username — use Forward instead")
     }
 
     public static func describeCanPostStoryResult(_ result: TDJSON) -> String? {
