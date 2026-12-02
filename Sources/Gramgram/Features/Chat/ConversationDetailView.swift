@@ -1896,3 +1896,42 @@ public struct PinnedMessagesListSheetView: View {
         }
     }
 }
+
+// MARK: - 1:1 `tdesktop` Shimmering Bubble Skeleton Loader (GPU-Composited, Zero Layout Reflow)
+
+private struct TDesktopConversationSkeletonView: View {
+    let isGroupOrChannel: Bool
+    let isChannel: Bool
+
+    @State private var shimmerPhase: CGFloat = -1.0
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct SkeletonRowSpec: Identifiable {
+        let id: Int
+        let isOutgoing: Bool
+        let width: CGFloat
+        let height: CGFloat
+        let twoLine: Bool
+        let showsAvatar: Bool
+    }
+
+    private var rows: [SkeletonRowSpec] {
+        if isChannel {
+            return [
+                .init(id: 0, isOutgoing: false, width: 332, height: 118, twoLine: true, showsAvatar: false),
+                .init(id: 1, isOutgoing: false, width: 296, height: 74, twoLine: true, showsAvatar: false),
+                .init(id: 2, isOutgoing: false, width: 348, height: 146, twoLine: true, showsAvatar: false),
+                .init(id: 3, isOutgoing: false, width: 274, height: 66, twoLine: true, showsAvatar: false)
+            ]
+        }
+        return [
+            .init(id: 0, isOutgoing: false, width: 214, height: 48, twoLine: true, showsAvatar: false),
+            .init(id: 1, isOutgoing: false, width: 268, height: 64, twoLine: true, showsAvatar: true),
+            .init(id: 2, isOutgoing: true, width: 186, height: 40, twoLine: false, showsAvatar: false),
+            .init(id: 3, isOutgoing: true, width: 244, height: 56, twoLine: true, showsAvatar: false),
+            .init(id: 4, isOutgoing: false, width: 236, height: 52, twoLine: true, showsAvatar: true),
+            .init(id: 5, isOutgoing: true, width: 164, height: 38, twoLine: false, showsAvatar: false),
+            .init(id: 6, isOutgoing: false, width: 284, height: 68, twoLine: true, showsAvatar: true)
+        ]
+    }
