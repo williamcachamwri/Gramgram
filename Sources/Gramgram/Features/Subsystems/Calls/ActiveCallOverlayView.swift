@@ -313,8 +313,8 @@ public struct ActiveCallOverlayView: View {
                 selectedInviteUserIds.removeAll()
                 isAddParticipantsPresented.toggle()
             }
-            .popover(isPresented: $isEncryptionPopoverPresented, arrowEdge: .bottom) {
-                encryptionKeyPopover(for: call)
+            .popover(isPresented: $isAddParticipantsPresented, arrowEdge: .bottom) {
+                addParticipantsPopover(for: call)
             }
 
             Spacer(minLength: 0)
@@ -455,6 +455,24 @@ public struct ActiveCallOverlayView: View {
 
     private func moreCallOptionsPopover(for call: ActiveCallSession) -> some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
+            Button {
+                isMorePopoverPresented = false
+                if store.contacts.isEmpty {
+                    Task { await store.loadContacts() }
+                }
+                participantSearchQuery = ""
+                selectedInviteUserIds.removeAll()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    isAddParticipantsPresented = true
+                }
+            } label: {
+                Label("Add People to Call…", systemImage: "person.badge.plus")
+                    .font(GramgramTypography.controlLabel)
+            }
+            .buttonStyle(.plain)
+
+            Divider()
+
             Toggle("Speaker Output", isOn: $isSpeakerOutputEnabled)
                 .font(GramgramTypography.bodyMessage)
                 .tint(SubsystemTahoeStyle.messagesBlue)
