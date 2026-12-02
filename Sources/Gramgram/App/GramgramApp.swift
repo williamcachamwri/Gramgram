@@ -67,7 +67,7 @@ struct GramgramApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Gramgram", id: "main-workspace") {
+        Window("Gramgram", id: "main-workspace") {
             MainWorkspaceWindowView(
                 store: store,
                 router: router,
