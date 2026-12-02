@@ -8,10 +8,12 @@ final class GramgramAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
-        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+        if Bundle.main.url(forResource: "Assets", withExtension: "car") == nil,
+           let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
            let iconImage = NSImage(contentsOf: iconURL) {
             NSApplication.shared.applicationIconImage = iconImage
         }
+        store?.refreshDockTileBadge()
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
 
@@ -76,16 +78,24 @@ struct GramgramApp: App {
             .onAppear {
                 appDelegate.store = store
                 appDelegate.router = router
+                store.refreshDockTileBadge()
                 MacNotificationManager.shared.configure(with: store)
             }
             .onChange(of: accountManager.activeSlot) { _, _ in
                 appDelegate.store = store
+                store.refreshDockTileBadge()
                 MacNotificationManager.shared.configure(with: store)
             }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 760)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Gramgram") {
+                    AboutGramgramWindowController.shared.showWindow()
+                }
+            }
+
             CommandGroup(replacing: .newItem) {
                 Button("New Message") {
                     withAnimation(GramgramMotion.structural) {
@@ -293,13 +303,9 @@ struct GramgramApp: App {
         }
 
         MenuBarExtra {
-            GramgramMenuBarView(store: store)
+            GramgramMenuBarView(store: store, router: router)
         } label: {
-            let compactTotal = GramgramStore.formatCompactCount(store.totalUnreadCount)
-            Label(
-                !compactTotal.isEmpty ? "Gramgram (\(compactTotal))" : "Gramgram",
-                systemImage: store.totalUnreadCount > 0 ? "paperplane.circle.fill" : "paperplane.fill"
-            )
+            GramgramStatusBarLabelView(unreadCount: store.totalUnreadCount)
         }
         .menuBarExtraStyle(.window)
     }
