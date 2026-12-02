@@ -4018,6 +4018,19 @@ extension GramgramStore {
             )
         } else if let bgId = dialog.basicGroupId {
             guard let full = try? await engine.send(["@type": "getBasicGroupFullInfo", "basic_group_id": .int(bgId)]) else { return }
+            harvestFilesRecursively(from: full["photo"])
+            if let animAvatarId = full["photo"]["animation"]["file"]["id"].int32Value
+                ?? full["photo"]["small_animation"]["file"]["id"].int32Value,
+               animAvatarId > 0
+            {
+                downloadFile(fileId: animAvatarId, priority: 24)
+                if var d = dialogsById[chatId], d.animatedAvatarFileId != animAvatarId {
+                    d.animatedAvatarFileId = animAvatarId
+                    d.hasAnimatedAvatar = true
+                    dialogsById[chatId] = d
+                    if selectedChatId == chatId { selectedDialog = d }
+                }
+            }
             guard selectedChatId == chatId else { return }
             let members = full["members"].arrayValue?.count
             activePeerFullInfo = PeerFullInfo(
