@@ -962,47 +962,10 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
                             }
                         }
 
-                        if !preview.descriptionText.isEmpty || preview.publicUsername != nil {
-                            VStack(alignment: .leading, spacing: 0) {
-                                if let uname = preview.publicUsername {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("link")
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(GramgramPalette.secondaryLabel)
-                                        Text(uname)
-                                            .font(.system(size: 13.5, weight: .medium))
-                                            .foregroundStyle(GramgramPalette.iMessageBlue)
-                                    }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
-                                }
-
-                                if !preview.descriptionText.isEmpty {
-                                    if preview.publicUsername != nil {
-                                        Divider().opacity(0.35).padding(.leading, 14)
-                                    }
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("about")
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(GramgramPalette.secondaryLabel)
-                                        Text(preview.descriptionText)
-                                            .font(.system(size: 13.5))
-                                            .foregroundStyle(GramgramPalette.primaryLabel)
-                                            .textSelection(.enabled)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .messagesInspectorGroupCard(cornerRadius: 14)
-                        }
-
-                        if preview.createsJoinRequest {
-                            Text("An administrator will review your request before you can view messages.")
-                                .font(.system(size: 12))
-                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        if !preview.descriptionText.isEmpty {
+                            Text(preview.descriptionText)
+                                .font(.system(size: 14, weight: .regular))
+                                .foregroundStyle(GramgramPalette.primaryLabel.opacity(0.92))
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 12)
                         }
