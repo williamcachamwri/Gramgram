@@ -11,9 +11,11 @@ public struct LocationAttachmentView: View {
     public let longitude: Double
     public let horizontalAccuracy: Double
     public let livePeriod: Int32
+    public let expiresIn: Int32
     public let venueTitle: String?
     public let venueAddress: String?
     public let isOutgoing: Bool
+    public let onStopLiveLocation: (() -> Void)?
 
     @State private var snapshotImage: NSImage?
     @Environment(\.colorScheme) private var colorScheme
@@ -23,9 +25,11 @@ public struct LocationAttachmentView: View {
         longitude: Double,
         horizontalAccuracy: Double = 0,
         livePeriod: Int32 = 0,
+        expiresIn: Int32 = 0,
         venueTitle: String? = nil,
         venueAddress: String? = nil,
-        isOutgoing: Bool = false
+        isOutgoing: Bool = false,
+        onStopLiveLocation: (() -> Void)? = nil
     ) {
         self.latitude = latitude
         self.longitude = longitude
