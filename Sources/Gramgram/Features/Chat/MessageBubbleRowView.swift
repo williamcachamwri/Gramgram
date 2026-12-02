@@ -556,15 +556,27 @@ public struct MessageBubbleRowView: View, Equatable {
         .padding(.vertical, isSelectionMode ? 2 : 0)
         .padding(.horizontal, isSelectionMode ? 6 : 0)
         .background {
-            if isHighlighted || isSelectedForBatch {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(GramgramPalette.iMessageBlue.opacity(isSelectedForBatch ? 0.14 : 0.12))
-                    .overlay {
-                        if isHighlighted {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(GramgramPalette.iMessageBlue.opacity(0.42), lineWidth: 1)
-                        }
-                    }
+            if isSelectedForBatch {
+                ConnectedSelectionHighlightShape(
+                    topRadius: connectsSelectionTop ? 0 : 15,
+                    bottomRadius: connectsSelectionBottom ? 0 : 15
+                )
+                .fill(GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                .padding(.top, connectsSelectionTop ? -topClusterGap : 0)
+                .animation(.spring(response: 0.28, dampingFraction: 0.84), value: connectsSelectionTop)
+                .animation(.spring(response: 0.28, dampingFraction: 0.84), value: connectsSelectionBottom)
+            }
+        }
+        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: isSelectionMode)
+        .animation(.spring(response: 0.26, dampingFraction: 0.82), value: isSelectedForBatch)
+        .onAppear {
+            if isHighlighted {
+                triggerSmoothJumpIllumination()
+            }
+        }
+        .onChange(of: isHighlighted) { _, nowHighlighted in
+            if nowHighlighted {
+                triggerSmoothJumpIllumination()
             }
         }
         .contentShape(Rectangle())
