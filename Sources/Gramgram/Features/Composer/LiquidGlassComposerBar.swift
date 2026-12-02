@@ -1852,9 +1852,6 @@ public struct LiquidGlassComposerBar: View {
                 .controlSize(.small)
                 .help("Share Live Location")
             }
-            .buttonStyle(.glassProminent)
-            .tint(GramgramPalette.iMessageBlue)
-            .controlSize(.small)
         }
         .padding(.horizontal, 4)
         .padding(.bottom, 4)
@@ -2254,6 +2251,9 @@ public struct LiquidGlassComposerBar: View {
             .onKeyPress(.return, phases: .down) { keyPress in
                 if keyPress.modifiers.contains(.shift) || !store.sendWithReturnKey {
                     return .ignored
+                }
+                if keyPress.modifiers.contains(.option) {
+                    armedDeliveryOption = .silent
                 }
                 submitComposerText()
                 return .handled
