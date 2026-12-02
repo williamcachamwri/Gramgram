@@ -11,8 +11,11 @@ public struct DialogRowView: View, Equatable {
     public let showsBottomSeparator: Bool
     public let store: GramgramStore?
     public let onSelect: () -> Void
+    public let onOpenStory: (() -> Void)?
     public let onOpenWebApp: (() -> Void)?
     public let onTogglePin: () -> Void
+    public let onMovePinUp: (() -> Void)?
+    public let onMovePinDown: (() -> Void)?
     public let onToggleArchive: () -> Void
     public let onToggleUnread: () -> Void
     public let onToggleMute: () -> Void
@@ -44,8 +47,11 @@ public struct DialogRowView: View, Equatable {
         showsBottomSeparator: Bool = true,
         store: GramgramStore? = nil,
         onSelect: @escaping () -> Void,
+        onOpenStory: (() -> Void)? = nil,
         onOpenWebApp: (() -> Void)? = nil,
         onTogglePin: @escaping () -> Void,
+        onMovePinUp: (() -> Void)? = nil,
+        onMovePinDown: (() -> Void)? = nil,
         onToggleArchive: @escaping () -> Void,
         onToggleUnread: @escaping () -> Void,
         onToggleMute: @escaping () -> Void,
