@@ -444,22 +444,31 @@ public struct SharedStoryAttachmentView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(senderTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isOutgoing ? .white : GramgramPalette.primaryLabel)
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(spacing: 4) {
+                    Text(senderTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isOutgoing ? .white : GramgramPalette.primaryLabel)
+                        .lineLimit(1)
+                    Image(systemName: "circle.dashed")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(isOutgoing ? .white.opacity(0.85) : GramgramPalette.iMessageBlue)
+                }
 
-                Text(caption.isEmpty ? "Shared Story #\(storyId)" : caption)
+                Text(caption.isEmpty ? "Tap to view story" : caption)
                     .font(GramgramTypography.captionMeta)
-                    .foregroundStyle(isOutgoing ? .white.opacity(0.80) : GramgramPalette.secondaryLabel)
+                    .foregroundStyle(isOutgoing ? .white.opacity(0.82) : GramgramPalette.secondaryLabel)
                     .lineLimit(2)
+
+                Text("View Story ›")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isOutgoing ? .white : GramgramPalette.iMessageBlue)
             }
 
             Spacer(minLength: 4)
         }
-        .padding(.vertical, 2)
-        .frame(minWidth: 204, maxWidth: 276)
+        .padding(.vertical, 3)
+        .frame(minWidth: 214, maxWidth: 284)
         .contentShape(Rectangle())
         .onTapGesture {
             onOpenSenderChat?()
