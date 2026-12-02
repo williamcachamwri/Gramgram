@@ -971,7 +971,91 @@ public struct GroupVoiceChatSheetView: View {
                 chatId: chatId,
                 createIfMissing: !hasActive && canStart
             )
+            if snapshot != nil {
+                TelegramCallSoundPlayer.shared.playOneShot("group_call_start")
+            }
             isLoading = false
         }
+    }
+
+    private func groupCallInvitePopover(snap: ActiveGroupCallSnapshot) -> some View {
+        let alreadyInCall = Set(snap.participants.map(\.id))
+        let q = inviteSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pool = store.contacts.filter { !$0.isBot && !alreadyInCall.contains($0.id) }
+        let filtered = q.isEmpty ? pool : pool.filter {
+            $0.fullName.localizedCaseInsensitiveContains(q) || $0.username.localizedCaseInsensitiveContains(q)
+        }
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Invite to Voice Chat")
+                .font(.system(size: 13.5, weight: .semibold))
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Search contacts…", text: $inviteSearchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Color.primary.opacity(0.08), in: Capsule())
+
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(filtered.prefix(40)) { person in
+                        let chosen = selectedInviteIds.contains(person.id)
+                        Button {
+                            if chosen {
+                                selectedInviteIds.remove(person.id)
+                            } else {
+                                selectedInviteIds.insert(person.id)
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                PeerAvatarView(
+                                    peerID: person.id,
+                                    title: person.fullName,
+                                    avatarURL: store.fileURL(for: person.avatarFileId),
+                                    size: 28,
+                                    overridePalette: TelegramPeerColor(slot: person.colorSlot),
+                                    isDecorative: true
+                                )
+                                Text(person.fullName)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .lineLimit(1)
+                                Spacer()
+                                Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(chosen ? GramgramPalette.iMessageBlue : GramgramPalette.tertiaryLabel)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(height: 180)
+
+            HStack {
+                Spacer()
+                Button("Invite") {
+                    let ids = Array(selectedInviteIds)
+                    isInvitePopoverPresented = false
+                    Task {
+                        await store.inviteParticipantsToGroupCall(groupCallId: snap.groupCallId, userIds: ids)
+                        snapshot = await store.loadOrStartGroupCallSnapshot(chatId: chatId, createIfMissing: false)
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .tint(GramgramPalette.iMessageBlue)
+                .controlSize(.small)
+                .disabled(selectedInviteIds.isEmpty)
+            }
+        }
+        .padding(12)
+        .frame(width: 264)
     }
 }
