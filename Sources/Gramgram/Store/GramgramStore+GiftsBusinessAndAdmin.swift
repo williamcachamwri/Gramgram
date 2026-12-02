@@ -993,12 +993,16 @@ extension GramgramStore {
                 ])
             }
             await loadRichPeerExtras(for: chatId)
+            presentToast(
+                clamped == 0 ? "Self-destruct timer disabled" : "Self-destruct timer updated",
+                kind: .success
+            )
         } catch {
             if activeRichPeerExtras?.chatId == chatId, let prev {
                 activeRichPeerExtras?.autoDeleteTimeSeconds = prev
             }
             presentNativeAlert(
-                title: "Auto-Delete Messages",
+                title: "Self-Destruct Timer",
                 message: error.message
             )
         }
