@@ -539,6 +539,10 @@ extension GramgramStore {
             }
         }
         installedStickerSets = summaries
+        _ = await getRecentStickersList()
+        _ = await getFavoriteStickersList()
+        return summaries
+    }
 
         if let recentResp = try? await engine.send(["@type": "getRecentStickers", "is_attached": false]) {
             harvestFilesRecursively(from: recentResp)
