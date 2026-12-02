@@ -612,6 +612,14 @@ public struct MessageBubbleRowView: View, Equatable {
             inter: inter,
             expandsToUnifiedMarkupWidth: hasAttachedMarkupRows
         )
+        .modifier(
+            SmoothBubbleJumpIlluminationModifier(
+                intensity: jumpHighlightIntensity,
+                isOutgoing: isOutgoing,
+                isFrameless: isFramelessPayload,
+                colorScheme: colorScheme
+            )
+        )
         .padding(.top, tapbackTopReserve)
         .offset(x: dragOffsetX)
         .overlay(alignment: .trailing) {
