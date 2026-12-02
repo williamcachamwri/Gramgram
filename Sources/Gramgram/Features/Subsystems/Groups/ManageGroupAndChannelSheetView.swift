@@ -1434,6 +1434,63 @@ public struct ManageGroupAndChannelSheetView: View {
                         SecureField("2FA Cloud Password", text: $transferTwoFactorPassword)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 13))
+
+                        if let transferOwnershipError {
+                            Text(transferOwnershipError)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(GramgramPalette.destructive)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        HStack {
+                            Button("Cancel") {
+                                transferOwnershipTarget = nil
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+
+                            Spacer()
+
+                            Button {
+                                isTransferringOwnership = true
+                                transferOwnershipError = nil
+                                Task {
+                                    do {
+                                        _ = try await store.transferGroupOrChannelOwnership(
+                                            chatId: currentChatId,
+                                            toUserId: target.userId,
+                                            twoFactorPassword: transferTwoFactorPassword
+                                        )
+                                        isTransferringOwnership = false
+                                        transferOwnershipTarget = nil
+                                        editingAdminTarget = nil
+                                        await reloadSnapshot(preserveSection: true)
+                                        await reloadMembers(for: .administrators)
+                                    } catch {
+                                        transferOwnershipError = (error as? TDLibError)?.message ?? error.localizedDescription
+                                        isTransferringOwnership = false
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    if isTransferringOwnership {
+                                        ProgressView().controlSize(.mini)
+                                    }
+                                    Text("Transfer")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                            }
+                            .buttonStyle(.glassProminent)
+                            .tint(.orange)
+                            .controlSize(.small)
+                            .disabled(isTransferringOwnership || transferTwoFactorPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    .padding(14)
+                    .frame(width: 296)
+                }
+            }
+
             HStack(spacing: 10) {
                 if target.isExistingAdmin {
                     Button(role: .destructive) {
