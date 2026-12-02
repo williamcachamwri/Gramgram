@@ -1244,11 +1244,20 @@ extension GramgramStore {
     /// Reports visible message IDs as viewed (`viewMessages`) only when newer than already-viewed messages.
     public func markActiveChatMessagesViewed(_ messageIds: [Int64]) {
         guard let chatId = selectedChatId, messageIds.isEmpty == false else { return }
+        let readUpTo = max(
+            dialogsById[chatId]?.lastReadInboxMessageId ?? 0,
+            lastViewedMaxMessageIdByChatId[chatId] ?? 0
+        )
+        let novelIds = messageIds.filter { $0 > readUpTo }
+        guard !novelIds.isEmpty else { return }
+        if let maxId = novelIds.max() {
+            lastViewedMaxMessageIdByChatId[chatId] = maxId
+        }
         Task {
             await engine.sendFireAndForget([
                 "@type": "viewMessages",
                 "chat_id": .int(chatId),
-                "message_ids": .array(messageIds.map { .int($0) }),
+                "message_ids": .array(novelIds.map { .int($0) }),
                 "source": ["@type": "messageSourceChatHistory"],
                 "force_read": true
             ])
