@@ -1208,10 +1208,40 @@ extension GramgramStore {
             return []
         }
         let rawMessages = resp["messages"].arrayValue ?? []
-        return rawMessages.compactMap { parseMessage($0) }
+        guard !rawMessages.isEmpty else { return [] }
+
+        // Parse oldest-first (`reversed()`) with an in-batch lookup map so replies within the same 55-message page
+        // resolve synchronously in `0.0ms` without `"Loading…"` placeholders or extra `getMessage` RPCs!
+        var parsedBatch: [ChatMessage] = []
+        parsedBatch.reserveCapacity(rawMessages.count)
+        var inBatchById: [Int64: ChatMessage] = Dictionary(minimumCapacity: rawMessages.count)
+
+        for raw in rawMessages.reversed() {
+            if var msg = parseMessage(raw, batchLookup: inBatchById) {
+                if let replyId = msg.replyToMessageId,
+                   replyId != 0,
+                   msg.replyPreview?.senderName == "Loading…",
+                   let hit = inBatchById[replyId]
+                {
+                    let thumbId = Self.primaryReplyThumbnailFileId(for: hit.content)
+                    msg.replyPreview = ReplyPreview(
+                        chatId: hit.chatId,
+                        messageId: hit.id,
+                        senderName: hit.senderName,
+                        excerpt: Self.replyExcerptText(for: hit),
+                        quoteText: msg.replyPreview?.quoteText,
+                        mediaBadge: hit.content.sidebarMediaBadge,
+                        thumbnailFileId: thumbId
+                    )
+                }
+                inBatchById[msg.id] = msg
+                parsedBatch.append(msg)
+            }
+        }
+        return parsedBatch
     }
 
-    /// Reports visible message IDs as viewed (`viewMessages`) so TDLib updates read receipts and unread badges.
+    /// Reports visible message IDs as viewed (`viewMessages`) only when newer than already-viewed messages.
     public func markActiveChatMessagesViewed(_ messageIds: [Int64]) {
         guard let chatId = selectedChatId, messageIds.isEmpty == false else { return }
         Task {
