@@ -719,6 +719,32 @@ public struct LiquidGlassStoryViewerOverlay: View {
                             )
 
                             Spacer()
+
+                            Button {
+                                Task {
+                                    await store.copyStoryShareLink(posterChatId: ring.peerChatId, storyId: story.id)
+                                }
+                            } label: {
+                                Image(systemName: "link")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 34, height: 34)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .messagesCircularActionGlass()
+                            .help("Copy Story Link")
+
+                            Button {
+                                openShareDrawer()
+                            } label: {
+                                Image(systemName: "paperplane.fill")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 34, height: 34)
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .messagesCircularActionGlass()
+                            .help("Share Story")
                         }
                         .padding(14)
                     } else {
@@ -728,6 +754,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                     .textFieldStyle(.plain)
                                     .font(.system(size: 13))
                                     .foregroundStyle(.white)
+                                    .focused($isReplyFieldFocused)
                                     .onSubmit {
                                         submitReply(ring: ring, story: story)
                                     }
@@ -754,6 +781,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                 highContrast: contrast == .increased
                             )
 
+                            // ❤️ Tim Story (Click to Like/Unlike, Right-Click or Hover for Quick Emoji Reactions)
                             Button {
                                 heartPopTrigger &+= 1
                                 Task {
