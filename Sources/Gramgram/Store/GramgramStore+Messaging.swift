@@ -1255,6 +1255,47 @@ extension GramgramStore {
                 storyPosterChatId: posterChatId,
                 storyId: storyId
             )
+            if cachedStory == nil, storyId != 0 {
+                scheduleStoryReplyHydration(
+                    inChatId: chatId,
+                    messageId: msgId,
+                    posterChatId: posterChatId,
+                    storyId: storyId
+                )
+            }
+        } else if let replyMsgId, replyMsgId != 0 {
+            if let target = messagesByChatId[replyChatId]?.first(where: { $0.id == replyMsgId }) {
+                let thumbId = Self.primaryReplyThumbnailFileId(for: target.content)
+                if let thumbId, thumbId != 0 {
+                    downloadFile(fileId: thumbId, priority: 18)
+                }
+                replyPreview = ReplyPreview(
+                    chatId: replyChatId,
+                    messageId: replyMsgId,
+                    senderName: target.senderName,
+                    excerpt: target.text.isEmpty ? (target.content.sidebarMediaBadge ?? "Message") : target.text,
+                    quoteText: replyQuoteText,
+                    mediaBadge: target.content.sidebarMediaBadge,
+                    thumbnailFileId: thumbId
+                )
+            } else {
+                replyPreview = ReplyPreview(
+                    chatId: replyChatId,
+                    messageId: replyMsgId,
+                    senderName: (replyQuoteText?.isEmpty == false) ? "Reply" : "Loading…",
+                    excerpt: (replyQuoteText?.isEmpty == false) ? replyQuoteText! : "Message",
+                    quoteText: replyQuoteText
+                )
+                if msgId > 0 && replyMsgId > 0 {
+                    scheduleMessageReplyHydration(
+                        inChatId: chatId,
+                        messageId: msgId,
+                        targetChatId: replyChatId,
+                        targetMessageId: replyMsgId,
+                        quoteText: replyQuoteText
+                    )
+                }
+            }
         }
 
         let viaBotUserId = json["via_bot_user_id"].int64Value ?? 0
@@ -1294,6 +1335,7 @@ extension GramgramStore {
                 senderTitle: originTitle,
                 fromChatId: origin["chat_id"].int64Value ?? origin["sender_chat_id"].int64Value,
                 fromMessageId: origin["message_id"].int64Value,
+                fromUserId: origin["sender_user_id"].int64Value,
                 originalDate: originDate
             )
         }
