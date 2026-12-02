@@ -809,6 +809,11 @@ public struct PreSendMediaEditorSheet: View {
                             Label("3 Seconds", systemImage: activeBatchSelfDestructSeconds == 3 ? "checkmark" : "timer")
                         }
                         Button {
+                            applyBatchSelfDestruct(5)
+                        } label: {
+                            Label("5 Seconds", systemImage: activeBatchSelfDestructSeconds == 5 ? "checkmark" : "timer")
+                        }
+                        Button {
                             applyBatchSelfDestruct(10)
                         } label: {
                             Label("10 Seconds", systemImage: activeBatchSelfDestructSeconds == 10 ? "checkmark" : "timer")
@@ -817,6 +822,11 @@ public struct PreSendMediaEditorSheet: View {
                             applyBatchSelfDestruct(30)
                         } label: {
                             Label("30 Seconds", systemImage: activeBatchSelfDestructSeconds == 30 ? "checkmark" : "timer")
+                        }
+                        Button {
+                            applyBatchSelfDestruct(60)
+                        } label: {
+                            Label("1 Minute", systemImage: activeBatchSelfDestructSeconds == 60 ? "checkmark" : "timer")
                         }
                     } label: {
                         HStack(spacing: 5) {
