@@ -67,8 +67,11 @@ public struct DialogRowView: View, Equatable {
         self.showsBottomSeparator = showsBottomSeparator
         self.store = store
         self.onSelect = onSelect
+        self.onOpenStory = onOpenStory
         self.onOpenWebApp = onOpenWebApp
         self.onTogglePin = onTogglePin
+        self.onMovePinUp = onMovePinUp
+        self.onMovePinDown = onMovePinDown
         self.onToggleArchive = onToggleArchive
         self.onToggleUnread = onToggleUnread
         self.onToggleMute = onToggleMute
@@ -94,13 +97,7 @@ public struct DialogRowView: View, Equatable {
             HStack(alignment: .center, spacing: GramgramSpacing.xs) {
                 unreadLeadingDotColumn
 
-                PeerAvatarView(
-                    dialog: dialog,
-                    avatarURL: dialog.avatarLocalURL,
-                    size: 44,
-                    badgeCutoutColor: cutoutColor,
-                    isDecorative: true
-                )
+                dialogAvatarWithOptionalStoryRing(cutoutColor: cutoutColor)
 
                 VStack(alignment: .leading, spacing: 2) {
                     topTitleAndDateRow
