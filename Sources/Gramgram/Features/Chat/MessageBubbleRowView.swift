@@ -1791,7 +1791,13 @@ public struct MessageBubbleRowView: View, Equatable {
         let thumbURL = thumbSlot?.localURL ?? store.fileURL(for: reply.thumbnailFileId)
 
         return Button {
-            onJumpToMessage(reply.messageId, reply.chatId)
+            if reply.isStoryReply, let posterId = reply.storyPosterChatId, let sid = reply.storyId, sid != 0 {
+                Task {
+                    await store.openSpecificStory(posterChatId: posterId, storyId: sid)
+                }
+            } else if reply.messageId != 0 {
+                onJumpToMessage(reply.messageId, reply.chatId)
+            }
         } label: {
             StretchToPlacedColumnWidthLayout {
                 HStack(spacing: 7) {
