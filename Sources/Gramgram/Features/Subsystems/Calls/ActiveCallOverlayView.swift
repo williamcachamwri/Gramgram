@@ -517,6 +517,92 @@ public struct ActiveCallOverlayView: View {
         .frame(width: 228)
     }
 
+    private func addParticipantsPopover(for call: ActiveCallSession) -> some View {
+        let q = participantSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        var candidates: [TelegramUserProfile] = store.contacts.filter {
+            !$0.isBot && $0.id != call.userId && $0.id != store.currentUser?.id
+        }
+        let existingIds = Set(candidates.map(\.id))
+        for d in store.filteredDialogs where d.kind == .direct && d.peerId != call.userId && !existingIds.contains(d.peerId) {
+            if let u = store.usersById[d.peerId], !u.isBot {
+                candidates.append(u)
+            }
+        }
+        let filtered = q.isEmpty ? candidates : candidates.filter {
+            $0.fullName.localizedCaseInsensitiveContains(q) || $0.username.localizedCaseInsensitiveContains(q)
+        }
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Add People")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                Spacer()
+                if !selectedInviteUserIds.isEmpty {
+                    Text("\(selectedInviteUserIds.count) selected")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                }
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                TextField("Search contacts…", text: $participantSearchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Color.primary.opacity(0.08), in: Capsule())
+
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(filtered.prefix(40)) { person in
+                        let isChosen = selectedInviteUserIds.contains(person.id)
+                        Button {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                                if isChosen {
+                                    selectedInviteUserIds.remove(person.id)
+                                } else {
+                                    selectedInviteUserIds.insert(person.id)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 9) {
+                                PeerAvatarView(
+                                    peerID: person.id,
+                                    title: person.fullName,
+                                    avatarURL: store.fileURL(for: person.avatarFileId),
+                                    size: 30,
+                                    overridePalette: TelegramPeerColor(slot: person.colorSlot),
+                                    isDecorative: true
+                                )
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(person.fullName)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                        .lineLimit(1)
+                                    Text(person.presence.subtitle)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(isChosen ? GramgramPalette.iMessageBlue : GramgramPalette.tertiaryLabel)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(height: 196)
     private func encryptionKeyPopover(for call: ActiveCallSession) -> some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.xs) {
             Label("End-to-End Encrypted Call", systemImage: "lock.shield.fill")
