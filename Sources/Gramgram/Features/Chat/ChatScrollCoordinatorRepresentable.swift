@@ -617,6 +617,18 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             return false
         }
 
+        private func syncNearBottomHysteresis(distFromBottom: CGFloat) {
+            if isNearBottomReported {
+                if distFromBottom > 190 {
+                    reportNearBottomIfNeeded(false)
+                }
+            } else {
+                if distFromBottom <= 140 {
+                    reportNearBottomIfNeeded(true)
+                }
+            }
+        }
+
         private func restoreSavedScrollPositionIfNeeded() {
             guard let targetDist = pendingSavedRestoreDistFromBottom,
                   let sv = scrollView,
@@ -632,6 +644,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 maxBottomOriginY: g.maxBottomOriginY
             )
             applyImmediateBoundsOriginY(targetY, in: sv, doc: doc, updateLockedDist: true)
+            syncNearBottomHysteresis(distFromBottom: clampedDist)
             if parent.isInitialHistorySettled {
                 pendingSavedRestoreDistFromBottom = nil
             }
@@ -639,27 +652,24 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
 
         @objc private func didEndLiveScroll(_ notification: Notification) {
             if let sv = scrollView, let doc = sv.documentView {
-                _ = compensateDocHeightChangeIfNeeded(sv: sv, doc: doc)
                 let g = computeGeometry(sv: sv, doc: doc)
                 lockedDistFromBottom = g.distFromBottom
                 lockedOriginY = g.originY
+                syncNearBottomHysteresis(distFromBottom: g.distFromBottom)
             }
             if isUserLiveScrolling {
                 isUserLiveScrolling = false
                 reportLiveScrollState(false)
             }
-            evaluateScrollMetrics(allowPagination: false)
+            evaluateScrollMetrics(allowPagination: true)
         }
 
         @objc private func clipBoundsDidChange(_ notification: Notification) {
             guard !isRestoringBoundsInternally else { return }
             guard let sv = scrollView, let doc = sv.documentView else { return }
 
-            // Always compensate top-of-document height changes FIRST before reading scroll metrics!
             if compensateDocHeightChangeIfNeeded(sv: sv, doc: doc) {
-                if isUserLiveScrolling {
-                    evaluateScrollMetrics(allowPagination: true)
-                }
+                evaluateScrollMetrics(allowPagination: true)
                 return
             }
 
