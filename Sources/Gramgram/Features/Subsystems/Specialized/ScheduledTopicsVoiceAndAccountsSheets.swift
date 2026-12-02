@@ -270,16 +270,118 @@ extension GramgramStore {
         await loadForumTopics(for: chatId)
     }
 
-    // MARK: P2.10 Secret Chats (`createNewSecretChat`, `closeSecretChat`, E2EE Key Fingerprint)
+    // MARK: P2.10 Secret Chats (`createNewSecretChat`, `createSecretChat`, `closeSecretChat`, Handshake Queue & Key Fingerprint)
 
-    public func startSecretChat(withUserId userId: Int64) async {
+    internal static func parseSecretChatLifecycleState(_ stateNode: TDJSON) -> SecretChatLifecycleState {
+        switch stateNode.typeName {
+        case "secretChatStatePending": .pending
+        case "secretChatStateClosed": .closed
+        default: .ready
+        }
+    }
+
+    internal func materializeSecretChatIfNeeded(secretChatId: Int32) async {
+        guard secretChatId != 0 else { return }
+        if dialogsById.values.contains(where: { $0.secretChatId == secretChatId }) {
+            return
+        }
+        if let chatJson = try? await engine.send([
+            "@type": "createSecretChat",
+            "secret_chat_id": .int(Int64(secretChatId))
+        ]) {
+            ingestChat(chatJson)
+            rebuildFilteredDialogs()
+        }
+    }
+
+    public func refreshSecretChatState(secretChatId: Int32, chatId: Int64? = nil) async {
+        guard secretChatId != 0,
+              let sc = try? await engine.send([
+                  "@type": "getSecretChat",
+                  "secret_chat_id": .int(Int64(secretChatId))
+              ])
+        else { return }
+        secretChatsById[secretChatId] = sc
+        let nextState = Self.parseSecretChatLifecycleState(sc["state"])
+        let nextCanSend = (nextState != .closed)
+        var didMutate = false
+        for (cid, var d) in dialogsById where d.secretChatId == secretChatId || cid == chatId {
+            guard d.kind == .secretChat else { continue }
+            if d.secretChatState != nextState || d.canSendMessages != nextCanSend {
+                d.secretChatState = nextState
+                d.canSendMessages = nextCanSend
+                dialogsById[cid] = d
+                if selectedChatId == cid { selectedDialog = d }
+                didMutate = true
+            }
+            if nextState == .ready, !(pendingSecretChatOutboxByChatId[cid] ?? []).isEmpty {
+                await flushPendingSecretChatOutbox(for: cid)
+            }
+        }
+        if didMutate {
+            rebuildFilteredDialogs()
+        }
+    }
+
+    internal func flushPendingSecretChatOutbox(for chatId: Int64) async {
+        guard let queued = pendingSecretChatOutboxByChatId.removeValue(forKey: chatId),
+              !queued.isEmpty
+        else { return }
+
+        for item in queued {
+            switch item {
+            case .text(let tempId, let text, let replyId, let quoteText):
+                await dispatchPreparedTextRPC(
+                    trimmed: text,
+                    targetChatId: chatId,
+                    replyToMessageId: replyId,
+                    replyQuoteText: quoteText,
+                    tempId: tempId
+                )
+            case .sticker(let tempId, let sticker, let replyId):
+                await sendSticker(
+                    stickerFileId: sticker.fileId,
+                    thumbnailFileId: sticker.thumbnailFileId,
+                    width: sticker.width,
+                    height: sticker.height,
+                    emoji: sticker.emoji,
+                    chatId: chatId,
+                    explicitReplyToMessageId: replyId,
+                    replacingTempId: tempId
+                )
+            }
+        }
+    }
+
+    public func startSecretChat(withUserId userId: Int64, forceCreateNew: Bool = false) async {
         guard userId != 0 else { return }
+        // Reuse an already active `.ready` (or `.pending`) Secret Chat with this user unless explicitly creating a new one
+        if !forceCreateNew {
+            if let existingReady = dialogsById.values.first(where: {
+                $0.kind == .secretChat && $0.peerId == userId && $0.secretChatState == .ready
+            }) ?? dialogsById.values.first(where: {
+                $0.kind == .secretChat && $0.peerId == userId && $0.secretChatState == .pending
+            }) {
+                withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
+                    selectedChatId = existingReady.id
+                }
+                return
+            }
+        }
+
         do {
             let chatJson = try await engine.send([
                 "@type": "createNewSecretChat",
                 "user_id": .int(userId)
             ])
             ingestChat(chatJson)
+            if let scId = chatJson["type"]["secret_chat_id"].int32Value,
+               let cid = chatJson["id"].int64Value,
+               scId != 0, cid != 0
+            {
+                await refreshSecretChatState(secretChatId: scId, chatId: cid)
+            }
+            rebuildFilteredDialogs()
             if let cid = chatJson["id"].int64Value, cid != 0 {
                 withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
                     selectedChatId = cid
@@ -288,6 +390,16 @@ extension GramgramStore {
         } catch {
             presentNativeAlert(title: "Secret Chat", message: error.message)
         }
+    }
+
+    public func closeActiveSecretChat(chatId: Int64) async {
+        guard let scId = dialogsById[chatId]?.secretChatId, scId != 0 else { return }
+        _ = try? await engine.send([
+            "@type": "closeSecretChat",
+            "secret_chat_id": .int(Int64(scId))
+        ])
+        await refreshSecretChatState(secretChatId: scId, chatId: chatId)
+        showTransientStatus("Secret chat closed")
     }
 
     public func fetchSecretChatKeyHashHex(secretChatId: Int32) async -> String? {
