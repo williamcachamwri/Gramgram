@@ -149,6 +149,40 @@ public struct StickerPackPanelView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: GramgramSpacing.xs) {
                 Button {
+                    selectedPack = .recent
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(selectedPack == .recent ? iMessageBlue : GramgramPalette.secondaryLabel)
+                        .frame(width: 32, height: 32)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(selectedPack == .recent ? iMessageBlue.opacity(0.14) : .clear)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Recently Used Stickers")
+                .accessibilityLabel("Recently Used Stickers")
+
+                if !favoriteStickers.isEmpty {
+                    Button {
+                        selectedPack = .favorites
+                    } label: {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(selectedPack == .favorites ? Color.orange : GramgramPalette.secondaryLabel)
+                            .frame(width: 32, height: 32)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(selectedPack == .favorites ? Color.orange.opacity(0.14) : .clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Favorite Stickers")
+                    .accessibilityLabel("Favorite Stickers")
+                }
+
+                Button {
                     selectedPack = .trending
                 } label: {
                     Image(systemName: "flame.fill")
