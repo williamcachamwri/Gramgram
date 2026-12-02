@@ -1123,11 +1123,8 @@ public struct LiquidGlassComposerBar: View {
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
             }
-            .labelStyle(.iconOnly)
-            .font(.system(size: 13))
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+            .buttonStyle(TactilePressButtonStyle())
+            .help("Cancel")
         }
         .padding(.horizontal, GramgramSpacing.sm)
         .padding(.vertical, 6)
@@ -2400,10 +2397,10 @@ public struct LiquidGlassComposerBar: View {
                     Image(systemName: store.isReplyKeyboardExpanded ? "keyboard.chevron.compact.down" : "square.grid.2x2")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(store.isReplyKeyboardExpanded ? GramgramPalette.iMessageBlue : secondaryChromeFg)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
+                .buttonStyle(TactilePressButtonStyle())
                 .help(store.isReplyKeyboardExpanded ? "Hide Bot Keyboard" : "Show Bot Keyboard")
             }
 
