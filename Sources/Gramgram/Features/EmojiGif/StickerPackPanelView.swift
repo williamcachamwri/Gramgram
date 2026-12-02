@@ -450,7 +450,21 @@ public struct StickerPackPanelView: View {
                 if sticker.setId != 0 {
                     actions.openStickerSetPreview(sticker.setId)
                 }
-            }
+            },
+            onToggleFavorite: {
+                if isFav {
+                    favoriteStickers.removeAll { $0.fileId == sticker.fileId }
+                } else {
+                    favoriteStickers.insert(sticker, at: 0)
+                }
+                Task { await actions.toggleFavoriteSticker(sticker) }
+            },
+            onRemoveFromRecent: isFromRecentSection ? {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                    recentStickers.removeAll { $0.fileId == sticker.fileId }
+                }
+                Task { await actions.removeRecentSticker(sticker) }
+            } : nil
         )
     }
 
@@ -505,10 +519,14 @@ private struct AsyncStickerGridCellView: View {
     let sticker: StickerItem
     let mainSlot: FileTransferSlot
     let thumbSlot: FileTransferSlot?
+    let isFavorite: Bool
+    let isFromRecentSection: Bool
     let onRequestDownload: (Int32, Int32) -> Void
     let onSend: () -> Void
     let onShowLoupe: () -> Void
     let onOpenPack: () -> Void
+    let onToggleFavorite: () -> Void
+    let onRemoveFromRecent: (() -> Void)?
 
     @State private var decodedImage: NSImage?
     @State private var decodedMini: NSImage?
