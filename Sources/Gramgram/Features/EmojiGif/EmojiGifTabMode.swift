@@ -160,6 +160,24 @@ public struct EmojiGifStudioActions {
             loadTrendingStickerSets: {
                 await store.getTrendingStickerSets()
             },
+            loadRecentStickers: {
+                await store.getRecentStickersList()
+            },
+            loadFavoriteStickers: {
+                await store.getFavoriteStickersList()
+            },
+            isFavoriteSticker: { sticker in
+                store.isFavoriteSticker(sticker)
+            },
+            toggleFavoriteSticker: { sticker in
+                await store.toggleFavoriteSticker(sticker)
+            },
+            removeRecentSticker: { sticker in
+                await store.removeRecentStickerItem(sticker)
+            },
+            clearRecentStickers: {
+                await store.clearRecentStickersList()
+            },
             hydrateStickerSet: { setId in
                 await store.getStickerSet(setId: setId)
             },
