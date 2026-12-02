@@ -1304,9 +1304,7 @@ public struct ConversationDetailView: View {
                             .frame(width: 24, height: 24)
                             .contentShape(Rectangle())
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .focusEffectDisabled()
+                    .buttonStyle(TactilePressButtonStyle())
                     .disabled(matchCount == 0)
                 }
                 .font(.system(size: 11, weight: .semibold))
@@ -1323,10 +1321,10 @@ public struct ConversationDetailView: View {
                             ? GramgramPalette.iMessageBlue
                             : GramgramPalette.floatingChromeIcon(for: colorScheme)
                     )
-                    .frame(width: 22, height: 22)
+                    .frame(width: 26, height: 24)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
+            .buttonStyle(TactilePressButtonStyle())
             .help("Jump to Date")
             .popover(isPresented: $isJumpCalendarPresented, arrowEdge: .top) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -1365,13 +1363,17 @@ public struct ConversationDetailView: View {
                 .frame(width: 268)
             }
 
-            Button("Close Search", systemImage: "xmark.circle.fill") {
+            Button {
                 closeInChatSearch()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+            .buttonStyle(TactilePressButtonStyle())
+            .help("Close Search")
         }
         .padding(.horizontal, GramgramSpacing.sm)
         .padding(.vertical, 6)
