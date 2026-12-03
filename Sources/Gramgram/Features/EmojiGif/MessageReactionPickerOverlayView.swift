@@ -131,6 +131,27 @@ public enum TelegramReactionCatalog {
             return trimmed
         }
     }
+
+    /// Canonical TDLib `reactionTypeEmoji` wire representation (`ReactionsManager.cpp` strips `U+FE0F` on single-codepoint emojis like `"❤"`).
+    public static func tdlibWireReactionEmoji(_ raw: String) -> String {
+        let stripped = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\u{FE0E}", with: "")
+            .replacingOccurrences(of: "\u{FE0F}", with: "")
+        return stripped.isEmpty ? raw : stripped
+    }
+
+    public static func areEquivalentReactionEmojis(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        return tdlibWireReactionEmoji(a) == tdlibWireReactionEmoji(b)
+    }
+
+    public static func containsEquivalentReaction(in set: Set<String>, emoji: String) -> Bool {
+        if set.contains(emoji) { return true }
+        let target = tdlibWireReactionEmoji(emoji)
+        return set.contains { tdlibWireReactionEmoji($0) == target }
+    }
+
     public static func mergedQuickStrip(
         availableReactions: [String] = [],
         recentlyUsedEmojis: [String] = [],
