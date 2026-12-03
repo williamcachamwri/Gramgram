@@ -4,18 +4,8 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Native macOS Tahoe Apple Messages + Liquid Glass port of `tdesktop/Telegram/SourceFiles/boxes/send_files_box.cpp`
-/// and `editor/` (`editor_crop.cpp`, `photo_editor_controls.cpp`, `editor_caption_bar.cpp`).
-///
-/// Supports:
-/// - Compact Send Card mode (`Send Photo` / `Send N Photos` / `Send File`) with `16pt` rounded media previews,
-///   floating `[⋯ | ✕]` Liquid Glass per-item pill (`Replace attachment`, `Edit Image`, `Hide with Spoiler`,
-///   `Self-Destruct Timer`: `Off`, `View Once`, `3s`, `10s`, `30s`), and click-on-photo inline Crop & Rotate editor.
-/// - Top-right `⋯` Liquid Glass options popover with `Add an animated effect` (`👍 👎 ❤️ 🔥 🎉 💩 🥰`),
-///   `Pack into ZIP archive` (real `/usr/bin/ditto -c -k --sequesterRsrc` off `@MainActor`),
-///   `Send without sound`, `Schedule message`, and `Hide with Spoiler`.
-/// - Immediate staging into `~/Library/Caches/Gramgram/staged-uploads/` + Display P3 `CIContext` PNG export
-///   wired to `store.sendPreparedMediaBatch(...)`.
+/// Native macOS Tahoe Apple Messages + Liquid Glass port of and `editor/` (`editor_crop.cpp`,
+/// `tdesktop/Telegram/SourceFiles/boxes/send_files_box.cpp` `photo_editor_controls.cpp`, `editor_caption_bar.cpp`).
 public struct PreSendMediaEditorSheet: View {
     private enum CropCorner: CaseIterable {
         case topLeading
@@ -170,7 +160,7 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
-    // MARK: - 1. Default Compact Send Card Mode (Images 3, 4, 5)
+    // MARK: - Default Compact Send Card Mode (Images 3, 4, 5)
 
     private var compactSendCardView: some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.md) {
@@ -360,7 +350,7 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
-    // MARK: - Top-Right `⋯` Options Popover + Animated Effect Pill (Image 4)
+    // MARK: - Top-Right `⋯` Options Popover + Animated Effect Pill
 
     private var headerOptionsPopoverContent: some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
@@ -830,7 +820,7 @@ public struct PreSendMediaEditorSheet: View {
         return seconds == 0 ? "View Once" : "\(seconds)s"
     }
 
-    // MARK: - Schedule Row, Caption Input + Emoji Popover, and Bottom Bar (Image 3)
+    // MARK: - Schedule Row, Caption Input + Emoji Popover, and Bottom Bar
 
     private var scheduleRow: some View {
         HStack(spacing: GramgramSpacing.sm) {
@@ -1048,7 +1038,7 @@ public struct PreSendMediaEditorSheet: View {
         }
     }
 
-    // MARK: - 2. Inline Crop & Rotate Editor Mode (`editor_crop.cpp`)
+    // MARK: - Inline Crop & Rotate Editor Mode (`editor_crop.cpp`)
 
     private func cropAndRotateEditorView(for index: Int) -> some View {
         let item = items[index]
