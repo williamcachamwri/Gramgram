@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
@@ -34,10 +35,11 @@ public struct PreSendMediaEditorSheet: View {
         var baseImage: NSImage?
         var renderedPreviewImage: NSImage?
         var rawPixelSize: CGSize
+        var videoDurationSeconds: Int = 0
         var byteSize: Int64
 
         var isRasterImage: Bool {
-            MediaEditorGeometry.isRasterImageFile(stagedURL) && baseImage != nil
+            MediaEditorGeometry.isRasterImageFile(stagedURL) && baseImage != nil && !isVideoFile
         }
 
         var isVideoFile: Bool {
