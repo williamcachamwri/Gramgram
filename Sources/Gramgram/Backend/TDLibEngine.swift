@@ -37,7 +37,7 @@ final class TDLibReceivePump: Sendable {
         if shouldStart {
             let thread = Thread {
                 Thread.current.name = "app.gramgram.tdlib-receive"
-                Thread.current.qualityOfService = .utility
+                Thread.current.qualityOfService = .userInitiated
                 Self.receiveLoop()
             }
             thread.start()
@@ -61,9 +61,17 @@ final class TDLibReceivePump: Sendable {
                 guard let rawPtr = gg_td_receive(0.5) else {
                     return false
                 }
-                let jsonText = String(cString: rawPtr)
-                // Decode UTF-8 JSON completely off MainActor inside autoreleasepool so NSDictionary/CFString temporaries drain.
-                guard let payload = TDJSON.parse(utf8String: jsonText) else {
+                let byteLen = strlen(rawPtr)
+                guard byteLen > 0 else {
+                    return false
+                }
+                let rawData = Data(
+                    bytesNoCopy: UnsafeMutableRawPointer(mutating: rawPtr),
+                    count: byteLen,
+                    deallocator: .none
+                )
+                // Zero-copy UTF-8 JSON decode off MainActor inside autoreleasepool.
+                guard let payload = TDJSON.parse(utf8Data: rawData) else {
                     return false
                 }
                 let clientId = payload["@client_id"].int32Value ?? 0
