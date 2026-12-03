@@ -2890,7 +2890,11 @@ extension GramgramStore {
             optionsDict["effect_id"] = .string(String(resolvedEffectId))
         }
 
-        func makeInputContent(for entry: (item: PreparedMediaSendItem, stagedURL: URL, stagedPath: String), itemCaption: String) -> TDJSON {
+        func makeInputContent(
+            for entry: (item: PreparedMediaSendItem, stagedURL: URL, stagedPath: String, videoSpec: PreparedVideoUploadSpec?),
+            itemCaption: String,
+            useFlatVideoFallback: Bool = false
+        ) -> TDJSON {
             let captionNode: TDJSON = Self.parseOutboundFormattedTextJSON(itemCaption)
             let inputFile: TDJSON = [
                 "@type": "inputFileLocal",
