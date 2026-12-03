@@ -146,7 +146,13 @@ public struct PreSendMediaEditorSheet: View {
         if sendAsDocument || !hasAnySendableMedia {
             return count <= 1 ? "Send File" : "Send \(count) Files"
         }
-        return count <= 1 ? "Send Photo" : "Send \(count) Photos"
+        if allItemsAreVideoFiles {
+            return count <= 1 ? "Send Video" : "Send \(count) Videos"
+        }
+        if allItemsAreRasterImages {
+            return count <= 1 ? "Send Photo" : "Send \(count) Photos"
+        }
+        return "Send \(count) Media"
     }
 
     public var body: some View {
@@ -199,14 +205,14 @@ public struct PreSendMediaEditorSheet: View {
     private var quickMediaSendOptionsStrip: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                if hasAnyRasterImage {
+                if hasAnySendableMedia {
                     Toggle(
                         isOn: Binding(
                             get: { !sendAsDocument },
                             set: { sendAsDocument = !$0 }
                         )
                     ) {
-                        Text("Compress Images")
+                        Text(allItemsAreVideoFiles ? "Send as Video" : (hasAnyVideoFile ? "Compress Media" : "Compress Images"))
                             .font(.system(size: 12.5, weight: .medium))
                     }
                     .toggleStyle(.checkbox)
