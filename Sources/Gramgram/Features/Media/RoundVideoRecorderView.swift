@@ -379,6 +379,13 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
                 }
             }
         }
+
+        return RecordedRoundVideoNoteArtifact(
+            mp4URL: finalVideoURL,
+            thumbnailURL: savedThumbURL,
+            duration: resolvedDuration,
+            sideLength: sideLength
+        )
     }
 
     private static func requestAccess(for mediaType: AVMediaType) async -> Bool {
