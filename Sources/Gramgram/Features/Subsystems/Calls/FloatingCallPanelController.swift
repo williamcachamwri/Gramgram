@@ -47,6 +47,27 @@ public final class FloatingCallPanelController {
 
     public init() {}
 
+    /// Compact pill (`348 × 124`) for voice calls; FaceTime-style card (`380 × 520`) for video.
+    public static func panelSize(expanded: Bool) -> NSSize {
+        let card = expanded ? NSSize(width: 380, height: 520) : NSSize(width: 348, height: 124)
+        return NSSize(width: card.width + shadowMargin * 2, height: card.height + shadowMargin * 2)
+    }
+
+    /// Resizes the floating window between pill and card, keeping its top-trailing corner fixed.
+    public func updateExpanded(_ expanded: Bool) {
+        guard let panel else { return }
+        let size = Self.panelSize(expanded: expanded)
+        guard abs(panel.frame.width - size.width) > 0.5 || abs(panel.frame.height - size.height) > 0.5 else { return }
+        let frame = panel.frame
+        let target = NSRect(
+            x: frame.maxX - size.width,
+            y: frame.maxY - size.height,
+            width: size.width,
+            height: size.height
+        )
+        panel.setFrame(target, display: true, animate: true)
+    }
+
     /// Returns whether `callId` was already hung up or dismissed by the user.
     public func isCallDismissed(_ callId: Int32) -> Bool {
         dismissedCallIds.contains(callId)
@@ -72,10 +93,7 @@ public final class FloatingCallPanelController {
             return
         }
 
-        let panelSize = NSSize(
-            width: 348 + Self.shadowMargin * 2,
-            height: 124 + Self.shadowMargin * 2
-        )
+        let panelSize = Self.panelSize(expanded: activeCall.isVideo || CallLocalMedia.shared.isCameraOn)
 
         if let existing = panel {
             if !existing.isVisible {
@@ -136,6 +154,7 @@ public final class FloatingCallPanelController {
             isPanelVisible = false
             return
         }
+        CallLocalMedia.shared.stop()
         existing.orderOut(nil)
         existing.close()
         self.panel = nil
