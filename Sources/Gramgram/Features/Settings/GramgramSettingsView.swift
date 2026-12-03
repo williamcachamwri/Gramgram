@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Native macOS Settings window (`⌘,`) with persistent fixed-toolbar tabs for Account & Privacy,
-/// Active Devices (`getActiveSessions`), Data & Storage (`getStorageStatisticsFast` + `optimizeStorage`),
-/// Chat & Folders, and Untouched `tdesktop` Backend Diagnostics.
+/// Native macOS Settings window (`⌘,`) with persistent fixed-toolbar tabs for Account & Privacy, Active &
+/// Devices (`getActiveSessions`), Data Storage (`getStorageStatisticsFast` + `optimizeStorage`), Chat & Folders.
 public struct GramgramSettingsView: View {
     @Bindable public var store: GramgramStore
     public var router: WorkspaceSheetRouter
@@ -59,7 +58,7 @@ public struct GramgramSettingsView: View {
         }
     }
 
-    // MARK: - 1. Account & Privacy Pane
+    // MARK: - Account & Privacy Pane
 
     private var accountSettingsPane: some View {
         Form {
@@ -211,7 +210,7 @@ public struct GramgramSettingsView: View {
         }
     }
 
-    // MARK: - 2. Active Devices / Sessions Pane (`getActiveSessions`)
+    // MARK: - Active Devices / Sessions Pane (`getActiveSessions`)
 
     private var devicesSettingsPane: some View {
         let currentSession = store.activeSessions.first(where: \.isCurrent)
@@ -332,7 +331,7 @@ public struct GramgramSettingsView: View {
         }
     }
 
-    // MARK: - 3. Data & Storage Pane (`getStorageStatistics` + `optimizeStorage` `1:1 tdesktop` Analyzer)
+    // MARK: - Data & Storage Pane (`getStorageStatistics` + `optimizeStorage` `tdesktop` Analyzer)
 
     private var storageSettingsPane: some View {
         Form {
@@ -347,7 +346,7 @@ public struct GramgramSettingsView: View {
         }
     }
 
-    // MARK: - 4. Chat, Keyboard & Folders Pane
+    // MARK: - Chat, Keyboard & Folders Pane
 
     private var chatAndFoldersPane: some View {
         Form {
@@ -358,6 +357,10 @@ public struct GramgramSettingsView: View {
 
                 Toggle(isOn: $store.showCompactTimestamps) {
                     Text("Show Tabular Timestamps Inside Message Bubbles")
+                }
+
+                Toggle(isOn: $store.soundEffectsEnabled) {
+                    Text("Play Apple Messages Sound Effects When Sending & Receiving")
                 }
 
                 Text("Light Mode, Dark Mode, Reduce Transparency, Increase Contrast, and Reduce Motion automatically follow macOS System Settings.")
@@ -422,7 +425,7 @@ public struct GramgramSettingsView: View {
         .scrollContentBackground(.hidden)
     }
 
-    // MARK: - 5. Untouched `tdesktop` Backend Diagnostics Pane
+    // MARK: - Untouched `tdesktop` Backend Diagnostics Pane
 
     private var backendDiagnosticsPane: some View {
         let report = store.backendReport
