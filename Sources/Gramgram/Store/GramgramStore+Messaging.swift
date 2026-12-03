@@ -1068,10 +1068,13 @@ extension GramgramStore {
             }
         }
 
-        // Phase 2: Contiguous remote server synchronization (`only_local: false`) starting strictly from `0` downward
+        // Phase 2: Contiguous remote server synchronization (`only_local: false`) starting strictly from `0` downward.
+        // If `savedAnchor` exists within a moderate offset (`< 4,500pt`), allow up to 6 hops so the saved reading slice is contiguous!
+        let maxHops = (savedAnchor != nil && (savedAnchor?.distFromBottom ?? 0) < 4_500) ? 6 : 4
+        let targetContiguousCount = (savedAnchor != nil && (savedAnchor?.distFromBottom ?? 0) < 4_500) ? 140 : 40
         var remoteCursorId: Int64 = 0
         var contiguousLoadedCount = 0
-        for hop in 0..<4 {
+        for hop in 0..<maxHops {
             if Task.isCancelled { return }
             let batch = await fetchHistoryBatch(
                 chatId: chatId,
@@ -1093,7 +1096,7 @@ extension GramgramStore {
             // Surface the very first remote batch immediately on screen so large chats feel instantaneous!
             if hop == 0, selectedChatId == chatId {
                 syncActiveChatDerivedMessages()
-                if (messagesByChatId[chatId]?.count ?? 0) >= 18 {
+                if savedAnchor == nil, (messagesByChatId[chatId]?.count ?? 0) >= 18 {
                     isInitialHistorySettled = true
                 }
             }
