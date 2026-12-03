@@ -10,7 +10,8 @@ let package = Package(
         .executable(name: "Gramgram", targets: ["Gramgram"])
     ],
     dependencies: [
-        .package(url: "https://github.com/airbnb/lottie-ios.git", from: "4.5.0")
+        .package(url: "https://github.com/airbnb/lottie-ios.git", from: "4.5.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.7.0")
     ],
     targets: [
         .binaryTarget(
@@ -35,7 +36,8 @@ let package = Package(
             dependencies: [
                 "CTDesktopBridge",
                 "TDLibFramework",
-                .product(name: "Lottie", package: "lottie-ios")
+                .product(name: "Lottie", package: "lottie-ios"),
+                .product(name: "Sparkle", package: "Sparkle")
             ],
             path: "Sources/Gramgram",
             swiftSettings: [
@@ -44,6 +46,17 @@ let package = Package(
             linkerSettings: [
                 .linkedLibrary("z"),
                 .linkedLibrary("c++")
+            ]
+        ),
+        .testTarget(
+            name: "GramgramTests",
+            dependencies: ["Gramgram"],
+            path: "Tests/GramgramTests",
+            swiftSettings: [
+                .swiftLanguageMode(.v6)
+            ],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@loader_path/../../.."])
             ]
         )
     ]
