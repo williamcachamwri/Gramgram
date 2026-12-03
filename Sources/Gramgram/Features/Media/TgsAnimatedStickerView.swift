@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import Lottie
+@preconcurrency import Lottie
 import SwiftUI
 import zlib
 
