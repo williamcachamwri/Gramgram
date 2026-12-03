@@ -332,3 +332,21 @@ public final class CustomEmojiSharedAnimator {
         renderLayer.bounds = animBounds
         renderLayer.position = CGPoint(x: animBounds.midX, y: animBounds.midY)
         renderLayer.masksToBounds = false
+
+        let dim = max(32, min(pixelSize, 72))
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        let bytesPerRow = dim * 4
+
+        guard let ctx = CGContext(
+            data: nil,
+            width: dim,
+            height: dim,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return nil
+        }
+
