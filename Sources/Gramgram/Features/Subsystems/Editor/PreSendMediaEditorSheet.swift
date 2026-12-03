@@ -116,6 +116,14 @@ public struct PreSendMediaEditorSheet: View {
         items.contains(where: \.isRasterImage)
     }
 
+    private var hasAnyVideoFile: Bool {
+        items.contains(where: \.isVideoFile)
+    }
+
+    private var hasAnySendableMedia: Bool {
+        items.contains(where: \.isEphemeralEligibleMedia)
+    }
+
     private var hasAnyEphemeralMedia: Bool {
         items.contains(where: \.isEphemeralEligibleMedia)
     }
