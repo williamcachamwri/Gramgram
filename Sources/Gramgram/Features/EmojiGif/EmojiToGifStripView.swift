@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Inline Native Emoji → GIF Studio drawer that converts any clicked, hovered, or right-clicked Apple emoji
-/// (e.g. `😂`, `🔥`, `❤️`, `🎉`, `👍`, `😭`) into live looping TDLib `@gif` inline animations & saved GIFs,
-/// plus one-click sending as an oversized Animated Telegram Emoji (`getAnimatedEmoji`).
+/// Inline Native Emoji → GIF Studio drawer that converts any clicked, hovered, or right-clicked Apple `😂`,
+/// emoji (e.g. `🔥`, `❤️`, `🎉`, `👍`, `😭`) into live looping TDLib `@gif` inline animations & saved GIFs.
 public struct EmojiToGifStripView: View {
     public let emoji: String
     public let emojiName: String
