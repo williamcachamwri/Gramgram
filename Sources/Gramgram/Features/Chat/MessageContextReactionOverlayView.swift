@@ -137,15 +137,16 @@ public struct MessageContextReactionOverlayView: View {
                 }
             )
 
-                VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 8) {
-                    MessageReactionPickerOverlayView(
-                        store: store,
-                        message: interactionMessage,
-                        isExpanded: $isReactionGridExpanded,
-                        onAfterSelectReaction: { _ in
-                            onDismiss()
-                        }
+            if !isReactionGridExpanded {
+                actionMenuCard
+                    .transition(
+                        .opacity.combined(
+                            with: .scale(scale: 0.95, anchor: isOutgoing ? .topTrailing : .topLeading)
+                        )
                     )
+            }
+        }
+    }
 
                     if !isReactionGridExpanded {
                         actionMenuCard
