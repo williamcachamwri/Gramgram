@@ -34,6 +34,7 @@ struct ChannelCommentsInlineStageView: View {
     let channelPost: ChatMessage
 
     @State private var commentDraft = ""
+    @State private var isCommentPickerPresented = false
     @State private var headerOverlayHeight: CGFloat = 82
     @State private var bottomOverlayHeight: CGFloat = 64
     @State private var isNearBottom = true
@@ -162,6 +163,12 @@ struct ChannelCommentsInlineStageView: View {
                     }
                 }
         )
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            guard !files.isEmpty else { return false }
+            sendCommentFiles(files)
+            return true
+        }
         .onKeyPress(.escape) {
             if activeContextOverlayTarget != nil {
                 rightClickRegistry.isOverlayCurrentlyPresented = false
@@ -674,6 +681,20 @@ struct ChannelCommentsInlineStageView: View {
                 }
 
                 HStack(alignment: .bottom, spacing: 8) {
+                    Button {
+                        pickCommentAttachments()
+                    } label: {
+                        Image(systemName: "paperclip")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme))
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .focusEffectDisabled()
+                    .help("Attach Photos, Videos or Files")
+                    .accessibilityLabel("Attach file")
+
                     TextField("", text: $commentDraft, axis: .vertical)
                         .textFieldStyle(.plain)
                         .font(GramgramTypography.bodyMessage)
@@ -695,6 +716,32 @@ struct ChannelCommentsInlineStageView: View {
                             submitComment(silently: press.modifiers.contains(.option))
                             return .handled
                         }
+
+                    Button {
+                        isCommentPickerPresented.toggle()
+                    } label: {
+                        Image(systemName: "face.smiling")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(
+                                isCommentPickerPresented
+                                    ? GramgramPalette.iMessageBlue
+                                    : GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme)
+                            )
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .focusEffectDisabled()
+                    .help("Emoji, GIFs and Stickers")
+                    .accessibilityLabel("Open emoji, GIF and sticker picker")
+                    .popover(isPresented: $isCommentPickerPresented, arrowEdge: .top) {
+                        EmojiGifStickerPopoverView(
+                            actions: commentPickerActions,
+                            initialTab: .emoji,
+                            closesAfterSendingMedia: true,
+                            onDismiss: { isCommentPickerPresented = false }
+                        )
+                    }
 
                     Button {
                         submitComment()
@@ -735,6 +782,36 @@ struct ChannelCommentsInlineStageView: View {
         }
         .padding(.horizontal, GramgramSpacing.md)
         .padding(.bottom, 10)
+    }
+
+    private var commentPickerActions: EmojiGifStudioActions {
+        var actions = EmojiGifStudioActions.live(
+            store: store,
+            onInsertEmojiOverride: { emoji in commentDraft += emoji }
+        )
+        actions.sendSticker = { sticker in await store.sendCommentSticker(sticker) }
+        actions.sendSavedAnimation = { animation in await store.sendCommentAnimation(animation) }
+        actions.sendInlineGif = { gif in await store.sendCommentInlineGif(gif) }
+        actions.sendAnimatedEmoji = { emoji in await store.sendCommentReplyOptimistic(text: emoji) }
+        return actions
+    }
+
+    private func pickCommentAttachments() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.message = "Choose photos, videos or files to send as comments"
+        panel.begin { response in
+            guard response == .OK, !panel.urls.isEmpty else { return }
+            sendCommentFiles(panel.urls)
+        }
+    }
+
+    private func sendCommentFiles(_ urls: [URL]) {
+        let caption = commentDraft
+        commentDraft = ""
+        Task { await store.sendCommentFiles(urls, caption: caption) }
     }
 
     private func submitComment(silently: Bool = false) {
