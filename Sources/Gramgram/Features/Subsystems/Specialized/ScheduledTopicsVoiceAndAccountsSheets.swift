@@ -531,6 +531,9 @@ extension GramgramStore {
     }
 
     public func endOrLeaveGroupCall(groupCallId: Int32, endForEveryone: Bool, chatId: Int64) async {
+        if CallMediaController.shared.activeGroupCallId == groupCallId {
+            CallMediaController.shared.leaveGroupCallAudio()
+        }
         if endForEveryone {
             _ = try? await engine.send([
                 "@type": "endGroupCall",
