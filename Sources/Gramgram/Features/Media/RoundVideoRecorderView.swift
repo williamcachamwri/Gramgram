@@ -408,8 +408,10 @@ private struct RoundCameraPreviewRepresentable: NSViewRepresentable {
         host.wantsLayer = true
         let previewLayer = AVCaptureVideoPreviewLayer(session: session)
         previewLayer.videoGravity = .resizeAspectFill
-        previewLayer.connection?.automaticallyAdjustsVideoMirroring = false
-        previewLayer.connection?.isVideoMirrored = true
+        if let conn = previewLayer.connection, conn.isVideoMirroringSupported {
+            conn.automaticallyAdjustsVideoMirroring = false
+            conn.isVideoMirrored = true
+        }
         host.layer = previewLayer
         return host
     }
