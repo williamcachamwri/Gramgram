@@ -3,8 +3,8 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Coordinates full-resolution media Lightbox presentation across chat bubbles, albums, and shared media tabs.
-/// Tracks per-file `FileTransferSlot` instances directly so no chat view needs global file dictionary `.onChange` observers.
+/// Coordinates full-resolution media Lightbox presentation across chat bubbles, albums, and shared media
+/// tabs. Tracks per-file `FileTransferSlot` instances directly so no chat view needs global file dictionary `.onChange` obs.
 @MainActor
 @Observable
 public final class MediaLightboxController {
@@ -63,7 +63,8 @@ public final class MediaLightboxController {
         }
     }
 
-    /// Merges surrounding conversation photos/videos into the open Lightbox gallery (`P0.4`) without resetting `selectedItemID`.
+    /// Merges surrounding conversation photos/videos into the open Lightbox gallery (`P0.4`) without resetting
+    /// `selectedItemID`.
     public func mergeGalleryItems(_ incoming: [MediaLightboxItem], slots: [FileTransferSlot] = []) {
         guard isPresented, !incoming.isEmpty else { return }
         for slot in slots {
