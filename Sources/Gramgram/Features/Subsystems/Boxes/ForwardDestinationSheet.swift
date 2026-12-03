@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Native macOS Tahoe Apple Messages-grade port of `tdesktop/Telegram/SourceFiles/boxes/peer_list_box.cpp` and `share_box.cpp`.
-///
-/// Forwards real TDLib messages (`forwardMessages`) over native translucent Liquid Glass sheet surfaces
-/// with a rounded iMessage `Search` pill, `40pt` `PeerAvatarView` rows, `64pt` inset hairlines, and copy/caption options.
+/// Native macOS Tahoe Apple Messages-grade port of `tdesktop/Telegram/SourceFiles/boxes/peer_list_box.cpp`
+/// and `share_box.cpp`.
 public struct ForwardDestinationSheet: View {
     @Bindable public var store: GramgramStore
     private let explicitMessages: [ChatMessage]?
@@ -35,7 +33,7 @@ public struct ForwardDestinationSheet: View {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return store.dialogs
             .filter { dialog in
-                // Exclude read-only channels & restricted groups where the user lacks send permission (`1:1 tdesktop` `ShareBox`)
+                // Exclude read-only channels & restricted groups where the user lacks send permission (`tdesktop` `ShareBox`)
                 guard dialog.kind == .savedMessages || store.effectivePermissions(for: dialog.id).canSendBasicMessages else {
                     return false
                 }
@@ -282,7 +280,7 @@ public struct ForwardDestinationSheet: View {
 
     private var optionsAndCommentSection: some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
-            // `1:1 tdesktop` `ForwardOptionsBox` summary & independent toggles
+            // `tdesktop` `ForwardOptionsBox` summary & independent toggles
             HStack(spacing: 6) {
                 Image(systemName: (hideSenderName || removeCaptions || isEditingCustomCaption) ? "eye.slash.fill" : "arrowshape.turn.up.right.fill")
                     .font(.system(size: 11, weight: .semibold))
