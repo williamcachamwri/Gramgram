@@ -281,6 +281,7 @@ public struct MainWorkspaceWindowView: View {
         case reportPeer(Int64)
         case joinChatPreview(PendingJoinChatPreviewInfo)
         case managePeerChat(ManagePeerChatTarget)
+        case pollVoters(PollVotersTarget)
         case scheduledMessages(Int64)
         case forumTopicEditor(Int64)
         case groupVoiceChat(Int64)
@@ -306,6 +307,7 @@ public struct MainWorkspaceWindowView: View {
             case .reportPeer(let cid): return "report-peer-\(cid)"
             case .joinChatPreview(let p): return "join-preview-\(p.id)"
             case .managePeerChat(let m): return m.id
+            case .pollVoters(let t): return t.id
             case .scheduledMessages(let cid): return "scheduled-\(cid)"
             case .forumTopicEditor(let cid): return "forum-topic-editor-\(cid)-\(storeTopicKey)"
             case .groupVoiceChat(let cid): return "group-voice-\(cid)"
@@ -323,6 +325,9 @@ public struct MainWorkspaceWindowView: View {
         }
         if let topicCid = store.forumTopicEditorChatId {
             return .forumTopicEditor(topicCid)
+        }
+        if let pollTarget = store.pollVotersTarget {
+            return .pollVoters(pollTarget)
         }
         if let schedCid = store.scheduledMessagesSheetChatId {
             return .scheduledMessages(schedCid)
@@ -426,6 +431,8 @@ public struct MainWorkspaceWindowView: View {
                     store.activeJoinChatPreview = nil
                 case .managePeerChat:
                     store.managePeerChatTarget = nil
+                case .pollVoters:
+                    store.pollVotersTarget = nil
                 case .scheduledMessages:
                     store.scheduledMessagesSheetChatId = nil
                 case .forumTopicEditor:
@@ -485,6 +492,8 @@ public struct MainWorkspaceWindowView: View {
             JoinGroupOrChannelPreviewSheetView(store: store, preview: preview)
         case .managePeerChat(let target):
             ManageGroupAndChannelSheetView(store: store, target: target)
+        case .pollVoters(let target):
+            PollVotersSheetView(store: store, target: target)
         case .scheduledMessages(let cid):
             ScheduledMessagesSheetView(store: store, chatId: cid)
         case .forumTopicEditor(let cid):
