@@ -496,6 +496,26 @@ public struct MessageContextReactionOverlayView: View {
                     NSWorkspace.shared.open(localURL)
                 }
             }
+
+            contextActionRow(id: "save-as", title: "Save As…", systemImage: "square.and.arrow.down") {
+                onDismiss()
+                DispatchQueue.main.async {
+                    let savePanel = NSSavePanel()
+                    savePanel.title = "Save File As"
+                    savePanel.nameFieldStringValue = defaultSaveName
+                    savePanel.canCreateDirectories = true
+                    if savePanel.runModal() == .OK, let destURL = savePanel.url {
+                        try? FileManager.default.removeItem(at: destURL)
+                        try? FileManager.default.copyItem(at: localURL, to: destURL)
+                    }
+                }
+            }
+
+            contextActionRow(id: "reveal-in-finder", title: "Reveal in Finder", systemImage: "folder") {
+                onDismiss()
+                NSWorkspace.shared.activateFileViewerSelecting([localURL])
+            }
+
             contextActionRow(id: "quick-look", title: "Quick Look", systemImage: "eye") {
                 onDismiss()
                 MediaQuickLookCoordinator.shared.presentQuickLook(for: [localURL])
