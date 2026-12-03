@@ -414,3 +414,21 @@ public final class CustomEmojiSpriteHostNSView: NSView {
         layer?.minificationFilter = .trilinear
         layer?.masksToBounds = false
     }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    public func configure(
+        fileURL: URL?,
+        format: StickerFormatKind,
+        pixelBucket: Int,
+        fallbackCGImage: CGImage?,
+        isPaused: Bool
+    ) {
+        self.fallbackImage = fallbackCGImage
