@@ -51,6 +51,10 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         return false
     }
 
+    public var isFinishing: Bool {
+        state == .finishing
+    }
+
     public var isLocked: Bool {
         if case .recording(let locked) = state { return locked }
         return false
@@ -60,6 +64,7 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         guard state == .idle else { return }
         state = .starting
         wasCancelled = false
+        autoFinishedArtifact = nil
 
         let camGranted = await Self.requestAccess(for: .video)
         guard camGranted else {
