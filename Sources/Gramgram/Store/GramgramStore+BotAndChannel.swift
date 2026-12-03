@@ -2276,3 +2276,58 @@ extension GramgramStore {
         Task { await engine.setSilentOnce(chatId: chatId) }
     }
 }
+
+// MARK: - Checklists (`inputMessageChecklist`)
+
+extension GramgramStore {
+    /// Sends a new to-do list (`inputMessageChecklist`). Telegram requires Premium for sending checklists.
+    public func sendChecklist(
+        chatId: Int64,
+        title: String,
+        tasks: [String],
+        othersCanAddTasks: Bool,
+        othersCanMarkTasksAsDone: Bool
+    ) async throws {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTasks = tasks
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !cleanTitle.isEmpty, !cleanTasks.isEmpty else { return }
+
+        let inputTasks: [TDJSON] = cleanTasks.enumerated().map { index, text in
+            [
+                "@type": "inputChecklistTask",
+                "id": .int(Int64(index + 1)),
+                "text": ["@type": "formattedText", "text": .string(text), "entities": .array([])]
+            ]
+        }
+        var request: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(chatId),
+            "input_message_content": [
+                "@type": "inputMessageChecklist",
+                "checklist": [
+                    "@type": "inputChecklist",
+                    "title": ["@type": "formattedText", "text": .string(cleanTitle), "entities": .array([])],
+                    "tasks": .array(inputTasks),
+                    "others_can_add_tasks": .bool(othersCanAddTasks),
+                    "others_can_mark_tasks_as_done": .bool(othersCanMarkTasksAsDone)
+                ]
+            ]
+        ]
+        if chatId == selectedChatId, dialogsById[chatId]?.isForum == true, let topic = selectedForumTopicId {
+            request["topic_id"] = ["@type": "messageTopicForum", "forum_topic_id": .int(topic)]
+        }
+        let sent = try await engine.send(request)
+        if var parsed = parseMessage(sent) {
+            parsed.stableClientId = parsed.stableClientId ?? parsed.id
+            if chatId == selectedChatId {
+                recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+            }
+            upsertMessage(parsed)
+            if chatId == selectedChatId {
+                outgoingSendScrollTrigger &+= 1
+            }
+        }
+    }
+}
