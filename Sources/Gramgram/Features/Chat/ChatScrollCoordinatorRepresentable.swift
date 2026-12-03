@@ -687,7 +687,14 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
 
             // Case 3: Stationary right at the very bottom (`<= 32pt`): keep flush above composer when previews/banners expand
-            if !isUserLiveScrolling && now >= allowMidChatJumpUntil && isNearBottomReported && lockedDistFromBottom <= 32 {
+            // NEVER snap to bottom when viewing a detached historical slice or during an active reply/search jump!
+            if !isUserLiveScrolling
+                && now >= allowMidChatJumpUntil
+                && parent.highlightedMessageId == nil
+                && !parent.store.detachedSliceChatIds.contains(parent.chatId)
+                && isNearBottomReported
+                && lockedDistFromBottom <= 32
+            {
                 let g = computeGeometry(sv: sv, doc: doc)
                 let restoredY = originYForDistFromBottom(
                     lockedDistFromBottom,
