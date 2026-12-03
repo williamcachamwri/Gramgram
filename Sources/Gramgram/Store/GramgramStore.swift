@@ -273,6 +273,8 @@ public final class GramgramStore {
     public var activeJoinChatPreview: PendingJoinChatPreviewInfo?
     public var managePeerChatTarget: ManagePeerChatTarget?
     public var activeCommentsChannelPost: ChatMessage?
+    public var pollVotersTarget: PollVotersTarget?
+    public internal(set) var chatActionBarByChatId: [Int64: ChatActionBarKind] = [:]
     public internal(set) var activeCommentsThreadMessages: [ChatMessage] = []
     public internal(set) var activeCommentsMessagesVersion: UInt64 = 0
     public internal(set) var isCommentsThreadLoading: Bool = false
@@ -1075,6 +1077,11 @@ public final class GramgramStore {
                             await self.loadChatsExhaustively(for: self.selectedChatList)
                         }
                     }
+                }
+
+            case "updateChatActionBar":
+                if let chatId = update["chat_id"].int64Value {
+                    applyChatActionBar(update["action_bar"], chatId: chatId)
                 }
 
             case "updateChatHasScheduledMessages":
