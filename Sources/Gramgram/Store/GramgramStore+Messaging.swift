@@ -3441,6 +3441,29 @@ extension GramgramStore {
                     durationSeconds: clampedDur,
                     length: clampedLen,
                     byteSize: byteSize,
+                    isViewed: true
+                )
+            ),
+            formattedText: FormattedTextContent(text: "", entities: []),
+            timestamp: now,
+            replyToMessageId: replyId,
+            replyPreview: replySnap,
+            deliveryStatus: .sending,
+            stableClientId: tempId,
+            formattedTimeShort: FastTimeFormatter.shortTime(for: now)
+        )
+        if targetChatId == selectedChatId {
+            armOutgoingSendQuietWindow()
+            recordOutgoingSendEntrance(renderId: tempId)
+        }
+        upsertMessage(optimistic)
+        if targetChatId == selectedChatId {
+            outgoingSendScrollTrigger &+= 1
+        }
+
+        let inputFileNode: TDJSON = [
+            "@type": "inputFileLocal",
+            "path": .string(stagedURL.path(percentEncoded: false))
         ]
         if targetChatId == selectedChatId, dialogsById[targetChatId]?.isForum == true, let tid = selectedForumTopicId {
             req["topic_id"] = ["@type": "messageTopicForum", "forum_topic_id": .int(tid)]
