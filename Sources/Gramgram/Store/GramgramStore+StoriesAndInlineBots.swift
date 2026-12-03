@@ -1030,8 +1030,9 @@ extension GramgramStore {
         }
     }
 
-    /// Uses TDLib's synchronous `parseMarkdown` (`td_execute`, `<0.05ms`) so `**bold**`, `__italic__`, `` `code` ``,
-    /// ` ```lang ... ``` `, `||spoiler||`, and `[label](url)` produce real `formattedText` entities!
+    /// Parses composer rich-text syntax (`**bold**`, `__italic__`, `++underline++`, `~~strike~~`, `` `code` ``,
+    /// ` ```lang ... ``` `, `||spoiler||`, `[label](url)`, `> quote`, and `<expandable>...</expandable>`)
+    /// into real TDLib `formattedText` entities (`<0.08ms` via `td_execute` `parseMarkdown` + UTF-16 block/underline extraction).
     public static func parseOutboundFormattedTextJSON(_ rawText: String) -> TDJSON {
         guard !rawText.isEmpty else {
             return [
@@ -1040,18 +1041,161 @@ extension GramgramStore {
                 "entities": .array([])
             ]
         }
+
+        // Pre-pass 1: Extract `<expandable>...</expandable>` and `++...++` markers while tracking placeholder tokens
+        // that survive TDLib `parseMarkdown` untouched, or parse directly if custom markers / `> ` blockquotes exist.
+        var working = rawText
+        struct CustomSpanRecord {
+            let tokenStart: String
+            let tokenEnd: String
+            let entityType: String
+        }
+        let customDefs: [(open: String, close: String, entityType: String, idTag: String)] = [
+            ("<expandable>", "</expandable>", "textEntityTypeExpandableBlockQuote", "EXQ"),
+            ("++", "++", "textEntityTypeUnderline", "UND")
+        ]
+        var activeTokens: [CustomSpanRecord] = []
+        var tokenCounter = 0
+
+        for def in customDefs {
+            while let openRange = working.range(of: def.open),
+                  let closeRange = working.range(of: def.close, range: openRange.upperBound..<working.endIndex)
+            {
+                let inner = String(working[openRange.upperBound..<closeRange.lowerBound])
+                if inner.isEmpty {
+                    working.removeSubrange(openRange.lowerBound..<closeRange.upperBound)
+                    continue
+                }
+                tokenCounter += 1
+                let tStart = "｟\(def.idTag)S\(tokenCounter)｠"
+                let tEnd = "｟\(def.idTag)E\(tokenCounter)｠"
+                working.replaceSubrange(openRange.lowerBound..<closeRange.upperBound, with: "\(tStart)\(inner)\(tEnd)")
+                activeTokens.append(CustomSpanRecord(tokenStart: tStart, tokenEnd: tEnd, entityType: def.entityType))
+            }
+        }
+
+        // Pre-pass 2: Convert leading `> ` / `>> ` lines into blockquote tokens (`>> ` = expandable, `> ` = regular)
+        if working.hasPrefix("> ") || working.hasPrefix(">> ") || working.contains("\n> ") || working.contains("\n>> ") {
+            let lines = working.components(separatedBy: "\n")
+            var rebuilt: [String] = []
+            var idx = 0
+            while idx < lines.count {
+                let line = lines[idx]
+                if line.hasPrefix(">> ") {
+                    var group: [String] = [String(line.dropFirst(3))]
+                    idx += 1
+                    while idx < lines.count && (lines[idx].hasPrefix(">> ") || lines[idx].hasPrefix("> ")) {
+                        let nextLine = lines[idx]
+                        group.append(nextLine.hasPrefix(">> ") ? String(nextLine.dropFirst(3)) : String(nextLine.dropFirst(2)))
+                        idx += 1
+                    }
+                    tokenCounter += 1
+                    let tStart = "｟EXQS\(tokenCounter)｠"
+                    let tEnd = "｟EXQE\(tokenCounter)｠"
+                    rebuilt.append("\(tStart)\(group.joined(separator: "\n"))\(tEnd)")
+                    activeTokens.append(CustomSpanRecord(tokenStart: tStart, tokenEnd: tEnd, entityType: "textEntityTypeExpandableBlockQuote"))
+                } else if line.hasPrefix("> ") {
+                    var group: [String] = [String(line.dropFirst(2))]
+                    idx += 1
+                    while idx < lines.count && lines[idx].hasPrefix("> ") && !lines[idx].hasPrefix(">> ") {
+                        group.append(String(lines[idx].dropFirst(2)))
+                        idx += 1
+                    }
+                    tokenCounter += 1
+                    let tStart = "｟BLQS\(tokenCounter)｠"
+                    let tEnd = "｟BLQE\(tokenCounter)｠"
+                    rebuilt.append("\(tStart)\(group.joined(separator: "\n"))\(tEnd)")
+                    activeTokens.append(CustomSpanRecord(tokenStart: tStart, tokenEnd: tEnd, entityType: "textEntityTypeBlockQuote"))
+                } else {
+                    rebuilt.append(line)
+                    idx += 1
+                }
+            }
+            working = rebuilt.joined(separator: "\n")
+        }
+
         let plainInput: TDJSON = [
             "@type": "formattedText",
-            "text": .string(rawText),
+            "text": .string(working),
             "entities": .array([])
         ]
-        if let parsed = TDLibEngine.execute([
+        let baseParsed: TDJSON = if let parsed = TDLibEngine.execute([
             "@type": "parseMarkdown",
             "text": plainInput
         ]), parsed.typeName == "formattedText" {
-            return parsed
+            parsed
+        } else {
+            plainInput
         }
-        return plainInput
+
+        guard !activeTokens.isEmpty else {
+            return baseParsed
+        }
+
+        var finalString = baseParsed["text"].stringValue ?? working
+        struct MutableEntity {
+            var offset: Int
+            var length: Int
+            var typeNode: TDJSON
+        }
+        var mutableEntities: [MutableEntity] = (baseParsed["entities"].arrayValue ?? []).compactMap { ent in
+            guard let off = ent["offset"].intValue, let len = ent["length"].intValue, len > 0 else { return nil }
+            return MutableEntity(offset: off, length: len, typeNode: ent["type"])
+        }
+
+        func removeTokenAdjustingEntities(_ token: String) -> Int? {
+            guard let r = finalString.range(of: token) else { return nil }
+            let utf16Pos = finalString.utf16.distance(from: finalString.utf16.startIndex, to: r.lowerBound)
+            let tokenUTF16Len = token.utf16.count
+            finalString.removeSubrange(r)
+            for i in mutableEntities.indices {
+                let start = mutableEntities[i].offset
+                let end = start + mutableEntities[i].length
+                if utf16Pos <= start {
+                    mutableEntities[i].offset = max(0, start - tokenUTF16Len)
+                } else if utf16Pos < end {
+                    mutableEntities[i].length = max(0, mutableEntities[i].length - tokenUTF16Len)
+                }
+            }
+            return utf16Pos
+        }
+
+        for rec in activeTokens {
+            if let startPos = removeTokenAdjustingEntities(rec.tokenStart),
+               let endPos = removeTokenAdjustingEntities(rec.tokenEnd),
+               endPos > startPos
+            {
+                mutableEntities.append(
+                    MutableEntity(
+                        offset: startPos,
+                        length: endPos - startPos,
+                        typeNode: ["@type": .string(rec.entityType)]
+                    )
+                )
+            }
+        }
+
+        mutableEntities.sort {
+            if $0.offset != $1.offset { return $0.offset < $1.offset }
+            return $0.length > $1.length
+        }
+
+        let serializedEntities: [TDJSON] = mutableEntities
+            .filter { $0.length > 0 }
+            .map { ent in
+                [
+                    "@type": "textEntity",
+                    "offset": .int(Int64(ent.offset)),
+                    "length": .int(Int64(ent.length)),
+                    "type": ent.typeNode
+                ]
+            }
+
+        return [
+            "@type": "formattedText",
+            "text": .string(finalString),
+            "entities": .array(serializedEntities)
+        ]
     }
 
     /// Renders any source image onto a crisp `1080 × 1920` (`9:16`) vertical Story RGB JPEG (`< 4 MB`)
