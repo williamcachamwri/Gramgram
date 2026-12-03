@@ -1924,10 +1924,20 @@ extension GramgramStore {
             }
             list[idx] = effectiveMessage
         } else if detachedSliceChatIds.contains(message.chatId) {
-            // `tdesktop` `_aroundPosition`: while reading a detached historical slice from months/years ago, NEVER append.
-            if effectiveMessage.isOutgoing && effectiveMessage.deliveryStatus == .sending {
+            // `tdesktop` `_aroundPosition`: while reading a detached historical slice from months/years ago, NEVER append
+            // passive incoming traffic; when the user sends ANY new outgoing message (`.sending` or fast `.sent`), exit
+            // detached mode, keep the sent bubble visible, and reload the latest tail history around it.
+            if effectiveMessage.isOutgoing && (effectiveMessage.deliveryStatus == .sending || abs(effectiveMessage.timestamp.timeIntervalSinceNow) < 30) {
                 detachedSliceChatIds.remove(message.chatId)
-                list = [effectiveMessage]
+                let wasAlreadyOrderedTail = list.last.map { !Self.isMessageOrderedBefore(effectiveMessage, $0) } ?? true
+                list.append(effectiveMessage)
+                if !wasAlreadyOrderedTail {
+                    list.sort(by: Self.isMessageOrderedBefore)
+                }
+                let reloadChatId = message.chatId
+                Task { [weak self] in
+                    await self?.loadInitialHistory(for: reloadChatId)
+                }
             } else {
                 return
             }
