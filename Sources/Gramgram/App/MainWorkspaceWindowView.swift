@@ -11,6 +11,7 @@ public struct MainWorkspaceWindowView: View {
 
     @AppStorage("gramgram.ui.sidebarWidth") private var sidebarWidth: Double = 300
     @State private var isForumTopicsColumnVisible = false
+    @State private var appLock = AppLockManager.shared
     @State private var composerFocusTick: Int = 0
 
     @Environment(\.colorScheme) private var colorScheme
@@ -94,6 +95,11 @@ public struct MainWorkspaceWindowView: View {
             if store.activeStoryViewerPeerId != nil {
                 LiquidGlassStoryViewerOverlay(store: store)
                     .zIndex(900)
+            }
+
+            if appLock.isLocked && shouldShowWorkspace {
+                AppLockOverlayView()
+                    .zIndex(2000)
             }
         }
         .environment(
@@ -320,6 +326,7 @@ public struct MainWorkspaceWindowView: View {
     }
 
     private var currentActiveWorkspaceSheet: UnifiedWorkspaceSheet? {
+        if appLock.isLocked { return nil }
         if let voiceCid = store.activeGroupVoiceChatId {
             return .groupVoiceChat(voiceCid)
         }
