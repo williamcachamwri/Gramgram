@@ -152,4 +152,16 @@ struct GramgramCoreTests {
         #expect(mapped.rtcServers[0].login == "reflector")
         #expect(mapped.rtcServers[0].password == "000102030405060708090a0b0c0d0e0f")
     }
+
+    @Test("AppleWalletMetrics rubberband and momentum projection match physical bounds")
+    func walletPhysicsMath() {
+        #expect(AppleWalletMetrics.rubberband(0, dimension: 200) == 0)
+        let small = AppleWalletMetrics.rubberband(40, dimension: 200)
+        let large = AppleWalletMetrics.rubberband(400, dimension: 200)
+        #expect(small > 0 && small < 40)
+        #expect(large > small && large < 200)
+
+        let projectedDown = AppleWalletMetrics.projectMomentum(velocity: 600)
+        #expect(projectedDown > 50)
+    }
 }
