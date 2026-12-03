@@ -1808,6 +1808,16 @@ extension GramgramStore {
         }
         if message.chatId != selectedChatId && list.count > 120 {
             list = Array(list.suffix(120))
+        } else if message.chatId == selectedChatId,
+                  !detachedSliceChatIds.contains(message.chatId),
+                  !isLoadingOlderMessages,
+                  (readingAnchorsByChatId[message.chatId]?.distFromBottom ?? 0) <= 220,
+                  list.count > 360
+        {
+            // Keep active supergroups bounded to 300 messages when resting near the bottom so hours of live traffic
+            // never grow RAM or SwiftUI `AttributeGraph` observer subgraphs unboundedly.
+            list = Array(list.suffix(300))
+            canLoadOlderMessagesByChatId[message.chatId] = true
         }
         recomputeMessageClusters(&list)
         messagesByChatId[message.chatId] = list
