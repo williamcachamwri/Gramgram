@@ -79,8 +79,8 @@ extension GramgramStore {
         return nil
     }
 
-    /// Coalesces uncached non-zero custom emoji IDs into `getCustomEmojiStickers` batches of up to 200,
-    /// stores `StickerItem` in `customEmojiStickers`, registers `customEmojiFileIds`, and pre-downloads BOTH thumbnails & animated stickers.
+    /// Coalesces uncached non-zero custom emoji IDs into `getCustomEmojiStickers` batches of up to 200, stores
+    /// `StickerItem` in `customEmojiStickers`, registers `customEmojiFileIds`.
     public func ensureCustomEmojisLoaded(_ ids: [Int64]) {
         guard authState.isReady || hasAuthorizedSession else { return }
         var addedAny = false
@@ -244,8 +244,8 @@ extension GramgramStore {
         return nil
     }
 
-    /// Queries Telegram's live `@gif` inline bot (`searchPublicChat("gif")` + `getInlineQueryResults`)
-    /// for any native emoji (e.g. `"😂"`, `"🔥"`, `"❤️"`) or keyword, returning real looping MP4/GIF animations.
+    /// Queries Telegram's live `@gif` inline bot (`searchPublicChat("gif")` + `getInlineQueryResults`) for any
+    /// native emoji (e.g. `"😂"`, `"🔥"`, `"❤️"`) or keyword, returning real looping MP4/GIF animations.
     @discardableResult
     public func searchInlineGifs(queryOrEmoji: String, offset: String = "") async -> [InlineGifResult] {
         guard authState.isReady else { return [] }
@@ -540,7 +540,8 @@ extension GramgramStore {
         return summaries
     }
 
-    /// Loads recently used stickers (`getRecentStickers`, including animated `.tgs` Lottie & `.webm` video stickers) and pre-warms local files (`1:1 tdesktop`).
+    /// Loads recently used stickers (`getRecentStickers`, including animated `.tgs` Lottie & `.webm` video and
+    /// stickers) pre-warms local files (`tdesktop`).
     @discardableResult
     public func getRecentStickersList() async -> [StickerItem] {
         guard authState.isReady,
@@ -738,11 +739,12 @@ extension GramgramStore {
         return combined
     }
 
-    /// Sends a sticker item (`inputMessageSticker`) to `chatId` (including End-to-End Encrypted Secret Chats & pending handshake queue).
+    /// Sends a sticker item (`inputMessageSticker`) to `chatId` (including End-to-End Encrypted Secret Chats &
+    /// pending handshake queue).
     public func sendSticker(_ sticker: StickerItem, chatId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId, sticker.fileId > 0 else { return }
 
-        // Optimistically bubble this sticker to the front of `recentStickers` immediately (`1:1 tdesktop` StickerPan)
+        // Optimistically bubble this sticker to the front of `recentStickers` immediately (`tdesktop` StickerPan)
         var updatedRecents = recentStickers.filter { $0.fileId != sticker.fileId }
         updatedRecents.insert(sticker, at: 0)
         if updatedRecents.count > 40 {
@@ -863,7 +865,7 @@ extension GramgramStore {
             ? selectedForumTopicId
             : nil
 
-        // Secret Chats MUST encrypt local sticker bytes via `messages.sendEncryptedFile` — ensure the file is on disk first!
+        // Secret Chats MUST encrypt local sticker bytes via `messages.sendEncryptedFile` — ensure the file is on disk first.
         var ensuredLocalPath: String? = localFileURLs[stickerFileId]?.path(percentEncoded: false)
         if isSecretChat {
             if ensuredLocalPath == nil || !FileManager.default.isReadableFile(atPath: ensuredLocalPath ?? "") {
