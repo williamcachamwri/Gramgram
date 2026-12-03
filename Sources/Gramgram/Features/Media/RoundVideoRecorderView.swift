@@ -551,26 +551,28 @@ public struct RoundVideoRecorderBarView: View {
                         Task {
                             if let artifact = await recorder.stopAndFinalize() {
                                 await store.sendVideoNote(
-                                    url: result.url,
-                                    duration: result.duration,
-                                    length: 384,
+                                    url: artifact.mp4URL,
+                                    thumbnailURL: artifact.thumbnailURL,
+                                    duration: artifact.duration,
+                                    length: artifact.sideLength,
                                     chatId: chatId
                                 )
                             }
+                            isSubmittingSend = false
                             onFinish()
                         }
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "arrow.up.circle.fill")
                                 .font(.system(size: 15, weight: .bold))
-                            Text("Send")
+                            Text(isSubmittingSend ? "Sending…" : "Send")
                                 .font(.system(size: 13, weight: .semibold))
                         }
                     }
                     .buttonStyle(.glassProminent)
                     .tint(GramgramPalette.iMessageBlue)
                     .controlSize(.small)
-                    .disabled(!recorder.isRecording)
+                    .disabled((!recorder.isRecording && !recorder.isFinishing) || isSubmittingSend)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
