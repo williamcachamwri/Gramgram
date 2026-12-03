@@ -2,21 +2,8 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// `tdesktop`-exact AppKit `NSScrollView` + `CADisplayLink` (`NSView.displayLink`) coordinator
-/// porting `HistoryWidget::animatedScrollToY` (`tdesktop/Telegram/SourceFiles/history/history_widget.cpp:1894-1976`):
-///
-/// 1. **Single Authoritative Scroll Driver (Zero Competing Animations)**:
-///    Drives all outgoing-send glides and `[⌄]` Back-to-Latest jumps directly on `NSClipView` via a display-synced
-///    `CADisplayLink` (`0.22s` `easeOutCubic`), pausing immediately upon arrival (`0.0%` idle CPU).
-/// 2. **Viewport-Capped Long-Jump Teleport (`maxDelta = clipHeight * 0.92`, `history_widget.cpp:1923-1944`)**:
-///    If scrolling to bottom from `> 1` viewport up (e.g. `8,000pt` up in a busy group), synchronously teleports to
-///    `maxBottomOriginY - maxDelta` with actions disabled, lays out once, and smoothly animates only the final viewport
-///    so `LazyVStack` on `x86_64` never instantiates/destroys 100+ intermediate rows mid-flight!
-/// 3. **Live Per-Frame Target Tracking**:
-///    Re-queries `maxBottomOriginY` on every display-link tick so `LazyVStack` height refinements are absorbed
-///    seamlessly in flight and the newest message always lands `0.0pt` flush above the composer.
-/// 4. **Zero Popover / Focus Drift**:
-///    Maintains `lockedDistFromBottom` when idle so opening `+` or `🙂` popovers never shifts scroll position.
+/// `tdesktop`-exact AppKit `NSScrollView` + `CADisplayLink` (`NSView.displayLink`) coordinator porting
+/// `HistoryWidget::animatedScrollToY` (`tdesktop/Telegram/SourceFiles/history/history_widget.cpp:1894-1976`).
 struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
     let store: GramgramStore
     let chatId: Int64
@@ -99,11 +86,10 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
         private weak var observedClipView: NSClipView?
         private weak var observedDocView: NSView?
 
-        // Display-synced `HistoryWidget::animatedScrollToY` flight state
+        // Display-synced 120Hz velocity-preserving critically-damped oscillator flight state
         private var displayLink: CADisplayLink?
-        private var animStartTime: CFTimeInterval = 0
-        private var animDuration: CFTimeInterval = 0.24
-        private var animInitialDistFromBottom: CGFloat = 0
+        private var lastAnimTickTime: CFTimeInterval = 0
+        private var scrollVelocityPtPerSec: CGFloat = 0
 
         private var lastGeneration: Int
         private var lastHistoryPrependGeneration: Int
@@ -126,6 +112,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
         private var allowMidChatJumpUntil: CFAbsoluteTime = 0
         private var prependCompensationUntil: CFAbsoluteTime = 0
         private var recentBottomAppendUntil: CFAbsoluteTime = 0
+        private var pendingSmoothBottomGlideUntil: CFAbsoluteTime = 0
         private var lastPaginationRequestAt: CFAbsoluteTime = 0
         private var lastPersistedAnchorUpdateAt: CFAbsoluteTime = 0
         private var pendingSavedRestoreDistFromBottom: CGFloat?
@@ -374,7 +361,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 }
             }
 
-            // 1. Chat switch or Forum Topic switch (saves & restores per-chat reading position — P1.8!)
+            // 1. Chat switch or Forum Topic switch (saves & restores per-chat reading position — P1.8.)
             if next.chatScrollGeneration != lastGeneration
                 || next.chatId != lastChatId
                 || next.topicId != lastTopicId {
@@ -458,11 +445,21 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 }
                 keepPinnedDuringInitialHydration = false
                 lockedDistFromBottom = 0
+                pendingSmoothBottomGlideUntil = CFAbsoluteTimeGetCurrent() + 0.55
                 reportNearBottomIfNeeded(true)
 
-                // Run on next main-loop turn after SwiftUI commits the newly inserted outgoing bubble into `LazyVStack`
-                DispatchQueue.main.async { [weak self] in
-                    self?.animatedScrollToBottomTDesktop()
+                // Start 120Hz CADisplayLink glide immediately if layout already updated, otherwise keep.
+                if let sv = scrollView, let doc = sv.documentView, computeGeometry(sv: sv, doc: doc).distFromBottom > 1.0 {
+                    pendingSmoothBottomGlideUntil = 0
+                    animatedScrollToBottomTDesktop()
+                } else {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, let sv = self.scrollView, let doc = sv.documentView else { return }
+                        if self.computeGeometry(sv: sv, doc: doc).distFromBottom > 1.0 {
+                            self.pendingSmoothBottomGlideUntil = 0
+                            self.animatedScrollToBottomTDesktop()
+                        }
+                    }
                 }
                 return
             }
@@ -504,18 +501,28 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                         || next.tailMessageIsOutgoing
                     if shouldFollow {
                         lockedDistFromBottom = 0
-                        DispatchQueue.main.async { [weak self] in
-                            self?.animatedScrollToBottomTDesktop()
+                        pendingSmoothBottomGlideUntil = CFAbsoluteTimeGetCurrent() + 0.55
+                        if let sv = scrollView, let doc = sv.documentView, computeGeometry(sv: sv, doc: doc).distFromBottom > 1.0 {
+                            pendingSmoothBottomGlideUntil = 0
+                            animatedScrollToBottomTDesktop()
+                        } else {
+                            DispatchQueue.main.async { [weak self] in
+                                guard let self, let sv = self.scrollView, let doc = self.scrollView?.documentView else { return }
+                                if self.computeGeometry(sv: sv, doc: doc).distFromBottom > 1.0 {
+                                    self.pendingSmoothBottomGlideUntil = 0
+                                    self.animatedScrollToBottomTDesktop()
+                                }
+                            }
                         }
                     } else {
-                        // User is reading older messages above: mark bottom growth so `originY` stays 100% still!
+                        // User is reading older messages above: mark bottom growth so `originY` stays 100% still.
                         recentBottomAppendUntil = CFAbsoluteTimeGetCurrent() + 0.45
                     }
                 }
             }
         }
 
-        // MARK: - `tdesktop` `HistoryWidget::animatedScrollToY` Port (`history_widget.cpp:1923-1971`)
+        // MARK: - 120Hz Velocity-Continuous Critically-Damped Spring Scroll (`Apple ProMotion + tdesktop`)
 
         func animatedScrollToBottomTDesktop() {
             guard let sv = scrollView, let doc = sv.documentView else { return }
@@ -528,15 +535,14 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             lockedDistFromBottom = 0
             reportNearBottomIfNeeded(true)
 
-            // Already within 1.5pt of bottom: snap cleanly without spinning up CADisplayLink
-            if g.distFromBottom <= 1.5 {
+            // Already within 1.0pt of bottom and stationary: snap cleanly without spinning up CADisplayLink
+            if g.distFromBottom <= 1.0 && abs(scrollVelocityPtPerSec) < 8.0 {
                 cancelScrollAnimation()
                 applyImmediateBoundsOriginY(g.maxBottomOriginY, in: sv, doc: doc, updateLockedDist: false)
                 return
             }
 
-            // Exact `tdesktop` viewport cap (`const auto max = _scroll->height()`):
-            // Never animate across thousands of pixels of offscreen LazyVStack rows on x86_64!
+            // Exact `tdesktop` viewport cap (`const auto max = _scroll->height`): Never animate across thousands of pixels of.
             let maxAnimatedDistance = max(260, g.clipHeight * 0.90)
             if g.distFromBottom > maxAnimatedDistance {
                 let preJumpY = originYForDistFromBottom(
@@ -549,11 +555,13 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 g = computeGeometry(sv: sv, doc: doc)
             }
 
-            animInitialDistFromBottom = max(2, g.distFromBottom)
-            // Critically-damped spring duration synchronized with outgoing bubble spring (0.34s)
-            animDuration = g.distFromBottom < 140 ? 0.32 : 0.36
-            animStartTime = CACurrentMediaTime()
-            isProgrammaticAnimating = true
+            // CRITICAL FOR RAPID-FIRE BURSTS: If `isProgrammaticAnimating` is ALREADY active, DO NOT reset.
+            if !isProgrammaticAnimating {
+                lastAnimTickTime = CACurrentMediaTime()
+                // Crisp Frame-1 velocity synchronized with `CKThrowAnimationManager` (`0.32s` critically-damped curve)
+                scrollVelocityPtPerSec = min(320, max(64, g.distFromBottom * 2.1))
+                isProgrammaticAnimating = true
+            }
 
             if displayLink == nil {
                 let link = sv.displayLink(target: self, selector: #selector(stepScrollAnimation(_:)))
@@ -573,37 +581,49 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 return
             }
 
-            let elapsed = CACurrentMediaTime() - animStartTime
-            let rawT = min(1.0, max(0.0, elapsed / max(0.05, animDuration)))
-            // Analytical critically-damped spring `1 - (1 + w*t) * e^(-w*t)` (`w = 8.2` normalized)
-            let w = 8.2
-            let springProgress = rawT >= 1.0 ? 1.0 : (1.0 - (1.0 + w * rawT) * exp(-w * rawT))
+            let now = CACurrentMediaTime()
+            let dt = min(1.0 / 30.0, max(1.0 / 240.0, now - lastAnimTickTime))
+            lastAnimTickTime = now
 
             let g = computeGeometry(sv: sv, doc: doc)
-            let remainingDist = rawT >= 1.0 ? 0.0 : (animInitialDistFromBottom * CGFloat(max(0.0, 1.0 - springProgress)))
+            let x0 = Double(max(0, g.distFromBottom))
+            // `v0` is velocity of `x` (`dx/dt`), negative because `distFromBottom` shrinks toward `0`
+            let v0 = -Double(scrollVelocityPtPerSec)
+
+            // Exact closed-form critically-damped harmonic oscillator (`zeta = 1.0`, `omega = 20.5 rad/s` -> ~0.31s silky.
+            let omega = 20.5
+            let expTerm = exp(-omega * dt)
+            let c2 = v0 + omega * x0
+            let nextDist = max(0.0, (x0 + c2 * dt) * expTerm)
+            let nextDxDt = (v0 - omega * c2 * dt) * expTerm
+            scrollVelocityPtPerSec = CGFloat(max(0.0, -nextDxDt))
+
+            if nextDist <= 0.45 && scrollVelocityPtPerSec < 12.0 {
+                applyImmediateBoundsOriginY(g.maxBottomOriginY, in: sv, doc: doc, updateLockedDist: false)
+                lockedDistFromBottom = 0
+                cancelScrollAnimation()
+                return
+            }
+
             let nextY = originYForDistFromBottom(
-                remainingDist,
+                CGFloat(nextDist),
                 sv: sv,
                 doc: doc,
                 maxBottomOriginY: g.maxBottomOriginY
             )
             applyImmediateBoundsOriginY(nextY, in: sv, doc: doc, updateLockedDist: false)
-
-            if rawT >= 1.0 {
-                lockedDistFromBottom = 0
-                cancelScrollAnimation()
-            }
         }
 
         private func cancelScrollAnimation() {
             isProgrammaticAnimating = false
+            scrollVelocityPtPerSec = 0
             displayLink?.isPaused = true
         }
 
         // MARK: - Notification Handlers
 
         private func willStartLiveScrollImpl() {
-            // Instant interruptibility (`_scrollAnimation.stop()` in `tdesktop`)
+            // Instant interruptibility (`_scrollAnimation.stop` in `tdesktop`)
             cancelScrollAnimation()
             keepPinnedDuringInitialHydration = false
             pendingSavedRestoreDistFromBottom = nil
@@ -618,13 +638,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             willStartLiveScrollImpl()
         }
 
-        /// Exact `0.0pt`-push height compensator that NEVER fights `NSScrollView` or `UpdatedHostingScrollView`:
-        /// 1. When `pendingPrependAnchor` is armed (`willPrependActiveChatHistory` -> `historyPrependGeneration`),
-        ///    restores the exact invariant `prevDistFromBottom` (`originY = maxBottomOriginY - prevDistFromBottom`) once
-        ///    `doc.frame.height` grows, yielding `0.0pt` scroll push whether stationary or mid-scroll!
-        /// 2. Keeps initial hydration pinned at bottom (`0pt`) and keeps near-bottom stationary chats (`<= 32pt`) flush
-        ///    when composer banners or bottom previews expand.
-        /// 3. Never forcibly resets `origin.y` in mid-chat during mouse wheel, trackpad momentum, or Inspector width resize!
+        /// Exact `0.0pt`-push height compensator that NEVER fights `NSScrollView` or `UpdatedHostingScrollView`.
         @discardableResult
         private func compensateDocHeightChangeIfNeeded(sv: NSScrollView, doc: NSView) -> Bool {
             let newDocHeight = doc.frame.height
@@ -652,7 +666,15 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
 
             let now = CFAbsoluteTimeGetCurrent()
 
-            // Case 1: Exact `distFromBottom` invariant on upward history prepend (`0.0pt` scroll push!)
+            // Case 0: Outgoing send or incoming tail message just grew `doc.frame.height`.
+            if now < pendingSmoothBottomGlideUntil && deltaH > 0.5 {
+                lastObservedDocHeight = newDocHeight
+                pendingSmoothBottomGlideUntil = 0
+                animatedScrollToBottomTDesktop()
+                return true
+            }
+
+            // Case 1: Exact `distFromBottom` invariant on upward history prepend (`0.0pt` scroll push.)
             if let anchor = pendingPrependAnchor,
                anchor.chatId == parent.chatId,
                now - anchor.armedAt < 1.2,
@@ -676,7 +698,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 return true
             }
 
-            // Case 2: New message appended at bottom while reading older messages above — keep `origin.y` untouched!
+            // Case 2: New message appended at bottom while reading older messages above — keep `origin.y` untouched.
             if now < recentBottomAppendUntil && !isNearBottomReported {
                 lastObservedDocHeight = newDocHeight
                 let g = computeGeometry(sv: sv, doc: doc)
@@ -686,8 +708,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 return true
             }
 
-            // Case 3: Stationary right at the very bottom (`<= 32pt`): keep flush above composer when previews/banners expand
-            // NEVER snap to bottom when viewing a detached historical slice or during an active reply/search jump!
+            // Case 3: Stationary right at the very bottom (`<= 32pt`): keep flush above composer when previews/banners expand.
             if !isUserLiveScrolling
                 && now >= allowMidChatJumpUntil
                 && parent.highlightedMessageId == nil
@@ -747,7 +768,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                   let doc = sv.documentView
             else { return }
 
-            // If `loadInitialHistory` switched into a detached deep slice (`>10,000` unread), let `silentRestoreAnchorTrigger` center it!
+            // If `loadInitialHistory` switched into a detached deep slice (`>10,000` unread), let `silentRestoreAnchorTrigger`.
             if parent.store.detachedSliceChatIds.contains(parent.chatId) {
                 pendingSavedRestoreDistFromBottom = nil
                 suppressPersistenceUntilSettled = false
@@ -884,9 +905,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 }
             }
 
-            // `1:1 tdesktop` `HistoryWidget::preloadHistoryByScroll` (`kPreloadHeightsCount * scrollHeight`):
-            // Preload older messages > 2.4 screenfuls BEFORE reaching the top (`>= 1,400pt`), across ALL upward
-            // scroll modes (trackpad drag, momentum coasting, mouse wheel, and scrollbar thumb)!
+            // `tdesktop` `HistoryWidget::preloadHistoryByScroll` (`kPreloadHeightsCount * scrollHeight`): Preload older.
             let preloadThreshold = max(1_400, g.clipHeight * 2.4)
             guard allowPagination,
                   (scrolledUpward || g.distFromTop < 520),
@@ -916,8 +935,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
         private func reportNearBottomIfNeeded(_ nearBottom: Bool) {
             guard isNearBottomReported != nearBottom else { return }
             isNearBottomReported = nearBottom
-            // Defer SwiftUI `@State` / `@Observable` mutations outside AppKit's current `NSDisplayCycleFlush`
-            // so `UpdatedHostingScrollView` is NEVER dirtied mid-cycle right before `UpdateStructuralRegions`.
+            // Defer SwiftUI `@State` / `@Observable` mutations outside AppKit's current `NSDisplayCycleFlush` so.
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.parent.onNearBottomChanged(self.isNearBottomReported)
