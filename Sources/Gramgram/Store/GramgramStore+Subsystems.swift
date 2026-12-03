@@ -1,9 +1,8 @@
 import AVFoundation
 import Foundation
 
-/// Authentic `tdesktop` VoIP & Group Call sound player (`calls_instance.cpp:132`, `calls_call.cpp:759`)
-/// playing `call_incoming.mp3`, `call_outgoing.mp3`, `call_connect.mp3`, `call_busy.mp3`, `call_end.mp3`,
-/// `group_call_start.mp3`, and `group_call_end.mp3` extracted directly from `tdesktop/Telegram/Resources/sounds/`.
+/// `tdesktop` VoIP & Group Call sound player (`calls_instance.cpp:132`, `calls_call.cpp:759`) playing and
+/// `call_incoming.mp3`, `call_outgoing.mp3`, `call_connect.mp3`, `call_busy.mp3`, `call_end.mp3`, `group_call_start.mp3`.
 @MainActor
 public final class TelegramCallSoundPlayer {
     public static let shared = TelegramCallSoundPlayer()
@@ -66,7 +65,7 @@ public final class TelegramCallSoundPlayer {
 }
 
 extension GramgramStore {
-    // MARK: - 1. Contacts & Group / Channel Creation
+    // MARK: - Contacts & Group / Channel Creation
 
     /// Loads the user's real Telegram contacts (`getContacts`).
     public func loadContacts() async {
@@ -118,7 +117,7 @@ extension GramgramStore {
         contacts.removeAll { removedSet.contains($0.id) }
     }
 
-    /// Opens or creates a private 1:1 conversation with `userId` (`createPrivateChat`) and selects it.
+    /// Opens or creates a private conversation with `userId` (`createPrivateChat`) and selects it.
     @discardableResult
     public func openPrivateChat(userId: Int64) async -> Int64? {
         guard let chatJson = try? await engine.send([
@@ -152,7 +151,8 @@ extension GramgramStore {
         return chatId
     }
 
-    /// Creates a new supergroup or broadcast channel (`createNewSupergroupChat`) and optionally invites `memberUserIds`.
+    /// Creates a new supergroup or broadcast channel (`createNewSupergroupChat`) and optionally invites
+    /// `memberUserIds`.
     @discardableResult
     public func createSupergroupOrChannel(
         title: String,
@@ -185,7 +185,7 @@ extension GramgramStore {
         return chatId
     }
 
-    // MARK: - 2. Chat Folder Editor (`getChatFolder` / `createChatFolder` / `editChatFolder` / `deleteChatFolder`)
+    // MARK: - Chat Folder Editor (`getChatFolder` / `createChatFolder` / `editChatFolder` / `deleteChatFolder`)
 
     /// Fetches detailed criteria for `folderId` (`getChatFolder`).
     public func fetchChatFolderDetail(folderId: Int32) async -> ChatFolderDetail? {
@@ -277,9 +277,10 @@ extension GramgramStore {
         }
     }
 
-    // MARK: - 3. Forwarding & Polls
+    // MARK: - Forwarding & Polls
 
-    /// Forwards messages (`forwardMessages`) to `toChatId`, with optional comment, copy/caption controls, and custom caption override.
+    /// Forwards messages (`forwardMessages`) to `toChatId`, with optional comment, copy/caption controls, and
+    /// custom caption override.
     public func forwardMessages(
         fromChatId: Int64,
         toChatId: Int64,
@@ -392,7 +393,7 @@ extension GramgramStore {
         }
     }
 
-    // MARK: - 4. Block List, Privacy Rules & Session Call Toggle
+    // MARK: - Block List, Privacy Rules & Session Call Toggle
 
     /// Loads blocked users and chats (`getBlockedMessageSenders`).
     public func loadBlockedSenders() async {
@@ -542,7 +543,7 @@ extension GramgramStore {
         }
     }
 
-    // MARK: - 5. Calls (`searchCallMessages`, `createCall`, `acceptCall`, `discardCall`, `updateCall`)
+    // MARK: - Calls (`searchCallMessages`, `createCall`, `acceptCall`, `discardCall`, `updateCall`)
 
     /// Loads real call history messages (`searchCallMessages`).
     public func loadCallHistory(onlyMissed: Bool = false) async {
@@ -657,7 +658,7 @@ extension GramgramStore {
         )
         activeCall = session
 
-        // Drive authentic `tdesktop` call ringtones (`call_incoming.mp3`, `call_outgoing.mp3`, `call_connect.mp3`, `call_busy.mp3`, `call_end.mp3`)
+        // Drive `tdesktop` call ringtones (`call_incoming.mp3`, `call_outgoing.mp3`, `call_connect.mp3`, `call_busy.mp3`.
         switch phase {
         case .pending:
             TelegramCallSoundPlayer.shared.startLoopingRingtone(isOutgoing: isOut)
@@ -709,7 +710,7 @@ extension GramgramStore {
         }
     }
 
-    /// Starts an outgoing 1:1 VoIP or video call (`createCall`).
+    /// Starts an outgoing VoIP or video call (`createCall`).
     public func startCall(userId: Int64, isVideo: Bool = false) async throws {
         TelegramCallSoundPlayer.shared.startLoopingRingtone(isOutgoing: true)
         do {
@@ -749,8 +750,8 @@ extension GramgramStore {
         ])
     }
 
-    /// Ends or dismisses a call (`discardCall`), clearing `activeCall` synchronously on `@MainActor` immediately
-    /// so `.error` / timed-out / `.discarded` call overlays never remain stuck on screen.
+    /// Ends or dismisses a call (`discardCall`), clearing `activeCall` synchronously on `@MainActor` so / / on
+    /// immediately `.error` timed-out `.discarded` call overlays never remain stuck screen.
     public func discardCall(callId: Int32, isDisconnected: Bool = false) async {
         TelegramCallSoundPlayer.shared.stopLoopingRingtone()
         TelegramCallSoundPlayer.shared.playOneShot("call_end")
@@ -774,9 +775,8 @@ extension GramgramStore {
         await loadCallHistory()
     }
 
-    /// Adds additional participants (`userIds`) to an ongoing 1:1 VoIP call (`Unigram` / `tdesktop` conference upgrade):
-    /// seamlessly creates/opens a group call containing `[call.userId] + userIds`, invites all participants via TDLib 1.8.71
-    /// `inviteVideoChatParticipants` + `inviteGroupCallParticipant`, ends the 1:1 leg cleanly, and opens the live Group Call HUD!
+    /// Adds additional participants (`userIds`) to an ongoing VoIP call (`Unigram` / `tdesktop` conference a +
+    /// upgrade): seamlessly creates/opens group call containing `[call.userId] userIds`.
     public func addParticipantsToOngoingCall(call: ActiveCallSession, additionalUserIds: [Int64]) async {
         let uniqueUserIds = Array(Set([call.userId] + additionalUserIds)).filter { $0 != 0 && $0 != currentUser?.id }
         guard !uniqueUserIds.isEmpty else { return }
@@ -814,7 +814,8 @@ extension GramgramStore {
         }
     }
 
-    /// Invites one or more users into an active Group / Conference Call (`inviteVideoChatParticipants` + `inviteGroupCallParticipant`).
+    /// Invites one or more users into an active Group / Conference Call (`inviteVideoChatParticipants` +
+    /// `inviteGroupCallParticipant`).
     public func inviteParticipantsToGroupCall(groupCallId: Int32, userIds: [Int64], isVideo: Bool = false) async {
         let cleanIds = userIds.filter { $0 != 0 }
         guard groupCallId != 0, !cleanIds.isEmpty else { return }
@@ -835,7 +836,8 @@ extension GramgramStore {
         }
     }
 
-    /// Convenience helper that immediately clears `activeCall` on `@MainActor` and discards any active TDLib call session.
+    /// Convenience helper that immediately clears `activeCall` on `@MainActor` and discards any active TDLib
+    /// call session.
     public func endOrDismissActiveCall() async {
         guard let currentCallId = activeCall?.id else {
             activeCall = nil
@@ -849,10 +851,10 @@ extension GramgramStore {
         activeCall?.isMuted.toggle()
     }
 
-    // MARK: - 6. Pre-Send Media Editor (`inputMessagePhoto(has_spoiler:)` vs `inputMessageDocument`)
+    // MARK: - Pre-Send Media Editor (`inputMessagePhoto(has_spoiler:)` vs `inputMessageDocument`)
 
-    /// Sends pre-edited media from `PreSendMediaEditorSheet` as either a compressed photo (with optional spoiler) or original document,
-    /// staging the URL into a verified readable cache path first so TDLib never fails with `"InputFile is not specified"`.
+    /// Sends pre-edited media from `PreSendMediaEditorSheet` as either a compressed photo (with optional or a
+    /// spoiler) original document, staging the URL into verified readable cache path first so TDLib never fails with.
     public func sendEditedMedia(
         chatId: Int64,
         fileURL: URL,
@@ -875,7 +877,7 @@ extension GramgramStore {
         )
     }
 
-    // MARK: - 7. Channel/Group Statistics, Export & Instant View
+    // MARK: - Channel/Group Statistics, Export & Instant View
 
     /// Queries real channel or supergroup analytics (`getChatStatistics`).
     public func fetchChatStatistics(chatId: Int64, isDark: Bool = false) async throws -> ChatStatisticsData {
@@ -918,10 +920,10 @@ extension GramgramStore {
         return TDLibMapper.parseInstantView(url: url, resp)
     }
 
-    // MARK: - 8. My Profile (`Contacts.app` Card), Profile Photo & Stories (`#111`)
+    // MARK: - My Profile (`Contacts.app` Card), Profile Photo & Stories (`#111`)
 
-    /// Refreshes the authenticated user's full profile (`getMe` + `getUserFullInfo`), updating `currentUser?.bio`
-    /// and downloading `currentUser?.avatarFileId` at `priority: 32` so `currentUserAvatarURL` resolves immediately.
+    /// Refreshes the authenticated user's full profile (`getMe` + `getUserFullInfo`), updating and downloading
+    /// `currentUser?.bio` `currentUser?.avatarFileId` at `priority: 32` so `currentUserAvatarURL` resolves immediately.
     public func refreshMyFullProfile() async {
         guard let meJson = try? await engine.send(["@type": "getMe"]),
               var me = TDLibMapper.parseUser(meJson)
@@ -960,7 +962,8 @@ extension GramgramStore {
         scheduleDiskCacheSave()
     }
 
-    /// Updates the current user's First Name, Last Name, Bio, and `@username` via TDLib (`setName`, `setBio`, `setUsername`).
+    /// Updates the current user's First Name, Last Name, Bio, and `@username` via TDLib (`setName`, `setBio`,
+    /// `setUsername`).
     public func updateMyProfile(
         firstName: String,
         lastName: String,
@@ -1002,7 +1005,8 @@ extension GramgramStore {
         presentToast("Profile Saved", subtitle: cleanFirst, kind: .success)
     }
 
-    /// Stages `imageURL` and sets it as the current user's public Telegram profile photo (`setProfilePhoto` + `inputChatPhotoStatic`).
+    /// Stages `imageURL` and sets it as the current user's public Telegram profile photo (`setProfilePhoto` +
+    /// `inputChatPhotoStatic`).
     public func updateMyProfilePhoto(_ imageURL: URL) async throws {
         let staged = try Self.stageUploadFile(imageURL)
         _ = try await engine.send([
@@ -1020,7 +1024,8 @@ extension GramgramStore {
         presentToast("Profile Photo Updated", kind: .success)
     }
 
-    /// Publishes a 24-hour Telegram Story (`postStory` + automatic `<= 1920px` JPEG transcoding so large screenshots never fail!).
+    /// Publishes a 24-hour Telegram Story (`postStory` + automatic `<= 1920px` JPEG transcoding so large never
+    /// screenshots fail.).
     public func postMyPhotoStory(_ imageURL: URL, caption: String = "") async throws {
         try await postNewStory(mediaURL: imageURL, caption: caption, privacyEveryone: true)
     }
