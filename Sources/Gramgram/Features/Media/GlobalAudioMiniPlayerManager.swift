@@ -3,7 +3,7 @@ import MediaPlayer
 import Observation
 import SwiftUI
 
-// MARK: - 1. Global Audio & Voice Playback Controller + macOS `MPNowPlayingInfoCenter` (#8)
+// MARK: - Global Audio & Voice Playback Controller + macOS `MPNowPlayingInfoCenter`
 
 @Observable
 @MainActor
@@ -182,7 +182,7 @@ public final class GlobalAudioPlayerController {
     }
 }
 
-// MARK: - 2. Floating Apple Messages Liquid Glass Mini-Player Bar (#8)
+// MARK: - Floating Apple Messages Liquid Glass Mini-Player Bar
 
 public struct FloatingGlobalAudioMiniPlayerBar: View {
     @Bindable public var store: GramgramStore
