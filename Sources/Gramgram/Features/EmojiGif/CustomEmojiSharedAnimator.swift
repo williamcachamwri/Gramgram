@@ -121,3 +121,24 @@ public final class CustomEmojiSharedAnimator {
         }
         updateTimerState()
     }
+
+    fileprivate func subscriberPauseChanged() {
+        updateTimerState()
+    }
+
+    private func currentFrameIndex(for ring: CustomEmojiSpriteRing) -> Int {
+        guard ring.frames.count > 1 else { return 0 }
+        let t = CACurrentMediaTime()
+        return Int(t / ring.frameDuration) % ring.frames.count
+    }
+
+    private func storeRing(_ ring: CustomEmojiSpriteRing, forKey key: String) {
+        if ringsByKey[key] != nil {
+            ringsByKey[key] = ring
+            if let idx = lruKeys.firstIndex(of: key) {
+                lruKeys.remove(at: idx)
+            }
+            lruKeys.append(key)
+            return
+        }
+        while lruKeys.count >= maxCachedRings {
