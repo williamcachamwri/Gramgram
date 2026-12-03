@@ -1,14 +1,7 @@
 import SwiftUI
 
-/// Sleek, compact Apple Messages & Telegram Desktop–styled Voice Note (`messageVoiceNote`) and
-/// Music/Audio track (`messageAudio`) player calibrated for `#0A84FF` / `#007AFF` outgoing iMessage Blue bubbles
-/// and `#262629` / `#E9E9EB` incoming bubbles.
-///
-/// - **Music / Audio Tracks (`audioTitle != nil`)**: Crisp `38pt` circular `#0A84FF` play/pause button, bold `13pt`
-///   track title/filename on top, compact `MM:SS · Size` (`01:09 · 1.9 MB`, `00:00 · 45 B`) subtitle when idle
-///   (zero fake waveform!), expanding to a slim interactive scrub bar + `1x` speed pill while playing.
-/// - **Voice Notes (`audioTitle == nil`)**: Crisp `38pt` circular `#0A84FF` play/pause button, compact **34-bar**
-///   scrubbable `Canvas` waveform, `0:14` duration, unlistened dot, and crisp `1x` speed pill.
+/// Sleek, compact Apple Messages & Telegram Desktop–styled Voice Note (`messageVoiceNote`) and Music/Audio
+/// track (`messageAudio`) player calibrated for `#0A84FF` / `#007AFF` outgoing iMessage Blue bubbles and `#262629` / `#E9E9.
 public struct VoiceNoteAttachmentView: View {
     public let itemID: String
     public let fileID: Int32?
@@ -403,7 +396,7 @@ public struct VoiceNoteAttachmentView: View {
                     messageId: messageId
                 )
             } else if isAudioTrack, let fid = fileID, fid > 0 {
-                // 1:1 `tdesktop` instant MP3/M4A chunk streaming (`<150ms` start without waiting for 100% download!)
+                // `tdesktop` instant MP3/M4A chunk streaming (`<150ms` start without waiting for 100% download.)
                 playback.toggleStreamingPlayback(
                     itemID: itemID,
                     fileId: fid,
