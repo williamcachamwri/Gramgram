@@ -10,8 +10,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VideoToolbox
 
-/// Global coordinator capping simultaneously animating full-size stickers (`.webm` & `.tgs`) across chat and pickers
-/// to **18** active slots in LRU order so CPU and memory remain ultra-low during 120fps scrolling.
+/// Global coordinator capping simultaneously animating full-size stickers (`.webm` & `.tgs`) across chat
+/// and pickers to **18** active slots in LRU order so CPU and memory remain ultra-low during 120fps scrolling.
 @MainActor
 public final class StickerAnimationBudget {
     public static let shared = StickerAnimationBudget()
@@ -45,19 +45,14 @@ public final class StickerAnimationBudget {
     }
 }
 
-/// Decoded compact `.webm` sticker clip (`maxPixelSize: 220`, max `48` frames) cached on disk as an animated GIF/APNG.
+/// Decoded compact `.webm` sticker clip (`maxPixelSize: 220`, max `48` frames) cached on disk as an
+/// animated GIF/APNG.
 public struct WebmDecodedClipResult: Sendable, Equatable {
     public let cachedAnimatedImageURL: URL?
     public let firstFrameSize: CGSize
 }
 
 /// Native macOS `.webm` (Matroska EBML + VP9 + `BlockAdditions` Alpha) video sticker decoder & disk cacher.
-///
-/// 1. Checks `~/Library/Caches/Gramgram/webm-cache/<hash>.gif` in O(1).
-/// 2. Parses Matroska EBML `TrackEntry` + `SimpleBlock` (`0xA3`) & `BlockGroup` (`0xA0` + `BlockAdditions` `0x75A1` alpha)
-///    off `@MainActor` and decodes via `VideoToolbox` (`VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)`
-///    + `VTDecompressionSession`) into a downsampled (`maxPixelSize: 220`) transparent animated `.gif` in `Caches`.
-/// 3. Falls back cleanly to `ffmpeg` CLI if installed when a discrete-GPU Mac lacks hardware/supplemental VP9 in VideoToolbox.
 public enum WebmStickerDecoder {
     private static let cacheSubdirectory = "Gramgram/webm-cache"
     private nonisolated(unsafe) static let resolvedURLCache: NSCache<NSString, NSURL> = {
@@ -72,8 +67,8 @@ public enum WebmStickerDecoder {
         return resolvedURLCache.object(forKey: webmURL.path as NSString) as URL?
     }
 
-    /// Decodes compact RGBA `.webm` VP9+Alpha frames directly in RAM with **zero disk GIF encoding**
-    /// (`1:1 tdesktop` `Data::CustomEmojiManager` sprite ring for 120fps Premium Custom Emojis).
+    /// Decodes compact RGBA `.webm` VP9+Alpha frames directly in RAM with **zero disk GIF encoding** sprite
+    /// (`tdesktop` `Data::CustomEmojiManager` ring for 120fps Premium Custom Emojis).
     @concurrent
     public static func decodeSpriteFramesInMemoryAsync(
         webmURL: URL,
@@ -672,10 +667,6 @@ public enum WebmStickerDecoder {
 }
 
 /// Transparent SwiftUI player for Telegram `.webm` video stickers (`stickerFormatWebm`).
-///
-/// Displays the crisp `.webp` sticker poster immediately on Frame 0, decodes `.webm` via `WebmStickerDecoder`
-/// into a cached animated sequence governed by `StickerAnimationBudget.shared` (max 6 active stickers),
-/// and pauses/releases offscreen (`0.0%` idle CPU).
 public struct WebmVideoStickerPlayerView: View {
     public let webmFileURL: URL?
     public let fallbackThumbnailURL: URL?
