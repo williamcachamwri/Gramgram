@@ -17,6 +17,14 @@ final class GramgramAppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
 
+    func applicationDidResignActive(_ notification: Notification) {
+        store?.flushDiskCacheSynchronously()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        store?.flushDiskCacheSynchronously()
+    }
+
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu(title: "Gramgram")
         if store?.shouldPresentWorkspaceImmediately == true {
