@@ -397,7 +397,31 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                     .blur(radius: 16)
                                     .overlay(Color.black.opacity(0.28))
                             }
-                        )
+
+                            StoryInlineAVPlayerRepresentable(
+                                storyKey: "\(ring.peerChatId):\(story.id)",
+                                completedFileURL: mediaURL,
+                                streamFileId: vFileId,
+                                expectedByteSize: max(story.videoExpectedByteSize, mediaSlot?.state.expectedSize ?? 0),
+                                mimeType: story.videoMimeType,
+                                isPaused: isEffectivePaused,
+                                isMuted: isVideoMuted,
+                                fallbackDuration: story.videoDurationSeconds > 0 ? story.videoDurationSeconds : 15.0,
+                                onBufferingChanged: { buffering in
+                                    if isVideoBuffering != buffering {
+                                        isVideoBuffering = buffering
+                                    }
+                                },
+                                onProgress: { elapsed, duration in
+                                    guard duration > 0.1 else { return }
+                                    let frac = min(max(elapsed / duration, 0), 1)
+                                    storyProgress = frac
+                                    storyRemainingSeconds = max(0, duration - elapsed)
+                                },
+                                onEnded: {
+                                    stepStory(forward: true)
+                                }
+                            )
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     } else if let img = resolvedPhotoImage {
                         Image(nsImage: img)
