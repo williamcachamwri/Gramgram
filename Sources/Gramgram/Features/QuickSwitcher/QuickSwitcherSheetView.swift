@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Keyboard-driven `⌘K` Quick Switcher sheet for jumping across TDLib conversations, contacts, and `@public` handles.
+/// Keyboard-driven `⌘K` Quick Switcher sheet for jumping across TDLib conversations, contacts, and
+/// `@public` handles.
 public struct QuickSwitcherSheetView: View {
     @Bindable public var store: GramgramStore
     @Environment(\.dismiss) private var dismiss
