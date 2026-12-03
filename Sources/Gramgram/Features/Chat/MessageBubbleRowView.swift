@@ -2187,7 +2187,7 @@ public struct MessageBubbleRowView: View, Equatable {
                 ?? store.usersById[storySenderChatId]?.fullName
                 ?? message.senderName
             let cachedStory = store.cachedStoriesByCompositeKey["\(storySenderChatId):\(storyId)"]
-                ?? store.storyRings.first(where: { $0.peerChatId == storySenderChatId })?.stories.first(where: { $0.id == storyId })
+                ?? store.storyRingByChatId[storySenderChatId]?.stories.first(where: { $0.id == storyId })
             let thumbId = cachedStory?.thumbnailFileId ?? cachedStory?.photoFileId
             let thumbSlot = thumbId.map { store.fileSlot(for: $0) }
             SharedStoryAttachmentView(
