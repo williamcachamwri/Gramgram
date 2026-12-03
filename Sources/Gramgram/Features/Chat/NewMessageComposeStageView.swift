@@ -1,13 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 1:1 Apple `Messages.app` macOS Tahoe inline "New Message" (`"To:"` / `"Đến:"`) stage:
-/// - **Top**: Full-width `.adaptiveFunctionalGlass` capsule with `"To:"` prompt, live `@username / name / phone`
-///   field, keyboard-navigable (`↑` / `↓` / `Return` / `Esc`) selection, and trailing circular `+` directory/group trigger.
-/// - **Floating Dropdown Card**: Pure `.messagesFloatingSidebarGlass(cornerRadius: 16)` autocomplete card matching
-///   `Messages.app` 1:1 (`#0A84FF` active row pill, `32pt` circular avatar, name + handle/phone, trailing `>` info button).
-/// - **Bottom**: Identical Apple `Messages.app` Liquid Glass composer bar (`+` `[Message]` `😄`) so typing a message
-///   and pressing `Return` immediately resolves the `"To:"` recipient, opens the chat, and sends with fly-up spring motion.
+/// Apple `Messages.app` macOS Tahoe inline "New Message" (`"To:"` / `"Đến:"`) stage.
 struct NewMessageComposeStageView: View {
     @Bindable var store: GramgramStore
     var router: WorkspaceSheetRouter
@@ -87,7 +81,7 @@ struct NewMessageComposeStageView: View {
         }
     }
 
-    // MARK: - Top `"To:"` Liquid Glass Capsule Bar (1:1 Apple Messages Image 2 & Image 3)
+    // MARK: - Top `"To:"` Liquid Glass Capsule Bar (Apple Messages & )
 
     private var topToRecipientBar: some View {
         let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
@@ -229,7 +223,7 @@ struct NewMessageComposeStageView: View {
         .background(Capsule().fill(GramgramPalette.iMessageBlue))
     }
 
-    // MARK: - Floating Autocomplete Dropdown Card (1:1 Apple Messages Image 3)
+    // MARK: - Floating Autocomplete Dropdown Card (Apple Messages )
 
     private var recipientAutocompleteDropdown: some View {
         let list = candidates
@@ -450,7 +444,7 @@ struct NewMessageComposeStageView: View {
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
-    // MARK: - Bottom Composer Bar (`+` `[Message]` `😄` — 1:1 Apple Messages Image 2)
+    // MARK: - Bottom Composer Bar (`+` `[Message]` `😄` — Apple Messages )
 
     private var bottomDraftComposerBar: some View {
         let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
