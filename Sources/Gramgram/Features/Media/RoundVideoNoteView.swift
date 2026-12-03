@@ -2,8 +2,8 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-/// Iconic frameless circular Telegram Video Note (`messageVideoNote`) with silent looping preview when idle,
-/// click-to-unmute playback, live circular perimeter progress ring, and `1× / 1.5× / 2×` speed control.
+/// Iconic frameless circular Telegram Video Note (`messageVideoNote`) with silent looping preview when and
+/// idle, click-to-unmute playback, live circular perimeter progress ring, `1× / 1.5× / 2×` speed control.
 public struct RoundVideoNoteView: View {
     public let itemID: String
     public let fileID: Int32?
