@@ -1,5 +1,5 @@
 {
-  "originHash" : "e46b6c8e17b31039746249fdda5067569d464040dce815e0a7440ba555aeddac",
+  "originHash" : "8807a38888cb60461b2d0230849e974233b58627339fc37e4ffa6e6cc1fe3e7a",
   "pins" : [
     {
       "identity" : "lottie-ios",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "f4db77d7feacba0c2360b84a40c38a6ce8ff399d",
         "version" : "4.6.1"
+      }
+    },
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
+        "version" : "2.10.1"
       }
     }
   ],
