@@ -1417,8 +1417,29 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
         ) {
             if currentStoryKey != storyKey {
                 teardown()
-                currentURL = url
-                let item = AVPlayerItem(url: url)
+                currentStoryKey = storyKey
+                view.playerLayer.opacity = 0
+
+                let item: AVPlayerItem?
+                if let localURL = completedFileURL,
+                   FileManager.default.isReadableFile(atPath: localURL.path(percentEncoded: false))
+                {
+                    let localItem = AVPlayerItem(url: localURL)
+                    localItem.preferredForwardBufferDuration = 2.0
+                    item = localItem
+                } else {
+                    item = TDLibMediaStreamLoader.shared.makeStreamingPlayerItem(
+                        fileId: streamFileId,
+                        expectedSize: expectedByteSize,
+                        mimeType: mimeType,
+                        fileName: "story-\(streamFileId).mp4",
+                        forwardBufferSeconds: 1.8
+                    )
+                }
+
+                guard let item else { return }
+                item.audioTimePitchAlgorithm = .spectral
+
                 let newPlayer = AVPlayer(playerItem: item)
                 newPlayer.isMuted = isMuted
                 view.player = newPlayer
