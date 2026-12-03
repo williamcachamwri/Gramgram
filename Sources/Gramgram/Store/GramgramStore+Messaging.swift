@@ -3491,6 +3491,31 @@ extension GramgramStore {
                     "video_note": .object(inner)
                 ]
             } else {
+                var flat: [String: TDJSON] = [
+                    "@type": "inputMessageVideoNote",
+                    "video_note": inputFileNode,
+                    "duration": .int(Int64(clampedDur)),
+                    "length": .int(Int64(clampedLen))
+                ]
+                if let thumbNode {
+                    flat["thumbnail"] = thumbNode
+                }
+                contentNode = .object(flat)
+            }
+
+            var req: [String: TDJSON] = [
+                "@type": "sendMessage",
+                "chat_id": .int(targetChatId),
+                "input_message_content": contentNode
+            ]
+            if targetChatId == selectedChatId, dialogsById[targetChatId]?.isForum == true, let tid = selectedForumTopicId {
+                req["topic_id"] = ["@type": "messageTopicForum", "forum_topic_id": .int(tid)]
+            }
+            let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId, replySnapshot: replySnap)
+            if replySpec != .null {
+                req["reply_to"] = replySpec
+            }
+            return req
         }
 
         do {
