@@ -187,7 +187,24 @@ cat > "$CONTENTS_DIR/Info.plist" << 'PLIST'
 PLIST
 
 printf "APPL????" > "$CONTENTS_DIR/PkgInfo"
-codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+
+ENTITLEMENTS_PLIST="$ROOT_DIR/build/Gramgram.entitlements"
+cat > "$ENTITLEMENTS_PLIST" << 'ENTPLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.device.camera</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>
+ENTPLIST
+
+codesign --force --deep --entitlements "$ENTITLEMENTS_PLIST" --sign - "$APP_BUNDLE" >/dev/null 2>&1 || codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 touch "$APP_BUNDLE"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_BUNDLE" >/dev/null 2>&1 || true
 
