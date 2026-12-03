@@ -1119,6 +1119,32 @@ extension GramgramStore {
             remoteCursorId = batchOldestId
         }
 
+        // Phase 2B: Deep `>10,000`-unread supergroup cold-restart anchor hydration (`1:1 tdesktop` `_scrollTopState`)
+        if let anchorId = savedAnchor?.anchorMessageId,
+           anchorId > 0,
+           Task.isCancelled == false,
+           !(messagesByChatId[chatId]?.contains(where: { $0.id == anchorId }) ?? false)
+        {
+            var anchorSlice = await fetchHistoryBatch(
+                chatId: chatId,
+                fromMessageId: anchorId,
+                offset: -22,
+                limit: 55,
+                onlyLocal: true
+            )
+            if anchorSlice.count < 12, Task.isCancelled == false {
+                let remoteSlice = await fetchHistoryBatch(
+                    chatId: chatId,
+                    fromMessageId: anchorId,
+                    offset: -22,
+                    limit: 55,
+                    onlyLocal: false
+                )
+                if !remoteSlice.isEmpty {
+                    anchorSlice = remoteSlice
+                }
+            }
+            if anchorSlice.contains(where: { $0.id == anchorId }) {
         let settledList = messagesByChatId[chatId] ?? []
         if selectedChatId == chatId {
             syncActiveChatDerivedMessages()
