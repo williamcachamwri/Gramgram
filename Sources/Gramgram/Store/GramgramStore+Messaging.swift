@@ -4502,12 +4502,30 @@ extension GramgramStore {
                 "update_recent_reactions": true
             ])
         } catch {
+            if wireEmoji != colorEmoji {
+                do {
+                    _ = try await engine.send([
+                        "@type": "addMessageReaction",
+                        "chat_id": .int(chatId),
+                        "message_id": .int(messageId),
+                        "reaction_type": [
+                            "@type": "reactionTypeEmoji",
+                            "emoji": .string(colorEmoji)
+                        ],
+                        "is_big": false,
+                        "update_recent_reactions": true
+                    ])
+                    return
+                } catch {}
+            }
             lastErrorMessage = error.message
         }
     }
 
     /// Removes an emoji reaction (`removeMessageReaction`) from a message.
     public func removeReaction(_ emoji: String, chatId: Int64, messageId: Int64) async {
+        let wireEmoji = TelegramReactionCatalog.tdlibWireReactionEmoji(emoji)
+        let colorEmoji = TelegramReactionCatalog.colorPresentationEmoji(emoji)
         do {
             _ = try await engine.send([
                 "@type": "removeMessageReaction",
