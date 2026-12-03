@@ -2,9 +2,8 @@ import AppKit
 import Foundation
 import Observation
 
-/// Central `@MainActor` observable store powered 100% by real Telegram TDLib 1.8 (`TDLibEngine`).
-/// Uses off-MainActor JSON decoding, 32ms coalesced update batches, `@ObservationIgnored` backing maps,
-/// and per-file `FileTransferSlot` observation to sustain 120fps scrolling and 0.0% idle CPU.
+/// Central `@MainActor` observable store powered 100% by real Telegram TDLib 1.8 (`TDLibEngine`). Uses and
+/// off-MainActor JSON decoding, 32ms coalesced update batches, `@ObservationIgnored` backing maps.
 @MainActor
 @Observable
 public final class GramgramStore {
@@ -22,8 +21,8 @@ public final class GramgramStore {
     public internal(set) var proxySettings: TelegramProxySettings
     public internal(set) var countries: [CountryCallingCode] = CountryCallingCode.defaultCatalog
 
-    /// Indicates whether the root window should render `MainWorkspaceWindowView` immediately on Frame 0
-    /// (never flashing the QR login view during TDLib's ~200ms `.connecting` / `.waitTdlibParameters` startup).
+    /// Indicates whether the root window should render `MainWorkspaceWindowView` immediately on Frame 0 (never
+    /// flashing the QR login view during TDLib's ~200ms `.connecting` / `.waitTdlibParameters` startup).
     public var shouldPresentWorkspaceImmediately: Bool {
         authState.isReady || (hasAuthorizedSession && !authState.isExplicitlyAwaitingLogin)
     }
@@ -132,6 +131,8 @@ public final class GramgramStore {
     public internal(set) var activeForumTopics: [ForumTopicSummary] = []
     public internal(set) var selectedForumTopicId: Int64?
     @ObservationIgnored internal var forumTopicMessagesByKey: [String: [ChatMessage]] = [:]
+    @ObservationIgnored internal var canLoadOlderForumTopicByKey: [String: Bool] = [:]
+    @ObservationIgnored internal var activeForumTopicLoadTask: Task<Void, Never>?
     @ObservationIgnored internal var inFlightForumTopicChatIds: Set<Int64> = []
     @ObservationIgnored internal var loadedForumTopicChatIds: Set<Int64> = []
     @ObservationIgnored internal var recentlyOpenedChatOrder: [Int64] = []
@@ -159,9 +160,8 @@ public final class GramgramStore {
         }
     }
 
-    /// Set by `ChatScrollCoordinatorRepresentable` during active `NSScrollView` live scrolling.
-    /// Marked `@ObservationIgnored` so toggling scroll phase never triggers SwiftUI view invalidations;
-    /// buffers non-urgent TDLib updates and flushes them 140ms after live scrolling ends.
+    /// Set by `ChatScrollCoordinatorRepresentable` during active `NSScrollView` live scrolling. Marked so view
+    /// `@ObservationIgnored` toggling scroll phase never triggers SwiftUI invalidations.
     @ObservationIgnored public var isUserLiveScrolling: Bool = false {
         didSet {
             guard oldValue != isUserLiveScrolling else { return }
@@ -252,7 +252,7 @@ public final class GramgramStore {
     public internal(set) var favoriteStickers: [StickerItem] = []
     public var previewingStickerSetId: Int64?
 
-    // MARK: - Stories (#2), General Inline Bots (#3), Gifts & Business (#5), Admin (#7) & Media Utilities (#8)
+    // MARK: - Stories , General Inline Bots , Gifts & Business , Admin & Media Utilities
 
     public internal(set) var storyRings: [StoryPeerRingSummary] = []
     public internal(set) var greetingStickers: [StickerItem] = []
@@ -292,6 +292,10 @@ public final class GramgramStore {
     public var sendGiftTargetUserId: Int64?
     public var inspectedReceivedGift: ReceivedPeerGiftItem?
     public var adminEventLogChatId: Int64?
+    public var inspectedPeerUserId: Int64?
+    public internal(set) var recentSearchPeerChatIds: [Int64] = []
+    public internal(set) var recentSearchQueries: [String] = []
+    public internal(set) var pinnedDialogIdsInActiveList: [Int64] = []
 
     public internal(set) var savedMessagesTags: [SavedMessagesReactionTag] = []
     public var selectedSavedMessagesTagEmoji: String? {
@@ -332,6 +336,9 @@ public final class GramgramStore {
     }
     public var showCompactTimestamps: Bool {
         didSet { UserDefaults.standard.set(showCompactTimestamps, forKey: "gramgram.pref.compactTimestamps") }
+    }
+    public var soundEffectsEnabled: Bool {
+        didSet { UserDefaults.standard.set(soundEffectsEnabled, forKey: "gramgram.pref.soundEffects") }
     }
 
     // MARK: - Engine & Internal Tasks
@@ -390,13 +397,14 @@ public final class GramgramStore {
         self.useAtmosphericCanvas = defaults.object(forKey: "gramgram.pref.atmosphericCanvas") as? Bool ?? true
         self.sendWithReturnKey = defaults.object(forKey: "gramgram.pref.sendWithReturn") as? Bool ?? true
         self.showCompactTimestamps = defaults.object(forKey: "gramgram.pref.compactTimestamps") as? Bool ?? true
+        self.soundEffectsEnabled = defaults.object(forKey: "gramgram.pref.soundEffects") as? Bool ?? true
         self.recentlyUsedEmojis = defaults.stringArray(forKey: "gramgram.pref.recentEmojis")
             ?? ["👍", "❤️", "😂", "🔥", "🎉", "👏", "🤔", "😭"]
 
         let root = Self.tdlibDirectory(forAccountSlot: clampedSlot)
         self.tdlibRootDirectory = root
 
-        // Detect existing authorized TDLib session on disk (`td.binlog` + `db.sqlite`) so relaunch NEVER flashes QR login!
+        // Detect existing authorized TDLib session on disk (`td.binlog` + `db.sqlite`) so relaunch NEVER flashes QR login.
         let binlogPath = root.appendingPathComponent("database/td.binlog").path
         let sqlitePath = root.appendingPathComponent("database/db.sqlite").path
         let binlogSize = (try? FileManager.default.attributesOfItem(atPath: binlogPath)[.size] as? Int64) ?? 0
@@ -408,7 +416,7 @@ public final class GramgramStore {
             defaults.set(true, forKey: sessionKey)
         }
 
-        // Frame-0 Cold Start (`<10ms`): hydrate chats, avatars, folders, forum topics, and recent messages immediately!
+        // Frame-0 Cold Start (`<10ms`): hydrate chats, avatars, folders, forum topics, and recent messages immediately.
         hydrateFromDiskCacheOnInit()
 
         if autoStart {
@@ -683,8 +691,8 @@ public final class GramgramStore {
 
     // MARK: - Per-File `FileTransferSlot` & Download Pipeline (Zero Global Invalidation)
 
-    /// Returns the isolated `@Observable` `FileTransferSlot` for `fileId` without subscribing the caller to global store dictionaries.
-    /// Uses True-LRU promotion (`1,600` cap) and pins all `fileId`s in the active chat & sidebar avatars so media never reloads after 5–10 minutes.
+    /// Returns the isolated `@Observable` `FileTransferSlot` for `fileId` without subscribing the caller to in
+    /// global store dictionaries. Uses True-LRU promotion (`1.
     public func fileSlot(for fileId: Int32) -> FileTransferSlot {
         if let existing = fileSlotsById[fileId] {
             if fileSlotAccessOrder.last != fileId {
@@ -807,7 +815,8 @@ public final class GramgramStore {
         }
     }
 
-    /// Evicts any stale local path/slot for `fileId` (e.g. after `optimizeStorage` cache clear) and immediately re-downloads it.
+    /// Evicts any stale local path/slot for `fileId` (e.g. after `optimizeStorage` cache clear) and it.
+    /// immediately re-downloads
     public func invalidateAndRedownloadFile(fileId: Int32, priority: Int32 = 32) {
         guard fileId > 0 else { return }
         localFileURLs.removeValue(forKey: fileId)
@@ -824,8 +833,8 @@ public final class GramgramStore {
         downloadFile(fileId: fileId, priority: priority)
     }
 
-    /// Synchronizes in-memory file URLs, slots, and bitmap caches after TDLib `optimizeStorage` deletes cached files on disk,
-    /// then immediately prefetches visible active-chat & sidebar media at `priority: 32` (`1:1 tdesktop` instant re-stream).
+    /// Synchronizes in-memory file URLs, slots, and bitmap caches after TDLib `optimizeStorage` deletes cached
+    /// files on disk, then immediately prefetches visible active-chat & sidebar media at `priority: 32` (`tdesktop` instant.
     internal func reconcileFileCachesAfterStorageClear() {
         MinithumbnailImageDecoder.purgeAllCaches()
         let fm = FileManager.default
@@ -859,7 +868,7 @@ public final class GramgramStore {
         }
         activeMessagesVersion &+= 1
 
-        // Immediately re-stream visible sidebar avatars & active chat's latest 24 media items at max priority!
+        // Immediately re-stream visible sidebar avatars & active chat's latest 24 media items at max priority.
         for dialog in dialogs.prefix(30) {
             if let aid = dialog.avatarFileId, aid > 0 {
                 downloadFile(fileId: aid, priority: 26)
@@ -1019,6 +1028,7 @@ public final class GramgramStore {
         var basicGroupsToMaterialize: Set<Int64> = []
         var refreshSavedGifs = false
         var refreshStickers = false
+        var pendingActiveChatIncomingItems: [(renderIdentity: Int64, messageId: Int64)] = []
 
         for update in batch {
             if shouldDeferDuringLiveScroll(update) {
@@ -1042,7 +1052,7 @@ public final class GramgramStore {
                 let nextConn = TDLibMapper.parseConnectionState(update)
                 if connectionState != nextConn {
                     connectionState = nextConn
-                    // P0.3 Network Gap Recovery: when reconnecting to `.ready`, refresh active conversation history & chat list!
+                    // P0.3 Network Gap Recovery: when reconnecting to `.ready`, refresh active conversation history & chat list.
                     if nextConn == .ready && prevConn != .ready && authState.isReady {
                         let openId = selectedChatId
                         Task { [weak self] in
@@ -1540,25 +1550,32 @@ public final class GramgramStore {
                         avatarURL: bannerAvatar
                     )
                 }
-                // Only retain message arrays in RAM for the active chat or the <= 15 LRU recently opened chats!
+                // Only retain message arrays in RAM for the active chat or the <= 15 LRU recently opened chats.
                 let shouldRetainInRAM = (msgChatId == selectedChatId) || (messagesByChatId[msgChatId] != nil)
                 if shouldRetainInRAM, var parsed = parseMessage(msgJson) {
+                    var matchedOptimisticClient = false
                     if parsed.isOutgoing, var existingList = messagesByChatId[msgChatId] {
                         if let optIdx = existingList.firstIndex(where: {
                             $0.id < 0 && $0.isOutgoing && ($0.text == parsed.text || $0.text.isEmpty)
                         }) {
                             let matchedOpt = existingList[optIdx]
                             parsed.stableClientId = matchedOpt.stableClientId ?? matchedOpt.id
+                            matchedOptimisticClient = true
                             existingList.remove(at: optIdx)
                             messagesByChatId[msgChatId] = existingList
+                        } else if let sameIdx = existingList.firstIndex(where: { $0.id == parsed.id }),
+                                  let prevStable = existingList[sameIdx].stableClientId
+                        {
+                            parsed.stableClientId = prevStable
+                            matchedOptimisticClient = true
                         }
                     }
                     if parsed.isOutgoing,
+                       !matchedOptimisticClient,
                        selectedChatId == parsed.chatId,
                        (parsed.deliveryStatus == .sending || abs(parsed.timestamp.timeIntervalSinceNow) < 4.0)
                     {
-                        recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
-                        recordOutgoingSendEntrance(renderId: parsed.id)
+                        recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity, aliasId: parsed.id)
                     }
                     upsertMessageWithoutSync(parsed)
                     if selectedChatId == parsed.chatId {
@@ -1580,14 +1597,21 @@ public final class GramgramStore {
                                     await self?.translateMessage(incomingToTranslate)
                                 }
                             }
-                            if !isUserLiveScrolling && abs(parsed.timestamp.timeIntervalSinceNow) < 6.0 {
-                                let rid = parsed.stableRenderIdentity
-                                recentlyReceivedRenderIds.insert(rid)
-                                recentlyReceivedRenderIds.insert(parsed.id)
-                                Task { @MainActor [weak self] in
-                                    try? await Task.sleep(for: .milliseconds(550))
-                                    self?.recentlyReceivedRenderIds.remove(rid)
-                                    self?.recentlyReceivedRenderIds.remove(parsed.id)
+                            if abs(parsed.timestamp.timeIntervalSinceNow) < 6.0 {
+                                let matchesSelectedTopic: Bool
+                                if let activeTid = selectedForumTopicId,
+                                   dialogsById[parsed.chatId]?.isForum == true
+                                {
+                                    let genId = forumTopicsByChatId[parsed.chatId]?.first(where: \.isGeneral)?.id ?? 1
+                                    let msgTid = (parsed.forumTopicId ?? 0) != 0 ? parsed.forumTopicId! : genId
+                                    matchesSelectedTopic = (msgTid == activeTid)
+                                } else {
+                                    matchesSelectedTopic = true
+                                }
+                                if matchesSelectedTopic {
+                                    pendingActiveChatIncomingItems.append(
+                                        (renderIdentity: parsed.stableRenderIdentity, messageId: parsed.id)
+                                    )
                                 }
                             }
                             if activeChatTypingSubtitle != nil {
@@ -1610,7 +1634,8 @@ public final class GramgramStore {
                     let matchedOptimistic = list.first { item in
                         item.id == oldId || (item.id < 0 && item.isOutgoing && item.text == parsed.text)
                     }
-                    if let stable = matchedOptimistic?.stableClientId ?? (oldId < 0 ? oldId : nil) {
+                    // Preserve exact `stableRenderIdentity` across `tempId -> tdlibLocalOldId -> serverId` so SwiftUI NEVER destroys.
+                    if let stable = matchedOptimistic?.stableClientId ?? matchedOptimistic?.id ?? (oldId != 0 ? oldId : nil) {
                         parsed.stableClientId = stable
                     }
                     if parsed.selfDestructSeconds == nil, let prevTTL = matchedOptimistic?.selfDestructSeconds {
@@ -1621,10 +1646,25 @@ public final class GramgramStore {
                             || item.id == parsed.id
                             || (matchedOptimistic != nil && item.id == matchedOptimistic?.id)
                     }
+                    let alreadyOrdered = list.last.map { !Self.isMessageOrderedBefore(parsed, $0) } ?? true
                     list.append(parsed)
-                    list.sort(by: Self.isMessageOrderedBefore)
+                    if !alreadyOrdered {
+                        list.sort(by: Self.isMessageOrderedBefore)
+                    }
                     recomputeMessageClusters(&list)
                     messagesByChatId[parsed.chatId] = list
+                    if dialogsById[parsed.chatId]?.isForum == true {
+                        let generalId = forumTopicsByChatId[parsed.chatId]?.first(where: \.isGeneral)?.id ?? 1
+                        let resolvedTid = (parsed.forumTopicId ?? 0) != 0 ? parsed.forumTopicId! : generalId
+                        let tKey = "\(parsed.chatId):\(resolvedTid)"
+                        if var tSlice = forumTopicMessagesByKey[tKey] {
+                            tSlice.removeAll { $0.id == oldId || $0.id == parsed.id || (matchedOptimistic != nil && $0.id == matchedOptimistic?.id) }
+                            tSlice.append(parsed)
+                            tSlice.sort(by: Self.isMessageOrderedBefore)
+                            recomputeMessageClusters(&tSlice)
+                            forumTopicMessagesByKey[tKey] = tSlice
+                        }
+                    }
                     if parsed.chatId == selectedChatId { activeChatDirty = true }
                 }
 
@@ -1635,11 +1675,16 @@ public final class GramgramStore {
                     parsed.deliveryStatus = .failed
                     var list = messagesByChatId[parsed.chatId] ?? []
                     if let matched = list.first(where: { $0.id == oldId }) {
-                        parsed.stableClientId = matched.stableClientId ?? (oldId < 0 ? oldId : nil)
+                        parsed.stableClientId = matched.stableClientId ?? matched.id
+                    } else if oldId != 0 {
+                        parsed.stableClientId = oldId
                     }
                     list.removeAll { $0.id == oldId || $0.id == parsed.id }
+                    let alreadyOrdered = list.last.map { !Self.isMessageOrderedBefore(parsed, $0) } ?? true
                     list.append(parsed)
-                    list.sort(by: Self.isMessageOrderedBefore)
+                    if !alreadyOrdered {
+                        list.sort(by: Self.isMessageOrderedBefore)
+                    }
                     recomputeMessageClusters(&list)
                     messagesByChatId[parsed.chatId] = list
                     if parsed.chatId == selectedChatId { activeChatDirty = true }
@@ -1758,16 +1803,15 @@ public final class GramgramStore {
                     if !presentIds.isEmpty {
                         if chatId == selectedChatId
                             && !isUserLiveScrolling
-                            && presentIds.count <= 2
-                            && deletingMessageIds.count < 3
+                            && presentIds.count <= 24
+                            && deletingMessageIds.count < 32
                             && NSApplication.shared.isActive
                         {
                             let newlyDisintegrating = presentIds.subtracting(deletingMessageIds)
                             if !newlyDisintegrating.isEmpty {
                                 animateRemoteMessageDisintegration(chatId: chatId, ids: newlyDisintegrating)
                             }
-                            // IMPORTANT: Never immediately remove IDs already in `deletingMessageIds`!
-                            // Let `deleteMessages` / `animateRemoteMessageDisintegration` finish the full 0.95s particle drift!
+                            // Never immediately remove IDs already in `deletingMessageIds`.
                         } else {
                             let immediateRemovalIds = idSet.subtracting(deletingMessageIds)
                             if !immediateRemovalIds.isEmpty {
@@ -1863,7 +1907,7 @@ public final class GramgramStore {
             }
         }
 
-        // Single coalesced rebuild at the end of the ~32ms batch (deferred if user is actively live-scrolling)!
+        // Single coalesced rebuild at the end of the ~32ms batch (deferred if user is actively live-scrolling).
         if dialogsDirty {
             if isUserLiveScrolling || isOutgoingSendQuietWindowActive {
                 pendingDialogsRebuildAfterScroll = true
@@ -1872,6 +1916,16 @@ public final class GramgramStore {
             }
         }
         if activeChatDirty {
+            if !pendingActiveChatIncomingItems.isEmpty, let cid = selectedChatId {
+                let nearBottom = !detachedSliceChatIds.contains(cid)
+                    && ((readingAnchorsByChatId[cid]?.distFromBottom ?? 0) <= 140)
+                MessageEntranceCoordinator.shared.registerIncomingBatch(
+                    items: pendingActiveChatIncomingItems,
+                    soundEnabled: soundEffectsEnabled,
+                    isNearBottom: nearBottom,
+                    isLiveScrolling: isUserLiveScrolling
+                )
+            }
             syncActiveChatDerivedMessages()
         }
         if (dialogsDirty || activeChatDirty) && !isUserLiveScrolling {
@@ -2103,9 +2157,10 @@ public final class GramgramStore {
     }
 
     private func bootstrapAuthenticatedWorkspace() async {
+        loadPersistedRecentSearchesIfNeeded()
         await refreshMyFullProfile()
 
-        // Kick off exhaustive main & archive loading concurrently so ALL joined groups, channels, bots, and DMs populate!
+        // Kick off exhaustive main & archive loading concurrently so ALL joined groups, channels, bots, and DMs populate.
         Task { await loadChatsExhaustively(for: .main) }
         Task { await loadChatsExhaustively(for: .archive) }
         Task {
@@ -2130,8 +2185,8 @@ public final class GramgramStore {
         }
     }
 
-    /// Updates the per-file `FileTransferSlot` and returns `true` if any sidebar dialog's `avatarLocalURL` newly resolved.
-    /// Zero synchronous `FileManager.fileExists` syscalls on `@MainActor` (`TDFileTransferState.localURL` already guarantees `isDownloadingCompleted`).
+    /// Updates the per-file `FileTransferSlot` and returns `true` if any sidebar dialog's `avatarLocalURL` on
+    /// newly resolved. Zero synchronous `FileManager.fileExists` syscalls `@MainActor` (`TDFileTransferState.localURL` already.
     @discardableResult
     internal func ingestFileState(_ state: TDFileTransferState) -> Bool {
         fileStates[state.fileId] = state
@@ -2165,10 +2220,119 @@ public final class GramgramStore {
                 didMutateDialogAvatar = true
             }
         }
+        if !publicSearchDialogs.isEmpty {
+            var updatedPublic = publicSearchDialogs
+            var didMutatePublic = false
+            for idx in updatedPublic.indices {
+                if updatedPublic[idx].avatarFileId == state.fileId && updatedPublic[idx].avatarLocalURL != url {
+                    updatedPublic[idx].avatarLocalURL = url
+                    updatedPublic[idx].avatarMinithumbnail = nil
+                    didMutatePublic = true
+                }
+            }
+            if didMutatePublic {
+                publicSearchDialogs = updatedPublic
+            }
+        }
         return didMutateDialogAvatar
     }
 
-    /// Coalesces `customEmojiRenderVersion` bumps into ~80ms batches so bursts of `.webp` thumbnail completions never churn SwiftUI.
+    // MARK: - Persisted Sidebar Recent Searches (`Messages.app` & `tdesktop`)
+
+    private var recentSearchPeersDefaultsKey: String {
+        "gramgram.recentSearchPeers.\(tdlibRootDirectory.lastPathComponent)"
+    }
+
+    private var recentSearchQueriesDefaultsKey: String {
+        "gramgram.recentSearchQueries.\(tdlibRootDirectory.lastPathComponent)"
+    }
+
+    public func loadPersistedRecentSearchesIfNeeded() {
+        let ud = UserDefaults.standard
+        if let rawIds = ud.array(forKey: recentSearchPeersDefaultsKey) as? [NSNumber] {
+            recentSearchPeerChatIds = rawIds.map(\.int64Value)
+        }
+        if let rawQueries = ud.stringArray(forKey: recentSearchQueriesDefaultsKey) {
+            recentSearchQueries = rawQueries
+        }
+    }
+
+    public func recordRecentSearchSelection(chatId: Int64?, query: String? = nil) {
+        let ud = UserDefaults.standard
+        if let chatId, chatId != 0 {
+            var nextPeers = recentSearchPeerChatIds.filter { $0 != chatId }
+            nextPeers.insert(chatId, at: 0)
+            if nextPeers.count > 12 {
+                nextPeers = Array(nextPeers.prefix(12))
+            }
+            if recentSearchPeerChatIds != nextPeers {
+                recentSearchPeerChatIds = nextPeers
+                ud.set(nextPeers.map { NSNumber(value: $0) }, forKey: recentSearchPeersDefaultsKey)
+            }
+        }
+        if let rawQuery = query?.trimmingCharacters(in: .whitespacesAndNewlines),
+           rawQuery.count >= 2
+        {
+            var nextQueries = recentSearchQueries.filter { $0.caseInsensitiveCompare(rawQuery) != .orderedSame }
+            nextQueries.insert(rawQuery, at: 0)
+            if nextQueries.count > 8 {
+                nextQueries = Array(nextQueries.prefix(8))
+            }
+            if recentSearchQueries != nextQueries {
+                recentSearchQueries = nextQueries
+                ud.set(nextQueries, forKey: recentSearchQueriesDefaultsKey)
+            }
+        }
+    }
+
+    public func removeRecentSearchQuery(_ query: String) {
+        let next = recentSearchQueries.filter { $0 != query }
+        if recentSearchQueries != next {
+            recentSearchQueries = next
+            UserDefaults.standard.set(next, forKey: recentSearchQueriesDefaultsKey)
+        }
+    }
+
+    public func clearRecentSearches() {
+        recentSearchPeerChatIds = []
+        recentSearchQueries = []
+        let ud = UserDefaults.standard
+        ud.set([NSNumber](), forKey: recentSearchPeersDefaultsKey)
+        ud.set([String](), forKey: recentSearchQueriesDefaultsKey)
+    }
+
+    /// Returns up to `8` recent peers for the `4`-column Apple `Messages.app` Search Focus Grid: Prioritizes /
+    /// explicit `recentSearchPeerChatIds`, and seamlessly backfills with `recentlyOpenedChatOrder` top active peers on first.
+    public var resolvedRecentSearchDialogs: [DialogSummary] {
+        var ordered: [DialogSummary] = []
+        var seen = Set<Int64>()
+
+        for cid in recentSearchPeerChatIds {
+            if let d = dialogsById[cid], seen.insert(d.id).inserted {
+                ordered.append(d)
+                if ordered.count >= 8 { return ordered }
+            }
+        }
+
+        if UserDefaults.standard.object(forKey: recentSearchPeersDefaultsKey) == nil {
+            for cid in recentlyOpenedChatOrder {
+                if let d = dialogsById[cid], d.kind != .savedMessages, seen.insert(d.id).inserted {
+                    ordered.append(d)
+                    if ordered.count >= 8 { return ordered }
+                }
+            }
+            for d in filteredDialogs where d.kind != .savedMessages {
+                if seen.insert(d.id).inserted {
+                    ordered.append(d)
+                    if ordered.count >= 8 { return ordered }
+                }
+            }
+        }
+        return ordered
+    }
+
+    /// Coalesces `customEmojiRenderVersion` bumps into ~80ms batches so bursts of `.webp` thumbnail never
+    /// completions churn SwiftUI.
     internal func scheduleCustomEmojiRenderVersionBump() {
         guard customEmojiVersionBumpTask == nil else { return }
         customEmojiVersionBumpTask = Task { [weak self] in
@@ -2179,7 +2343,8 @@ public final class GramgramStore {
         }
     }
 
-    /// Presents a 100% native macOS HIG alert dialog (matching Apple `Messages.app` & Telegram Desktop `show_alert` boxes).
+    /// Presents a 100% native macOS HIG alert dialog (matching Apple `Messages.app` & Telegram Desktop boxes).
+    /// `show_alert`
     public func presentNativeAlert(title: String = "Gramgram", message: String) {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2191,7 +2356,8 @@ public final class GramgramStore {
         )
     }
 
-    /// Suppresses obtrusive floating toasts for routine inline actions; routes bot callback messages and errors to native macOS HIG alerts.
+    /// Suppresses obtrusive floating toasts for routine inline actions; routes bot callback messages and to
+    /// errors native macOS HIG alerts.
     public func presentToast(
         _ title: String,
         subtitle: String? = nil,
@@ -2259,8 +2425,8 @@ public final class GramgramStore {
         refreshDockTileBadge()
     }
 
-    /// Synchronizes the native macOS red Dock badge (`NSDockTile.contentView` + `badgeLabel`) immediately,
-    /// bypassing ad-hoc bundle `usernoted` suppression so the Apple-Red unread counter always renders on the Dock icon.
+    /// Synchronizes the native macOS red Dock badge (`NSDockTile.contentView` + `badgeLabel`) immediately, so
+    /// bypassing ad-hoc bundle `usernoted` suppression the Apple-Red unread counter always renders on the Dock icon.
     public func refreshDockTileBadge() {
         MacDockBadgeRenderer.applyUnreadCount(totalUnreadCount)
     }
