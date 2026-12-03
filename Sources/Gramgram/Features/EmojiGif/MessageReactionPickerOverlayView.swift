@@ -160,13 +160,14 @@ public enum TelegramReactionCatalog {
     ) -> [String] {
         let targetCount = max(1, maxCount)
         var ordered: [String] = []
-        var seen = Set<String>()
+        var seenWireKeys = Set<String>()
 
         func appendUnique(_ list: [String]) {
             for raw in list {
-                let item = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let item = colorPresentationEmoji(raw)
                 guard !item.isEmpty else { continue }
-                if seen.insert(item).inserted {
+                let wireKey = tdlibWireReactionEmoji(item)
+                if seenWireKeys.insert(wireKey).inserted {
                     ordered.append(item)
                     if ordered.count >= targetCount { return }
                 }
