@@ -941,7 +941,8 @@ public enum TDLibMapper {
             let chosen = item["is_chosen"].boolValue ?? false
             switch rType.typeName {
             case "reactionTypeEmoji":
-                let emoji = rType["emoji"].stringValue ?? "👍"
+                let rawEmoji = rType["emoji"].stringValue ?? "👍"
+                let emoji = TelegramReactionCatalog.colorPresentationEmoji(rawEmoji)
                 return MessageReaction(emoji: emoji, count: count, isSelectedByMe: chosen)
             case "reactionTypeCustomEmoji":
                 let customId = rType["custom_emoji_id"].int64Value ?? 0
