@@ -5047,7 +5047,18 @@ extension GramgramStore {
             limit: 51,
             onlyLocal: true
         )
-        if !around.contains(where: { $0.id == messageId }) || around.count < 12 {
+
+        var materializedTarget: ChatMessage?
+        if !around.contains(where: { $0.id == messageId }) || around.count < 15 {
+            if let rawTarget = try? await engine.send([
+                "@type": "getMessage",
+                "chat_id": .int(targetChatId),
+                "message_id": .int(messageId)
+            ]) {
+                harvestFilesRecursively(from: rawTarget)
+                materializedTarget = parseMessage(rawTarget)
+            }
+
             let remoteAround = await fetchHistoryBatch(
                 chatId: targetChatId,
                 fromMessageId: messageId,
