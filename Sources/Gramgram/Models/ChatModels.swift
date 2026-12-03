@@ -267,13 +267,51 @@ public struct MessageReaction: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-/// Compact metadata describing a replied-to message inside a bubble or the composer bar (`messageReplyToMessage`).
+/// Media size preference inside TDLib `linkPreviewOptions` (`1:1 tdesktop` WebPage preview controls).
+public enum LinkPreviewMediaSizeMode: String, Codable, Hashable, Sendable {
+    case automatic
+    case large
+    case small
+}
+
+/// Live composer link preview configuration (`linkPreviewOptions` in TDLib 1.8.71).
+public struct ComposerLinkPreviewState: Equatable, Hashable, Codable, Sendable {
+    public var detectedURLs: [String]
+    public var selectedURL: String
+    public var webPage: WebPagePreview?
+    public var showAboveText: Bool
+    public var mediaSizeMode: LinkPreviewMediaSizeMode
+    public var isDisabled: Bool
+    public var isLoading: Bool
+
+    public init(
+        detectedURLs: [String],
+        selectedURL: String,
+        webPage: WebPagePreview? = nil,
+        showAboveText: Bool = false,
+        mediaSizeMode: LinkPreviewMediaSizeMode = .automatic,
+        isDisabled: Bool = false,
+        isLoading: Bool = false
+    ) {
+        self.detectedURLs = detectedURLs
+        self.selectedURL = selectedURL
+        self.webPage = webPage
+        self.showAboveText = showAboveText
+        self.mediaSizeMode = mediaSizeMode
+        self.isDisabled = isDisabled
+        self.isLoading = isLoading
+    }
+}
+
+/// Compact metadata describing a replied-to message inside a bubble or the composer bar (`messageReplyToMessage` / `inputMessageReplyToExternalMessage`).
 public struct ReplyPreview: Hashable, Codable, Sendable {
     public var chatId: Int64
     public var messageId: Int64
     public var senderName: String
     public var excerpt: String
     public var quoteText: String?
+    public var quoteEntities: [TextEntitySpan]?
+    public var externalSourceChatTitle: String?
     public var mediaBadge: String?
     public var thumbnailFileId: Int32?
     private var rawIsStoryReply: Bool?
@@ -291,6 +329,8 @@ public struct ReplyPreview: Hashable, Codable, Sendable {
         senderName: String,
         excerpt: String,
         quoteText: String? = nil,
+        quoteEntities: [TextEntitySpan]? = nil,
+        externalSourceChatTitle: String? = nil,
         mediaBadge: String? = nil,
         thumbnailFileId: Int32? = nil,
         isStoryReply: Bool = false,
@@ -303,6 +343,9 @@ public struct ReplyPreview: Hashable, Codable, Sendable {
         self.excerpt = excerpt
         let trimmedQuote = quoteText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.quoteText = trimmedQuote.isEmpty ? nil : trimmedQuote
+        self.quoteEntities = (quoteEntities?.isEmpty == false) ? quoteEntities : nil
+        let trimmedSource = externalSourceChatTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.externalSourceChatTitle = trimmedSource.isEmpty ? nil : trimmedSource
         self.mediaBadge = mediaBadge
         self.thumbnailFileId = thumbnailFileId
         self.rawIsStoryReply = isStoryReply ? true : nil
@@ -422,10 +465,12 @@ public enum InlineButtonAction: Hashable, Codable, Sendable {
     case copyText(String)
 }
 
-/// Pre-send media item configured inside `PreSendMediaEditorSheet` (crop/rotate staged URL, document mode, spoiler, self-destruct timer).
+/// Pre-send media item configured inside `PreSendMediaEditorSheet` (crop/rotate staged URL, HD `2560px`, album grouping, document mode, spoiler, self-destruct timer).
 public struct PreparedMediaSendItem: Hashable, Sendable {
     public let url: URL
     public let sendAsDocument: Bool
+    public let sendInHighResolution: Bool
+    public let groupAsAlbum: Bool
     public let hasSpoiler: Bool
     /// `nil` = normal, `0` = View Once (`messageSelfDestructTypeImmediately`), `> 0` = timer seconds (`messageSelfDestructTypeTimer`).
     public let selfDestructSeconds: Int?
@@ -433,11 +478,15 @@ public struct PreparedMediaSendItem: Hashable, Sendable {
     public init(
         url: URL,
         sendAsDocument: Bool = false,
+        sendInHighResolution: Bool = true,
+        groupAsAlbum: Bool = true,
         hasSpoiler: Bool = false,
         selfDestructSeconds: Int? = nil
     ) {
         self.url = url
         self.sendAsDocument = sendAsDocument
+        self.sendInHighResolution = sendInHighResolution
+        self.groupAsAlbum = groupAsAlbum
         self.hasSpoiler = hasSpoiler
         self.selfDestructSeconds = selfDestructSeconds
     }
@@ -644,6 +693,10 @@ public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
     public var selfDestructIn: Double?
     /// `true` once TDLib converts the content into `messageExpiredPhoto` / `messageExpiredVideo`.
     public var isExpiredSelfDestruct: Bool?
+    private var rawShowLinkPreviewAboveText: Bool?
+    private var rawForceSmallLinkPreviewMedia: Bool?
+    private var rawForceLargeLinkPreviewMedia: Bool?
+    public var effectId: Int64?
 
     // Precomputed layout & cluster metadata (zero O(N) neighbor scans or DateFormatters in SwiftUI `body`)
     public var isFirstInGroup: Bool
@@ -651,6 +704,24 @@ public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
     public var showsDateHeader: String?
     public var formattedTimeShort: String
     public var isLatestOutgoingInChat: Bool
+
+    /// Whether `link_preview_options.show_above_text` is enabled on this message (`1:1 tdesktop` WebPage above text).
+    public var showLinkPreviewAboveText: Bool {
+        get { rawShowLinkPreviewAboveText ?? false }
+        set { rawShowLinkPreviewAboveText = newValue ? true : nil }
+    }
+
+    /// Whether `link_preview_options.force_small_media` was explicitly requested on this message.
+    public var forceSmallLinkPreviewMedia: Bool {
+        get { rawForceSmallLinkPreviewMedia ?? false }
+        set { rawForceSmallLinkPreviewMedia = newValue ? true : nil }
+    }
+
+    /// Whether `link_preview_options.force_large_media` was explicitly requested on this message.
+    public var forceLargeLinkPreviewMedia: Bool {
+        get { rawForceLargeLinkPreviewMedia ?? false }
+        set { rawForceLargeLinkPreviewMedia = newValue ? true : nil }
+    }
 
     /// Stable SwiftUI timeline identity preserved across `optimistic negative ID -> confirmed server message.id` swaps.
     public var stableRenderIdentity: Int64 {

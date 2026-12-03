@@ -309,12 +309,22 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             if next.chatScrollGeneration != lastGeneration
                 || next.chatId != lastChatId
                 || next.topicId != lastTopicId {
-                // Persist previous chat's reading offset when user was reading older messages
+                // Persist previous chat's reading offset when user was reading older messages (both RAM & Disk Cache)
                 let prevKey = Self.chatKey(chatId: lastChatId, topicId: lastTopicId)
                 if !isNearBottomReported && lockedDistFromBottom > 240 {
                     Self.savedDistFromBottomByChatKey[prevKey] = lockedDistFromBottom
+                    if lastTopicId == nil, let sv = scrollView, let doc = sv.documentView {
+                        prev.store.updatePersistedReadingPosition(
+                            chatId: lastChatId,
+                            distFromBottom: lockedDistFromBottom,
+                            docHeight: doc.frame.height
+                        )
+                    }
                 } else {
                     Self.savedDistFromBottomByChatKey.removeValue(forKey: prevKey)
+                    if lastTopicId == nil {
+                        prev.store.updatePersistedReadingPosition(chatId: lastChatId, distFromBottom: 0, docHeight: 1)
+                    }
                 }
 
                 cancelScrollAnimation()
@@ -337,16 +347,33 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 lastAttemptedHeadCount = -1
 
                 let nextKey = Self.chatKey(chatId: next.chatId, topicId: next.topicId)
+                let diskAnchor = (next.topicId == nil) ? next.store.readingAnchorsByChatId[next.chatId] : nil
+                let effectiveSavedDist = Self.savedDistFromBottomByChatKey[nextKey]
+                    ?? diskAnchor.map { CGFloat($0.distFromBottom) }
                 if next.highlightedMessageId == nil,
-                   let savedDist = Self.savedDistFromBottomByChatKey[nextKey],
+                   let savedDist = effectiveSavedDist,
                    savedDist > 240
                 {
+                    Self.savedDistFromBottomByChatKey[nextKey] = savedDist
                     pendingSavedRestoreDistFromBottom = savedDist
                     lockedDistFromBottom = savedDist
                     keepPinnedDuringInitialHydration = false
                     reportNearBottomIfNeeded(false)
-                    DispatchQueue.main.async { [weak self] in
-                        self?.restoreSavedScrollPositionIfNeeded()
+                    // If `diskAnchor.anchorMessageId` is deep inside a `>10,000`-unread supergroup and not in the cached tail,
+                    // jump directly to that exact message slice via TDLib!
+                    if let anchorMsgId = diskAnchor?.anchorMessageId,
+                       anchorMsgId > 0,
+                       !(next.store.messagesByChatId[next.chatId]?.contains(where: { $0.id == anchorMsgId }) ?? false)
+                    {
+                        let cid = next.chatId
+                        let st = next.store
+                        Task { @MainActor in
+                            await st.jumpToMessage(anchorMsgId, in: cid)
+                        }
+                    } else {
+                        DispatchQueue.main.async { [weak self] in
+                            self?.restoreSavedScrollPositionIfNeeded()
+                        }
                     }
                 } else {
                     pendingSavedRestoreDistFromBottom = nil
@@ -656,6 +683,13 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 lockedDistFromBottom = g.distFromBottom
                 lockedOriginY = g.originY
                 syncNearBottomHysteresis(distFromBottom: g.distFromBottom)
+                if parent.topicId == nil {
+                    parent.store.updatePersistedReadingPosition(
+                        chatId: parent.chatId,
+                        distFromBottom: g.distFromBottom,
+                        docHeight: g.docHeight
+                    )
+                }
             }
             if isUserLiveScrolling {
                 isUserLiveScrolling = false

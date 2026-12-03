@@ -70,6 +70,8 @@ public struct PreSendMediaEditorSheet: View {
     @State private var dragStartCropRect: CGRect?
 
     @State private var sendAsDocument: Bool = false
+    @State private var sendInHighResolution: Bool = true
+    @State private var groupAsAlbum: Bool = true
     @State private var sendWithoutSound: Bool = false
     @State private var isScheduling: Bool = false
     @State private var scheduledDate: Date = Date().addingTimeInterval(3_600)
@@ -156,13 +158,8 @@ public struct PreSendMediaEditorSheet: View {
 
             mediaPreviewSection
 
-            if hasAnyRasterImage {
-                Toggle("Send as a document", isOn: $sendAsDocument)
-                    .toggleStyle(.checkbox)
-                    .font(GramgramTypography.bodyMessage)
-                    .tint(SubsystemTahoeStyle.messagesBlue)
-                    .padding(.horizontal, GramgramSpacing.lg)
-            }
+            quickMediaSendOptionsStrip
+                .padding(.horizontal, GramgramSpacing.lg)
 
             if isScheduling {
                 scheduleRow
@@ -182,6 +179,99 @@ public struct PreSendMediaEditorSheet: View {
             bottomActionBar
         }
         .padding(.vertical, GramgramSpacing.md)
+    }
+
+    @ViewBuilder
+    private var quickMediaSendOptionsStrip: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if hasAnyRasterImage {
+                    Toggle(
+                        isOn: Binding(
+                            get: { !sendAsDocument },
+                            set: { sendAsDocument = !$0 }
+                        )
+                    ) {
+                        Text("Compress Images")
+                            .font(.system(size: 12.5, weight: .medium))
+                    }
+                    .toggleStyle(.checkbox)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
+                    .help("Uncheck to send uncompressed original files (Send as Document)")
+                }
+
+                if items.count >= 2 && !sendAsDocument {
+                    Toggle(isOn: $groupAsAlbum) {
+                        Text("Group as Album")
+                            .font(.system(size: 12.5, weight: .medium))
+                    }
+                    .toggleStyle(.checkbox)
+                    .tint(SubsystemTahoeStyle.messagesBlue)
+                }
+
+                Spacer(minLength: 4)
+
+                if hasAnyRasterImage && !sendAsDocument {
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            sendInHighResolution.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: sendInHighResolution ? "sparkles" : "photo")
+                                .font(.system(size: 10.5, weight: .bold))
+                            Text(sendInHighResolution ? "HD 2560p" : "SD 1280p")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(sendInHighResolution ? .white : GramgramPalette.primaryLabel)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(sendInHighResolution ? SubsystemTahoeStyle.messagesBlue : Color.primary.opacity(0.08))
+                        )
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Toggle High-Resolution (2560px) vs Standard (1280px) photo quality")
+                }
+
+                if hasAnyEphemeralMedia && !sendAsDocument {
+                    let allSpoiled = items.filter(\.isEphemeralEligibleMedia).allSatisfy(\.hasSpoiler)
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            let nextVal = !allSpoiled
+                            for idx in items.indices where items[idx].isEphemeralEligibleMedia {
+                                items[idx].hasSpoiler = nextVal
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: allSpoiled ? "eye.slash.fill" : "eye.slash")
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text("Spoiler")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(allSpoiled ? .white : GramgramPalette.primaryLabel)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(allSpoiled ? SubsystemTahoeStyle.messagesBlue : Color.primary.opacity(0.08))
+                        )
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Hide media behind a tap-to-reveal Spoiler blur")
+                }
+            }
+
+            if sendAsDocument && hasAnyRasterImage {
+                Text("Sending uncompressed original image file(s) with full EXIF & pixel resolution.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+            }
+        }
     }
 
     private var compactHeaderBar: some View {
@@ -1382,6 +1472,8 @@ public struct PreSendMediaEditorSheet: View {
 
         let trimmedCaption = captionText.trimmingCharacters(in: .whitespacesAndNewlines)
         let forceDocument = sendAsDocument
+        let useHD = sendInHighResolution
+        let useAlbum = groupAsAlbum
         let silent = sendWithoutSound
         let scheduleTarget: Date? = isScheduling ? scheduledDate : nil
         let effect = selectedEffectEmoji
@@ -1416,6 +1508,8 @@ public struct PreSendMediaEditorSheet: View {
                         PreparedMediaSendItem(
                             url: finalURL,
                             sendAsDocument: itemAsDocument,
+                            sendInHighResolution: useHD,
+                            groupAsAlbum: useAlbum,
                             hasSpoiler: !itemAsDocument && entry.hasSpoiler,
                             selfDestructSeconds: !itemAsDocument ? entry.selfDestructSeconds : nil
                         )
