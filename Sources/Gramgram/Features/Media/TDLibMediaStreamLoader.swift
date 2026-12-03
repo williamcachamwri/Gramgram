@@ -159,6 +159,33 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         stopPollTimerIfIdle()
     }
 
+    private func triggerRangeDownloadIfNeeded(
+        engineRef: TDLibEngine,
+        fileId: Int32,
+        offset: Int64,
+        limit: Int64,
+        force: Bool
+    ) {
+        let now = CFAbsoluteTimeGetCurrent()
+        if !force, let prev = lastDownloadTriggerByFileId[fileId] {
+            let coveredEnd = prev.offset + prev.limit
+            if offset >= prev.offset && offset + 262_144 < coveredEnd && (now - prev.at) < 0.85 {
+                return
+            }
+        }
+        lastDownloadTriggerByFileId[fileId] = (offset, limit, now)
+        Task {
+            _ = try? await engineRef.send([
+                "@type": "downloadFile",
+                "file_id": .int(Int64(fileId)),
+                "priority": 32,
+                "offset": .int(max(0, offset)),
+                "limit": .int(max(Self.minChunkRequestBytes, limit)),
+                "synchronous": false
+            ])
+        }
+    }
+
     @discardableResult
     private func serviceSingleRequest(
         _ loadingRequest: AVAssetResourceLoadingRequest,
