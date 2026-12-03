@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-validate:
+    name: Validate Scripts, Appcast & Swift Syntax
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Newest Xcode
+        run: |
+          BEST_XCODE="$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -v -i beta | sort -V | tail -n 1 || true)"
+          if [[ -n "$BEST_XCODE" ]]; then
+            sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: Validate Shell Scripts
+        run: |
+          bash -n run-gramgram.sh stop-gramgram.sh Scripts/*.sh
+
+      - name: Validate Sparkle Appcast XML
+        run: |
+          xmllint --noout appcast.xml
+
+      - name: Verify Swift Source Syntax
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          files = sorted(str(p) for p in pathlib.Path("Sources/Gramgram").rglob("*.swift"))
+          files += sorted(str(p) for p in pathlib.Path("Tests").rglob("*.swift"))
+          files.append("Scripts/sign-eddsa.swift")
+          res = subprocess.run(["swiftc", "-parse"] + files)
+          sys.exit(res.returncode)
+          PY
+
+  test-and-build:
+    name: Swift 6 Tests & Build (macOS)
+    runs-on: macos-15
+    needs: lint-and-validate
+    env:
+      CI: "true"
+      TDLIB_XCFRAMEWORK_URL: ${{ secrets.TDLIB_XCFRAMEWORK_URL }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Newest Xcode
+        run: |
+          BEST_XCODE="$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -v -i beta | sort -V | tail -n 1 || true)"
+          if [[ -n "$BEST_XCODE" ]]; then
+            sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: Reset SwiftPM Artifact Cache
+        run: rm -rf "$HOME/Library/Caches/org.swift.swiftpm/artifacts"
+
+      - name: Restore Prebuilt TDLibFramework.xcframework
+        id: tdlib
+        run: |
+          if [[ -n "$TDLIB_XCFRAMEWORK_URL" ]]; then
+            mkdir -p .Frameworks
+            curl -fSL "$TDLIB_XCFRAMEWORK_URL" -o "$RUNNER_TEMP/TDLibFramework.xcframework.zip"
+            unzip -q "$RUNNER_TEMP/TDLibFramework.xcframework.zip" -d .Frameworks
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [[ -d ".Frameworks/TDLibFramework.xcframework" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::TDLIB_XCFRAMEWORK_URL secret is not configured; skipping binary-linked swift build/test on CI runner."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Swift 6 Unit Tests
+        if: steps.tdlib.outputs.available == 'true'
+        run: swift test
+
+      - name: Build Gramgram Release Binary (arm64)
+        if: steps.tdlib.outputs.available == 'true'
+        run: swift build -c release --arch arm64
