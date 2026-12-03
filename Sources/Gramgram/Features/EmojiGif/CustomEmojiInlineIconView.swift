@@ -183,8 +183,8 @@ public struct CustomEmojiInlineIconView: View {
             if sticker == nil || thumbURL == nil || (allowsAnimation && mainURL == nil) {
                 store.ensureCustomEmojisLoaded([customEmojiId])
             }
-            if allowsAnimation, mainURL == nil, let sticker, sticker.fileId != 0 {
-                store.downloadFile(fileId: sticker.fileId, priority: 24)
+            if mainURL == nil, let sticker, sticker.fileId != 0 {
+                store.downloadFile(fileId: sticker.fileId, priority: 28)
             }
             if let thumbURL {
                 guard MinithumbnailImageDecoder.cachedImage(at: thumbURL, maxPixelSize: targetPx) == nil else {
