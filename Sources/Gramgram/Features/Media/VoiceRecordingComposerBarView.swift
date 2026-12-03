@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Sleek Apple Messages–proportioned (`34pt`-height capsule) Liquid Glass voice recording bar
-/// with real-time decibel waveform bars, Cancel button, and `#0A84FF` / `#007AFF` `arrow.up.circle.fill` Send trigger.
+/// Sleek Apple Messages–proportioned (`34pt`-height capsule) Liquid Glass voice recording bar with decibel
+/// real-time waveform bars, Cancel button, and `#0A84FF` / `#007AFF` `arrow.up.circle.fill` Send trigger.
 public struct VoiceRecordingComposerBarView: View {
     @Bindable public var recorder: VoiceRecorderController
     public let onSendVoice: (RecordedVoicePayload) -> Void
