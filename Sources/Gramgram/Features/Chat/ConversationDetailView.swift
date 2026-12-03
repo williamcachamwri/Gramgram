@@ -563,6 +563,9 @@ public struct ConversationDetailView: View {
             }
             .onChange(of: store.jumpScrollTrigger) { _, _ in
                 guard let highlightedId = store.highlightedMessageId else { return }
+                if let cid = store.selectedChatId, store.detachedSliceChatIds.contains(cid) {
+                    isNearBottom = false
+                }
                 let resolveClusterId: () -> Int64 = {
                     let liveItems = timelineMemo.items
                     return liveItems.first(where: { $0.contains(messageId: highlightedId) })?.id
