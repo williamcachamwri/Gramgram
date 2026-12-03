@@ -2,10 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Native macOS Tahoe Liquid Glass port of `tdesktop/Telegram/SourceFiles/export/` (`export_settings.h`, `export_output_html.cpp`, `export_output_json.cpp`).
-///
-/// Exports real chronological TDLib messages from the selected conversation (`store.fetchMessagesForExport(chatId:limit:)`)
-/// to `.html`, `.json`, or `.md` archives via `NSSavePanel`.
+/// Native macOS Tahoe Liquid Glass port of `tdesktop/Telegram/SourceFiles/export/` (`export_settings.h`,
+/// `export_output_html.cpp`, `export_output_json.cpp`).
 public struct ChatHistoryExportSheet: View {
     private static let fetchLimitChoices: [Int] = [100, 250, 500, 1000]
 
