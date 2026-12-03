@@ -20,6 +20,21 @@ struct GramgramCoreTests {
         #expect(decoded["is_outgoing"].boolValue == true)
         #expect(decoded["nested"]["title"].stringValue == "Gramgram")
         #expect(decoded["nested"]["items"].arrayValue?.count == 3)
+
+        let utf8Buffer = Data(json.utf8)
+        let zeroCopyDecoded = try #require(TDJSON.parse(utf8Data: utf8Buffer))
+        #expect(zeroCopyDecoded == decoded)
+    }
+
+    @Test("TDLibMapper.parseFormattedText fast-paths empty and entity-free payloads")
+    func formattedTextFastPath() throws {
+        let plainJson = try #require(TDJSON.parse(utf8String: #"{"@type":"formattedText","text":"Hello channel","entities":[]}"#))
+        let parsedPlain = TDLibMapper.parseFormattedText(plainJson)
+        #expect(parsedPlain.text == "Hello channel")
+        #expect(parsedPlain.entities.isEmpty)
+
+        let emptyJson = try #require(TDJSON.parse(utf8String: #"{"@type":"formattedText","text":"","entities":[]}"#))
+        #expect(TDLibMapper.parseFormattedText(emptyJson) == .empty)
     }
 
     @Test("ConversationTimelineBuilder inserts unread divider before first unread incoming message")
