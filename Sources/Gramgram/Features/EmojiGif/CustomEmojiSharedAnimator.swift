@@ -537,3 +537,25 @@ public struct CustomEmojiSpriteRepresentable: NSViewRepresentable {
         self.fallbackCGImage = fallbackCGImage
         self.isPaused = isPaused
     }
+
+    public func makeNSView(context: Context) -> CustomEmojiSpriteHostNSView {
+        let v = CustomEmojiSpriteHostNSView()
+        v.configure(
+            fileURL: fileURL,
+            format: format,
+            pixelBucket: pixelBucket,
+            fallbackCGImage: fallbackCGImage,
+            isPaused: isPaused
+        )
+        return v
+    }
+
+    public func updateNSView(_ nsView: CustomEmojiSpriteHostNSView, context: Context) {
+        nsView.configure(
+            fileURL: fileURL,
+            format: format,
+            pixelBucket: pixelBucket,
+            fallbackCGImage: fallbackCGImage,
+            isPaused: isPaused
+        )
+    }
