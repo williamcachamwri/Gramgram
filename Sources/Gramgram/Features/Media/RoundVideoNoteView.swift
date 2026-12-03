@@ -16,6 +16,10 @@ public struct RoundVideoNoteView: View {
     public let downloadProgress: Double?
     public let isUnviewed: Bool
     public let diameter: CGFloat
+    public var messageId: Int64 = 0
+    public var liveTranscriptReader: (@MainActor () -> (transcript: String?, isTranscribing: Bool))? = nil
+    public var onToggleTranscribe: (() -> Void)? = nil
+    public var onPlaybackEnded: (@MainActor @Sendable () -> Void)? = nil
     public let onRequestDownload: (() -> Void)?
 
     @State private var isActiveUnmuted = false
@@ -73,96 +77,151 @@ public struct RoundVideoNoteView: View {
     }
 
     public var body: some View {
-        ZStack(alignment: .bottom) {
-            ZStack {
-                if isActiveUnmuted, let activePlayer {
-                    RoundActivePlayerLayerRepresentable(player: activePlayer)
-                        .frame(width: diameter, height: diameter)
-                        .clipShape(Circle())
-                } else {
-                    var previewGif = NativeLoopingGifView(
-                        localFileURL: resolvedVideoURL,
-                        minithumbnailData: minithumbnailData,
-                        fallbackThumbnailURL: resolvedThumbURL,
-                        contentMode: .fill,
-                        onRequestDownload: onRequestDownload
-                    )
-                    let _ = {
-                        previewGif.primarySlot = primarySlot
-                        previewGif.secondarySlot = secondarySlot
-                    }()
-                    previewGif
-                        .frame(width: diameter, height: diameter)
-                        .clipShape(Circle())
-                }
+        let liveSpeech = liveTranscriptReader?()
+        let activeTranscript = liveSpeech?.transcript
+        let activeTranscribing = liveSpeech?.isTranscribing ?? false
 
-                // Perimeter ring (consistent 3pt stroke width on track and progress)
-                Circle()
-                    .stroke(Color.primary.opacity(0.14), lineWidth: 3)
-                    .frame(width: diameter + 4, height: diameter + 4)
-
-                if isActiveUnmuted {
-                    Circle()
-                        .trim(from: 0, to: min(max(activeProgress, 0.02), 1.0))
-                        .stroke(
-                            GramgramPalette.iMessageBlue,
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
+        VStack(spacing: 6) {
+            ZStack(alignment: .bottom) {
+                ZStack {
+                    if isActiveUnmuted, let activePlayer {
+                        RoundActivePlayerLayerRepresentable(player: activePlayer)
+                            .frame(width: diameter, height: diameter)
+                            .clipShape(Circle())
+                    } else {
+                        var previewGif = NativeLoopingGifView(
+                            localFileURL: resolvedVideoURL,
+                            minithumbnailData: minithumbnailData,
+                            fallbackThumbnailURL: resolvedThumbURL,
+                            contentMode: .fill,
+                            onRequestDownload: onRequestDownload
                         )
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: diameter + 4, height: diameter + 4)
-                } else if !isReadyOnDisk, let progress = resolvedProgress {
-                    Circle()
-                        .trim(from: 0, to: min(max(progress, 0.08), 0.98))
-                        .stroke(
-                            GramgramPalette.iMessageBlue,
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: diameter + 4, height: diameter + 4)
-                }
-            }
-            .contentShape(Circle())
-            .onTapGesture {
-                handleTap()
-            }
+                        let _ = {
+                            previewGif.primarySlot = primarySlot
+                            previewGif.secondarySlot = secondarySlot
+                        }()
+                        previewGif
+                            .frame(width: diameter, height: diameter)
+                            .clipShape(Circle())
+                    }
 
-            HStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    Image(systemName: isActiveUnmuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(timeBadgeText)
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .contentTransition(.numericText())
-                    if isUnviewed && !isActiveUnmuted {
+                    // Perimeter ring (consistent 3pt stroke width on track and progress)
+                    Circle()
+                        .stroke(Color.primary.opacity(0.14), lineWidth: 3)
+                        .frame(width: diameter + 4, height: diameter + 4)
+
+                    if isActiveUnmuted {
                         Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 6, height: 6)
+                            .trim(from: 0, to: min(max(activeProgress, 0.02), 1.0))
+                            .stroke(
+                                GramgramPalette.iMessageBlue,
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: diameter + 4, height: diameter + 4)
+                    } else if !isReadyOnDisk, let progress = resolvedProgress {
+                        Circle()
+                            .trim(from: 0, to: min(max(progress, 0.08), 0.98))
+                            .stroke(
+                                GramgramPalette.iMessageBlue,
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: diameter + 4, height: diameter + 4)
                     }
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .modifier(RoundBadgeGlassModifier(reduceTransparency: reduceTransparency))
+                .contentShape(Circle())
+                .onTapGesture {
+                    handleTap()
+                }
 
-                if isActiveUnmuted {
-                    Button {
-                        activeSpeed = activeSpeed.next
-                        activePlayer?.rate = Float(activeSpeed.rawValue)
-                    } label: {
-                        Text(activeSpeed.badgeLabel)
-                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                HStack(spacing: 6) {
+                    HStack(spacing: 4) {
+                        Image(systemName: isActiveUnmuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(timeBadgeText)
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .contentTransition(.numericText())
+                        if isUnviewed && !isActiveUnmuted {
+                            Circle()
+                                .fill(Color.accentColor)
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .modifier(RoundBadgeGlassModifier(reduceTransparency: reduceTransparency))
+
+                    if let onToggleTranscribe {
+                        Button(action: onToggleTranscribe) {
+                            Group {
+                                if activeTranscribing {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                        .tint(.white)
+                                } else {
+                                    Text(activeTranscript != nil ? "⌃" : "→A")
+                                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                                }
+                            }
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, 7)
                             .padding(.vertical, 4)
                             .modifier(RoundBadgeGlassModifier(reduceTransparency: reduceTransparency))
+                        }
+                        .buttonStyle(.plain)
+                        .help(activeTranscript != nil ? "Hide Transcript" : "Video-to-Text (recognizeSpeech)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Video note speed \(activeSpeed.badgeLabel)")
+
+                    if isActiveUnmuted {
+                        Button {
+                            activeSpeed = activeSpeed.next
+                            activePlayer?.currentItem?.audioTimePitchAlgorithm = .timeDomain
+                            activePlayer?.rate = Float(activeSpeed.rawValue)
+                        } label: {
+                            Text(activeSpeed.badgeLabel)
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .modifier(RoundBadgeGlassModifier(reduceTransparency: reduceTransparency))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Video note speed \(activeSpeed.badgeLabel)")
+                    }
                 }
+                .padding(.bottom, 12)
             }
-            .padding(.bottom, 12)
+            .frame(width: diameter + 8, height: diameter + 8)
+
+            if let activeTranscript, !activeTranscript.isEmpty {
+                Text(activeTranscript)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: diameter + 16, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.primary.opacity(0.08))
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
-        .frame(width: diameter + 8, height: diameter + 8)
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("GramgramAutoPlayVideoNote"))) { note in
+            guard messageId != 0,
+                  let targetId = note.userInfo?["messageId"] as? Int64,
+                  targetId == messageId
+            else { return }
+            if let url = resolvedVideoURL, isReadyOnDisk {
+                startActiveUnmutedPlayback(url: url)
+            } else {
+                pendingUnmuteAfterDownload = true
+                onRequestDownload?()
+            }
+        }
         .onDisappear {
             stopActivePlayback()
         }
@@ -202,11 +261,13 @@ public struct RoundVideoNoteView: View {
         stopActivePlayback()
 
         let item = AVPlayerItem(url: url)
+        item.audioTimePitchAlgorithm = .timeDomain
         let player = AVPlayer(playerItem: item)
         player.isMuted = false
         self.activePlayer = player
         self.activeProgress = 0
         self.isActiveUnmuted = true
+        let finishCallback = onPlaybackEnded
 
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
@@ -215,6 +276,7 @@ public struct RoundVideoNoteView: View {
         ) { _ in
             MainActor.assumeIsolated {
                 stopActivePlayback()
+                finishCallback?()
             }
         }
 

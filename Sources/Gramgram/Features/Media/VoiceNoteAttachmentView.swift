@@ -28,6 +28,7 @@ public struct VoiceNoteAttachmentView: View {
     public var messageId: Int64 = 0
     public var speechTranscript: String? = nil
     public var isTranscribing: Bool = false
+    public var liveTranscriptReader: (@MainActor () -> (transcript: String?, isTranscribing: Bool))? = nil
     public var onToggleTranscribe: (() -> Void)? = nil
     public let onRequestDownload: (() -> Void)?
 
@@ -144,7 +145,10 @@ public struct VoiceNoteAttachmentView: View {
     }
 
     public var body: some View {
-        let maxW: CGFloat = isAudioTrack ? 336 : 272
+        let liveSpeech = liveTranscriptReader?()
+        let activeTranscript = liveSpeech?.transcript ?? speechTranscript
+        let activeTranscribing = liveSpeech?.isTranscribing ?? isTranscribing
+        let maxW: CGFloat = isAudioTrack ? 336 : 284
         let coreStack = VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 playOrDownloadButton
@@ -152,12 +156,12 @@ public struct VoiceNoteAttachmentView: View {
                 if isAudioTrack {
                     audioTrackContentColumn
                 } else {
-                    voiceNoteContentColumn
+                    voiceNoteContentColumn(transcript: activeTranscript, transcribing: activeTranscribing)
                 }
             }
 
-            if let speechTranscript, !speechTranscript.isEmpty {
-                Text(speechTranscript)
+            if let activeTranscript, !activeTranscript.isEmpty {
+                Text(activeTranscript)
                     .font(.system(size: 12.5))
                     .foregroundStyle(primaryForeground.opacity(0.94))
                     .textSelection(.enabled)
@@ -289,12 +293,12 @@ public struct VoiceNoteAttachmentView: View {
 
     // MARK: - Voice Note Layout (`messageVoiceNote`)
 
-    private var voiceNoteContentColumn: some View {
+    private func voiceNoteContentColumn(transcript: String?, transcribing: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             scrubbableWaveformCanvas
-                .frame(width: 154, height: 18)
+                .frame(width: 164, height: 18)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Text(formattedVoiceTimeLabel)
                     .font(.system(size: 11, weight: .regular).monospacedDigit())
                     .contentTransition(.numericText())
@@ -306,16 +310,39 @@ public struct VoiceNoteAttachmentView: View {
                         .frame(width: 6, height: 6)
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 3)
+
+                Button {
+                    playback.toggleVoiceClarity()
+                } label: {
+                    Image(systemName: playback.isVoiceClarityEnabled ? "waveform.badge.magnifyingglass" : "waveform.path")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(playback.isVoiceClarityEnabled ? (isOutgoing ? .white : iMessageBlue) : primaryForeground.opacity(0.8))
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule()
+                                .fill(
+                                    playback.isVoiceClarityEnabled
+                                        ? (isOutgoing ? Color.white.opacity(0.32) : iMessageBlue.opacity(0.16))
+                                        : (isOutgoing ? Color.white.opacity(0.18) : Color.primary.opacity(0.07))
+                                )
+                        )
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .help(playback.isVoiceClarityEnabled ? "Disable Voice Clarity EQ" : "Enable Voice Clarity Filter")
 
                 if let onToggleTranscribe {
                     Button(action: onToggleTranscribe) {
                         Group {
-                            if isTranscribing {
+                            if transcribing {
                                 ProgressView().controlSize(.mini)
-                            } else {
-                                Image(systemName: speechTranscript != nil ? "chevron.up" : "text.bubble")
+                            } else if transcript != nil {
+                                Image(systemName: "chevron.up")
                                     .font(.system(size: 9.5, weight: .bold))
+                            } else {
+                                Text("→A")
+                                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
                             }
                         }
                         .foregroundStyle(primaryForeground)
@@ -327,12 +354,12 @@ public struct VoiceNoteAttachmentView: View {
                         )
                     }
                     .buttonStyle(TactilePressButtonStyle())
-                    .help(speechTranscript != nil ? "Hide Transcript" : "Voice-to-Text")
+                    .help(transcript != nil ? "Hide Transcript" : "Voice-to-Text (recognizeSpeech)")
                 }
 
                 speedPillButton
             }
-            .frame(width: 168)
+            .frame(width: 178)
         }
     }
 
