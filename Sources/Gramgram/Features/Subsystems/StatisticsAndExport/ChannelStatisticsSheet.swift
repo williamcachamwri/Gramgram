@@ -1,10 +1,8 @@
 import Charts
 import SwiftUI
 
-/// Native macOS Tahoe Swift Charts port of `tdesktop/Telegram/SourceFiles/statistics/` and `info/channel_statistics/`.
-///
-/// Queries real TDLib `getChatStatistics` (`store.fetchChatStatistics(chatId:isDark:)`) and renders KPI delta cards
-/// alongside interactive multi-series `Charts` visualizations over translucent Liquid Glass sheet surfaces.
+/// Native macOS Tahoe Swift Charts port of `tdesktop/Telegram/SourceFiles/statistics/` and
+/// `info/channel_statistics/`.
 public struct ChannelStatisticsSheet: View {
     @Bindable public var store: GramgramStore
     public let chatId: Int64?
