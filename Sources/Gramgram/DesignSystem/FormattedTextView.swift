@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Synchronous `@MainActor` lookup bridge allowing `FormattedTextView` in `DesignSystem`
-/// to resolve downloaded TDLib `textEntityTypeCustomEmoji` images inline at locked 120fps.
+/// Synchronous `@MainActor` lookup bridge allowing `FormattedTextView` in `DesignSystem` to resolve TDLib
+/// downloaded `textEntityTypeCustomEmoji` images inline at locked 120fps.
 public struct CustomEmojiImageLookup: Sendable {
     public let resolve: @MainActor @Sendable (Int64, CGFloat) -> NSImage?
     public let version: Int
@@ -16,8 +16,8 @@ public struct CustomEmojiImageLookup: Sendable {
     }
 }
 
-/// Live `@MainActor` view factory allowing `FormattedTextView` to mount animated `.tgs` / `.webm`
-/// `CustomEmojiInlineIconView` overlays over inline `textEntityTypeCustomEmoji` runs when stationary.
+/// Live `@MainActor` view factory allowing `FormattedTextView` to mount animated `.tgs` / `.webm` overlays
+/// `CustomEmojiInlineIconView` over inline `textEntityTypeCustomEmoji` runs when stationary.
 public struct AnimatedCustomEmojiViewFactory: Sendable {
     public let makeView: @MainActor @Sendable (Int64, CGFloat) -> AnyView
 
@@ -46,11 +46,6 @@ public enum FormattedEntityAction: Hashable, Sendable {
 }
 
 /// Renders real TDLib `FormattedTextContent` in native SwiftUI at locked 120fps.
-///
-/// - Fast-paths plain messages (`entities.isEmpty`) directly to intrinsic `Text(content.text)` with zero allocations.
-/// - Caches segmented blocks, pre-built `AttributedString` runs, inline custom emoji `Text` compositions,
-///   and syntax-highlighted `PreCode` blocks in `NSCache` so `LazyVStack` scrolling never recomputes UTF-16 ranges inside `body`.
-/// - Preserves intrinsic text width (never stretches short bubbles like `"Hi"` or `"Ok"`).
 public struct FormattedTextView: View {
     public let content: FormattedTextContent
     public let isOutgoingBubble: Bool
@@ -106,7 +101,7 @@ public struct FormattedTextView: View {
 
     public var body: some View {
         if content.entities.isEmpty {
-            // Zero-allocation fast path for plain text messages (hugs intrinsic glyph width, zero NSTextSelection overhead unless opted in)
+            // Zero-allocation fast path for plain text messages (hugs intrinsic glyph width, zero NSTextSelection overhead.
             Text(content.text)
                 .font(baseFont)
                 .foregroundStyle(isOutgoingBubble ? Color.white : GramgramPalette.primaryLabel)
@@ -145,8 +140,8 @@ public struct FormattedTextView: View {
     }
 }
 
-/// Renders formatted text without subscribing to `@Environment(\.customEmojiImageLookup)`,
-/// ensuring zero body invalidation on standard messages when custom emojis finish downloading.
+/// Renders formatted text without subscribing to `@Environment(\.customEmojiImageLookup)`, ensuring zero
+/// body invalidation on standard messages when custom emojis finish downloading.
 private struct StandardFormattedBlocksView: View {
     let content: FormattedTextContent
     let isOutgoingBubble: Bool
@@ -216,8 +211,7 @@ private struct BlockExpandsInColumnKey: LayoutValueKey {
 }
 
 /// Measures each formatted block's true intrinsic/wrapped width (using `.unspecified` first for expandable
-/// blockquote/code cards so short quotes never bloat narrow bubbles), then places expandable cards across the
-/// full resolved width of the text column (`1:1 tdesktop` `Ui::Text::BlockquoteBlock`).
+/// blockquote/code cards so short quotes never bloat narrow bubbles).
 private struct BlockColumnSynchronizerLayout: Layout {
     let spacing: CGFloat
 
@@ -1219,8 +1213,8 @@ private struct AnimatedCustomEmojiLayoutOverlayModifier: ViewModifier {
     }
 }
 
-/// Zero-idle-CPU `TextRenderer` drawing Telegram's blurred particle-speckle veil over unrevealed spoiler runs
-/// and optionally suppressing static placeholder glyphs under live animated Custom Emoji overlays.
+/// Zero-idle-CPU `TextRenderer` drawing Telegram's blurred particle-speckle veil over unrevealed spoiler
+/// runs and optionally suppressing static placeholder glyphs under live animated Custom Emoji overlays.
 private struct SpoilerVeilTextRenderer: TextRenderer {
     var revealProgress: Double
     var maskColor: Color
