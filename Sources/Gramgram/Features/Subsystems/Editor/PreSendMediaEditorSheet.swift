@@ -594,6 +594,36 @@ public struct PreSendMediaEditorSheet: View {
                             lineWidth: 0.75
                         )
                 }
+            } else if item.isVideoFile && !sendAsDocument {
+                ZStack(alignment: .topLeading) {
+                    ZStack {
+                        Color.black.opacity(0.84)
+
+                        if let preview = item.renderedPreviewImage ?? item.baseImage {
+                            Image(nsImage: preview)
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: maxCardHeight)
+                                .blur(radius: item.hasSpoiler ? 20 : 0)
+                        }
+
+                        if item.hasSpoiler {
+                            spoilerShimmerOverlay
+                        } else {
+                            Circle()
+                                .fill(.black.opacity(0.54))
+                                .frame(width: 48, height: 48)
+                                .overlay {
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 18, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .offset(x: 1.5)
+                                }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 148, maxHeight: maxCardHeight)
             } else {
                 documentPreviewRowCard(for: item)
             }
