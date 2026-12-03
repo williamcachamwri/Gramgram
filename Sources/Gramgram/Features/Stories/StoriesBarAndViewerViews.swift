@@ -1521,6 +1521,32 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
         }
     }
 
+    final class StoryAVLayerHostView: NSView {
+        let playerLayer = AVPlayerLayer()
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            layer?.masksToBounds = true
+            playerLayer.videoGravity = .resizeAspectFill
+            playerLayer.backgroundColor = NSColor.clear.cgColor
+            layer?.addSublayer(playerLayer)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            playerLayer.frame = bounds
+            CATransaction.commit()
+        }
+    }
+
     func makeCoordinator() -> Coordinator {
         Coordinator(fallbackDuration: fallbackDuration, onProgress: onProgress, onEnded: onEnded)
     }
