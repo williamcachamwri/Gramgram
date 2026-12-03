@@ -170,7 +170,12 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
 
         return await withCheckedContinuation { cont in
             self.finishContinuation = cont
-            fileOut.stopRecording()
+            if fileOut.isRecording {
+                fileOut.stopRecording()
+            } else {
+                self.finishContinuation = nil
+                cont.resume(returning: nil)
+            }
         }
     }
 
@@ -183,10 +188,10 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         } else {
             stopSessionAsync()
         }
-        if let url = outputURL {
+        if let url = rawMovURL {
             try? FileManager.default.removeItem(at: url)
         }
-        outputURL = nil
+        rawMovURL = nil
         startedAt = nil
         elapsedSeconds = 0
         state = .idle
