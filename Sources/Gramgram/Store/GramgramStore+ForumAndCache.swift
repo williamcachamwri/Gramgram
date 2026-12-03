@@ -57,6 +57,7 @@ extension GramgramStore {
                 dialog.avatarLocalURL = cachedURL
             }
             registerAvatarAssociation(chatId: dialog.id, oldFileId: nil, newFileId: dialog.avatarFileId)
+            registerDialogReverseIndexes(dialog)
             dialogsById[dialog.id] = dialog
         }
 
@@ -411,6 +412,9 @@ extension GramgramStore {
         activeForumTopicLoadTask = nil
         if isSelectingMessages || !selectedMessageIds.isEmpty {
             endSelectingMessages()
+        }
+        if activeCommentsChannelPost != nil {
+            closeCommentsThread()
         }
 
         let sameTopic = (selectedForumTopicId == topicId)
