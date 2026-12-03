@@ -262,7 +262,10 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
         }
 
-        func teardownAll() {
+        func teardownAll(persistBeforeTeardown: Bool = true) {
+            if persistBeforeTeardown {
+                persistCurrentScrollOffsetImmediately()
+            }
             cancelScrollAnimation()
             displayLink?.invalidate()
             displayLink = nil
