@@ -291,22 +291,16 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
             }
         }
 
-            Task {
-                guard let prefixResp = try? await engineRef.send([
-                    "@type": "getFileDownloadedPrefixSize",
-                    "file_id": .int(Int64(fileId)),
-                    "offset": .int(startOffset)
-                ]) else { return }
-
-                let contiguousReady = prefixResp["count"].int64Value ?? 0
-                var localFileURL = self.stateLock.withLock { $0.fileSnapshots[fileId]?.partialLocalURL }
-                if localFileURL == nil,
-                   let fileJson = try? await engineRef.send(["@type": "getFile", "file_id": .int(Int64(fileId))]),
-                   let parsed = TDLibMapper.parseFile(fileJson)
-                {
-                    self.stateLock.withLock { $0.fileSnapshots[fileId] = parsed }
-                    localFileURL = parsed.partialLocalURL
-                }
+        // General byte-range path (e.g. `moov` atom at file tail or seek offset beyond `downloadedPrefixSize`):
+        guard let engineRef else { return false }
+        let chunkWindow = max(min(neededBytes + Self.preloadAheadBytes, 4_194_304), Self.minChunkRequestBytes)
+        triggerRangeDownloadIfNeeded(
+            engineRef: engineRef,
+            fileId: fileId,
+            offset: startOffset,
+            limit: chunkWindow,
+            force: forceTriggerDownload
+        )
 
                 if contiguousReady > 0, let localFileURL {
                     self.loaderQueue.async {
