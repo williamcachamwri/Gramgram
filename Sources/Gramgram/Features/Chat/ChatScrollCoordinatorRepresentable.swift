@@ -853,6 +853,37 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             let now = CFAbsoluteTimeGetCurrent()
             syncNearBottomHysteresis(distFromBottom: g.distFromBottom)
 
+            // Continuously track reading position across trackpad, mouse wheel, and scrollbar drags
+            if !suppressPersistenceUntilSettled,
+               pendingSavedRestoreDistFromBottom == nil,
+               parent.isInitialHistorySettled,
+               g.docHeight > g.clipHeight + 40
+            {
+                let key = Self.chatKey(chatId: parent.chatId, topicId: parent.topicId)
+                if g.distFromBottom > 200 {
+                    Self.savedDistFromBottomByChatKey[key] = g.distFromBottom
+                    if parent.topicId == nil, now - lastPersistedAnchorUpdateAt > 0.35 {
+                        lastPersistedAnchorUpdateAt = now
+                        parent.store.updatePersistedReadingPosition(
+                            chatId: parent.chatId,
+                            distFromBottom: g.distFromBottom,
+                            docHeight: g.docHeight
+                        )
+                    }
+                } else if g.distFromBottom <= 160 {
+                    if Self.savedDistFromBottomByChatKey.removeValue(forKey: key) != nil || parent.store.readingAnchorsByChatId[parent.chatId] != nil {
+                        lastPersistedAnchorUpdateAt = now
+                        if parent.topicId == nil {
+                            parent.store.updatePersistedReadingPosition(
+                                chatId: parent.chatId,
+                                distFromBottom: 0,
+                                docHeight: g.docHeight
+                            )
+                        }
+                    }
+                }
+            }
+
             // `1:1 tdesktop` `HistoryWidget::preloadHistoryByScroll` (`kPreloadHeightsCount * scrollHeight`):
             // Preload older messages > 2.4 screenfuls BEFORE reaching the top (`>= 1,400pt`), across ALL upward
             // scroll modes (trackpad drag, momentum coasting, mouse wheel, and scrollbar thumb)!
