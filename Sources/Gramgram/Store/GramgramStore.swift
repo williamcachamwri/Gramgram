@@ -180,7 +180,7 @@ public final class GramgramStore {
     public internal(set) var jumpScrollTrigger: Int = 0
     public internal(set) var isJumpTargetFarTeleport: Bool = false
     @ObservationIgnored internal var pendingInitialJumpMessageId: Int64? = nil
-    @ObservationIgnored internal var detachedSliceChatIds: Set<Int64> = []
+    public internal(set) var detachedSliceChatIds: Set<Int64> = []
     public internal(set) var replyReturnStackByChatId: [Int64: [Int64]] = [:]
     public var isInspectorVisible: Bool = false
     public var isQuickSwitcherPresented: Bool = false
@@ -363,6 +363,8 @@ public final class GramgramStore {
     @ObservationIgnored internal var serverMainUnreadMessages: Int = 0
     @ObservationIgnored internal var serverMainUnmutedUnreadMessages: Int = 0
     @ObservationIgnored public var readingAnchorsByChatId: [Int64: PersistedChatReadingAnchor] = [:]
+    public internal(set) var silentRestoreAnchorMessageId: Int64?
+    public internal(set) var silentRestoreAnchorTrigger: Int = 0
     @ObservationIgnored internal var messageThreadTargets: [String: (discussionChatId: Int64, threadId: Int64)] = [:]
     @ObservationIgnored internal var callAutoDismissTask: Task<Void, Never>?
     @ObservationIgnored internal var dismissedCallIds: Set<Int32> = []
