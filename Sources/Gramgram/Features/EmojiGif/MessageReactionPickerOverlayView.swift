@@ -925,10 +925,10 @@ public struct ExpandedReactionEmojiGridView: View {
         let isHovered = (hoveredKey == emoji)
 
         return Button {
-            AppleEmojiCatalog.recordEmojiUse(emoji)
-            onSelectReaction(emoji)
+            AppleEmojiCatalog.recordEmojiUse(displayEmoji)
+            onSelectReaction(displayEmoji)
         } label: {
-            Text(emoji)
+            Text(displayEmoji)
                 .font(.system(size: 22))
                 .scaleEffect(isHovered && !reduceMotion ? 1.22 : 1.0)
                 .frame(width: 32, height: 32)
