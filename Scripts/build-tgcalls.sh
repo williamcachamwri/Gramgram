@@ -27,6 +27,11 @@ if [ ! -d "$WORK/tgcalls/.git" ]; then
   git -C "$WORK/tgcalls" checkout -q FETCH_HEAD
 fi
 
+step "Fetching rnnoise (desktop-app fork with opus symbol prefixing)"
+if [ ! -d "$WORK/rnnoise/.git" ]; then
+  git clone --depth 1 --branch cmake https://github.com/desktop-app/rnnoise.git "$WORK/rnnoise"
+fi
+
 step "Configuring tg_owt"
 cmake -S "$WORK/tg_owt" -B "$WORK/tg_owt/out" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
