@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 1:1 Apple `Messages.app` / `Contacts.app` Liquid Glass Group, Supergroup & Channel Administration Sheet
-/// porting 100% of `tdesktop`'s `EditPeerInfoBox` (`Overview`, `Permissions`, `Admins`, `Members`, `Invite Links`, `Removed`).
+/// Apple `Messages.app` / `Contacts.app` Liquid Glass Group, Supergroup & Channel Administration Sheet of
+/// porting 100% `tdesktop`'s `EditPeerInfoBox` (`Overview`, `Permissions`, `Admins`, `Members`, `Invite Links`, `Removed`).
 public struct ManageGroupAndChannelSheetView: View {
     @Bindable public var store: GramgramStore
     public let initialTarget: ManagePeerChatTarget
@@ -421,7 +421,7 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
-    // MARK: - 1. Overview Section (`Name`, `About`, `Public/Private`, `History`, `Topics`, `Linked Group`, `Reactions`, `Delete`)
+    // MARK: - Overview Section (`Name`, `About`, `Public/Private`, `History`, `Topics`, `Linked Group`, `Reactions`, `Delete`)
 
     @ViewBuilder
     private var overviewSectionContent: some View {
@@ -857,7 +857,7 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
-    // MARK: - 2. Permissions & Slow Mode Section
+    // MARK: - Permissions & Slow Mode Section
 
     private var permissionsSectionContent: some View {
         let canRestrict = snapshot?.canRestrictMembers ?? false
@@ -1540,7 +1540,7 @@ public struct ManageGroupAndChannelSheetView: View {
         }
     }
 
-    // MARK: - 5. Invite Links & Pending Join Requests Section
+    // MARK: - Invite Links & Pending Join Requests Section
 
     private var inviteLinksSectionContent: some View {
         let primaryLink = snapshot?.primaryInviteLink ?? ""
