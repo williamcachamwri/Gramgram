@@ -246,6 +246,27 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
                 let cont = self.finishContinuation
                 self.finishContinuation = nil
                 cont?.resume(returning: nil)
+                return
+            }
+
+            self.state = .finishing
+            let artifact = await Self.exportSquareMP4VideoNote(
+                fromMovURL: outputFileURL,
+                fallbackDuration: min(60, dur),
+                sideLength: 384
+            )
+            try? FileManager.default.removeItem(at: outputFileURL)
+            self.state = .idle
+
+            if let cont = self.finishContinuation {
+                self.finishContinuation = nil
+                cont.resume(returning: artifact)
+            } else if let artifact {
+                self.autoFinishedArtifact = artifact
+                self.onAutoFinishAtMaxDuration?(artifact)
+            }
+        }
+    }
             }
         }
     }
