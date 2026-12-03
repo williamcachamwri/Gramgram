@@ -692,7 +692,7 @@ struct ChannelCommentsInlineStageView: View {
                             if press.modifiers.contains(.shift) {
                                 return .ignored
                             }
-                            submitComment()
+                            submitComment(silently: press.modifiers.contains(.option))
                             return .handled
                         }
 
@@ -712,7 +712,15 @@ struct ChannelCommentsInlineStageView: View {
                     .buttonStyle(TactilePressButtonStyle())
                     .focusEffectDisabled()
                     .disabled(trimmed.isEmpty)
-                    .help("Send Comment (Return)")
+                    .contextMenu {
+                        Button {
+                            submitComment(silently: true)
+                        } label: {
+                            Label("Send Without Sound", systemImage: "bell.slash.fill")
+                        }
+                        .disabled(trimmed.isEmpty)
+                    }
+                    .help("Send Comment (Return) · ⌥Return or right-click to send without sound")
                 }
                 .padding(.leading, 14)
                 .padding(.trailing, 8)
@@ -729,11 +737,11 @@ struct ChannelCommentsInlineStageView: View {
         .padding(.bottom, 10)
     }
 
-    private func submitComment() {
+    private func submitComment(silently: Bool = false) {
         let trimmed = commentDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         commentDraft = ""
-        store.sendCommentReplyOptimistic(text: trimmed)
+        store.sendCommentReplyOptimistic(text: trimmed, silently: silently)
         isCommentFocused = true
     }
 }
