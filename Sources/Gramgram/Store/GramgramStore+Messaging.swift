@@ -4567,13 +4567,18 @@ extension GramgramStore {
             return
         }
 
-        let alreadyChosen = message.reactions.contains { ($0.customEmojiId ?? 0) == 0 && $0.emoji == emoji && $0.isSelectedByMe }
-        applyOptimisticUnicodeReaction(emoji, removing: alreadyChosen, in: message.chatId, messageId: message.id)
+        let displayEmoji = TelegramReactionCatalog.colorPresentationEmoji(emoji)
+        let alreadyChosen = message.reactions.contains {
+            ($0.customEmojiId ?? 0) == 0
+                && TelegramReactionCatalog.areEquivalentReactionEmojis($0.emoji, displayEmoji)
+                && $0.isSelectedByMe
+        }
+        applyOptimisticUnicodeReaction(displayEmoji, removing: alreadyChosen, in: message.chatId, messageId: message.id)
         Task {
             if alreadyChosen {
-                await removeReaction(emoji, chatId: message.chatId, messageId: message.id)
+                await removeReaction(displayEmoji, chatId: message.chatId, messageId: message.id)
             } else {
-                await addReaction(emoji, chatId: message.chatId, messageId: message.id)
+                await addReaction(displayEmoji, chatId: message.chatId, messageId: message.id)
             }
         }
     }
@@ -4584,8 +4589,10 @@ extension GramgramStore {
         else {
             return
         }
+        let displayEmoji = TelegramReactionCatalog.colorPresentationEmoji(emoji)
         var updated = list[idx].reactions
-        if let rIdx = updated.firstIndex(where: { ($0.customEmojiId ?? 0) == 0 && $0.emoji == emoji }) {
+        if let rIdx = updated.firstIndex(where: { ($0.customEmojiId ?? 0) == 0 && TelegramReactionCatalog.areEquivalentReactionEmojis($0.emoji, displayEmoji) }) {
+            updated[rIdx].emoji = displayEmoji
             if removing {
                 updated[rIdx].isSelectedByMe = false
                 updated[rIdx].count = max(updated[rIdx].count - 1, 0)
@@ -4597,7 +4604,7 @@ extension GramgramStore {
                 updated[rIdx].count += 1
             }
         } else if !removing {
-            updated.append(MessageReaction(emoji: emoji, count: 1, isSelectedByMe: true))
+            updated.append(MessageReaction(emoji: displayEmoji, count: 1, isSelectedByMe: true))
         }
         list[idx].reactions = updated
         messagesByChatId[chatId] = list
