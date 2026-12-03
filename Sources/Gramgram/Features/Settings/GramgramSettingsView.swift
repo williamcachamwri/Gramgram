@@ -105,7 +105,7 @@ public struct GramgramSettingsView: View {
                         Button("Log Out…", role: .destructive) {
                             isConfirmingLogOut = true
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(GlassPillButtonStyle())
                     }
 
                     if !me.bio.isEmpty {
@@ -150,7 +150,7 @@ public struct GramgramSettingsView: View {
                         Button("Manage…") {
                             settingsSubsystemSheet = .blockAndPrivacy
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(GlassPillButtonStyle())
                         .controlSize(.small)
                     }
 
@@ -162,7 +162,7 @@ public struct GramgramSettingsView: View {
                         Button("Open…") {
                             settingsSubsystemSheet = .paymentsAndPassport()
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(GlassPillButtonStyle())
                         .controlSize(.small)
                     }
                 }
@@ -306,7 +306,7 @@ public struct GramgramSettingsView: View {
                                 Button("Terminate", role: .destructive) {
                                     Task { await store.terminateSession(session.id) }
                                 }
-                                .buttonStyle(.glass)
+                                .buttonStyle(GlassPillButtonStyle())
                                 .controlSize(.small)
                             }
                         }
@@ -387,13 +387,13 @@ public struct GramgramSettingsView: View {
                             Button("Edit…") {
                                 settingsSubsystemSheet = .chatFolderEditor(editingFolderId: folder.id)
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(GlassPillButtonStyle())
                             .controlSize(.small)
 
                             Button("Delete", role: .destructive) {
                                 Task { try? await store.deleteChatFolder(folderId: folder.id) }
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(GlassPillButtonStyle())
                             .controlSize(.small)
                         }
                     }
@@ -418,7 +418,7 @@ public struct GramgramSettingsView: View {
                             )
                         }
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(GlassPillButtonStyle())
                     .disabled(!store.authState.isReady)
                 }
             }
@@ -462,7 +462,7 @@ public struct GramgramSettingsView: View {
                     } label: {
                         Label("Verify Checkout Integrity", systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(GlassPillButtonStyle())
                 }
             }
         }
