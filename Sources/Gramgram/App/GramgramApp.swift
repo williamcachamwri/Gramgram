@@ -143,6 +143,12 @@ struct GramgramApp: App {
                 .keyboardShortcut("k", modifiers: .command)
                 .disabled(!isWorkspaceActive)
 
+                Button("Lock Gramgram") {
+                    AppLockManager.shared.lock()
+                }
+                .keyboardShortcut("l", modifiers: .command)
+                .disabled(!isWorkspaceActive || !AppLockManager.shared.isEnabled)
+
                 if let activeChat = store.selectedDialog {
                     Divider()
                     Button("Export Chat History…") {
