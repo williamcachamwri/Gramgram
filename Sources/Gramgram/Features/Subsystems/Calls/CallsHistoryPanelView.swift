@@ -1,9 +1,6 @@
 import SwiftUI
 
 /// Native macOS Tahoe Apple Messages-grade port of `tdesktop/Telegram/SourceFiles/calls/calls_box_controller.cpp`.
-///
-/// Displays real TDLib VoIP and video call history (`searchCallMessages`) over native translucent Liquid Glass sheet
-/// material with `40pt` `PeerAvatarView` rows, `64pt` inset hairlines, and circular `.glass` Voice / Video redial buttons.
 public struct CallsHistoryPanelView: View {
     public enum HistoryFilter: String, CaseIterable, Identifiable, Sendable {
         case all
