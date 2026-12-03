@@ -559,3 +559,14 @@ public struct CustomEmojiSpriteRepresentable: NSViewRepresentable {
             isPaused: isPaused
         )
     }
+
+    public static func dismantleNSView(_ nsView: CustomEmojiSpriteHostNSView, coordinator: ()) {
+        nsView.configure(
+            fileURL: nil,
+            format: .webp,
+            pixelBucket: 56,
+            fallbackCGImage: nil,
+            isPaused: true
+        )
+    }
+}
