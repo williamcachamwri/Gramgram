@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - 1. 1:1 `Contacts.app`-Styled Manage Owned Bot Sheet (Image 3 Content × Image 4 Design)
+// MARK: - `Contacts.app`-Styled Manage Owned Bot Sheet
 
 public struct ManageOwnedBotSheetView: View {
     @Bindable public var store: GramgramStore
@@ -555,7 +555,7 @@ public struct ManageOwnedBotSheetView: View {
     }
 }
 
-// MARK: - 2. Add Bot to Group / Invite to Bot Liquid Glass Sheet (Images 2, 4, 5)
+// MARK: - Add Bot to Group / Invite to Bot Liquid Glass Sheet (Images 2, 4, 5)
 
 public struct AddBotToGroupSheetView: View {
     @Bindable public var store: GramgramStore
@@ -685,7 +685,7 @@ public struct AddBotToGroupSheetView: View {
     }
 }
 
-// MARK: - 3. Liquid Glass Report Peer / Bot Sheet (Images 2, 4, 5)
+// MARK: - Liquid Glass Report Peer / Bot Sheet (Images 2, 4, 5)
 
 public struct ReportPeerSheetView: View {
     @Bindable public var store: GramgramStore
@@ -833,7 +833,7 @@ public struct ReportPeerSheetView: View {
     }
 }
 
-// MARK: - 4. `tdesktop` Group / Supergroup / Channel Preview & Join Sheet (1:1 Image 4 Profile Liquid Glass)
+// MARK: - `tdesktop` Group / Supergroup / Channel Preview & Join Sheet
 
 public struct JoinGroupOrChannelPreviewSheetView: View {
     @Bindable public var store: GramgramStore
@@ -1057,7 +1057,7 @@ public struct JoinGroupOrChannelPreviewSheetView: View {
     }
 }
 
-// MARK: - 5. Invite Friend / Chat to Bot Picker Sheet (`Invite to Bot` in Images 2 & 5)
+// MARK: - Invite Friend / Chat to Bot Picker Sheet (`Invite to Bot` in Images 2 & 5)
 
 public struct ShareBotLinkPickerSheetView: View {
     @Bindable public var store: GramgramStore
