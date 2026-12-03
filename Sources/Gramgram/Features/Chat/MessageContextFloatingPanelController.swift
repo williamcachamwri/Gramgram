@@ -254,3 +254,51 @@ public final class MessageContextFloatingPanelController {
                     self.dismiss(notifyCaller: true)
                     return false
                 }
+
+                // Left/middle click outside the panel dismisses it cleanly and consumes the dismiss click (like NSMenu)
+                self.dismiss(notifyCaller: true)
+                return true
+            }
+            return shouldConsume ? nil : event
+        }
+
+        globalEventMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.dismiss(notifyCaller: true)
+            }
+        }
+
+        let nc = NotificationCenter.default
+        notificationTokens.append(
+            nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.dismiss(notifyCaller: true)
+                }
+            }
+        )
+        if let parentWin = parentWindow {
+            notificationTokens.append(
+                nc.addObserver(forName: NSWindow.willCloseNotification, object: parentWin, queue: .main) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.dismiss(notifyCaller: true)
+                    }
+                }
+            )
+            notificationTokens.append(
+                nc.addObserver(forName: NSWindow.didMoveNotification, object: parentWin, queue: .main) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.dismiss(notifyCaller: true)
+                    }
+                }
+            )
+            notificationTokens.append(
+                nc.addObserver(forName: NSWindow.didResizeNotification, object: parentWin, queue: .main) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.dismiss(notifyCaller: true)
+                    }
+                }
+            )
+        }
+    }
