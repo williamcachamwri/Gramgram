@@ -429,24 +429,10 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                     keepPinnedDuringInitialHydration = false
                     suppressPersistenceUntilSettled = true
                     reportNearBottomIfNeeded(false)
-                    // If `diskAnchor.anchorMessageId` is deep inside a `>10,000`-unread supergroup and not in the cached tail,
-                    // jump directly to that exact message slice via TDLib!
-                    if let anchorMsgId = diskAnchor?.anchorMessageId,
-                       anchorMsgId > 0,
-                       !(next.store.messagesByChatId[next.chatId]?.contains(where: { $0.id == anchorMsgId }) ?? false)
-                    {
-                        let cid = next.chatId
-                        let st = next.store
-                        Task { @MainActor in
-                            await st.jumpToMessage(anchorMsgId, in: cid)
-                        }
-                    } else {
-                        DispatchQueue.main.async { [weak self] in
-                            self?.restoreSavedScrollPositionIfNeeded()
-                        }
-                    }
+                    scheduleSavedPositionRestorePasses()
                 } else {
                     pendingSavedRestoreDistFromBottom = nil
+                    suppressPersistenceUntilSettled = false
                     lockedDistFromBottom = 0
                     keepPinnedDuringInitialHydration = true
                     reportNearBottomIfNeeded(true)
@@ -465,7 +451,11 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 pendingPrependAnchor = nil
                 prependCompensationUntil = 0
                 pendingSavedRestoreDistFromBottom = nil
+                suppressPersistenceUntilSettled = false
                 Self.savedDistFromBottomByChatKey.removeValue(forKey: Self.chatKey(chatId: next.chatId, topicId: next.topicId))
+                if next.topicId == nil {
+                    next.store.updatePersistedReadingPosition(chatId: next.chatId, distFromBottom: 0, docHeight: 1)
+                }
                 keepPinnedDuringInitialHydration = false
                 lockedDistFromBottom = 0
                 reportNearBottomIfNeeded(true)
