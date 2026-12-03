@@ -725,8 +725,24 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
         }
 
-        private func restoreSavedScrollPositionIfNeeded() {
+        private func scheduleSavedPositionRestorePasses(markSettledAfterPass: Bool = false) {
+            DispatchQueue.main.async { [weak self] in
+                self?.restoreSavedScrollPositionIfNeeded(allowFinalize: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.035) { [weak self] in
+                    self?.restoreSavedScrollPositionIfNeeded(allowFinalize: false)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.065) { [weak self] in
+                        guard let self else { return }
+                        self.restoreSavedScrollPositionIfNeeded(
+                            allowFinalize: markSettledAfterPass || self.parent.isInitialHistorySettled
+                        )
+                    }
+                }
+            }
+        }
+
+        private func restoreSavedScrollPositionIfNeeded(allowFinalize: Bool = false) {
             guard let targetDist = pendingSavedRestoreDistFromBottom,
+                  !isUserLiveScrolling,
                   let sv = scrollView,
                   let doc = sv.documentView
             else { return }
