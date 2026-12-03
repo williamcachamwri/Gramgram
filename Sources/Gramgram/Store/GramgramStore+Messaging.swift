@@ -4537,6 +4537,20 @@ extension GramgramStore {
                 ]
             ])
         } catch {
+            if wireEmoji != colorEmoji {
+                do {
+                    _ = try await engine.send([
+                        "@type": "removeMessageReaction",
+                        "chat_id": .int(chatId),
+                        "message_id": .int(messageId),
+                        "reaction_type": [
+                            "@type": "reactionTypeEmoji",
+                            "emoji": .string(colorEmoji)
+                        ]
+                    ])
+                    return
+                } catch {}
+            }
             lastErrorMessage = error.message
         }
     }
@@ -4547,7 +4561,7 @@ extension GramgramStore {
             toggleCustomEmojiReaction(customId, on: message)
             return
         }
-        if let matchedCustom = message.reactions.first(where: { $0.emoji == emoji && ($0.customEmojiId ?? 0) != 0 }),
+        if let matchedCustom = message.reactions.first(where: { TelegramReactionCatalog.areEquivalentReactionEmojis($0.emoji, emoji) && ($0.customEmojiId ?? 0) != 0 }),
            let customId = matchedCustom.customEmojiId {
             toggleCustomEmojiReaction(customId, on: message)
             return
