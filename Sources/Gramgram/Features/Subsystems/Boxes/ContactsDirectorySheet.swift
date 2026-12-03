@@ -1,11 +1,7 @@
 import SwiftUI
 
-/// Native macOS Tahoe Apple Messages-grade port of `tdesktop/Telegram/SourceFiles/boxes/contacts_box.cpp` and `add_contact_box.cpp`.
-///
-/// Features native inset Liquid Glass sheet translucency (zero opaque dark background slab), bold `16pt` Apple Messages header,
-/// circular `.glass` `+` button, `#0A84FF` `.glassProminent` capsule `Done` button, rounded iMessage `Search` pill,
-/// compact `Online / Name` segmented picker, `40pt` `PeerAvatarView` rows with `64pt` inset hairlines, and circular `.glass`
-/// Call & Message quick-action buttons with `.symbolEffect(.bounce)`.
+/// Native macOS Tahoe Apple Messages-grade port of `tdesktop/Telegram/SourceFiles/boxes/contacts_box.cpp`
+/// and `add_contact_box.cpp`.
 public struct ContactsDirectorySheet: View {
     public enum SortOrder: String, CaseIterable, Identifiable, Sendable {
         case byPresence
