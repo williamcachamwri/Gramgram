@@ -5,8 +5,8 @@ import Foundation
 import QuartzCore
 import SwiftUI
 
-/// Pre-rasterized RGBA sprite ring (`56×56px` @2x Retina) shared across every visible instance of a
-/// Telegram Premium Custom Emoji (`1:1 tdesktop` `Data::CustomEmojiManager` + `Ui::CustomEmoji::Internal`).
+/// Pre-rasterized RGBA sprite ring (`56×56px` @2x Retina) shared across every visible instance of a Custom
+/// Telegram Premium Emoji (`tdesktop` `Data::CustomEmojiManager` + `Ui::CustomEmoji::Internal`).
 public struct CustomEmojiSpriteRing: Sendable {
     public let frames: [CGImage]
     public let frameDuration: Double
@@ -18,16 +18,6 @@ public struct CustomEmojiSpriteRing: Sendable {
 }
 
 /// Global `@MainActor` 30fps synchronized sprite driver for Telegram Premium Custom Emojis (`.tgs` & `.webm`).
-///
-/// Key guarantees:
-/// - **Zero `LottieLogger` / `CoreAnimationLayer` crashes**: bakes `.tgs` via `MainThreadAnimationLayer` off `@MainActor`
-///   into compact `[CGImage]` RGBA frames (`56×56px`, `~30` frames) and `.webm` directly via `VideoToolbox` VP9+Alpha in RAM
-///   with **zero disk `.gif` quantization**.
-/// - **Zero 6-slot cap**: 80+ simultaneous custom emojis in message bubbles, reactions, sender badges, header, and sidebar
-///   animate in 100% synchronized lockstep with `< 0.05ms` per-tick overhead (`CALayer.contents` GPU pointer swap,
-///   **0 SwiftUI `View.body` invalidations**).
-/// - **Zero idle / scroll CPU**: the shared `Timer` stops automatically whenever no subscribers are visible,
-///   while `isUserLiveScrolling` is active, or when the app is in the background.
 @MainActor
 public final class CustomEmojiSharedAnimator {
     public static let shared = CustomEmojiSharedAnimator()
@@ -296,15 +286,14 @@ public final class CustomEmojiSharedAnimator {
 
     @concurrent
     private static func bakeTgsRingOffMain(url: URL, pixelSize: Int) async -> CustomEmojiSpriteRing? {
-        // Phase 1 (`@concurrent` off `@MainActor`): heavy `zlib` gunzip + JSON `LottieAnimation` value-type parsing (95% of CPU, 0 CoreAnimation).
+        // Phase 1 (`@concurrent` off `@MainActor`): heavy `zlib` gunzip + JSON `LottieAnimation` value-type parsing (95% of.
         guard let animation = await TgsGzipDecoder.decodeLottieAnimationAsync(at: url),
               !Task.isCancelled
         else {
             return nil
         }
 
-        // Phase 2 (`@MainActor` micro-sliced): rasterize `CALayer` (`LottieAnimationLayer`) strictly on `@MainActor`
-        // in 8-frame `< 0.35ms` slices separated by `Task.yield()` so CoreAnimation/QuartzCore NEVER contends across threads!
+        // Phase 2 (`@MainActor` micro-sliced): rasterize `CALayer` (`LottieAnimationLayer`)
         return await bakeTgsAnimationRingChunkedOnMain(animation: animation, pixelSize: pixelSize)
     }
 
@@ -398,8 +387,8 @@ public final class CustomEmojiSharedAnimator {
     }
 }
 
-/// Zero-overhead `NSView` whose `CALayer.contents` is updated directly on GPU pointer swap
-/// by `CustomEmojiSharedAnimator` without invalidating SwiftUI `View.body`.
+/// Zero-overhead `NSView` whose `CALayer.contents` is updated directly on GPU pointer swap by without
+/// `CustomEmojiSharedAnimator` invalidating SwiftUI `View.body`.
 public final class CustomEmojiSpriteHostNSView: NSView {
     private var subscribedKey: String?
     fileprivate var isPaused: Bool = false
