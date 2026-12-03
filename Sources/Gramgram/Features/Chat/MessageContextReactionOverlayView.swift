@@ -194,7 +194,9 @@ public struct MessageContextReactionOverlayView: View {
             }
         }
         .onAppear {
-            if let textView = NSApp.keyWindow?.firstResponder as? NSTextView {
+            if let pre = target.preselectedQuoteText, !pre.isEmpty {
+                capturedSelectedQuote = pre
+            } else if let textView = NSApp.keyWindow?.firstResponder as? NSTextView {
                 let selRange = textView.selectedRange()
                 if selRange.length > 0, let swiftRange = Range(selRange, in: textView.string) {
                     let candidate = String(textView.string[swiftRange]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -284,7 +286,7 @@ public struct MessageContextReactionOverlayView: View {
     // MARK: - Bottom Floating Apple Messages Liquid Glass Action Card (`width: 224pt`, `cornerRadius: 14`)
 
     private var actionMenuCard: some View {
-        let usesWideSubmenu = isShowingActorsSubmenu || isShowingQuotePickerSubmenu || isShowingExternalReplySubmenu
+        let usesWideSubmenu = isShowingActorsSubmenu || isShowingQuotePickerSubmenu
         return VStack(alignment: .leading, spacing: 2) {
             if isConfirmingDeleteSubmenu {
                 deleteConfirmationRows
