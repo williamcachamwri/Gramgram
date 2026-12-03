@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Categorized native Apple Emoji grid with Frequently Used persistence, live TDLib + Unicode CLDR search,
-/// `NSApp.orderFrontCharacterPalette(nil)` integration, discrete SF Symbol micro-animations,
-/// and one-click / hover / right-click **Emoji → GIF** studio conversion.
+/// `NSApp.orderFrontCharacterPalette(nil)` integration, discrete SF Symbol micro-animations.
 public struct EmojiGridPanelView: View {
     public let searchQuery: String
     public let isEmojiToGifModeActive: Bool
