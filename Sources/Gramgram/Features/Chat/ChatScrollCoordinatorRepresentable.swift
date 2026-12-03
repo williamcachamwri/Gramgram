@@ -367,7 +367,10 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                     pendingPrependAnchor = nil
                     pendingSavedRestoreDistFromBottom = nil
                     keepPinnedDuringInitialHydration = false
-                    allowMidChatJumpUntil = CFAbsoluteTimeGetCurrent() + 0.55
+                    allowMidChatJumpUntil = CFAbsoluteTimeGetCurrent() + 1.4
+                    if next.store.detachedSliceChatIds.contains(next.chatId) {
+                        reportNearBottomIfNeeded(false)
+                    }
                 }
             }
 
@@ -418,12 +421,13 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                     ?? diskAnchor.map { CGFloat($0.distFromBottom) }
                 if next.highlightedMessageId == nil,
                    let savedDist = effectiveSavedDist,
-                   savedDist > 240
+                   savedDist > 200
                 {
                     Self.savedDistFromBottomByChatKey[nextKey] = savedDist
                     pendingSavedRestoreDistFromBottom = savedDist
                     lockedDistFromBottom = savedDist
                     keepPinnedDuringInitialHydration = false
+                    suppressPersistenceUntilSettled = true
                     reportNearBottomIfNeeded(false)
                     // If `diskAnchor.anchorMessageId` is deep inside a `>10,000`-unread supergroup and not in the cached tail,
                     // jump directly to that exact message slice via TDLib!
