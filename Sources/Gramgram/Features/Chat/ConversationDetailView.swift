@@ -521,7 +521,9 @@ public struct ConversationDetailView: View {
                 }
             }
             .onChange(of: store.activeChatScrollGeneration) { _, _ in
-                isNearBottom = true
+                let hasSavedAnchor = (store.selectedForumTopicId == nil)
+                    && ((store.readingAnchorsByChatId[store.selectedChatId ?? 0]?.distFromBottom ?? 0) > 200)
+                isNearBottom = !hasSavedAnchor
                 activeContextOverlayTarget = nil
                 rightClickRegistry.isOverlayCurrentlyPresented = false
             }
