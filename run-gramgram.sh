@@ -98,14 +98,21 @@ XCODE_DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
 ICTOOL_BIN="$XCODE_DEV_DIR/../Applications/Icon Composer.app/Contents/Executables/ictool"
 
 ICON_CACHE_DIR="$ROOT_DIR/build/.icon-cache"
+PREBUILT_ICON_DIR="$ROOT_DIR/Resources/PrebuiltIcon"
 mkdir -p "$ICON_CACHE_DIR"
 ICON_JSON="$ICON_COMPOSER_BUNDLE/icon.json"
+HOST_MACOS_MAJOR="$(sw_vers -productVersion 2>/dev/null | cut -d. -f1 || echo 15)"
 
 if [[ -f "$ICON_CACHE_DIR/Assets.car" && -f "$ICON_CACHE_DIR/AppIcon.icns" && ( ! -f "$ICON_JSON" || "$ICON_CACHE_DIR/Assets.car" -nt "$ICON_JSON" ) ]]; then
   echo "==> Reusing cached Liquid Glass Assets.car & AppIcon.icns..."
   cp -f "$ICON_CACHE_DIR/Assets.car" "$RESOURCES_DIR/Assets.car"
   cp -f "$ICON_CACHE_DIR/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
   [[ -f "$ICON_CACHE_DIR/gramgram-icon.png" ]] && cp -f "$ICON_CACHE_DIR/gramgram-icon.png" "$RESOURCES_DIR/gramgram-icon.png"
+elif [[ "${HOST_MACOS_MAJOR:-15}" -lt 26 && -f "$PREBUILT_ICON_DIR/Assets.car" && -f "$PREBUILT_ICON_DIR/AppIcon.icns" ]]; then
+  echo "==> Using precompiled macOS 26 Liquid Glass icon assets (host macOS ${HOST_MACOS_MAJOR})..."
+  cp -f "$PREBUILT_ICON_DIR/Assets.car" "$RESOURCES_DIR/Assets.car"
+  cp -f "$PREBUILT_ICON_DIR/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+  [[ -f "$PREBUILT_ICON_DIR/gramgram-icon.png" ]] && cp -f "$PREBUILT_ICON_DIR/gramgram-icon.png" "$RESOURCES_DIR/gramgram-icon.png"
 else
   if [[ -d "$ICON_COMPOSER_BUNDLE" && -x "$ICTOOL_BIN" ]]; then
     "$ICTOOL_BIN" "$ICON_COMPOSER_BUNDLE" \
