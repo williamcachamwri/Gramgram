@@ -69,6 +69,7 @@ public struct ActiveCallOverlayView: View {
     @State private var muteBounceTrigger: Int = 0
     @State private var videoBounceTrigger: Int = 0
     @State private var localMedia = CallLocalMedia.shared
+    @State private var mediaController = CallMediaController.shared
 
     public init(store: GramgramStore, hostedInFloatingPanel: Bool = false) {
         self.store = store
@@ -113,18 +114,31 @@ public struct ActiveCallOverlayView: View {
 
     // MARK: - Call Pill (`348 × 124pt`, `28pt` Continuous Capsule-Rect)
 
+    private var isLocalCameraOrScreenOn: Bool {
+        localMedia.isCameraOn || mediaController.isOutgoingCameraActive || mediaController.isOutgoingScreenShare
+    }
+
     private func isExpanded(_ call: ActiveCallSession) -> Bool {
-        call.isVideo || localMedia.isCameraOn
+        call.isVideo
+            || isLocalCameraOrScreenOn
+            || mediaController.isRemoteVideoActive
+            || mediaController.hasRemoteVideoFrame
     }
 
     @ViewBuilder
     private func callPillCard(for call: ActiveCallSession) -> some View {
-        if isExpanded(call) {
-            faceTimeCard(for: call)
-                .onAppear { syncPanelSize(for: call) }
-        } else {
-            compactCallPill(for: call)
-                .onAppear { syncPanelSize(for: call) }
+        let expanded = isExpanded(call)
+        Group {
+            if expanded {
+                faceTimeCard(for: call)
+            } else {
+                compactCallPill(for: call)
+            }
+        }
+        .onAppear { syncPanelSize(for: call) }
+        .onChange(of: expanded) { _, _ in syncPanelSize(for: call) }
+        .onChange(of: isSpeakerOutputEnabled) { _, enabled in
+            mediaController.setSpeakerMuted(!enabled)
         }
     }
 
@@ -240,14 +254,28 @@ public struct ActiveCallOverlayView: View {
     private func callStatusSubtitle(for call: ActiveCallSession) -> some View {
         if case .ready = call.state, let startedAt = call.startedAt {
             HStack(spacing: 6) {
-                TimelineView(.periodic(from: startedAt, by: 1.0)) { context in
-                    let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
-                    let mins = elapsed / 60
-                    let secs = elapsed % 60
-                    Text(String(format: "%02d:%02d", mins, secs))
-                        .font(.system(size: 13, weight: .regular).monospacedDigit())
-                        .contentTransition(.numericText())
+                if CallMediaEngine.isAvailable && mediaController.transportState == .connecting {
+                    Text("connecting…")
+                        .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(Color(red: 0.76, green: 0.78, blue: 0.98))
+                } else if CallMediaEngine.isAvailable && mediaController.transportState == .reconnecting {
+                    Text("reconnecting…")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.orange.opacity(0.95))
+                } else {
+                    TimelineView(.periodic(from: startedAt, by: 1.0)) { context in
+                        let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
+                        let mins = elapsed / 60
+                        let secs = elapsed % 60
+                        Text(String(format: "%02d:%02d", mins, secs))
+                            .font(.system(size: 13, weight: .regular).monospacedDigit())
+                            .contentTransition(.numericText())
+                            .foregroundStyle(Color(red: 0.76, green: 0.78, blue: 0.98))
+                    }
+                }
+
+                if CallMediaEngine.isAvailable {
+                    signalBarsIndicator(bars: mediaController.signalBars)
                 }
 
                 if call.emojis.isEmpty == false {
@@ -255,11 +283,18 @@ public struct ActiveCallOverlayView: View {
                         .font(.system(size: 12))
                         .help("End-to-End Encryption Key: \(call.emojis.joined(separator: " "))")
                 }
-                // The TDLib call is signalled, but no tgcalls/WebRTC media engine is bundled yet.
-                Text("· no audio yet")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.orange.opacity(0.92))
-                    .help("Call signalling works, but this build doesn't include the audio engine, so no sound is transmitted.")
+
+                if CallMediaEngine.isAvailable && mediaController.isRemoteAudioMuted {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                        .help("\(call.peerTitle)'s microphone is muted")
+                } else if !CallMediaEngine.isAvailable {
+                    Text("· no audio yet")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color.orange.opacity(0.92))
+                        .help("Call signalling works, but this build doesn't include the audio engine, so no sound is transmitted.")
+                }
             }
         } else {
             Text(conversationalPhaseSubtitle(for: call))
@@ -267,6 +302,19 @@ public struct ActiveCallOverlayView: View {
                 .foregroundStyle(Color(red: 0.76, green: 0.78, blue: 0.98))
                 .lineLimit(1)
         }
+    }
+
+    private func signalBarsIndicator(bars: Int) -> some View {
+        HStack(alignment: .bottom, spacing: 1.5) {
+            ForEach(1...4, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                    .fill(index <= bars ? Color.white.opacity(0.92) : Color.white.opacity(0.28))
+                    .frame(width: 2.3, height: CGFloat(3 + index * 2))
+            }
+        }
+        .frame(height: 12)
+        .help("Connection quality: \(bars)/4")
+        .accessibilityLabel("Signal \(bars) of 4 bars")
     }
 
     private func conversationalPhaseSubtitle(for call: ActiveCallSession) -> String {
@@ -296,13 +344,16 @@ public struct ActiveCallOverlayView: View {
         let shouldAnimate = !call.isMuted && !reduceMotion && !isHeadless && isLiveOrDialing(call.state)
 
         if shouldAnimate {
-            TimelineView(.periodic(from: .now, by: 0.16)) { context in
+            TimelineView(.periodic(from: .now, by: 0.14)) { context in
                 let phase = context.date.timeIntervalSinceReferenceDate * 6.0
+                let liveBoost = CallMediaEngine.isAvailable ? Double(min(max(mediaController.micAudioLevel * 2.2, 0), 1)) : 0.45
                 HStack(spacing: 2.2) {
                     ForEach(0..<18, id: \.self) { idx in
-                        let wave = 0.48 + 0.52 * abs(sin(phase + Double(idx) * 0.42))
+                        let idleWave = 0.24 + 0.18 * abs(sin(phase + Double(idx) * 0.42))
+                        let activeWave = liveBoost * (0.45 + 0.55 * abs(sin(phase * 1.4 + Double(idx) * 0.55)))
+                        let opacity = min(1.0, idleWave + activeWave)
                         Circle()
-                            .fill(dotColor.opacity(wave))
+                            .fill(dotColor.opacity(opacity))
                             .frame(width: 2.6, height: 2.6)
                     }
                 }
@@ -347,9 +398,9 @@ public struct ActiveCallOverlayView: View {
 
             // 2. Video (`video.fill`)
             circularCallGlassButton(
-                symbol: localMedia.isCameraOn ? "video.fill" : "video.slash.fill",
-                accessibilityTitle: localMedia.isCameraOn ? "Turn Camera Off" : "Turn Camera On",
-                isProminentWhite: localMedia.isCameraOn,
+                symbol: isLocalCameraOrScreenOn ? "video.fill" : "video.slash.fill",
+                accessibilityTitle: isLocalCameraOrScreenOn ? "Turn Camera Off" : "Turn Camera On",
+                isProminentWhite: isLocalCameraOrScreenOn,
                 symbolOpacity: 0.9,
                 bounceTrigger: videoBounceTrigger
             ) {
@@ -454,15 +505,17 @@ public struct ActiveCallOverlayView: View {
     private func faceTimeCard(for call: ActiveCallSession) -> some View {
         let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
         let isIncomingPending = !call.isOutgoing && isPendingState(call.state)
+        let showingRemoteVideo = mediaController.isRemoteVideoActive && mediaController.hasRemoteVideoFrame
 
         return ZStack {
-            faceTimeBackdrop(for: call)
+            faceTimeBackdrop(for: call, showingRemoteVideo: showingRemoteVideo)
 
             VStack(spacing: 0) {
                 VStack(spacing: 4) {
                     Text(call.peerTitle)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(Color.white)
+                        .shadow(color: .black.opacity(showingRemoteVideo ? 0.55 : 0), radius: 6, y: 2)
                         .lineLimit(1)
                     callStatusSubtitle(for: call)
                 }
@@ -471,14 +524,16 @@ public struct ActiveCallOverlayView: View {
 
                 Spacer(minLength: 12)
 
-                ZStack(alignment: .bottom) {
-                    PeerAvatarView(
-                        peerID: call.userId,
-                        title: call.peerTitle,
-                        avatarURL: store.fileURL(for: call.avatarFileId),
-                        size: 132
-                    )
-                    .shadow(color: Color.black.opacity(0.35), radius: 22, y: 10)
+                if !showingRemoteVideo {
+                    ZStack(alignment: .bottom) {
+                        PeerAvatarView(
+                            peerID: call.userId,
+                            title: call.peerTitle,
+                            avatarURL: store.fileURL(for: call.avatarFileId),
+                            size: 132
+                        )
+                        .shadow(color: Color.black.opacity(0.35), radius: 22, y: 10)
+                    }
                 }
 
                 if !CallMediaEngine.isAvailable, case .ready = call.state {
@@ -496,7 +551,23 @@ public struct ActiveCallOverlayView: View {
                     .padding(.bottom, 24)
             }
             .overlay(alignment: .bottomTrailing) {
-                if localMedia.isCameraOn {
+                if mediaController.isOutgoingCameraActive || mediaController.isOutgoingScreenShare {
+                    CallPixelBufferView(
+                        pipe: mediaController.localVideoPipe,
+                        mirrored: !mediaController.isOutgoingScreenShare
+                    )
+                    .frame(width: 104, height: 140)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+                    }
+                    .shadow(color: Color.black.opacity(0.35), radius: 12, y: 6)
+                    .padding(.trailing, 18)
+                    .padding(.bottom, 118)
+                    .transition(.scale(scale: 0.86, anchor: .bottomTrailing).combined(with: .opacity))
+                    .accessibilityLabel(mediaController.isOutgoingScreenShare ? "Your shared screen" : "Your camera preview")
+                } else if localMedia.isCameraOn {
                     CameraPreviewView(session: localMedia.session)
                         .frame(width: 104, height: 140)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -520,7 +591,7 @@ public struct ActiveCallOverlayView: View {
         .shadow(color: Color.black.opacity(0.42), radius: 22, x: 0, y: 12)
         .animation(
             reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.86),
-            value: localMedia.isCameraOn
+            value: isLocalCameraOrScreenOn
         )
         .environment(\.colorScheme, .dark)
         .popover(isPresented: $isEncryptionPopoverPresented, arrowEdge: .bottom) {
@@ -531,7 +602,7 @@ public struct ActiveCallOverlayView: View {
         }
     }
 
-    private func faceTimeBackdrop(for call: ActiveCallSession) -> some View {
+    private func faceTimeBackdrop(for call: ActiveCallSession, showingRemoteVideo: Bool) -> some View {
         let stops = TelegramPeerColor(slot: call.colorSlot).monogramGradientStops(highContrast: false)
         return ZStack {
             LinearGradient(
@@ -544,28 +615,45 @@ public struct ActiveCallOverlayView: View {
                 endPoint: .bottomTrailing
             )
 
-            if !reduceTransparency {
-                PeerAvatarView(
-                    peerID: call.userId,
-                    title: call.peerTitle,
-                    avatarURL: store.fileURL(for: call.avatarFileId),
-                    size: 200
-                )
-                .scaleEffect(2.6)
-                .blur(radius: 60)
-                .opacity(0.55)
-            }
+            if showingRemoteVideo {
+                CallPixelBufferView(pipe: mediaController.remoteVideoPipe, mirrored: false)
+                    .transition(.opacity)
 
-            Color.black.opacity(0.28)
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0.46),
+                        Color.clear,
+                        Color.clear,
+                        Color.black.opacity(0.52)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+            } else {
+                if !reduceTransparency {
+                    PeerAvatarView(
+                        peerID: call.userId,
+                        title: call.peerTitle,
+                        avatarURL: store.fileURL(for: call.avatarFileId),
+                        size: 200
+                    )
+                    .scaleEffect(2.6)
+                    .blur(radius: 60)
+                    .opacity(0.55)
+                }
+
+                Color.black.opacity(0.28)
+            }
         }
     }
 
     private func faceTimeControls(for call: ActiveCallSession, isIncomingPending: Bool) -> some View {
         HStack(spacing: 14) {
             circularCallGlassButton(
-                symbol: localMedia.isCameraOn ? "video.fill" : "video.slash.fill",
-                accessibilityTitle: localMedia.isCameraOn ? "Turn Camera Off" : "Turn Camera On",
-                isProminentWhite: localMedia.isCameraOn,
+                symbol: isLocalCameraOrScreenOn ? "video.fill" : "video.slash.fill",
+                accessibilityTitle: isLocalCameraOrScreenOn ? "Turn Camera Off" : "Turn Camera On",
+                isProminentWhite: isLocalCameraOrScreenOn,
                 bounceTrigger: videoBounceTrigger,
                 size: 52
             ) {
@@ -699,9 +787,83 @@ public struct ActiveCallOverlayView: View {
 
             Divider()
 
+            if CallMediaEngine.isAvailable {
+                Button {
+                    isMorePopoverPresented = false
+                    store.toggleCallScreenShare()
+                } label: {
+                    Label(
+                        mediaController.isOutgoingScreenShare ? "Stop Sharing Screen" : "Share Screen",
+                        systemImage: "rectangle.inset.filled.and.person.filled"
+                    )
+                    .font(GramgramTypography.controlLabel)
+                }
+                .buttonStyle(.plain)
+
+                Divider()
+            }
+
             Toggle("Speaker Output", isOn: $isSpeakerOutputEnabled)
                 .font(GramgramTypography.bodyMessage)
                 .tint(SubsystemTahoeStyle.messagesBlue)
+
+            if CallMediaEngine.isAvailable {
+                if !mediaController.inputDevices.isEmpty {
+                    Menu {
+                        Button {
+                            mediaController.selectInputDevice(uid: "")
+                        } label: {
+                            HStack {
+                                Text("System Default")
+                                if mediaController.selectedInputUID.isEmpty { Image(systemName: "checkmark") }
+                            }
+                        }
+                        Divider()
+                        ForEach(mediaController.inputDevices) { dev in
+                            Button {
+                                mediaController.selectInputDevice(uid: dev.uid)
+                            } label: {
+                                HStack {
+                                    Text(dev.name)
+                                    if mediaController.selectedInputUID == dev.uid { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Microphone", systemImage: "mic")
+                            .font(GramgramTypography.controlLabel)
+                    }
+                    .menuStyle(.borderlessButton)
+                }
+
+                if !mediaController.outputDevices.isEmpty {
+                    Menu {
+                        Button {
+                            mediaController.selectOutputDevice(uid: "")
+                        } label: {
+                            HStack {
+                                Text("System Default")
+                                if mediaController.selectedOutputUID.isEmpty { Image(systemName: "checkmark") }
+                            }
+                        }
+                        Divider()
+                        ForEach(mediaController.outputDevices) { dev in
+                            Button {
+                                mediaController.selectOutputDevice(uid: dev.uid)
+                            } label: {
+                                HStack {
+                                    Text(dev.name)
+                                    if mediaController.selectedOutputUID == dev.uid { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Audio Output", systemImage: "speaker.wave.2")
+                            .font(GramgramTypography.controlLabel)
+                    }
+                    .menuStyle(.borderlessButton)
+                }
+            }
 
             if call.emojis.isEmpty == false {
                 Divider()
