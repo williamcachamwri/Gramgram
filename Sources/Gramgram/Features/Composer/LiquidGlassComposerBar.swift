@@ -2495,6 +2495,29 @@ public struct LiquidGlassComposerBar: View {
                 .help("Bot Commands")
             }
 
+            if let dialog = store.selectedDialog,
+               dialog.kind == .channel,
+               dialog.canSendMessages,
+               store.editingMessageId == nil {
+                let isSilentBroadcast = store.isSilentBroadcastEnabled(for: dialog.id)
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                        store.toggleSilentBroadcast(for: dialog.id)
+                    }
+                } label: {
+                    Image(systemName: isSilentBroadcast ? "bell.slash.fill" : "bell")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(isSilentBroadcast ? GramgramPalette.iMessageBlue : secondaryChromeFg)
+                        .frame(width: 24, height: 24)
+                        .contentTransition(.symbolEffect(.replace))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .help(isSilentBroadcast ? "Silent Broadcast is on — posts don't notify subscribers" : "Silent Broadcast")
+                .accessibilityLabel("Silent broadcast")
+            }
+
             if let dialog = store.selectedDialog, dialog.hasScheduledMessages {
                 Button {
                     store.scheduledMessagesSheetChatId = dialog.id
@@ -2678,6 +2701,9 @@ public struct LiquidGlassComposerBar: View {
             highContrast: contrast == .increased
         )
         .glassEffectID("composer-input-field", in: composerGlassNamespace)
+        .onChange(of: armedDeliveryOption) { _, option in
+            store.armSilentSendOnce(chatId: option == .silent ? store.selectedChatId : nil)
+        }
     }
 
     // MARK: - Trailing Crisp Circular `face.smiling` Emoji / GIF / Sticker Trigger
