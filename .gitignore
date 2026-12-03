@@ -12,8 +12,7 @@ Derived/
 *.xcuserdata
 *.xcresult
 
-# Local prebuilt frameworks, toolchains & reference C++ checkout
+# Local prebuilt frameworks & toolchains
 .Frameworks/
 .tools/
-tdesktop/
 Design/gramgram-icon/tmp/
