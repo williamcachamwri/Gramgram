@@ -183,9 +183,13 @@ public enum TelegramReactionCatalog {
         if ordered.count < targetCount {
             appendUnique(recentlyUsedEmojis)
         }
-        for chosen in selectedReactions where !seen.contains(chosen) && !ordered.isEmpty {
-            ordered[ordered.count - 1] = chosen
-            seen.insert(chosen)
+        for chosen in selectedReactions {
+            let colorChosen = colorPresentationEmoji(chosen)
+            let wireKey = tdlibWireReactionEmoji(colorChosen)
+            if !seenWireKeys.contains(wireKey), !ordered.isEmpty {
+                ordered[ordered.count - 1] = colorChosen
+                seenWireKeys.insert(wireKey)
+            }
         }
         return Array(ordered.prefix(targetCount))
     }
