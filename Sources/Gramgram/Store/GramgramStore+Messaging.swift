@@ -1793,6 +1793,15 @@ extension GramgramStore {
         var list = messagesByChatId[message.chatId] ?? []
         if let idx = list.firstIndex(where: { $0.id == message.id }) {
             list[idx] = message
+        } else if detachedSliceChatIds.contains(message.chatId) {
+            // `1:1 tdesktop` `_aroundPosition`: while reading a detached historical slice from months/years ago,
+            // NEVER append brand-new live messages onto the old slice (which would create a multi-year gap & snap to bottom!).
+            if message.isOutgoing && message.deliveryStatus == .sending {
+                detachedSliceChatIds.remove(message.chatId)
+                list = [message]
+            } else {
+                return
+            }
         } else {
             list.append(message)
             list.sort(by: Self.isMessageOrderedBefore)
