@@ -249,7 +249,14 @@ public struct ConversationDetailView: View {
                     store: store,
                     registry: rightClickRegistry,
                     isSelectionMode: store.isSelectingMessages,
-                    onRightClickCluster: { targetMessages, stagePoint in
+                    onRightClickCluster: { targetMessages, stagePoint, screenPoint, hostWin, selectedQuote in
+                        let nextTarget = MessageContextOverlayTarget(
+                            messages: targetMessages,
+                            anchorPoint: stagePoint,
+                            anchorScreenPoint: screenPoint,
+                            isForumChat: dialog.isForum,
+                            preselectedQuoteText: selectedQuote
+                        )
                         rightClickRegistry.isOverlayCurrentlyPresented = true
                         withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
                             activeContextOverlayTarget = MessageContextOverlayTarget(
