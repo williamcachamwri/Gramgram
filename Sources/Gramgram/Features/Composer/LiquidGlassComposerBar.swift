@@ -2766,6 +2766,11 @@ public struct LiquidGlassComposerBar: View {
         .onChange(of: armedDeliveryOption) { _, option in
             store.armSilentSendOnce(chatId: option == .silent ? store.selectedChatId : nil)
         }
+        .onChange(of: store.silentOnceArmedChatId) { _, armedChatId in
+            if armedChatId == nil, armedDeliveryOption == .silent {
+                armedDeliveryOption = .standard
+            }
+        }
     }
 
     // MARK: - Trailing Crisp Circular `face.smiling` Emoji / GIF / Sticker Trigger
