@@ -24,11 +24,15 @@ public struct ProgressivePhotoMediaView: View {
     public var fillsExactSize: CGSize?
     public var cornerRadii: MediaBubbleCornerRadii
     public let onRequestDownload: (() -> Void)?
+    public var onMissingLocalFile: (() -> Void)? = nil
     public let onCustomSelect: (() -> Void)?
 
     @State private var isHovered = false
     @State private var isSpoilerRevealed = false
     @State private var pinnedFullImage: NSImage?
+    @State private var pinnedFullPath: String?
+    @State private var pinnedSecondaryImage: NSImage?
+    @State private var pinnedSecondaryPath: String?
     @State private var pinnedPreviewImage: NSImage?
     @State private var pinnedSpoilerImage: NSImage?
 
@@ -148,8 +152,16 @@ public struct ProgressivePhotoMediaView: View {
         )
     }
 
+    private var primaryURL: URL? {
+        localFileURL ?? primarySlot?.localURL
+    }
+
+    private var secondaryURL: URL? {
+        secondarySlot?.localURL
+    }
+
     private var resolvedLocalURL: URL? {
-        localFileURL ?? primarySlot?.localURL ?? secondarySlot?.localURL
+        primaryURL ?? secondaryURL
     }
 
     private var resolvedProgress: Double? {
@@ -162,12 +174,19 @@ public struct ProgressivePhotoMediaView: View {
 
     public var body: some View {
         let size = fittedDimensions
-        let targetPixels = max(size.width, size.height) <= 190 ? 320 : 720
-        let activeURL = resolvedLocalURL
-        let fullImage = pinnedFullImage
-            ?? MinithumbnailImageDecoder.cachedImage(at: activeURL, maxPixelSize: targetPixels)
-        let previewImage = pinnedPreviewImage
+        let targetPixels = max(size.width, size.height) <= 190 ? 520 : 1280
+        let previewPixels = 360
+        let hiResURL = primaryURL
+        let medURL = secondaryURL
+        let activeURL = hiResURL ?? medURL
+        let fullImage = (pinnedFullPath == hiResURL?.path ? pinnedFullImage : nil)
+            ?? MinithumbnailImageDecoder.cachedImage(at: hiResURL, maxPixelSize: targetPixels)
+        let medPreviewImage = (pinnedSecondaryPath == medURL?.path ? pinnedSecondaryImage : nil)
+            ?? MinithumbnailImageDecoder.cachedImage(at: medURL, maxPixelSize: previewPixels)
+        let previewImage = medPreviewImage
+            ?? pinnedPreviewImage
             ?? MinithumbnailImageDecoder.cachedBlurredDataImage(minithumbnailData, radius: 13, cacheKey: "mini-\(itemID)")
+        let displayImage = fullImage ?? medPreviewImage
         let isSpoilerMasked = hasSpoiler && !isSpoilerRevealed
         let spoilerImage = isSpoilerMasked
             ? (pinnedSpoilerImage ?? MinithumbnailImageDecoder.cachedBlurredImage(at: activeURL, radius: 21) ?? previewImage)
@@ -186,17 +205,20 @@ public struct ProgressivePhotoMediaView: View {
                     .frame(width: size.width, height: size.height)
                     .scaleEffect(1.04)
                     .clipped()
-            } else if let fullImage {
+            } else if let displayImage {
                 if isAlbumGridCell {
-                    Image(nsImage: fullImage)
+                    Image(nsImage: displayImage)
                         .resizable()
+                        .interpolation(.high)
                         .scaledToFill()
                         .frame(width: size.width, height: size.height)
                         .clipped()
                 } else {
                     ZStack {
                         if needsUncroppedBackdrop,
-                           let ambient = previewImage ?? MinithumbnailImageDecoder.cachedBlurredImage(at: activeURL, radius: 18)
+                           let ambient = pinnedPreviewImage
+                            ?? MinithumbnailImageDecoder.cachedBlurredDataImage(minithumbnailData, radius: 13, cacheKey: "mini-\(itemID)")
+                            ?? MinithumbnailImageDecoder.cachedBlurredImage(at: activeURL, radius: 18)
                         {
                             Image(nsImage: ambient)
                                 .resizable()
@@ -210,7 +232,7 @@ public struct ProgressivePhotoMediaView: View {
                                 .frame(width: size.width, height: size.height)
                         }
 
-                        Image(nsImage: fullImage)
+                        Image(nsImage: displayImage)
                             .resizable()
                             .interpolation(.high)
                             .scaledToFit()
@@ -245,7 +267,7 @@ public struct ProgressivePhotoMediaView: View {
                     }
             }
 
-            if fullImage == nil && activeURL == nil {
+            if fullImage == nil && hiResURL == nil {
                 downloadRingBadge
             }
 
@@ -256,7 +278,7 @@ public struct ProgressivePhotoMediaView: View {
                     .padding(.horizontal, GramgramSpacing.sm)
                     .padding(.vertical, GramgramSpacing.xs)
                     .background(Capsule().fill(.black.opacity(0.55)))
-            } else if isHovered && fullImage != nil && fillsExactSize == nil {
+            } else if isHovered && displayImage != nil && fillsExactSize == nil {
                 VStack {
                     HStack {
                         Spacer()
@@ -281,7 +303,7 @@ public struct ProgressivePhotoMediaView: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering in
-            guard fullImage != nil, fillsExactSize == nil else {
+            guard displayImage != nil, fillsExactSize == nil else {
                 if isHovered { isHovered = false }
                 return
             }
@@ -305,33 +327,74 @@ public struct ProgressivePhotoMediaView: View {
                 isHovered = false
             }
         }
-        .task(id: "\(activeURL?.path ?? "pending")-\(hasSpoiler && !isSpoilerRevealed)") {
-            if let activeURL {
+        .task(id: "\(hiResURL?.path ?? "pending")|\(medURL?.path ?? "pending")|\(hasSpoiler && !isSpoilerRevealed)") {
+            // Stage 0: Decode inline ~200B minithumbnail if needed so backdrop/placeholder is instant
+            if let minithumbnailData, pinnedPreviewImage == nil {
+                if let warm = MinithumbnailImageDecoder.cachedBlurredDataImage(minithumbnailData, radius: 13, cacheKey: "mini-\(itemID)") {
+                    pinnedPreviewImage = warm
+                } else if let mini = await MinithumbnailImageDecoder.decodeBlurredDataAsync(
+                    minithumbnailData,
+                    radius: 13,
+                    cacheKey: "mini-\(itemID)"
+                ), !Task.isCancelled {
+                    pinnedPreviewImage = mini
+                }
+            }
+
+            // Always ensure high-res download is requested when `hiResURL` is not yet ready!
+            if hiResURL == nil {
+                if pinnedFullImage != nil {
+                    pinnedFullImage = nil
+                    pinnedFullPath = nil
+                }
+                onRequestDownload?()
+            }
+
+            // Stage 1: Decode crisp 320px intermediate preview (`secondarySlot`) if `hiResURL` isn't decoded yet
+            if fullImage == nil, let medURL {
+                if pinnedSecondaryPath != medURL.path || pinnedSecondaryImage == nil {
+                    if let warmMed = MinithumbnailImageDecoder.cachedImage(at: medURL, maxPixelSize: previewPixels) {
+                        pinnedSecondaryImage = warmMed
+                        pinnedSecondaryPath = medURL.path
+                    } else if let decodedMed = await MinithumbnailImageDecoder.decodeAsync(at: medURL, maxPixelSize: previewPixels), !Task.isCancelled {
+                        pinnedSecondaryImage = decodedMed
+                        pinnedSecondaryPath = medURL.path
+                    }
+                }
+            }
+
+            // Stage 2: Decode full Retina 1280px bubble image (`primarySlot`) — upgrades smoothly over Stage 1!
+            if let hiResURL {
                 if hasSpoiler && !isSpoilerRevealed && pinnedSpoilerImage == nil {
-                    if let warm = MinithumbnailImageDecoder.cachedBlurredImage(at: activeURL, radius: 21) {
+                    if let warm = MinithumbnailImageDecoder.cachedBlurredImage(at: hiResURL, radius: 21) {
                         pinnedSpoilerImage = warm
-                    } else if let sp = await MinithumbnailImageDecoder.decodeBlurredAsync(at: activeURL, radius: 21), !Task.isCancelled {
+                    } else if let sp = await MinithumbnailImageDecoder.decodeBlurredAsync(at: hiResURL, radius: 21), !Task.isCancelled {
                         pinnedSpoilerImage = sp
                     }
                 }
-                if pinnedFullImage == nil {
-                    if let warm = MinithumbnailImageDecoder.cachedImage(at: activeURL, maxPixelSize: targetPixels) {
+                if pinnedFullPath != hiResURL.path || pinnedFullImage == nil {
+                    if let warm = MinithumbnailImageDecoder.cachedImage(at: hiResURL, maxPixelSize: targetPixels) {
                         pinnedFullImage = warm
-                    } else if let decoded = await MinithumbnailImageDecoder.decodeAsync(at: activeURL, maxPixelSize: targetPixels), !Task.isCancelled {
-                        pinnedFullImage = decoded
-                    }
-                }
-            } else {
-                onRequestDownload?()
-                if let minithumbnailData, pinnedPreviewImage == nil {
-                    if let warm = MinithumbnailImageDecoder.cachedBlurredDataImage(minithumbnailData, radius: 13, cacheKey: "mini-\(itemID)") {
-                        pinnedPreviewImage = warm
-                    } else if let mini = await MinithumbnailImageDecoder.decodeBlurredDataAsync(
-                        minithumbnailData,
-                        radius: 13,
-                        cacheKey: "mini-\(itemID)"
-                    ), !Task.isCancelled {
-                        pinnedPreviewImage = mini
+                        pinnedFullPath = hiResURL.path
+                    } else if let decoded = await MinithumbnailImageDecoder.decodeAsync(at: hiResURL, maxPixelSize: targetPixels), !Task.isCancelled {
+                        if reduceMotion {
+                            pinnedFullImage = decoded
+                            pinnedFullPath = hiResURL.path
+                        } else {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                pinnedFullImage = decoded
+                                pinnedFullPath = hiResURL.path
+                            }
+                        }
+                    } else if !Task.isCancelled {
+                        // Local file was purged on disk (e.g. Clear Cache) -> immediately invalidate & re-stream!
+                        pinnedFullImage = nil
+                        pinnedFullPath = nil
+                        if let onMissingLocalFile {
+                            onMissingLocalFile()
+                        } else {
+                            onRequestDownload?()
+                        }
                     }
                 }
             }

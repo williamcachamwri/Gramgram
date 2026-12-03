@@ -289,12 +289,83 @@ public struct ActiveSessionInfo: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-/// Fast local disk usage snapshot returned by TDLib `getStorageStatisticsFast` / `optimizeStorage`.
+/// Media category inside TDLib `getStorageStatistics` / `optimizeStorage` (`1:1 tdesktop` `settings_local_storage.cpp`).
+public enum StorageCategoryKind: String, CaseIterable, Identifiable, Hashable, Codable, Sendable {
+    case photos
+    case videos
+    case documents
+    case audioVoice
+    case stickersGifs
+    case other
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .photos: return "Photos"
+        case .videos: return "Videos"
+        case .documents: return "Files & Documents"
+        case .audioVoice: return "Music & Voice Messages"
+        case .stickersGifs: return "Stickers & GIFs"
+        case .other: return "Avatars, Stories & Other"
+        }
+    }
+
+    public var sfSymbol: String {
+        switch self {
+        case .photos: return "photo.fill"
+        case .videos: return "video.fill"
+        case .documents: return "doc.fill"
+        case .audioVoice: return "waveform"
+        case .stickersGifs: return "face.smiling.fill"
+        case .other: return "square.stack.3d.up.fill"
+        }
+    }
+
+    /// Exact TDLib `FileType` `@type` names passed to `optimizeStorage(file_types:)`.
+    public var tdFileTypeNames: [String] {
+        switch self {
+        case .photos:
+            return ["fileTypePhoto", "fileTypePhotoStory"]
+        case .videos:
+            return ["fileTypeVideo", "fileTypeVideoNote", "fileTypeVideoStory", "fileTypeSelfDestructingVideo", "fileTypeSelfDestructingVideoNote"]
+        case .documents:
+            return ["fileTypeDocument"]
+        case .audioVoice:
+            return ["fileTypeAudio", "fileTypeVoiceNote", "fileTypeSelfDestructingVoiceNote"]
+        case .stickersGifs:
+            return ["fileTypeSticker", "fileTypeAnimation"]
+        case .other:
+            return ["fileTypeProfilePhoto", "fileTypeThumbnail", "fileTypeWallpaper", "fileTypeNotificationSound", "fileTypeUnknown", "fileTypeNone", "fileTypeSecret", "fileTypeSecretThumbnail", "fileTypeSelfDestructingPhoto"]
+        }
+    }
+
+    public static func classify(tdFileTypeName: String) -> StorageCategoryKind {
+        switch tdFileTypeName {
+        case "fileTypePhoto", "fileTypePhotoStory", "fileTypeSelfDestructingPhoto":
+            return .photos
+        case "fileTypeVideo", "fileTypeVideoNote", "fileTypeVideoStory", "fileTypeSelfDestructingVideo", "fileTypeSelfDestructingVideoNote":
+            return .videos
+        case "fileTypeDocument":
+            return .documents
+        case "fileTypeAudio", "fileTypeVoiceNote", "fileTypeSelfDestructingVoiceNote":
+            return .audioVoice
+        case "fileTypeSticker", "fileTypeAnimation":
+            return .stickersGifs
+        default:
+            return .other
+        }
+    }
+}
+
+/// Local disk usage snapshot returned by TDLib `getStorageStatisticsFast` + `getStorageStatistics` / `optimizeStorage`.
 public struct StorageStatisticsSummary: Hashable, Codable, Sendable {
     public var filesByteSize: Int64
     public var fileCount: Int
     public var databaseByteSize: Int64
     public var logByteSize: Int64
+    public var categoryBytes: [StorageCategoryKind: Int64]
+    public var categoryCounts: [StorageCategoryKind: Int]
 
     public var totalByteSize: Int64 {
         filesByteSize + databaseByteSize + logByteSize
@@ -312,13 +383,30 @@ public struct StorageStatisticsSummary: Hashable, Codable, Sendable {
         ByteCountFormatter.string(fromByteCount: max(totalByteSize, 0), countStyle: .file)
     }
 
+    public func bytes(for category: StorageCategoryKind) -> Int64 {
+        categoryBytes[category] ?? 0
+    }
+
+    public func count(for category: StorageCategoryKind) -> Int {
+        categoryCounts[category] ?? 0
+    }
+
     public static let zero = StorageStatisticsSummary(filesByteSize: 0, fileCount: 0, databaseByteSize: 0, logByteSize: 0)
 
-    public init(filesByteSize: Int64, fileCount: Int, databaseByteSize: Int64, logByteSize: Int64 = 0) {
+    public init(
+        filesByteSize: Int64,
+        fileCount: Int,
+        databaseByteSize: Int64,
+        logByteSize: Int64 = 0,
+        categoryBytes: [StorageCategoryKind: Int64] = [:],
+        categoryCounts: [StorageCategoryKind: Int] = [:]
+    ) {
         self.filesByteSize = filesByteSize
         self.fileCount = fileCount
         self.databaseByteSize = databaseByteSize
         self.logByteSize = logByteSize
+        self.categoryBytes = categoryBytes
+        self.categoryCounts = categoryCounts
     }
 }
 
