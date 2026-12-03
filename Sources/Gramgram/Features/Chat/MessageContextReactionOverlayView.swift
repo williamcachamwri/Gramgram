@@ -520,6 +520,21 @@ public struct MessageContextReactionOverlayView: View {
                 onDismiss()
                 MediaQuickLookCoordinator.shared.presentQuickLook(for: [localURL])
             }
+        } else if case .document(let doc, _) = primaryMessage.content, doc.fileId != 0 {
+            let docFileId = doc.fileId
+            let isDownloadingDoc = store.fileStates[docFileId]?.isDownloadingActive == true
+            contextActionRow(
+                id: isDownloadingDoc ? "cancel-download" : "download-file",
+                title: isDownloadingDoc ? "Cancel Download" : "Download File",
+                systemImage: isDownloadingDoc ? "xmark.circle" : "arrow.down.circle"
+            ) {
+                onDismiss()
+                if isDownloadingDoc {
+                    store.cancelDownloadFile(fileId: docFileId)
+                } else {
+                    store.downloadFile(fileId: docFileId, priority: 32)
+                }
+            }
         }
 
         if case .poll(let poll) = primaryMessage.content,
@@ -635,7 +650,7 @@ public struct MessageContextReactionOverlayView: View {
             }
         }
         for key in orderedKeys {
-            let label = key.hasPrefix("ce:") ? "⭐" : key
+            let label = key.hasPrefix("ce:") ? "⭐" : TelegramReactionCatalog.colorPresentationEmoji(key)
             tabs.append((key, label, countsByEmoji[key] ?? 0))
         }
         return tabs
@@ -749,7 +764,7 @@ public struct MessageContextReactionOverlayView: View {
                                     allowsAnimation: true
                                 )
                             } else if let emoji = actor.reactionEmoji {
-                                Text(emoji)
+                                Text(TelegramReactionCatalog.colorPresentationEmoji(emoji))
                                     .font(.system(size: 15))
                             } else {
                                 Image(systemName: "checkmark")
