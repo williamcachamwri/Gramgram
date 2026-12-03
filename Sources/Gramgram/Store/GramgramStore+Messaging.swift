@@ -1048,6 +1048,15 @@ extension GramgramStore {
     /// Phase 2 (`only_local: false`) tracks `remoteCursorId` strictly from each batch's oldest message ID (never skipping gaps!)
     /// and merges progressively into `messagesByChatId` so zero live messages are ever overwritten or lost.
     public func loadInitialHistory(for chatId: Int64) async {
+        let savedAnchor: PersistedChatReadingAnchor? = if selectedForumTopicId == nil,
+                                                          let anchor = readingAnchorsByChatId[chatId],
+                                                          anchor.distFromBottom > 200
+        {
+            anchor
+        } else {
+            nil
+        }
+
         // Phase 1: Instant local SQLite fetch (`only_local: true`) whenever RAM has fewer than 25 messages
         if (messagesByChatId[chatId]?.count ?? 0) < 25, Task.isCancelled == false {
             let localFast = await fetchHistoryBatch(chatId: chatId, fromMessageId: 0, offset: 0, limit: 55, onlyLocal: true)
