@@ -127,7 +127,9 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
         private var prependCompensationUntil: CFAbsoluteTime = 0
         private var recentBottomAppendUntil: CFAbsoluteTime = 0
         private var lastPaginationRequestAt: CFAbsoluteTime = 0
+        private var lastPersistedAnchorUpdateAt: CFAbsoluteTime = 0
         private var pendingSavedRestoreDistFromBottom: CGFloat?
+        private var suppressPersistenceUntilSettled = false
         private var keepPinnedDuringInitialHydration = true
         private var isFetchingOlder = false
         private var lastAttemptedHeadCount: Int = -1
