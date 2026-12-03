@@ -231,3 +231,21 @@ public final class CustomEmojiSharedAnimator {
             tickTimer = nil
         }
     }
+
+    private func stepAllSubscribers() {
+        let now = CACurrentMediaTime()
+        var anyAlive = false
+        var deadKeys: [String] = []
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        for (key, var boxes) in subscribersByKey {
+            boxes.removeAll { $0.host == nil }
+            if boxes.isEmpty {
+                deadKeys.append(key)
+                continue
+            }
+            subscribersByKey[key] = boxes
+
+            guard let ring = ringsByKey[key], ring.frames.count > 1 else { continue }
