@@ -1405,8 +1405,17 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
             lastAppliedPaused = nil
         }
 
-        func configure(view: AVPlayerView, url: URL, isPaused: Bool, isMuted: Bool) {
-            if currentURL != url {
+        func configure(
+            view: StoryAVLayerHostView,
+            storyKey: String,
+            completedFileURL: URL?,
+            streamFileId: Int32,
+            expectedByteSize: Int64,
+            mimeType: String,
+            isPaused: Bool,
+            isMuted: Bool
+        ) {
+            if currentStoryKey != storyKey {
                 teardown()
                 currentURL = url
                 let item = AVPlayerItem(url: url)
