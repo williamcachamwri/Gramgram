@@ -41,7 +41,7 @@ mkdir -p "$MACOS_DIR" "$FRAMEWORKS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/Gramgram"
 chmod +x "$MACOS_DIR/Gramgram"
 
-# Bundle any dynamic TDLibFramework or libtdjson dylibs if dynamically linked or present
+# Bundle any dynamic TDLibFramework, Sparkle.framework, or libtdjson dylibs if dynamically linked or present
 XCFRAMEWORK_MAC_SLICE="$ROOT_DIR/.Frameworks/TDLibFramework.xcframework/macos-arm64_x86_64/TDLibFramework.framework"
 if [[ -d "$XCFRAMEWORK_MAC_SLICE" ]]; then
   if otool -L "$MACOS_DIR/Gramgram" | grep -q "TDLibFramework"; then
@@ -49,6 +49,21 @@ if [[ -d "$XCFRAMEWORK_MAC_SLICE" ]]; then
     ditto "$XCFRAMEWORK_MAC_SLICE" "$FRAMEWORKS_DIR/TDLibFramework.framework"
     codesign --force --sign - "$FRAMEWORKS_DIR/TDLibFramework.framework" >/dev/null 2>&1 || true
   fi
+fi
+
+SPARKLE_FRAMEWORK_CANDIDATE=""
+for CANDIDATE in \
+  "$BIN_DIR/Sparkle.framework" \
+  "$ROOT_DIR/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"; do
+  if [[ -d "$CANDIDATE" ]]; then
+    SPARKLE_FRAMEWORK_CANDIDATE="$CANDIDATE"
+    break
+  fi
+done
+if [[ -n "$SPARKLE_FRAMEWORK_CANDIDATE" ]]; then
+  echo "==> Embedding Sparkle.framework..."
+  ditto "$SPARKLE_FRAMEWORK_CANDIDATE" "$FRAMEWORKS_DIR/Sparkle.framework"
+  codesign --force --deep --sign - "$FRAMEWORKS_DIR/Sparkle.framework" >/dev/null 2>&1 || true
 fi
 
 for DYLIB_CANDIDATE in "$ROOT_DIR/.Frameworks/"*.dylib "$BIN_DIR/"*.dylib; do
@@ -141,7 +156,11 @@ else
   fi
 fi
 
-cat > "$CONTENTS_DIR/Info.plist" << 'PLIST'
+GRAMGRAM_VERSION="${GRAMGRAM_VERSION:-0.1.0}"
+GRAMGRAM_BUILD_NUMBER="${GRAMGRAM_BUILD_NUMBER:-1}"
+SPARKLE_PUBLIC_ED_KEY="${SPARKLE_EDDSA_PUBLIC_KEY:-}"
+
+cat > "$CONTENTS_DIR/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -165,13 +184,21 @@ cat > "$CONTENTS_DIR/Info.plist" << 'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>${GRAMGRAM_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${GRAMGRAM_BUILD_NUMBER}</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.social-networking</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
+    <key>SUFeedURL</key>
+    <string>https://raw.githubusercontent.com/williamcachamwri/Gramgram/main/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>${SPARKLE_PUBLIC_ED_KEY}</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUScheduledCheckInterval</key>
+    <integer>86400</integer>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticTermination</key>
