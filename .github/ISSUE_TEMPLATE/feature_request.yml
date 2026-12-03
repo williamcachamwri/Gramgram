@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propose a new feature or UX improvement for Gramgram.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Explain the workflow or Telegram feature you would like supported.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this fitting into macOS 26 Liquid Glass.
+    validations:
+      required: true
