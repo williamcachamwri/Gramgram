@@ -101,3 +101,23 @@ public final class CustomEmojiSharedAnimator {
         list.removeAll { $0.host == nil || $0.host === host }
         list.append(WeakHostBox(host))
         subscribersByKey[key] = list
+
+        if let ring = cachedRing(forKey: key), !ring.frames.isEmpty {
+            let idx = currentFrameIndex(for: ring)
+            host.applySpriteFrame(ring.frames[idx])
+        } else {
+            ensureDecoded(key: key, fileURL: fileURL, format: format, pixelBucket: pixelBucket)
+        }
+        updateTimerState()
+    }
+
+    fileprivate func unsubscribe(_ host: CustomEmojiSpriteHostNSView, key: String) {
+        guard var list = subscribersByKey[key] else { return }
+        list.removeAll { $0.host == nil || $0.host === host }
+        if list.isEmpty {
+            subscribersByKey.removeValue(forKey: key)
+        } else {
+            subscribersByKey[key] = list
+        }
+        updateTimerState()
+    }
