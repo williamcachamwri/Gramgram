@@ -2,21 +2,6 @@ import AppKit
 import SwiftUI
 
 /// Native Apple Messages (iMessage) + Telegram Desktop message row in the content layer.
-///
-/// Key guarantees:
-/// - **Zero `NSViewRepresentable`s and zero `.onGeometryChange` observers per row**: stationary hover registers
-///   the active cluster for `StageRightClickMonitorRepresentable`, with live-scroll hover suppression (`store.isUserLiveScrolling`).
-/// - **All 6 `tdesktop` Media / Album / File Bubble Cases** (`#100` Item 2 + `#103` Items 1 & 2):
-///   1. Grouped Photos/Videos ONLY (`TDesktopGroupedMediaLayouter` mosaic, `18pt` outer corners, floating timestamp pill),
-///   2. Single Photo/Video ONLY (`fittedBubbleSize`, `18pt` outer corners, floating timestamp pill),
-///   3. Single Photo/Video + Text (unified `cardWidth`, `100%` edge-to-edge media with `bottomCorners: 0`, `0pt` side void),
-///   4. Media Album + Text (unified `albumWidth`, `100%` full-bleed `PhotoAlbumGridView`, inline reactions + `👁 2.3K 22:13` + integrated `[mini-avatars] 5 comments ›` footer),
-///   5. Single File ONLY (intrinsic `268...320pt` Apple Messages file bubble),
-///   6. File(s) + Text / Grouped Files (unified `308...356pt` bubble stacking `1..N` inset file/audio rows + caption).
-/// - **`interactionMessage` Resolution (`#103` Item 1)**: resolves reactions, `viewsCount`, `replyCommentCount`,
-///   `canGetMessageThread`, and `recentReplierPeerIds` from the album's captioned root message (`messages[0]`) so
-///   grouped albums never hide reactions or comments.
-/// - **Conforms to `Equatable`** (`nonisolated static func ==`) so unchanged rows skip body evaluation in O(1).
 public struct MessageBubbleRowView: View, Equatable {
     public let messages: [ChatMessage]
     public let isFirstInGroup: Bool
@@ -53,6 +38,7 @@ public struct MessageBubbleRowView: View, Equatable {
     @State private var pendingEphemeralOpenAfterDownload = false
     @State private var jumpHighlightIntensity: Double = 0
     @State private var jumpHighlightFadeTask: Task<Void, Never>?
+    @State private var activeReactionActorsPopoverID: String?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -189,7 +175,35 @@ public struct MessageBubbleRowView: View, Equatable {
         else {
             return false
         }
-        return lhs.messages == rhs.messages
+        return Self.areMessageClustersVisuallyEqual(lhs.messages, rhs.messages)
+    }
+
+    nonisolated private static func areMessageClustersVisuallyEqual(_ lhs: [ChatMessage], _ rhs: [ChatMessage]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        for idx in lhs.indices {
+            let a = lhs[idx]
+            let b = rhs[idx]
+            if a == b { continue }
+            // When TDLib upgrades an optimistic outgoing message (`tempId -> localTempId`)
+            let sameIdentity = (a.stableRenderIdentity == b.stableRenderIdentity)
+            let sameVisuals = sameIdentity
+                && a.deliveryStatus == b.deliveryStatus
+                && a.text == b.text
+                && a.formattedText == b.formattedText
+                && a.content == b.content
+                && a.editedAt == b.editedAt
+                && a.isPinned == b.isPinned
+                && a.reactions == b.reactions
+                && a.replyPreview == b.replyPreview
+                && a.viewsCount == b.viewsCount
+                && a.replyCommentCount == b.replyCommentCount
+                && a.inlineKeyboardRows == b.inlineKeyboardRows
+                && a.formattedTimeShort == b.formattedTimeShort
+            if !sameVisuals {
+                return false
+            }
+        }
+        return true
     }
 
     private var primaryMessage: ChatMessage {
@@ -200,9 +214,8 @@ public struct MessageBubbleRowView: View, Equatable {
         messages[messages.count - 1]
     }
 
-    /// Critical TDLib album interaction target (`#103` Item 1): in grouped albums (`[msg0, msg1, ...]`),
-    /// TDLib stores reactions, `viewsCount`, `replyCommentCount`, `canGetMessageThread`, and `recentReplierPeerIds`
-    /// on `messages[0]` (`primaryMessage`) while `tailMessage` has empty interaction fields.
+    /// Critical TDLib album interaction target (`#103` Item 1): in grouped albums (`[msg0, msg1, .]`), TDLib
+    /// stores reactions, `viewsCount`, `replyCommentCount`, `canGetMessageThread`.
     private var interactionMessage: ChatMessage {
         messages.first(where: {
             !$0.reactions.isEmpty || $0.replyCommentCount > 0 || $0.canGetMessageThread
@@ -241,8 +254,7 @@ public struct MessageBubbleRowView: View, Equatable {
     }
 
     /// Minimum natural width demanded by `activeInlineKeyboardRows` (`tdesktop` `HistoryLayout::ReplyMarkup`),
-    /// so short emoji rows (`[❤️] [🔥] [😂] [😮] [👍]`) stay compact inside `cardWidth` while wide multi-column
-    /// bot menus expand both the bubble and its edge-to-edge visual media symmetrically (`0pt` side gap).
+    /// so short emoji rows (`[❤️] [🔥] [😂] [😮] [👍]`) stay compact inside `cardWidth` while wide multi-column bot menus expand bo.
     private var estimatedInlineMarkupMinWidth: CGFloat {
         guard !activeInlineKeyboardRows.isEmpty else { return 0 }
         var widestRow: CGFloat = 0
@@ -281,15 +293,16 @@ public struct MessageBubbleRowView: View, Equatable {
         return !primaryMessage.isChannelPost && reactions.count <= 3
     }
 
-    /// Whether reactions render OUTSIDE below the bubble (non-channel posts with >3 reactions).
-    /// Channel posts render reactions INLINE inside the bottom of the card (`#103` Item 2).
+    /// Whether reactions render OUTSIDE below the bubble (non-channel posts with >3 reactions). Channel posts
+    /// render reactions INLINE inside the bottom of the card (`#103` Item 2).
     private var showsExteriorReactionStripBelowBubble: Bool {
         let reactions = interactionMessage.reactions
         guard !reactions.isEmpty else { return false }
         return !primaryMessage.isChannelPost && !usesCornerTapbackOverlay
     }
 
-    /// Indicates whether a `tdesktop`-style circular Quick Forward / Share button should appear beside the bubble on hover.
+    /// Indicates whether a `tdesktop`-style circular Quick Forward / Share button should appear beside the on
+    /// bubble hover.
     private var showsQuickForwardCircleOnHover: Bool {
         guard primaryMessage.canBeForwarded else { return false }
         if isMultiItemAlbum { return true }
@@ -395,11 +408,15 @@ public struct MessageBubbleRowView: View, Equatable {
                    selectedForumTopicId == nil,
                    isFirstInGroup,
                    let topicId = message.forumTopicId,
-                   let topicName = message.forumTopicName,
-                   !topicName.isEmpty {
-                    forumTopicJumpPill(topicId: topicId, topicName: topicName)
-                        .padding(.leading, showGroupAvatarColumn ? 40 : 4)
-                        .padding(.bottom, 2)
+                   topicId != 0
+                {
+                    let resolvedTopicName = (message.forumTopicName?.isEmpty == false ? message.forumTopicName : nil)
+                        ?? store.activeForumTopics.first(where: { $0.id == topicId })?.name
+                    if let topicName = resolvedTopicName, !topicName.isEmpty {
+                        forumTopicJumpPill(topicId: topicId, topicName: topicName, focusMessageId: message.id)
+                            .padding(.leading, showGroupAvatarColumn ? 40 : 4)
+                            .padding(.bottom, 2)
+                    }
                 }
 
                 HStack(alignment: .bottom, spacing: 6) {
@@ -414,8 +431,15 @@ public struct MessageBubbleRowView: View, Equatable {
                                 avatarFileId: message.senderAvatarFileId,
                                 colorSlot: message.senderColorSlot,
                                 onTap: {
-                                    if !isSelectionMode, let uid = message.senderUserId {
-                                        Task { _ = await store.openPrivateChat(userId: uid) }
+                                    guard !isSelectionMode else { return }
+                                    if let uid = message.senderUserId, uid != 0 {
+                                        if uid == store.currentUser?.id {
+                                            store.isMyProfilePresented = true
+                                        } else {
+                                            store.inspectedPeerUserId = uid
+                                        }
+                                    } else if let scId = message.senderChatId, scId != 0, scId != message.chatId {
+                                        store.selectedChatId = scId
                                     }
                                 }
                             )
@@ -471,9 +495,6 @@ public struct MessageBubbleRowView: View, Equatable {
                                 isHovered = hovering
                             }
                         }
-                    }
-                    .contextMenu {
-                        fallbackContextMenuItems(for: inter)
                     }
 
                     if isFailed {
@@ -614,7 +635,8 @@ public struct MessageBubbleRowView: View, Equatable {
                 : nil
         )
         .telegramOutgoingSendEntrance(
-            isActive: isRecentlySentEntrance,
+            renderIdentity: message.stableRenderIdentity,
+            fallbackMessageId: message.id,
             isOutgoing: isOutgoing
         )
         .telegramParticleDisintegration(
@@ -871,11 +893,10 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
-    private func forumTopicJumpPill(topicId: Int64, topicName: String) -> some View {
+    private func forumTopicJumpPill(topicId: Int64, topicName: String, focusMessageId: Int64) -> some View {
         Button {
-            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                store.selectForumTopic(topicId)
-            }
+            // `tdesktop` `MakeTopicButtonLink` (`history_view_message.cpp:518`): Switch topic slice in < 0.4ms WITHOUT wrapping.
+            store.selectForumTopic(topicId, focusMessageId: focusMessageId)
         } label: {
             HStack(spacing: 3) {
                 Image(systemName: "number")
@@ -995,7 +1016,7 @@ public struct MessageBubbleRowView: View, Equatable {
             if captionText.isEmpty
                 && !hasTopHeaderChrome
                 && !hasChannelBottomChrome {
-                // Case 2 — Single Photo / Video / GIF / Self-Destruct Card ONLY (`📌` pin & `Edited` render directly inside the bottom-right frosted pill, 1:1 `tdesktop`!)
+                // Case 2 — Single Photo / Video / GIF / Self-Destruct Card ONLY (`📌` pin & `Edited` render directly inside the.
                 standaloneVisualMediaSurface(
                     for: message,
                     inter: inter,
@@ -1010,7 +1031,7 @@ public struct MessageBubbleRowView: View, Equatable {
                 )
             }
         } else if isSingleDocumentOrAudioWithCaption(message) {
-            // Case 6 — Single File / Audio + Text Caption in Unified Card (`308...356pt`)
+            // Case 6 — Single File / Audio + Text Caption in Unified Card (`308.356pt`)
             unifiedFileOrAudioBatchBubble(
                 message: message,
                 inter: inter,
@@ -1228,7 +1249,7 @@ public struct MessageBubbleRowView: View, Equatable {
                 .padding(.bottom, 7)
             }
 
-            // 100% Edge-to-Edge Visual Media (`0pt` side void — media width ALWAYS equals `cardWidth`!)
+            // 100% Edge-to-Edge Visual Media (`0pt` side void — media width ALWAYS equals `cardWidth`.)
             Group {
                 if let ttl = msg.selfDestructSeconds {
                     ephemeralSelfDestructMediaCard(
@@ -1336,7 +1357,7 @@ public struct MessageBubbleRowView: View, Equatable {
         )
     }
 
-    // MARK: - Case 4: Media Album + Text (`100%` Full-Bleed `PhotoAlbumGridView`, `0pt` Side Void — Image 7 & 8)
+    // MARK: - Case 4: Media Album + Text (`100%` Full-Bleed `PhotoAlbumGridView`, `0pt` Side Void — & 8)
 
     private func unifiedVisualAlbumCard(
         message: ChatMessage,
@@ -1372,7 +1393,7 @@ public struct MessageBubbleRowView: View, Equatable {
                 .padding(.bottom, 7)
             }
 
-            // 100.0% Full-Bleed `TDesktopGroupedMediaLayouter` Mosaic (`0pt` side margin!)
+            // 100.0% Full-Bleed `TDesktopGroupedMediaLayouter` Mosaic (`0pt` side margin.)
             PhotoAlbumGridView(
                 store: store,
                 messages: messages,
@@ -1433,7 +1454,7 @@ public struct MessageBubbleRowView: View, Equatable {
         )
     }
 
-    // MARK: - Case 6: File(s) + Text / Grouped Files Unified Bubble (1:1 `tdesktop` Synchronized Inner Width)
+    // MARK: - Case 6: File(s) + Text / Grouped Files Unified Bubble (`tdesktop` Synchronized Inner Width)
 
     private func unifiedFileOrAudioBatchBubble(
         message: ChatMessage,
@@ -1538,7 +1559,7 @@ public struct MessageBubbleRowView: View, Equatable {
         .allowsHitTesting(false)
     }
 
-    // MARK: - `1:1 tdesktop` `UnwrappedMedia` Surface (Stickers, `104pt` Animated Emojis, Circular Video Notes, Dice)
+    // MARK: - `tdesktop` `UnwrappedMedia` Surface (Stickers, `104pt` Animated Emojis, Circular Video Notes, Dice)
 
     @ViewBuilder
     private func framelessContentSurface(for message: ChatMessage) -> some View {
@@ -1650,9 +1671,8 @@ public struct MessageBubbleRowView: View, Equatable {
         .padding(.trailing, (!message.isOutgoing && isStickerOrEmoji) ? 14 : 0)
     }
 
-    /// `1:1 tdesktop` `UnwrappedMedia::drawSurrounding` (`history_view_media_unwrapped.cpp:351-392`):
-    /// Renders a snug, intrinsic-width floating translucent pill (`maxWidth: 196pt`) right beside a Sticker / VideoNote / Dice
-    /// so Sticker-replying-to-Sticker NEVER stretches a wide `392pt` bar across the screen!
+    /// `tdesktop` `UnwrappedMedia::drawSurrounding` (`history_view_media_unwrapped.cpp:351-392`): Renders a a
+    /// snug, intrinsic-width floating translucent pill (`maxWidth: 196pt`) right beside Sticker / VideoNote / Dice so.
     private func unwrappedSurroundingContextCard(for message: ChatMessage) -> some View {
         let pillBg = colorScheme == .dark
             ? Color.black.opacity(0.46)
@@ -1761,7 +1781,7 @@ public struct MessageBubbleRowView: View, Equatable {
         }
     }
 
-    // MARK: - 1:1 `tdesktop` Intrinsic-Width Solid iMessage Bubble Surface (`HistoryView::Message::performCountOptimalSize`)
+    // MARK: - `tdesktop` Intrinsic-Width Solid iMessage Bubble Surface (`HistoryView::Message::performCountOptimalSize`)
 
     private func styledIMessageBubble<Content: View>(
         for message: ChatMessage,
@@ -1837,16 +1857,31 @@ public struct MessageBubbleRowView: View, Equatable {
 
         return BubbleHeaderSpreadLayout(minGap: 10) {
             HStack(spacing: 4) {
-                Text(message.senderName)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(
-                        GramgramPalette.senderTitleColor(
-                            for: message.senderColorSlot,
-                            colorScheme: colorScheme,
-                            highContrast: contrast == .increased
+                Button {
+                    guard !isSelectionMode else { return }
+                    if let uid = message.senderUserId, uid != 0 {
+                        if uid == store.currentUser?.id {
+                            store.isMyProfilePresented = true
+                        } else {
+                            store.inspectedPeerUserId = uid
+                        }
+                    } else if let scId = message.senderChatId, scId != 0, scId != message.chatId {
+                        store.selectedChatId = scId
+                    }
+                } label: {
+                    Text(message.senderName)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(
+                            GramgramPalette.senderTitleColor(
+                                for: message.senderColorSlot,
+                                colorScheme: colorScheme,
+                                highContrast: contrast == .increased
+                            )
                         )
-                    )
-                    .lineLimit(1)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
 
                 if let customEmojiId = message.senderEmojiStatusId {
                     CustomEmojiInlineIconView(
@@ -2097,7 +2132,7 @@ public struct MessageBubbleRowView: View, Equatable {
             )
 
         case .document(let document, _):
-            // Case 5 — Single File ONLY (intrinsic `268...320pt` Apple Messages file bubble)
+            // Case 5 — Single File ONLY (intrinsic `268.320pt` Apple Messages file bubble)
             DocumentAttachmentView(
                 store: store,
                 document: document,
@@ -2478,8 +2513,7 @@ public struct MessageBubbleRowView: View, Equatable {
             initialID: itemId,
             slots: slot.map { [$0] } ?? []
         )
-        // Only start local destruction countdown when viewing incoming ephemeral media (or Secret Chat);
-        // for outgoing 1-to-1 media, Telegram starts the timer once the recipient opens it (`updateMessageContentOpened`).
+        // Only start local destruction countdown when viewing incoming ephemeral media (or Secret Chat); for outgoing.
         guard !msg.isOutgoing || store.dialogsById[msg.chatId]?.kind == .secretChat else { return }
         let effectiveSeconds = ttlSeconds > 0 ? ttlSeconds : 8
         Task { @MainActor in
@@ -2804,8 +2838,24 @@ public struct MessageBubbleRowView: View, Equatable {
     private func cornerTapbackOverlay(for inter: ChatMessage) -> some View {
         HStack(spacing: 3) {
             ForEach(inter.reactions) { reaction in
+                let popoverKey = "corner-\(inter.id)-\(reaction.id)"
+                let popoverBinding = Binding<Bool>(
+                    get: { activeReactionActorsPopoverID == popoverKey },
+                    set: { shown in
+                        if shown {
+                            activeReactionActorsPopoverID = popoverKey
+                        } else if activeReactionActorsPopoverID == popoverKey {
+                            activeReactionActorsPopoverID = nil
+                        }
+                    }
+                )
+
                 Button {
-                    triggerReactionToggle(reaction, on: inter)
+                    if NSEvent.modifierFlags.contains(.option) {
+                        triggerReactionToggle(reaction, on: inter)
+                    } else {
+                        activeReactionActorsPopoverID = popoverKey
+                    }
                 } label: {
                     HStack(spacing: 2.5) {
                         reactionIconView(for: reaction, size: 13)
@@ -2837,6 +2887,19 @@ public struct MessageBubbleRowView: View, Equatable {
                     .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.10), radius: 3, y: 1)
                 }
                 .buttonStyle(TactilePressButtonStyle())
+                .popover(isPresented: popoverBinding, arrowEdge: .top) {
+                    MessageReactionActorsPopoverView(
+                        store: store,
+                        message: inter,
+                        initialReaction: reaction,
+                        onToggleReaction: { rx in
+                            triggerReactionToggle(rx, on: inter)
+                        },
+                        onDismiss: {
+                            activeReactionActorsPopoverID = nil
+                        }
+                    )
+                }
                 .accessibilityLabel("Reaction \(reaction.emoji), count \(reaction.count)")
             }
         }
@@ -2862,9 +2925,24 @@ public struct MessageBubbleRowView: View, Equatable {
         let unselectedFill: Color = insideBubble
             ? Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.065)
             : GramgramPalette.incomingBubbleFill(colorScheme: colorScheme, highContrast: contrast == .increased)
+        let popoverKey = "pill-\(insideBubble ? "in" : "out")-\(targetMessage.id)-\(reaction.id)"
+        let popoverBinding = Binding<Bool>(
+            get: { activeReactionActorsPopoverID == popoverKey },
+            set: { shown in
+                if shown {
+                    activeReactionActorsPopoverID = popoverKey
+                } else if activeReactionActorsPopoverID == popoverKey {
+                    activeReactionActorsPopoverID = nil
+                }
+            }
+        )
 
         return Button {
-            triggerReactionToggle(reaction, on: targetMessage)
+            if NSEvent.modifierFlags.contains(.option) {
+                triggerReactionToggle(reaction, on: targetMessage)
+            } else {
+                activeReactionActorsPopoverID = popoverKey
+            }
         } label: {
             HStack(spacing: 3.5) {
                 reactionIconView(for: reaction, size: 14)
@@ -2884,6 +2962,19 @@ public struct MessageBubbleRowView: View, Equatable {
             )
         }
         .buttonStyle(TactilePressButtonStyle())
+        .popover(isPresented: popoverBinding, arrowEdge: .top) {
+            MessageReactionActorsPopoverView(
+                store: store,
+                message: targetMessage,
+                initialReaction: reaction,
+                onToggleReaction: { rx in
+                    triggerReactionToggle(rx, on: targetMessage)
+                },
+                onDismiss: {
+                    activeReactionActorsPopoverID = nil
+                }
+            )
+        }
     }
 
     @ViewBuilder
@@ -2940,7 +3031,7 @@ public struct MessageBubbleRowView: View, Equatable {
     }
 }
 
-/// Wrapping horizontal layout for reaction pills so 4..8 reactions wrap cleanly without overflowing narrow cards.
+/// Wrapping horizontal layout for reaction pills so 4.8 reactions wrap cleanly without overflowing narrow cards.
 private struct FlowingReactionWrapLayout: Layout {
     let spacing: CGFloat
 
@@ -3056,9 +3147,8 @@ private struct ReplierSingleMiniAvatarLeafView: View {
     }
 }
 
-/// `tdesktop`-style unified layout synchronizing a message bubble (`subviews[0]`) and all attached
-/// inline keyboard rows (`subviews[1...]`) to the exact same pixel width:
-/// `unifiedWidth = min(cappedMaxWidth, max(bubbleNaturalWidth, maxMarkupRowNaturalWidth))`.
+/// `tdesktop`-style unified layout synchronizing a message bubble (`subviews[0]`) and all attached inline
+/// keyboard rows (`subviews[1.]`) to the exact same pixel width: `unifiedWidth = min(cappedMaxWidth.
 private struct UnifiedBubbleAndMarkupStackLayout: Layout {
     let maxWidth: CGFloat
     let spacing: CGFloat
@@ -3110,9 +3200,8 @@ private struct UnifiedBubbleAndMarkupStackLayout: Layout {
     }
 }
 
-/// `tdesktop`-style unified envelope layout (`HistoryView::Message::performCountOptimalSize` in `history_view_message.cpp:1399`)
-/// computing exact intrinsic bubble width from `(mainContent, optionalMetaRow, optionalCommentsFooter)` without
-/// greedy `Spacer()` rows stretching narrow text or music cards out to `maxWidth`.
+/// `tdesktop`-style unified envelope layout (`HistoryView::Message::performCountOptimalSize` in computing
+/// `history_view_message.cpp:1399`) exact intrinsic bubble width from `(mainContent, optionalMetaRow.
 private struct TDesktopBubbleEnvelopeLayout: Layout {
     let horizontalPad: CGFloat
     let topPad: CGFloat
@@ -3212,11 +3301,8 @@ private struct TDesktopBubbleEnvelopeLayout: Layout {
     }
 }
 
-/// Synchronizes 1..N audio/document cards and an optional text caption to the exact same inner width (`1:1 tdesktop` `Document::countOptimalSize`).
-/// Attachment rows (which set `fillsAvailableWidth = true` so their pill background stretches to `targetW` during placement)
-/// are measured with `.unspecified` so they demand only their intrinsic filename/title width (capped at `320pt`), while
-/// text captions are measured with `ProposedViewSize(width: cappedMax, height: nil)` so wrapped multi-line text determines
-/// the exact snug bubble width (`0pt` excess right-side void!).
+/// Synchronizes 1.N audio/document cards and an optional text caption to the exact same inner width rows =
+/// (`tdesktop` `Document::countOptimalSize`). Attachment (which set `fillsAvailableWidth true` so their pill background str.
 private struct TDesktopUnifiedAttachmentAndCaptionLayout: Layout {
     let maxWidth: CGFloat
     let minWidth: CGFloat
@@ -3324,8 +3410,8 @@ private struct SenderAvatarLeafView: View {
     }
 }
 
-/// Synchronizes bubble inner children (`senderHeaderLine`, `replyHeaderButton`, `content`) to the exact widest natural child
-/// during `sizeThatFits`, then places every child at the full resolved inner width during `placeSubviews`.
+/// Synchronizes bubble inner children (`senderHeaderLine`, `replyHeaderButton`, `content`) to the exact at
+/// widest natural child during `sizeThatFits`, then places every child the full resolved inner width during `placeSubviews`.
 private struct BubbleInnerColumnLayout: Layout {
     let spacing: CGFloat
 
@@ -3366,8 +3452,8 @@ private struct BubbleInnerColumnLayout: Layout {
     }
 }
 
-/// Spreads `[senderNameCluster]` on the left and `[roleBadgeCapsule]` flush on the right (`1:1 Image 1`)
-/// without using a greedy `Spacer()` that would inflate short bubbles out to `maxWidth`.
+/// Spreads `[senderNameCluster]` on the left and `[roleBadgeCapsule]` flush on the right (``) without a to
+/// using greedy `Spacer` that would inflate short bubbles out `maxWidth`.
 private struct BubbleHeaderSpreadLayout: Layout {
     let minGap: CGFloat
 
@@ -3401,9 +3487,8 @@ private struct BubbleHeaderSpreadLayout: Layout {
     }
 }
 
-/// Reports capped natural content width (`<= 252pt` `1:1 tdesktop` `HistoryView::Reply`) during column width measurement
-/// (`proposal.height == nil`) so short `"ok"` replies don't stretch to `392pt`, then expands to the full placed column width
-/// (`proposal.height != nil`) so reply quote backgrounds fill `100%` of wider bubbles!
+/// Reports capped natural content width (`<= 252pt` `tdesktop` `HistoryView::Reply`) during column width
+/// measurement (`proposal.height == nil`) so short `"ok"` replies don't stretch to `392pt`.
 private struct StretchToPlacedColumnWidthLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let first = subviews.first else { return .zero }
@@ -3426,10 +3511,7 @@ private struct StretchToPlacedColumnWidthLayout: Layout {
     }
 }
 
-/// 120fps `Animatable` selection highlight shape (`Image 4`):
-/// - Standalone selected rows or text rows keep smooth `15pt` corners at top and bottom.
-/// - When 2 or more adjacent photo/visual-media messages are selected together, their shared touching edge
-///   animates smoothly (`topRadius` / `bottomRadius`: `15pt -> 0pt`) into one continuous straight vertical band!
+/// 120fps `Animatable` selection highlight shape (``).
 private struct ConnectedSelectionHighlightShape: Shape {
     var topRadius: CGFloat
     var bottomRadius: CGFloat
