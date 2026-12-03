@@ -746,6 +746,15 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                   let sv = scrollView,
                   let doc = sv.documentView
             else { return }
+
+            // If `loadInitialHistory` switched into a detached deep slice (`>10,000` unread), let `silentRestoreAnchorTrigger` center it!
+            if parent.store.detachedSliceChatIds.contains(parent.chatId) {
+                pendingSavedRestoreDistFromBottom = nil
+                suppressPersistenceUntilSettled = false
+                reportNearBottomIfNeeded(false)
+                return
+            }
+
             let g = computeGeometry(sv: sv, doc: doc)
             guard g.docHeight > g.clipHeight + 40 else { return }
             let clampedDist = min(targetDist, max(0, g.docHeight - g.clipHeight))
