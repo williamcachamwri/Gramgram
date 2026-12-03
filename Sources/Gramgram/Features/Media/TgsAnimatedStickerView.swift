@@ -4,8 +4,24 @@ import Foundation
 import SwiftUI
 import zlib
 
-/// Strictly bounded LRU cache holding at most **36** parsed `LottieAnimation` vector models in memory
-/// so `.tgs` animated emojis & stickers play instantly at 60/120fps on CoreAnimation without unbounded growth.
+private nonisolated func gramgramSilentLottieAssert(
+    _ condition: @autoclosure () -> Bool,
+    _ message: @autoclosure () -> String,
+    _ fileID: StaticString,
+    _ line: UInt
+) {}
+
+private nonisolated func gramgramSilentLottieAssertionFailure(
+    _ message: @autoclosure () -> String,
+    _ fileID: StaticString,
+    _ line: UInt
+) {}
+
+private nonisolated func gramgramSilentLottieWarn(
+    _ message: @autoclosure () -> String,
+    _ fileID: StaticString,
+    _ line: UInt
+) {}
 public final class LottieAnimationMemoryCache: @unchecked Sendable {
     public static let shared = LottieAnimationMemoryCache()
 
