@@ -5043,8 +5043,8 @@ extension GramgramStore {
         var around = await fetchHistoryBatch(
             chatId: targetChatId,
             fromMessageId: messageId,
-            offset: -24,
-            limit: 50,
+            offset: -25,
+            limit: 51,
             onlyLocal: true
         )
         if !around.contains(where: { $0.id == messageId }) || around.count < 12 {
