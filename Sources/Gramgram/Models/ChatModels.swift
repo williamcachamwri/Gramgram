@@ -47,7 +47,8 @@ public struct ChatFolderItem: Identifiable, Hashable, Codable, Sendable {
         DialogSummary.formatCompactCount(unreadCount)
     }
 
-    /// Maps TDLib folder icon names (`All`, `Unread`, `Unmuted`, `Bots`, `Channels`, `Groups`, `Private`, `Custom`, `Setup`, `Cat`, `Crown`, `Favorite`, `Flower`, `Game`, `Home`, `Love`, `Mask`, `Party`, `Sport`, `Study`, `Trade`, `Travel`, `Work`, `Airplane`, `Book`, `Light`, `Like`, `Money`, `Note`, `Palette`) to native SF Symbols.
+    /// Maps TDLib folder icon names (`All`, `Unread`, `Unmuted`, `Bots`, `Channels`, `Groups`, `Private`, to
+    /// `Custom`, `Setup`, `Cat`, `Crown`, `Favorite`, `Flower`, `Game`, `Home`, `Love`, `Mask`, `Party`, `Sport`, `Study`.
     public var sfSymbolName: String {
         switch iconName {
         case "Unread": "envelope.badge"
@@ -134,7 +135,8 @@ public struct ChatFolderConfiguration: Identifiable, Hashable, Codable, Sendable
     }
 }
 
-/// Semantic category of a Telegram peer (`chatTypePrivate`, `chatTypeBasicGroup`, `chatTypeSupergroup`, `chatTypeSecret`).
+/// Semantic category of a Telegram peer (`chatTypePrivate`, `chatTypeBasicGroup`, `chatTypeSupergroup`,
+/// `chatTypeSecret`).
 public enum PeerKind: String, Codable, Hashable, Sendable {
     case savedMessages
     case replies
@@ -160,7 +162,8 @@ public enum SecretChatLifecycleState: Int, Hashable, Codable, Sendable {
     case closed = 2
 }
 
-/// Outbound message or sticker queued locally while a Secret Chat awaits peer Diffie-Hellman handshake (`secretChatStatePending`).
+/// Outbound message or sticker queued locally while a Secret Chat awaits peer Diffie-Hellman handshake
+/// (`secretChatStatePending`).
 public enum PendingSecretChatOutboxItem: Sendable {
     case text(tempId: Int64, text: String, replyToMessageId: Int64?, replyQuoteText: String?)
     case sticker(tempId: Int64, sticker: StickerItem, replyToMessageId: Int64?)
@@ -228,7 +231,7 @@ public enum PresenceState: Hashable, Codable, Sendable {
     }
 }
 
-/// Authentic 7-slot Telegram peer fallback monogram color index (`abs(peerId) % 7`).
+/// 7-slot Telegram peer fallback monogram color index (`abs(peerId) % 7`).
 public enum PeerColorSlot: Int, Codable, CaseIterable, Hashable, Sendable {
     case red = 0
     case orange = 1
@@ -267,7 +270,7 @@ public struct MessageReaction: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-/// Media size preference inside TDLib `linkPreviewOptions` (`1:1 tdesktop` WebPage preview controls).
+/// Media size preference inside TDLib `linkPreviewOptions` (`tdesktop` WebPage preview controls).
 public enum LinkPreviewMediaSizeMode: String, Codable, Hashable, Sendable {
     case automatic
     case large
@@ -303,7 +306,8 @@ public struct ComposerLinkPreviewState: Equatable, Hashable, Codable, Sendable {
     }
 }
 
-/// Compact metadata describing a replied-to message inside a bubble or the composer bar (`messageReplyToMessage` / `inputMessageReplyToExternalMessage`).
+/// Compact metadata describing a replied-to message inside a bubble or the composer bar /
+/// (`messageReplyToMessage` `inputMessageReplyToExternalMessage`).
 public struct ReplyPreview: Hashable, Codable, Sendable {
     public var chatId: Int64
     public var messageId: Int64
@@ -465,14 +469,16 @@ public enum InlineButtonAction: Hashable, Codable, Sendable {
     case copyText(String)
 }
 
-/// Pre-send media item configured inside `PreSendMediaEditorSheet` (crop/rotate staged URL, HD `2560px`, album grouping, document mode, spoiler, self-destruct timer).
+/// Pre-send media item configured inside `PreSendMediaEditorSheet` (crop/rotate staged URL, HD `2560px`,
+/// album grouping, document mode, spoiler, self-destruct timer).
 public struct PreparedMediaSendItem: Hashable, Sendable {
     public let url: URL
     public let sendAsDocument: Bool
     public let sendInHighResolution: Bool
     public let groupAsAlbum: Bool
     public let hasSpoiler: Bool
-    /// `nil` = normal, `0` = View Once (`messageSelfDestructTypeImmediately`), `> 0` = timer seconds (`messageSelfDestructTypeTimer`).
+    /// `nil` = normal, `0` = View Once (`messageSelfDestructTypeImmediately`), `> 0` = timer seconds
+    /// (`messageSelfDestructTypeTimer`).
     public let selfDestructSeconds: Int?
 
     public init(
@@ -638,7 +644,7 @@ public struct ReplyKeyboardMarkup: Hashable, Codable, Sendable {
     }
 }
 
-/// Role badge category for group/supergroup senders (`1:1 tdesktop` `HistoryView::Message::BadgeRole`).
+/// Role badge category for group/supergroup senders (`tdesktop` `HistoryView::Message::BadgeRole`).
 public enum SenderRoleBadgeKind: String, Codable, Hashable, Sendable {
     case owner
     case admin
@@ -705,7 +711,7 @@ public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
     public var formattedTimeShort: String
     public var isLatestOutgoingInChat: Bool
 
-    /// Whether `link_preview_options.show_above_text` is enabled on this message (`1:1 tdesktop` WebPage above text).
+    /// Whether `link_preview_options.show_above_text` is enabled on this message (`tdesktop` WebPage above text).
     public var showLinkPreviewAboveText: Bool {
         get { rawShowLinkPreviewAboveText ?? false }
         set { rawShowLinkPreviewAboveText = newValue ? true : nil }
@@ -921,7 +927,7 @@ public struct ChatListPositionEntry: Hashable, Codable, Sendable {
     }
 }
 
-/// Active story ring indicator shown around peer avatars in the chat list (`1:1 tdesktop` `Dialogs::Stories::Content`).
+/// Active story ring indicator shown around peer avatars in the chat list (`tdesktop` `Dialogs::Stories::Content`).
 public enum ActiveStoryRingState: Int, Codable, Hashable, Sendable {
     case none = 0
     case read = 1
@@ -1015,7 +1021,7 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
         set { rawSecretChatState = (newValue == .ready) ? nil : newValue.rawValue }
     }
 
-    /// Story ring state displayed around the conversation's avatar in `DialogRowView` (`1:1 tdesktop`).
+    /// Story ring state displayed around the conversation's avatar in `DialogRowView` (`tdesktop`).
     public var activeStoryState: ActiveStoryRingState {
         get { rawActiveStoryRingState.flatMap(ActiveStoryRingState.init(rawValue:)) ?? .none }
         set { rawActiveStoryRingState = (newValue == .none) ? nil : newValue.rawValue }
@@ -1033,7 +1039,8 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
         set { rawHasScheduledMessages = newValue ? true : nil }
     }
 
-    /// Whether this bot chat configures a main Telegram Mini Web App (`Open` pill in sidebar & `Open App` in inspector).
+    /// Whether this bot chat configures a main Telegram Mini Web App (`Open` pill in sidebar & `Open App` in
+    /// inspector).
     public var hasMainWebApp: Bool {
         get { rawHasMainWebApp ?? false }
         set { rawHasMainWebApp = newValue ? true : nil }
@@ -1057,13 +1064,14 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
         set { rawLastMessageCustomEmojiIds = newValue.isEmpty ? nil : newValue }
     }
 
-    /// Whether the current user has permission to post messages in this chat/channel (`false` for subscriber broadcast channels or restricted chats).
+    /// Whether the current user has permission to post messages in this chat/channel (`false` for subscriber
+    /// broadcast channels or restricted chats).
     public var canSendMessages: Bool {
         get { rawCanSendMessages ?? true }
         set { rawCanSendMessages = newValue ? nil : false }
     }
 
-    /// Whether the current user is an active member/subscriber (`status != chatMemberStatusLeft`).
+    /// Whether the current user is an active member/subscriber (`status .= chatMemberStatusLeft`).
     public var isMember: Bool {
         get { rawIsMember ?? true }
         set { rawIsMember = newValue ? nil : false }
@@ -1083,7 +1091,8 @@ public struct DialogSummary: Identifiable, Hashable, Codable, Sendable {
 
     public var chatId: Int64 { id }
 
-    /// Formats large Telegram unread counts compactly (`0` -> `""`, `999` -> `"999"`, `14120` -> `"14.1K"`, `19974` -> `"20K"`, `1250000` -> `"1.3M"`).
+    /// Formats large Telegram unread counts compactly (`0` -> `""`, `999` -> `"999"`, `14120` -> `"14.1K"`, ->
+    /// `19974` `"20K"`, `1250000` -> `"1.3M"`).
     public static func formatCompactCount(_ count: Int) -> String {
         guard count > 0 else { return "" }
         if count < 1_000 {
@@ -1240,7 +1249,8 @@ public enum GramgramToastKind: Equatable, Hashable, Sendable {
     case error
 }
 
-/// Native macOS HIG alert payload for Telegram bot callback alerts (`show_alert: true` / bot response dialogs) and errors.
+/// Native macOS HIG alert payload for Telegram bot callback alerts (`show_alert: true` / bot response and
+/// dialogs) errors.
 public struct TelegramNativeAlert: Identifiable, Equatable, Hashable, Sendable {
     public let id: UUID
     public let title: String
