@@ -262,19 +262,31 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
             return false
         }
 
-        // Query TDLib `getFileDownloadedPrefixSize` asynchronously for exact contiguous bytes ready at `startOffset`
-        if let engineRef {
-            let chunkWindow = max(min(neededBytes + Self.preloadAheadBytes, 4_194_304), Self.minChunkRequestBytes)
-            if triggerDownloadIfNeeded {
-                Task {
-                    _ = try? await engineRef.send([
-                        "@type": "downloadFile",
-                        "file_id": .int(Int64(fileId)),
-                        "priority": 32,
-                        "offset": .int(startOffset),
-                        "limit": .int(chunkWindow),
-                        "synchronous": false
-                    ])
+        // Fast-path B: `snapshot.downloadedPrefixSize` already covers `startOffset` from offset 0 — feed synchronously with ZERO async RPC!
+        if let snap = snapshot,
+           let partialURL = snap.partialLocalURL,
+           startOffset < snap.downloadedPrefixSize
+        {
+            let readyInPrefix = snap.downloadedPrefixSize - startOffset
+            let toFeed = Int(min(min(readyInPrefix, neededBytes), 1_048_576))
+            if toFeed > 0,
+               let fed = Self.feedBytes(from: partialURL, offset: startOffset, maxBytes: toFeed, into: dataReq)
+            {
+                startOffset += Int64(fed)
+                neededBytes = max(0, totalEndOffset - startOffset)
+                if neededBytes == 0 {
+                    loadingRequest.finishLoading()
+                    return true
+                }
+                // Keep 2 MB read-ahead rolling ahead of the read cursor
+                if let engineRef, snap.downloadedPrefixSize - startOffset < 524_288 {
+                    triggerRangeDownloadIfNeeded(
+                        engineRef: engineRef,
+                        fileId: fileId,
+                        offset: snap.downloadedPrefixSize,
+                        limit: Self.preloadAheadBytes * 2,
+                        force: false
+                    )
                 }
             }
 
