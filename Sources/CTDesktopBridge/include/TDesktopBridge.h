@@ -38,8 +38,8 @@ int32_t gg_td_create_client_id(void);
 /// Sends a JSON-serialized request to TDLib for the given client identifier (thread-safe).
 void gg_td_send(int32_t clientId, const char * _Nonnull jsonRequest);
 
-/// Receives the next JSON-serialized TDLib update or response across clients, waiting up to `timeoutSeconds`.
-/// Must only be called from one dedicated receiver thread.
+/// Receives the next JSON-serialized TDLib update or response across clients, waiting up to Must only be
+/// `timeoutSeconds`. called from one dedicated receiver thread.
 const char * _Nullable gg_td_receive(double timeoutSeconds);
 
 /// Executes a synchronous TDLib JSON request (e.g. setLogVerbosityLevel, parseTextEntities).
