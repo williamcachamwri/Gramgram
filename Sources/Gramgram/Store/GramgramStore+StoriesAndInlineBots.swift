@@ -502,7 +502,7 @@ extension GramgramStore {
         let viewCount = json["interaction_info"]["view_count"].intValue ?? 0
         let chosenTypeNode = json["chosen_reaction_type"]
         let chosenEmoji: String? = switch chosenTypeNode.typeName {
-        case "reactionTypeEmoji": chosenTypeNode["emoji"].stringValue
+        case "reactionTypeEmoji": chosenTypeNode["emoji"].stringValue.map(TelegramReactionCatalog.colorPresentationEmoji)
         case "reactionTypePaid": "⭐️"
         case .some: "❤️"
         case nil: nil
@@ -516,6 +516,8 @@ extension GramgramStore {
         var videoFileId: Int32?
         var thumbFileId: Int32?
         var videoDuration: Double = 0
+        var videoExpectedBytes: Int64 = 0
+        var videoMime: String = "video/mp4"
         let isLive = content.typeName == "storyContentLive"
 
         switch content.typeName {
