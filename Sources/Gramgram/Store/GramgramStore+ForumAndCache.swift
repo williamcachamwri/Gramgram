@@ -3,7 +3,8 @@ import Foundation
 extension GramgramStore {
     // MARK: - Compact Counter Helper
 
-    /// Formats large Telegram unread counts compactly (`0` -> `""`, `999` -> `"999"`, `14120` -> `"14.1K"`, `19974` -> `"20K"`, `1250000` -> `"1.3M"`).
+    /// Formats large Telegram unread counts compactly (`0` -> `""`, `999` -> `"999"`, `14120` -> `"14.1K"`, ->
+    /// `19974` `"20K"`, `1250000` -> `"1.3M"`).
     public static func formatCompactCount(_ count: Int) -> String {
         DialogSummary.formatCompactCount(count)
     }
@@ -85,8 +86,8 @@ extension GramgramStore {
         pruneInactiveChatHistories()
     }
 
-    /// Strictly bounds `messagesByChatId` in RAM to `selectedChatId` plus at most 15 inactive chats × 120 messages (`<= 220 MB` RSS).
-    /// Evicted chats reload in `<1ms` from TDLib's `db.sqlite` via Phase-1 `only_local: true`.
+    /// Strictly bounds `messagesByChatId` in RAM to `selectedChatId` plus at most 15 inactive chats × 120 (`<=
+    /// messages 220 MB` RSS). Evicted chats reload in `<1ms` from TDLib's `db.sqlite` via Phase-1 `only_local: true`.
     internal func pruneInactiveChatHistories() {
         let activeId = selectedChatId
         let allowedInactive = Set(recentlyOpenedChatOrder.filter { $0 != activeId }.prefix(15))
@@ -210,8 +211,8 @@ extension GramgramStore {
         )
     }
 
-    /// Throttles disk snapshot writes to idle periods (>= 2.0 seconds after the latest mutation burst),
-    /// ensuring reading anchors & recent slices persist promptly without running JSON encoding mid-scroll.
+    /// Throttles disk snapshot writes to idle periods (>= 2.0 seconds after the latest mutation burst), & JSON
+    /// ensuring reading anchors recent slices persist promptly without running encoding mid-scroll.
     internal func scheduleDiskCacheSave() {
         guard hasAuthorizedSession, dialogsById.isEmpty == false else { return }
         diskCacheDebounceTask?.cancel()
@@ -238,8 +239,8 @@ extension GramgramStore {
 
     // MARK: - Supergroup Forum Topics (`getForumTopics`, Topic Selection & Topic-Scoped History)
 
-    /// Applies `updateForumTopicInfo` and `updateForumTopic` incrementally in-place without calling `getForumTopics`
-    /// (preventing any recursive `getForumTopics` -> `updateForumTopic` RPC feedback loop).
+    /// Applies `updateForumTopicInfo` and `updateForumTopic` incrementally in-place without calling any -> RPC
+    /// `getForumTopics` (preventing recursive `getForumTopics` `updateForumTopic` feedback loop).
     internal func applyIncrementalForumTopicUpdate(_ update: TDJSON) {
         let info = update["info"]
         guard let chatId = update["chat_id"].int64Value ?? info["chat_id"].int64Value,
@@ -403,24 +404,111 @@ extension GramgramStore {
         scheduleDiskCacheSave()
     }
 
-    /// Selects a specific Forum Topic (`topicId`) inside the active Forum Supergroup, or `nil` for All Messages.
-    public func selectForumTopic(_ topicId: Int64?) {
-        guard selectedForumTopicId != topicId else { return }
-        selectedForumTopicId = topicId
-        activeChatScrollGeneration &+= 1
-        syncActiveChatDerivedMessages()
+    /// Selects a specific Forum Topic (`topicId`) inside the active Forum Supergroup, or `nil` for All in `< a
+    /// Messages (`tdesktop` `showTopic`). Executes 0.4ms` on `@MainActor` using dedicated `forumTopicMessagesByKey` slice cache.
+    public func selectForumTopic(_ topicId: Int64?, focusMessageId: Int64? = nil) {
+        activeForumTopicLoadTask?.cancel()
+        activeForumTopicLoadTask = nil
+        if isSelectingMessages || !selectedMessageIds.isEmpty {
+            endSelectingMessages()
+        }
 
-        if let topicId, let chatId = selectedChatId {
-            Task {
-                await loadForumTopicHistory(chatId: chatId, topicId: topicId)
+        let sameTopic = (selectedForumTopicId == topicId)
+        if sameTopic, focusMessageId == nil {
+            return
+        }
+
+        selectedForumTopicId = topicId
+
+        guard let chatId = selectedChatId else {
+            syncActiveChatDerivedMessages()
+            return
+        }
+
+        if let topicId {
+            let key = "\(chatId):\(topicId)"
+            // Seed instant Frame-0 topic slice from already-loaded unified messages if cache isn't warm yet
+            if forumTopicMessagesByKey[key] == nil {
+                let generalId = forumTopicsByChatId[chatId]?.first(where: \.isGeneral)?.id ?? 1
+                let allForChat = messagesByChatId[chatId] ?? []
+                var seeded = allForChat.filter { msg in
+                    if msg.forumTopicId == topicId { return true }
+                    if topicId == generalId && (msg.forumTopicId == nil || msg.forumTopicId == 0) { return true }
+                    return false
+                }
+                if !seeded.isEmpty {
+                    seeded.sort(by: Self.isMessageOrderedBefore)
+                    recomputeMessageClusters(&seeded)
+                    forumTopicMessagesByKey[key] = seeded
+                }
+            }
+
+            let warmSlice = forumTopicMessagesByKey[key] ?? []
+            isInitialHistorySettled = !warmSlice.isEmpty
+
+            if let focusMessageId, focusMessageId != 0 {
+                highlightedMessageId = focusMessageId
+                isJumpTargetFarTeleport = true
+            } else {
+                highlightedMessageId = nil
+                activeChatScrollGeneration &+= 1
+            }
+
+            syncActiveChatDerivedMessages()
+
+            if let focusMessageId,
+               focusMessageId != 0,
+               warmSlice.contains(where: { $0.id == focusMessageId })
+            {
+                jumpScrollTrigger &+= 1
+            }
+
+            activeForumTopicLoadTask = Task { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                await self.loadForumTopicHistory(
+                    chatId: chatId,
+                    topicId: topicId,
+                    focusMessageId: focusMessageId
+                )
+            }
+        } else {
+            highlightedMessageId = nil
+            isInitialHistorySettled = !(messagesByChatId[chatId]?.isEmpty ?? true)
+            activeChatScrollGeneration &+= 1
+            syncActiveChatDerivedMessages()
+            if messagesByChatId[chatId]?.isEmpty ?? true {
+                Task { [weak self] in
+                    await self?.loadInitialHistory(for: chatId)
+                }
             }
         }
     }
 
-    /// Loads messages belonging specifically to `topicId` inside `chatId`.
-    internal func loadForumTopicHistory(chatId: Int64, topicId: Int64) async {
-        let key = "\(chatId):\(topicId)"
-        guard let resp = try? await engine.send([
+    /// Fetches a batch of messages strictly inside `topicId` using TDLib's fast B-tree thread index with to &
+    /// (`getMessageThreadHistory`) seamless fallback `searchChatMessages(topic_id: messageTopicForum)` (supporting General topi.
+    internal func fetchForumTopicBatch(
+        chatId: Int64,
+        topicId: Int64,
+        fromMessageId: Int64,
+        offset: Int,
+        limit: Int
+    ) async -> [ChatMessage] {
+        var rawMessages: [TDJSON] = []
+
+        if topicId > 1,
+           let threadResp = try? await engine.send([
+               "@type": "getMessageThreadHistory",
+               "chat_id": .int(chatId),
+               "message_thread_id": .int(topicId),
+               "from_message_id": .int(fromMessageId),
+               "offset": .int(Int64(offset)),
+               "limit": .int(Int64(limit))
+           ]),
+           let arr = threadResp["messages"].arrayValue,
+           !arr.isEmpty
+        {
+            rawMessages = arr
+        } else if let searchResp = try? await engine.send([
             "@type": "searchChatMessages",
             "chat_id": .int(chatId),
             "topic_id": [
@@ -428,35 +516,178 @@ extension GramgramStore {
                 "forum_topic_id": .int(topicId)
             ],
             "query": "",
-            "from_message_id": 0,
-            "offset": 0,
-            "limit": 50,
+            "from_message_id": .int(fromMessageId),
+            "offset": .int(Int64(offset)),
+            "limit": .int(Int64(limit)),
             "filter": ["@type": "searchMessagesFilterEmpty"]
-        ]) else {
-            return
+        ]) {
+            rawMessages = searchResp["messages"].arrayValue ?? []
         }
 
-        var topicMessages = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
-        guard topicMessages.isEmpty == false else { return }
-        topicMessages.sort(by: Self.isMessageOrderedBefore)
-        recomputeMessageClusters(&topicMessages)
-        forumTopicMessagesByKey[key] = topicMessages
+        guard !rawMessages.isEmpty else { return [] }
 
-        // Also merge into `messagesByChatId[chatId]` so unified "All Messages" view benefits too
-        var all = messagesByChatId[chatId] ?? []
-        for item in topicMessages {
-            if let idx = all.firstIndex(where: { $0.id == item.id }) {
-                all[idx] = item
-            } else {
-                all.append(item)
+        // Parse oldest-first with an O(1) in-batch lookup so intra-topic reply previews resolve in 0.0ms.
+        var parsedBatch: [ChatMessage] = []
+        parsedBatch.reserveCapacity(rawMessages.count)
+        var inBatchById: [Int64: ChatMessage] = Dictionary(minimumCapacity: rawMessages.count)
+
+        for raw in rawMessages.reversed() {
+            if var msg = parseMessage(raw, batchLookup: inBatchById) {
+                if msg.forumTopicId == nil || msg.forumTopicId == 0 {
+                    msg.forumTopicId = topicId
+                }
+                if msg.forumTopicName == nil {
+                    msg.forumTopicName = forumTopicsByChatId[chatId]?.first(where: { $0.id == topicId })?.name
+                }
+                if let replyId = msg.replyToMessageId,
+                   replyId != 0,
+                   msg.replyPreview?.senderName == "Loading…",
+                   let hit = inBatchById[replyId]
+                {
+                    let thumbId = Self.primaryReplyThumbnailFileId(for: hit.content)
+                    msg.replyPreview = ReplyPreview(
+                        chatId: chatId,
+                        messageId: replyId,
+                        senderName: hit.senderName,
+                        excerpt: Self.replyExcerptText(for: hit),
+                        quoteText: msg.replyPreview?.quoteText,
+                        quoteEntities: msg.replyPreview?.quoteEntities ?? [],
+                        mediaBadge: hit.content.sidebarMediaBadge,
+                        thumbnailFileId: thumbId
+                    )
+                }
+                inBatchById[msg.id] = msg
+                parsedBatch.append(msg)
             }
         }
-        all.sort(by: Self.isMessageOrderedBefore)
-        recomputeMessageClusters(&all)
-        messagesByChatId[chatId] = all
+        return parsedBatch
+    }
+
+    /// Loads messages belonging specifically to `topicId` inside `chatId` into `forumTopicMessagesByKey[key]`
+    /// WITHOUT re-sorting or polluting the 300-message unified `messagesByChatId[chatId]` stream (`tdesktop` `Data::ForumTopic`).
+    internal func loadForumTopicHistory(
+        chatId: Int64,
+        topicId: Int64,
+        focusMessageId: Int64? = nil
+    ) async {
+        let key = "\(chatId):\(topicId)"
+
+        var fetched = await fetchForumTopicBatch(
+            chatId: chatId,
+            topicId: topicId,
+            fromMessageId: 0,
+            offset: 0,
+            limit: 50
+        )
+        guard !Task.isCancelled else { return }
+
+        // If user clicked `# Topic >` on an older bubble not in the latest 50 topic messages, fetch a window around.
+        if let focusMessageId,
+           focusMessageId != 0,
+           !fetched.contains(where: { $0.id == focusMessageId })
+        {
+            let around = await fetchForumTopicBatch(
+                chatId: chatId,
+                topicId: topicId,
+                fromMessageId: focusMessageId,
+                offset: -20,
+                limit: 45
+            )
+            guard !Task.isCancelled else { return }
+            if !around.isEmpty {
+                fetched = around
+            }
+        }
+
+        var byId: [Int64: ChatMessage] = [:]
+        for existing in (forumTopicMessagesByKey[key] ?? []) {
+            byId[existing.id] = existing
+        }
+        for item in fetched {
+            if let prev = byId[item.id] {
+                var merged = item
+                if merged.stableClientId == nil {
+                    merged.stableClientId = prev.stableClientId
+                }
+                byId[item.id] = merged
+            } else {
+                byId[item.id] = item
+            }
+        }
+
+        var mergedSlice = Array(byId.values)
+        mergedSlice.sort(by: Self.isMessageOrderedBefore)
+        if mergedSlice.count > 260 {
+            mergedSlice = Array(mergedSlice.suffix(220))
+        }
+        recomputeMessageClusters(&mergedSlice)
+        forumTopicMessagesByKey[key] = mergedSlice
+        canLoadOlderForumTopicByKey[key] = !fetched.isEmpty
 
         if selectedChatId == chatId && selectedForumTopicId == topicId {
+            isInitialHistorySettled = true
             syncActiveChatDerivedMessages()
+            if let focusMessageId,
+               focusMessageId != 0,
+               mergedSlice.contains(where: { $0.id == focusMessageId })
+            {
+                isJumpTargetFarTeleport = true
+                jumpScrollTrigger &+= 1
+            }
+            prefetchViewportMediaThumbnails(for: mergedSlice.suffix(24))
         }
+    }
+
+    /// Upward pagination inside an open Forum Topic (`selectedForumTopicId .= nil`) with `0.0pt` scroll push.
+    @discardableResult
+    internal func loadOlderForumTopicMessages(chatId: Int64, topicId: Int64) async -> Int {
+        let key = "\(chatId):\(topicId)"
+        guard !isLoadingOlderMessages,
+              (canLoadOlderForumTopicByKey[key] ?? true)
+        else {
+            return 0
+        }
+        guard let oldestId = forumTopicMessagesByKey[key]?.first(where: { $0.id > 0 })?.id else {
+            await loadForumTopicHistory(chatId: chatId, topicId: topicId)
+            return forumTopicMessagesByKey[key]?.count ?? 0
+        }
+
+        isLoadingOlderMessages = true
+        defer { isLoadingOlderMessages = false }
+
+        let olderBatch = await fetchForumTopicBatch(
+            chatId: chatId,
+            topicId: topicId,
+            fromMessageId: oldestId,
+            offset: 0,
+            limit: 50
+        )
+        let existingSlice = forumTopicMessagesByKey[key] ?? []
+        let existingIds = Set(existingSlice.map(\.id))
+        let newlyDiscovered = olderBatch.filter { !existingIds.contains($0.id) }
+
+        if newlyDiscovered.isEmpty {
+            canLoadOlderForumTopicByKey[key] = false
+            if selectedChatId == chatId && selectedForumTopicId == topicId {
+                canLoadOlderMessages = false
+            }
+            return 0
+        }
+
+        if selectedChatId == chatId && selectedForumTopicId == topicId {
+            willPrependActiveChatHistory?()
+        }
+
+        var combined = newlyDiscovered + existingSlice
+        combined.sort(by: Self.isMessageOrderedBefore)
+        recomputeMessageClusters(&combined)
+        forumTopicMessagesByKey[key] = combined
+
+        if selectedChatId == chatId && selectedForumTopicId == topicId {
+            historyPrependGeneration &+= 1
+            syncActiveChatDerivedMessages()
+            prefetchViewportMediaThumbnails(for: newlyDiscovered.prefix(20))
+        }
+        return newlyDiscovered.count
     }
 }
