@@ -216,17 +216,27 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         from connections: [AVCaptureConnection],
         error: (any Error)?
     ) {
+        let hitMaxDuration: Bool = if let nsErr = error as NSError?,
+                                      nsErr.domain == AVFoundationErrorDomain,
+                                      nsErr.code == AVError.maximumDurationReached.rawValue
+        {
+            true
+        } else {
+            false
+        }
+        let fatalErrorMessage: String? = (error != nil && !hitMaxDuration) ? error?.localizedDescription : nil
+
         Task { @MainActor [weak self] in
             guard let self else { return }
             let dur = max(1, Int((self.startedAt.map { Date().timeIntervalSince($0) } ?? self.elapsedSeconds).rounded()))
             self.stopSessionAsync()
             self.startedAt = nil
-            self.state = .idle
-            let cont = self.finishContinuation
-            self.finishContinuation = nil
 
             if self.wasCancelled {
                 try? FileManager.default.removeItem(at: outputFileURL)
+                self.state = .idle
+                let cont = self.finishContinuation
+                self.finishContinuation = nil
                 cont?.resume(returning: nil)
                 return
             }
