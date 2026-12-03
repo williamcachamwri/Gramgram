@@ -91,15 +91,20 @@ public enum TDJSON: Equatable, Sendable {
 
     // MARK: - Serialization
 
-    public static func parse(utf8String: String) -> TDJSON? {
+    public static func parse(utf8Data: Data) -> TDJSON? {
         autoreleasepool {
-            guard let data = utf8String.data(using: .utf8),
-                  let raw = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+            guard !utf8Data.isEmpty,
+                  let raw = try? JSONSerialization.jsonObject(with: utf8Data, options: [.fragmentsAllowed])
             else {
                 return nil
             }
             return fromFoundation(raw)
         }
+    }
+
+    public static func parse(utf8String: String) -> TDJSON? {
+        guard let data = utf8String.data(using: .utf8) else { return nil }
+        return parse(utf8Data: data)
     }
 
     public func serializedString() -> String? {
