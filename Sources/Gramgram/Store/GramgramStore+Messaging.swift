@@ -3400,7 +3400,13 @@ extension GramgramStore {
     }
 
     /// Sends a circular Round Video Note (`inputMessageVideoNote`) recorded from the Mac camera.
-    public func sendVideoNote(url: URL, duration: Int, length: Int = 384, chatId: Int64? = nil) async {
+    public func sendVideoNote(
+        url: URL,
+        thumbnailURL: URL? = nil,
+        duration: Int,
+        length: Int = 384,
+        chatId: Int64? = nil
+    ) async {
         guard let targetChatId = chatId ?? selectedChatId else { return }
         guard let stagedURL = try? Self.stageUploadFile(url) else {
             presentToast("Unable to read recorded video note", kind: .error)
