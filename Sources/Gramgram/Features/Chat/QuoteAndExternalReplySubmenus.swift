@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Native AppKit `NSTextView` selection surface inside `MessageContextReactionOverlayView` so users can drag-highlight
-/// any exact phrase of a message and quote-reply with 100% preserved `TextEntitySpan` formatting (`inputTextQuote`).
+/// Native AppKit `NSTextView` selection surface inside `MessageContextReactionOverlayView` so users can of
+/// drag-highlight any exact phrase a message and quote-reply with 100% preserved `TextEntitySpan` formatting (`inputTextQuo.
 struct SelectableQuoteTextViewRepresentable: NSViewRepresentable {
     let sourceText: String
     @Binding var selectedQuote: String
@@ -65,7 +65,7 @@ struct SelectableQuoteTextViewRepresentable: NSViewRepresentable {
     }
 }
 
-/// Inline Quote-Selection Submenu (`1:1 tdesktop` `Reply with Quote`).
+/// Inline Quote-Selection Submenu (`tdesktop` `Reply with Quote`).
 struct InlineQuoteSelectionSubmenuView: View {
     let message: ChatMessage
     let onBack: () -> Void
@@ -132,7 +132,8 @@ struct InlineQuoteSelectionSubmenuView: View {
     }
 }
 
-/// Inline External-Chat Destination Picker (`1:1 tdesktop` `Reply in Another Chat` -> `inputMessageReplyToExternalMessage`).
+/// Inline External-Chat Destination Picker (`tdesktop` `Reply in Another Chat` ->
+/// `inputMessageReplyToExternalMessage`).
 struct InlineExternalReplyChatPickerSubmenuView: View {
     @Bindable var store: GramgramStore
     let message: ChatMessage
