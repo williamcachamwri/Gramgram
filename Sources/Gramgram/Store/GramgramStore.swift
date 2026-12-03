@@ -453,6 +453,7 @@ public final class GramgramStore {
         // Frame-0 Cold Start (`<10ms`): hydrate chats, avatars, folders, forum topics, and recent messages immediately.
         hydrateFromDiskCacheOnInit()
         loadSilentSendPreference()
+        installSendFailureHandler()
 
         if autoStart {
             startEngineIfNeeded()
