@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a crash, rendering glitch, or unexpected behavior in Gramgram.
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open a supergroup chat
+        2. Right-click a message
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS Version & Hardware
+      placeholder: "macOS 26.x, Apple M1/M2/M3/M4"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Gramgram Version
+      placeholder: "0.1.0 (1)"
+    validations:
+      required: true
