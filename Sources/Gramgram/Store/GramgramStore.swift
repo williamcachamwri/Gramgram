@@ -327,6 +327,14 @@ public final class GramgramStore {
         }
     }
 
+    public internal(set) var savedMessagesTopics: [SavedMessagesTopicItem] = []
+    public var selectedSavedMessagesTopicId: Int64? {
+        didSet {
+            guard oldValue != selectedSavedMessagesTopicId else { return }
+            Task { await applySavedMessagesTagFilter() }
+        }
+    }
+
     public internal(set) var translatedTextByMessageId: [Int64: String] = [:]
     public internal(set) var translatingMessageIds: Set<Int64> = []
     public var autoTranslateEnabledChatIds: Set<Int64> = []
@@ -1091,6 +1099,9 @@ public final class GramgramStore {
                         }
                     }
                 }
+
+            case "updateSavedMessagesTopic":
+                applySavedMessagesTopicUpdate(update["topic"])
 
             case "updateChatMessageSender":
                 if let chatId = update["chat_id"].int64Value {
