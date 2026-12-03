@@ -118,3 +118,24 @@ public final class MessageContextFloatingPanelController {
             }
         )
         .preferredColorScheme(AppWindowScreenshotExporter.shared.colorSchemeOverride)
+
+        let hostingView = FirstMouseHostingView(rootView: rootView)
+        hostingView.sizingOptions = [.intrinsicContentSize]
+        floatingPanel.contentView = hostingView
+
+        self.panel = floatingPanel
+
+        let initialFit = hostingView.fittingSize
+        let seedSize = CGSize(
+            width: max(280, initialFit.width),
+            height: max(220, initialFit.height)
+        )
+        repositionPanel(forContentSize: seedSize)
+
+        if let parentWindow {
+            floatingPanel.appearance = parentWindow.effectiveAppearance
+            parentWindow.addChildWindow(floatingPanel, ordered: .above)
+        }
+        floatingPanel.makeKeyAndOrderFront(nil)
+        installMonitors()
+    }
