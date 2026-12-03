@@ -113,6 +113,10 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
             return
         }
         captureSession.addOutput(fileOut)
+        if let conn = fileOut.connection(with: .video), conn.isVideoMirroringSupported {
+            conn.automaticallyAdjustsVideoMirroring = false
+            conn.isVideoMirrored = true
+        }
         captureSession.commitConfiguration()
 
         let tempDir = FileManager.default.temporaryDirectory
