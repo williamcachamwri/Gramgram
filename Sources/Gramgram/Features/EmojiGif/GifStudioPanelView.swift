@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// Real Telegram GIF Studio tab displaying quick mood/emoji filter chips (`🔥`, `😂`, `❤️`, `👏`, `🤔`, `🎉`),
-/// the user's real **Saved GIFs** (`getSavedAnimations`), and live **`@gif` inline search** (`searchInlineGifs`)
-/// in a balanced 2-column masonry grid where every cell previews via `NativeLoopingGifView` and sends in one click.
+/// the user's real **Saved GIFs** (`getSavedAnimations`).
 public struct GifStudioPanelView: View {
     public let searchQuery: String
     public let actions: EmojiGifStudioActions
