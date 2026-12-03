@@ -45,6 +45,9 @@ extension GramgramStore {
         if snapshot.forumTopicsByChatId.isEmpty == false {
             forumTopicsByChatId = snapshot.forumTopicsByChatId
         }
+        if let savedAnchors = snapshot.readingAnchorsByChatId, !savedAnchors.isEmpty {
+            readingAnchorsByChatId = savedAnchors
+        }
 
         for var dialog in snapshot.dialogs {
             if let avatarURL = dialog.avatarLocalURL, fm.fileExists(atPath: avatarURL.path) == false {
@@ -202,7 +205,8 @@ extension GramgramStore {
             forumTopicsByChatId: slimTopics,
             selectedChatId: selectedChatId,
             recentMessagesByChatId: recentMessages,
-            localFilePathsById: persistedPaths
+            localFilePathsById: persistedPaths,
+            readingAnchorsByChatId: readingAnchorsByChatId.isEmpty ? nil : readingAnchorsByChatId
         )
     }
 

@@ -1,5 +1,18 @@
 import Foundation
 
+/// Persisted reading position for a chat (`1:1 tdesktop` `_scrollTopState` — survives full app restarts even in `>10,000`-unread supergroups).
+public struct PersistedChatReadingAnchor: Codable, Hashable, Sendable {
+    public var anchorMessageId: Int64
+    public var distFromBottom: Double
+    public var updatedAt: Date
+
+    public init(anchorMessageId: Int64, distFromBottom: Double, updatedAt: Date = .now) {
+        self.anchorMessageId = anchorMessageId
+        self.distFromBottom = distFromBottom
+        self.updatedAt = updatedAt
+    }
+}
+
 /// Multi-tier `tdesktop`-inspired local workspace snapshot (`~/Library/Application Support/Gramgram/cache/workspace-snapshot-v1.json`).
 /// Stores ONLY real TDLib-sourced state (never mockups) so cold launches hydrate the full chat list, avatars, folders,
 /// forum topics, and recent messages synchronously on Frame 0 (`<10ms`) while TDLib opens `td.binlog` in the background.
@@ -13,6 +26,7 @@ public struct WorkspaceCacheSnapshot: Codable, Sendable {
     public var selectedChatId: Int64?
     public var recentMessagesByChatId: [Int64: [ChatMessage]]
     public var localFilePathsById: [Int32: String]
+    public var readingAnchorsByChatId: [Int64: PersistedChatReadingAnchor]?
 
     public init(
         schemaVersion: Int = 1,
@@ -23,7 +37,8 @@ public struct WorkspaceCacheSnapshot: Codable, Sendable {
         forumTopicsByChatId: [Int64: [ForumTopicSummary]],
         selectedChatId: Int64?,
         recentMessagesByChatId: [Int64: [ChatMessage]],
-        localFilePathsById: [Int32: String]
+        localFilePathsById: [Int32: String],
+        readingAnchorsByChatId: [Int64: PersistedChatReadingAnchor]? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.savedAt = savedAt
@@ -34,6 +49,7 @@ public struct WorkspaceCacheSnapshot: Codable, Sendable {
         self.selectedChatId = selectedChatId
         self.recentMessagesByChatId = recentMessagesByChatId
         self.localFilePathsById = localFilePathsById
+        self.readingAnchorsByChatId = readingAnchorsByChatId
     }
 }
 
