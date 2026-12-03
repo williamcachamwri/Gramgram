@@ -5068,6 +5068,33 @@ extension GramgramStore {
             )
             if remoteAround.count >= 15 && remoteAround.contains(where: { $0.id == messageId }) {
                 around = remoteAround
+            } else {
+                // Two-sided symmetric server fetch (`olderHalf` + `newerHalf`) when TDLib's cold `around` slice is partial
+                async let olderFetch = fetchHistoryBatch(
+                    chatId: targetChatId,
+                    fromMessageId: messageId,
+                    offset: 0,
+                    limit: 28,
+                    onlyLocal: false
+                )
+                async let newerFetch = fetchHistoryBatch(
+                    chatId: targetChatId,
+                    fromMessageId: messageId,
+                    offset: -26,
+                    limit: 28,
+                    onlyLocal: false
+                )
+                let (olderHalf, newerHalf) = await (olderFetch, newerFetch)
+                var mergedById: [Int64: ChatMessage] = [:]
+                for m in around { mergedById[m.id] = m }
+                for m in remoteAround { mergedById[m.id] = m }
+                for m in olderHalf { mergedById[m.id] = m }
+                for m in newerHalf { mergedById[m.id] = m }
+                if let materializedTarget {
+                    mergedById[materializedTarget.id] = materializedTarget
+                }
+                around = Array(mergedById.values)
+                around.sort(by: Self.isMessageOrderedBefore)
             }
         }
 
