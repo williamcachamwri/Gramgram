@@ -146,6 +146,24 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             self.lastSettled = parent.isInitialHistorySettled
             self.lastTailMessageId = parent.tailMessageId
             self.lastExplicitBottomTrigger = parent.explicitBottomTrigger
+
+            let initialKey = Self.chatKey(chatId: parent.chatId, topicId: parent.topicId)
+            let diskAnchor = (parent.topicId == nil) ? parent.store.readingAnchorsByChatId[parent.chatId] : nil
+            let initialSavedDist = Self.savedDistFromBottomByChatKey[initialKey]
+                ?? diskAnchor.map { CGFloat($0.distFromBottom) }
+
+            if parent.highlightedMessageId != nil {
+                self.keepPinnedDuringInitialHydration = false
+                self.isNearBottomReported = false
+                self.suppressPersistenceUntilSettled = true
+            } else if let savedDist = initialSavedDist, savedDist > 200 {
+                Self.savedDistFromBottomByChatKey[initialKey] = savedDist
+                self.pendingSavedRestoreDistFromBottom = savedDist
+                self.lockedDistFromBottom = savedDist
+                self.keepPinnedDuringInitialHydration = false
+                self.isNearBottomReported = false
+                self.suppressPersistenceUntilSettled = true
+            }
             super.init()
         }
 
