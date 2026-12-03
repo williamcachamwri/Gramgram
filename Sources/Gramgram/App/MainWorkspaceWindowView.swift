@@ -281,7 +281,6 @@ public struct MainWorkspaceWindowView: View {
         case reportPeer(Int64)
         case joinChatPreview(PendingJoinChatPreviewInfo)
         case managePeerChat(ManagePeerChatTarget)
-        case channelComments(ChatMessage)
         case scheduledMessages(Int64)
         case forumTopicEditor(Int64)
         case groupVoiceChat(Int64)
@@ -307,7 +306,6 @@ public struct MainWorkspaceWindowView: View {
             case .reportPeer(let cid): return "report-peer-\(cid)"
             case .joinChatPreview(let p): return "join-preview-\(p.id)"
             case .managePeerChat(let m): return m.id
-            case .channelComments(let post): return "comments-\(post.chatId)-\(post.id)"
             case .scheduledMessages(let cid): return "scheduled-\(cid)"
             case .forumTopicEditor(let cid): return "forum-topic-editor-\(cid)-\(storeTopicKey)"
             case .groupVoiceChat(let cid): return "group-voice-\(cid)"
@@ -328,9 +326,6 @@ public struct MainWorkspaceWindowView: View {
         }
         if let schedCid = store.scheduledMessagesSheetChatId {
             return .scheduledMessages(schedCid)
-        }
-        if let post = store.activeCommentsChannelPost {
-            return .channelComments(post)
         }
         if let manageChat = store.managePeerChatTarget {
             return .managePeerChat(manageChat)
@@ -431,8 +426,6 @@ public struct MainWorkspaceWindowView: View {
                     store.activeJoinChatPreview = nil
                 case .managePeerChat:
                     store.managePeerChatTarget = nil
-                case .channelComments:
-                    store.activeCommentsChannelPost = nil
                 case .scheduledMessages:
                     store.scheduledMessagesSheetChatId = nil
                 case .forumTopicEditor:
@@ -492,8 +485,6 @@ public struct MainWorkspaceWindowView: View {
             JoinGroupOrChannelPreviewSheetView(store: store, preview: preview)
         case .managePeerChat(let target):
             ManageGroupAndChannelSheetView(store: store, target: target)
-        case .channelComments(let post):
-            ChannelCommentsThreadSheet(store: store, channelPost: post)
         case .scheduledMessages(let cid):
             ScheduledMessagesSheetView(store: store, chatId: cid)
         case .forumTopicEditor(let cid):
