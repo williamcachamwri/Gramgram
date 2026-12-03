@@ -584,6 +584,15 @@ public struct MessageBubbleRowView: View, Equatable {
                 .padding(.top, connectsSelectionTop ? -topClusterGap : 0)
                 .animation(.spring(response: 0.28, dampingFraction: 0.84), value: connectsSelectionTop)
                 .animation(.spring(response: 0.28, dampingFraction: 0.84), value: connectsSelectionBottom)
+            } else if jumpHighlightIntensity > 0.005 {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(
+                        Color.primary.opacity(
+                            jumpHighlightIntensity * (colorScheme == .dark ? 0.085 : 0.055)
+                        )
+                    )
+                    .padding(.vertical, -3)
+                    .padding(.horizontal, -4)
             }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.84), value: isSelectionMode)
