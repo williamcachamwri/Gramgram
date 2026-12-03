@@ -112,7 +112,7 @@ public struct ChatFolderEditorSheet: View {
                             FolderShareLinksSection(
                                 store: store,
                                 folderId: folderId,
-                                includedChatIds: Array(detail.includedChatIds)
+                                detail: $detail
                             )
                         }
 
