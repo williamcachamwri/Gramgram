@@ -99,6 +99,8 @@ jobs:
         env:
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
           SPARKLE_EDDSA_PUBLIC_KEY: ${{ secrets.SPARKLE_EDDSA_PUBLIC_KEY }}
+          GRAMGRAM_TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          GRAMGRAM_TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
           chmod +x run-gramgram.sh stop-gramgram.sh Scripts/*.sh Scripts/sign-eddsa.swift
           VER="${{ steps.meta.outputs.version }}"
