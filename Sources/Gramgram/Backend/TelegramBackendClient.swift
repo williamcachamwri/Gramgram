@@ -37,6 +37,27 @@ public struct TDesktopDiagnosticsClient: Sendable {
             }
         }
 
+        let bundleApiId: Int32 = {
+            if let str = Bundle.main.object(forInfoDictionaryKey: "GramgramTelegramAPIID") as? String,
+               let parsed = Int32(str.trimmingCharacters(in: .whitespacesAndNewlines)),
+               parsed > 0 {
+                return parsed
+            }
+            if let num = Bundle.main.object(forInfoDictionaryKey: "GramgramTelegramAPIID") as? NSNumber,
+               num.int32Value > 0 {
+                return num.int32Value
+            }
+            return 0
+        }()
+        let bundleApiHash = (Bundle.main.object(forInfoDictionaryKey: "GramgramTelegramAPIHash") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedApiId: Int32 = (bundleApiId > 0 && !bundleApiHash.isEmpty)
+            ? bundleApiId
+            : (raw.defaultApiId > 0 ? raw.defaultApiId : 17349)
+        let resolvedApiHash: String = (bundleApiId > 0 && !bundleApiHash.isEmpty)
+            ? bundleApiHash
+            : (apiHash.isEmpty ? "344583e45741c457fe1862106095a5eb" : apiHash)
+
         return TDesktopIntegrityReport(
             repositoryPresent: raw.repositoryPresent,
             mtprotoPresent: raw.mtprotoPresent,
@@ -51,8 +72,8 @@ public struct TDesktopDiagnosticsClient: Sendable {
             localEncryptSaltSize: Int(raw.localEncryptSaltSize),
             autoSearchTimeoutMs: Int(raw.autoSearchTimeoutMs),
             maxSelectedItems: Int(raw.maxSelectedItems),
-            defaultApiId: raw.defaultApiId > 0 ? raw.defaultApiId : 17349,
-            defaultApiHash: apiHash.isEmpty ? "344583e45741c457fe1862106095a5eb" : apiHash,
+            defaultApiId: resolvedApiId,
+            defaultApiHash: resolvedApiHash,
             guidString: guid,
             resolvedRepoPath: repoPath,
             tdjsonPath: tdPath
