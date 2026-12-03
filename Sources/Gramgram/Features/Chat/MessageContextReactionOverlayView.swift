@@ -367,18 +367,6 @@ public struct MessageContextReactionOverlayView: View {
             }
         }
 
-        if interactionMessage.canBeForwarded {
-            contextActionRow(
-                id: "reply-another-chat",
-                title: "Reply in Another Chat…",
-                systemImage: "arrowshape.turn.up.left.2"
-            ) {
-                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
-                    isShowingExternalReplySubmenu = true
-                }
-            }
-        }
-
         if showsViewInTopicRow, let topicId = primaryMessage.forumTopicId {
             contextActionRow(id: "topic", title: "View in Topic", systemImage: "bubble.left.and.text.bubble.right") {
                 onDismiss()
