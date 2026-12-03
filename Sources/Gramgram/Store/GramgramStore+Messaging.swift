@@ -1,7 +1,9 @@
 import AppKit
+import AVFoundation
 import Darwin
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Ultra-fast `@MainActor` POSIX `localtime_r` formatter caching `(shortTime, localDayKey)` per epoch minute.
 /// Eliminates hundreds of Foundation ICU `FormatStyle` and `Calendar.isDate(_:inSameDayAs:)` allocations on `@MainActor`.
