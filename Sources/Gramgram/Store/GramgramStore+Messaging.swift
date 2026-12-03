@@ -3538,7 +3538,16 @@ extension GramgramStore {
                 }
             }
         } catch {
-            lastErrorMessage = error.message
+            if var list = messagesByChatId[targetChatId] {
+                list.removeAll { $0.id == tempId }
+                messagesByChatId[targetChatId] = list
+                if targetChatId == selectedChatId {
+                    syncActiveChatDerivedMessages()
+                }
+            }
+            let errMsg = error.message
+            lastErrorMessage = errMsg
+            presentToast(errMsg, kind: .error)
         }
     }
 
@@ -4076,7 +4085,7 @@ extension GramgramStore {
 
                 let typeNode = raw["type"]
                 let emoji: String? = (typeNode.typeName == "reactionTypeEmoji")
-                    ? typeNode["emoji"].stringValue
+                    ? typeNode["emoji"].stringValue.map(TelegramReactionCatalog.colorPresentationEmoji)
                     : (typeNode.typeName == "reactionTypePaid" ? "⭐️" : nil)
                 let customId: Int64? = (typeNode.typeName == "reactionTypeCustomEmoji")
                     ? typeNode["custom_emoji_id"].int64Value
@@ -4432,7 +4441,7 @@ extension GramgramStore {
             showTransientStatus("\(verb) \(messageIds.count == 1 ? "message" : "\(messageIds.count) messages")")
         } catch {
             deletingMessageIds.subtract(positiveIdSet)
-            let errMsg = (error as? TDLibError)?.message ?? error.localizedDescription
+            let errMsg = error.localizedDescription
             lastErrorMessage = errMsg
             presentToast(errMsg, kind: .error)
         }
@@ -4478,6 +4487,8 @@ extension GramgramStore {
 
     /// Adds an emoji reaction (`addMessageReaction`) to a message.
     public func addReaction(_ emoji: String, chatId: Int64, messageId: Int64) async {
+        let wireEmoji = TelegramReactionCatalog.tdlibWireReactionEmoji(emoji)
+        let colorEmoji = TelegramReactionCatalog.colorPresentationEmoji(emoji)
         do {
             _ = try await engine.send([
                 "@type": "addMessageReaction",
@@ -4485,7 +4496,7 @@ extension GramgramStore {
                 "message_id": .int(messageId),
                 "reaction_type": [
                     "@type": "reactionTypeEmoji",
-                    "emoji": .string(emoji)
+                    "emoji": .string(wireEmoji)
                 ],
                 "is_big": false,
                 "update_recent_reactions": true
