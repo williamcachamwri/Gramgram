@@ -591,6 +591,30 @@ extension GramgramStore {
                         ])
                     }
                 }
+
+                // Preload next 2 stories in ring (`1:1 tdesktop` `Controller::preloadNext`) so advancing has 0ms stall
+                for nextIdx in (sIdx + 1)..<min(sIdx + 3, ring.stories.count) {
+                    let nextStory = ring.stories[nextIdx]
+                    if let nThumb = nextStory.thumbnailFileId, nThumb != 0 {
+                        downloadFile(fileId: nThumb, priority: 22)
+                    }
+                    if let nPhoto = nextStory.photoFileId, nPhoto != 0 {
+                        downloadFile(fileId: nPhoto, priority: 20)
+                    }
+                    if let nVideo = nextStory.videoFileId, nVideo != 0, localFileURLs[nVideo] == nil {
+                        let eng = engine
+                        Task {
+                            _ = try? await eng.send([
+                                "@type": "downloadFile",
+                                "file_id": .int(Int64(nVideo)),
+                                "priority": 20,
+                                "offset": 0,
+                                "limit": 1_048_576,
+                                "synchronous": false
+                            ])
+                        }
+                    }
+                }
             }
             if let tid = story.thumbnailFileId, tid != 0 {
                 downloadFile(fileId: tid, priority: 24)
