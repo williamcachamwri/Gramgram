@@ -102,7 +102,9 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
 
                 if type == .rightMouseDown || (type == .leftMouseDown && mods.contains(.control)) {
                     let didConsume = MainActor.assumeIsolated {
-                        self.handlePotentialSecondaryClick(windowNumber: winNum, locationInWindow: locInWin)
+                        let consumed = self.handlePotentialSecondaryClick(windowNumber: winNum, locationInWindow: locInWin)
+                        self.consumeNextRightMouseUp = consumed
+                        return consumed
                     }
                     return didConsume ? nil : event
                 }
