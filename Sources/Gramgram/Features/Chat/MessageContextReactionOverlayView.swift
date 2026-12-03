@@ -148,12 +148,24 @@ public struct MessageContextReactionOverlayView: View {
         }
     }
 
-                    if !isReactionGridExpanded {
-                        actionMenuCard
-                            .transition(
-                                .opacity.combined(
-                                    with: .scale(scale: 0.95, anchor: isOutgoing ? .topTrailing : .topLeading)
-                                )
+    public var body: some View {
+        Group {
+            if presentsInFloatingPanel {
+                menuStackCore
+                    .scaleEffect(
+                        hasAppeared ? 1.0 : 0.92,
+                        anchor: isOutgoing ? .topTrailing : .topLeading
+                    )
+                    .opacity(hasAppeared ? 1.0 : 0.0)
+                    .padding(24)
+                    .fixedSize()
+                    .onGeometryChange(for: CGSize.self) { proxy in
+                        proxy.size
+                    } action: { measured in
+                        onIntrinsicSizeChange?(measured)
+                    }
+            } else {
+                GeometryReader { geo in
                             )
                     }
                 }
