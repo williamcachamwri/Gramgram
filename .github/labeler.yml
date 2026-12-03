@@ -1,0 +1,44 @@
+area/chat:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Sources/Gramgram/Features/Chat/**"
+          - "Sources/Gramgram/Features/Composer/**"
+
+area/sidebar:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Sources/Gramgram/Features/Sidebar/**"
+          - "Sources/Gramgram/Features/Stories/**"
+
+area/media:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Sources/Gramgram/Features/Media/**"
+          - "Sources/Gramgram/Features/EmojiGif/**"
+
+area/store:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Sources/Gramgram/Store/**"
+          - "Sources/Gramgram/Backend/**"
+          - "Sources/CTDesktopBridge/**"
+
+area/design-system:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Sources/Gramgram/DesignSystem/**"
+          - "Icon/**"
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**"
+          - "Scripts/**"
+          - "appcast.xml"
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "README.md"
+          - "Docs/**"
+          - "LICENSE"
