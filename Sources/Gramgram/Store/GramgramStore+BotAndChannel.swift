@@ -2273,6 +2273,7 @@ extension GramgramStore {
 
     /// Arms (or clears) a single silent delivery that also covers stickers, GIFs, voice, media and forwards.
     public func armSilentSendOnce(chatId: Int64?) {
+        silentOnceArmedChatId = chatId
         Task { await engine.setSilentOnce(chatId: chatId) }
     }
 }
@@ -2343,6 +2344,15 @@ extension GramgramStore {
                 self?.presentToast("Couldn't send: \(message)", kind: .error)
             }
         }
-        Task { await engine.setSendFailureHandler(handler) }
+        let silentConsumed: @Sendable (Int64) -> Void = { [weak self] consumedChatId in
+            Task { @MainActor [weak self] in
+                guard let self, self.silentOnceArmedChatId == consumedChatId else { return }
+                self.silentOnceArmedChatId = nil
+            }
+        }
+        Task {
+            await engine.setSendFailureHandler(handler)
+            await engine.setSilentOnceConsumedHandler(silentConsumed)
+        }
     }
 }
