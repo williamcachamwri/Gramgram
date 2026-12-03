@@ -178,3 +178,26 @@ public final class CustomEmojiSharedAnimator {
                 case .webp:
                     await Self.decodeStaticWebpRingOffMain(url: job.fileURL, pixelSize: job.pixelBucket)
                 }
+
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.activeDecodeCount = max(0, self.activeDecodeCount - 1)
+                    self.inFlightKeys.remove(job.key)
+                    if let decoded, !decoded.frames.isEmpty {
+                        self.storeRing(decoded, forKey: job.key)
+                        if let list = self.subscribersByKey[job.key] {
+                            let frame = decoded.frames[self.currentFrameIndex(for: decoded)]
+                            CATransaction.begin()
+                            CATransaction.setDisableActions(true)
+                            for box in list {
+                                box.host?.applySpriteFrame(frame)
+                            }
+                            CATransaction.commit()
+                        }
+                        self.updateTimerState()
+                    }
+                    self.pumpDecodeQueueIfNeeded()
+                }
+            }
+        }
+    }
