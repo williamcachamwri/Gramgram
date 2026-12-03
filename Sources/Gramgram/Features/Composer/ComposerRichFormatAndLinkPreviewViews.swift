@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Rich-text formatting action supported by the visual composer toolbar & macOS shortcuts (`1:1 tdesktop` `EditMenu`).
+/// Rich-text formatting action supported by the visual composer toolbar & macOS shortcuts (`tdesktop` `EditMenu`).
 enum ComposerRichFormatKind: String, CaseIterable, Identifiable {
     case bold
     case italic
@@ -44,7 +44,8 @@ enum ComposerRichFormatKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// Compact Apple Messages + `tdesktop` Liquid Glass formatting pill strip & `⌘K` link sheet shown above the composer.
+/// Compact Apple Messages + `tdesktop` Liquid Glass formatting pill strip & `⌘K` link sheet shown above
+/// the composer.
 struct ComposerFormatToolbarStrip: View {
     let onApplyFormat: (ComposerRichFormatKind) -> Void
     let onClose: () -> Void
@@ -100,7 +101,7 @@ struct ComposerFormatToolbarStrip: View {
     }
 }
 
-/// Compact inline `⌘K` Link insertion card above the composer (`[Label](https://...)` -> `textEntityTypeTextUrl`).
+/// Compact inline `⌘K` Link insertion card above the composer (`[Label](https://.)` -> `textEntityTypeTextUrl`).
 struct ComposerInsertLinkCard: View {
     @Binding var linkLabel: String
     @Binding var linkURL: String
@@ -156,7 +157,8 @@ struct ComposerInsertLinkCard: View {
     }
 }
 
-/// `1:1 tdesktop` `LinkPreviewOptions` interactive composer banner (`Move Above / Below`, `Shrink / Enlarge Media`, URL selector, `✕` remove).
+/// `tdesktop` `LinkPreviewOptions` interactive composer banner (`Move Above / Below`, `Shrink / Enlarge
+/// Media`, URL selector, `✕` remove).
 struct ComposerLinkPreviewBannerView: View {
     @Bindable var store: GramgramStore
     let state: ComposerLinkPreviewState
@@ -235,7 +237,7 @@ struct ComposerLinkPreviewBannerView: View {
 
             Spacer(minLength: 4)
 
-            // URL picker when composer text contains multiple links (`1:1 tdesktop`)
+            // URL picker when composer text contains multiple links (`tdesktop`)
             if state.detectedURLs.count > 1 {
                 Menu {
                     ForEach(state.detectedURLs, id: \.self) { urlStr in
