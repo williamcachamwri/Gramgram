@@ -81,9 +81,10 @@ public enum MediaCropAspectRatio: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Immutable per-file edit adjustments shared between the live preview canvas and the CoreImage/CoreGraphics export pipeline.
+/// Immutable per-file edit adjustments shared between the live preview canvas and the export pipeline.
+/// CoreImage/CoreGraphics
 public struct MediaItemAdjustments: Hashable, Sendable {
-    /// Clockwise 90-degree increments in `0..<4`.
+    /// Clockwise 90-degree increments in `0.<4`.
     public var quarterTurnsClockwise: Int
     public var isFlippedHorizontally: Bool
     public var aspectRatio: MediaCropAspectRatio
@@ -127,8 +128,8 @@ public enum MediaStagingError: LocalizedError, Sendable {
     }
 }
 
-/// Centralized geometry, local staging, ZIP archiving, and Display P3 CoreImage/ImageIO export engine
-/// shared between `PreSendMediaEditorSheet` preview and final TDLib file upload.
+/// Centralized geometry, local staging, ZIP archiving, and Display P3 CoreImage/ImageIO export engine and
+/// shared between `PreSendMediaEditorSheet` preview final TDLib file upload.
 public enum MediaEditorGeometry {
     private static let minimumNormalizedSpan: CGFloat = 0.12
 
@@ -143,8 +144,8 @@ public enum MediaEditorGeometry {
         return directory
     }
 
-    /// Immediately stages a picked, dropped, or security-scoped file URL into `~/Library/Caches/Gramgram/staged-uploads/`
-    /// (normalizing macOS `\u{202F}` screenshot filenames via `GramgramStore.stageUploadFile`) and verifies a non-empty readable path.
+    /// Immediately stages a picked, dropped, or security-scoped file URL into (normalizing macOS `\u{202F}` a
+    /// `~/Library/Caches/Gramgram/staged-uploads/` screenshot filenames via `GramgramStore.stageUploadFile`) and verifies non-e.
     public static func stageReadableMediaFile(_ sourceURL: URL) throws -> URL {
         let staged = try GramgramStore.stageUploadFile(sourceURL)
         let stagedPath = staged.path(percentEncoded: false)
@@ -407,9 +408,8 @@ public enum MediaEditorGeometry {
         return orientedCGImage.cropping(to: pixelCropRect) ?? orientedCGImage
     }
 
-    /// Exports a cropped/rotated/flipped Display P3 or sRGB raster image into `~/Library/Caches/Gramgram/staged-uploads/`
-    /// via `CIContext` + `CGImageDestinationCreateWithURL` (`UTType.png`), falling back cleanly to the verified staged
-    /// original file whenever unedited or if bitmap conversion fails.
+    /// Exports a cropped/rotated/flipped Display P3 or sRGB raster image into via `CIContext` + falling back
+    /// `~/Library/Caches/Gramgram/staged-uploads/` `CGImageDestinationCreateWithURL` (`UTType.png`).
     public static func renderAdjustedImageIfNeeded(
         sourceURL: URL,
         adjustments: MediaItemAdjustments,
