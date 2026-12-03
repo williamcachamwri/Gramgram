@@ -538,6 +538,14 @@ public struct MessageContextReactionOverlayView: View {
             }
         }
 
+        if primaryMessage.isOutgoing, primaryMessage.deliveryStatus == .sending, !primaryMessage.content.isPlainTextContent {
+            contextActionRow(id: "cancel-upload", title: "Cancel Upload", systemImage: "xmark.circle") {
+                let msg = primaryMessage
+                onDismiss()
+                Task { await store.cancelOutgoingUpload(msg) }
+            }
+        }
+
         if case .poll(let poll) = primaryMessage.content,
            (primaryMessage.isOutgoing || store.effectivePermissions(for: primaryMessage.chatId).isAdminOrCreator) && !poll.isClosed
         {
