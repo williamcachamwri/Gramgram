@@ -1,6 +1,7 @@
 import Accelerate
 import AppKit
 import CoreGraphics
+import Darwin
 import Foundation
 import ImageIO
 import os
@@ -129,8 +130,8 @@ public enum MinithumbnailImageDecoder {
     /// Standard pixel cap for compact grid tiles (Shared Media inspector, GIF/Sticker pickers).
     public static let defaultGridTileMaxPixelSize: Int = 280
 
-    private static let pinnedThumbCache = DeterministicBitmapLRU(maxCostBytes: 20 * 1024 * 1024, maxCount: 960)
-    private static let chatMediaCache = DeterministicBitmapLRU(maxCostBytes: 128 * 1024 * 1024, maxCount: 380)
+    private static let pinnedThumbCache = DeterministicBitmapLRU(maxCostBytes: 32 * 1024 * 1024, maxCount: 1800)
+    private static let chatMediaCache = DeterministicBitmapLRU(maxCostBytes: 160 * 1024 * 1024, maxCount: 640)
     private static let lightboxCache = DeterministicBitmapLRU(maxCostBytes: 48 * 1024 * 1024, maxCount: 16)
 
     private static func tierCache(forMaxPixels maxPixels: Int) -> DeterministicBitmapLRU {
@@ -343,7 +344,7 @@ public enum MinithumbnailImageDecoder {
     @concurrent
     private static func decodeCGImageOffMainActor(url: URL, maxPixelSize: Int) async -> CGImage? {
         let noSourceCache = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard FileManager.default.fileExists(atPath: url.path),
+        guard access(url.path, R_OK) == 0,
               let source = CGImageSourceCreateWithURL(url as CFURL, noSourceCache)
         else {
             return nil
