@@ -288,6 +288,7 @@ public struct MainWorkspaceWindowView: View {
         case joinChatPreview(PendingJoinChatPreviewInfo)
         case managePeerChat(ManagePeerChatTarget)
         case pollVoters(PollVotersTarget)
+        case folderInvite(FolderInvitePreview)
         case scheduledMessages(Int64)
         case forumTopicEditor(Int64)
         case groupVoiceChat(Int64)
@@ -314,6 +315,7 @@ public struct MainWorkspaceWindowView: View {
             case .joinChatPreview(let p): return "join-preview-\(p.id)"
             case .managePeerChat(let m): return m.id
             case .pollVoters(let t): return t.id
+            case .folderInvite(let p): return "folder-invite-\(p.link)"
             case .scheduledMessages(let cid): return "scheduled-\(cid)"
             case .forumTopicEditor(let cid): return "forum-topic-editor-\(cid)-\(storeTopicKey)"
             case .groupVoiceChat(let cid): return "group-voice-\(cid)"
@@ -332,6 +334,9 @@ public struct MainWorkspaceWindowView: View {
         }
         if let topicCid = store.forumTopicEditorChatId {
             return .forumTopicEditor(topicCid)
+        }
+        if let invite = store.pendingFolderInvite {
+            return .folderInvite(invite)
         }
         if let pollTarget = store.pollVotersTarget {
             return .pollVoters(pollTarget)
@@ -440,6 +445,8 @@ public struct MainWorkspaceWindowView: View {
                     store.managePeerChatTarget = nil
                 case .pollVoters:
                     store.pollVotersTarget = nil
+                case .folderInvite:
+                    store.pendingFolderInvite = nil
                 case .scheduledMessages:
                     store.scheduledMessagesSheetChatId = nil
                 case .forumTopicEditor:
@@ -501,6 +508,8 @@ public struct MainWorkspaceWindowView: View {
             ManageGroupAndChannelSheetView(store: store, target: target)
         case .pollVoters(let target):
             PollVotersSheetView(store: store, target: target)
+        case .folderInvite(let preview):
+            FolderInviteSheetView(store: store, preview: preview)
         case .scheduledMessages(let cid):
             ScheduledMessagesSheetView(store: store, chatId: cid)
         case .forumTopicEditor(let cid):
