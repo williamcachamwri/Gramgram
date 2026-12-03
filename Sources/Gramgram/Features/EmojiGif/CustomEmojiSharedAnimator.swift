@@ -307,3 +307,28 @@ public final class CustomEmojiSharedAnimator {
         // in 8-frame `< 0.35ms` slices separated by `Task.yield()` so CoreAnimation/QuartzCore NEVER contends across threads!
         return await bakeTgsAnimationRingChunkedOnMain(animation: animation, pixelSize: pixelSize)
     }
+
+    @MainActor
+    private static func bakeTgsAnimationRingChunkedOnMain(
+        animation: LottieAnimation,
+        pixelSize: Int
+    ) async -> CustomEmojiSpriteRing? {
+        let animBounds = animation.bounds
+        guard animBounds.width > 0, animBounds.height > 0 else { return nil }
+
+        let totalRawFrames = max(1.0, animation.endFrame - animation.startFrame)
+        let rawFps = max(15.0, min(animation.framerate, 60.0))
+        let durationSec = max(0.15, totalRawFrames / rawFps)
+        let targetFps = min(24.0, rawFps)
+        let sampleCount = max(1, min(24, Int((durationSec * targetFps).rounded())))
+        let frameDelay = durationSec / Double(sampleCount)
+
+        let silentLogger = makeGramgramSilentLottieLogger()
+        let renderLayer = LottieAnimationLayer(
+            animation: animation,
+            configuration: LottieConfiguration(renderingEngine: .mainThread),
+            logger: silentLogger
+        )
+        renderLayer.bounds = animBounds
+        renderLayer.position = CGPoint(x: animBounds.midX, y: animBounds.midY)
+        renderLayer.masksToBounds = false
