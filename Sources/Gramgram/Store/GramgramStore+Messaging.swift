@@ -5062,11 +5062,11 @@ extension GramgramStore {
             let remoteAround = await fetchHistoryBatch(
                 chatId: targetChatId,
                 fromMessageId: messageId,
-                offset: -24,
-                limit: 50,
+                offset: -25,
+                limit: 51,
                 onlyLocal: false
             )
-            if !remoteAround.isEmpty {
+            if remoteAround.count >= 15 && remoteAround.contains(where: { $0.id == messageId }) {
                 around = remoteAround
             }
         }
