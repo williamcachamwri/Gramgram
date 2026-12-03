@@ -354,14 +354,9 @@ public struct SidebarColumnView: View {
                 overridePalette: me.map { TelegramPeerColor(slot: $0.colorSlot) },
                 isDecorative: true
             )
-            .overlay {
-                Circle()
-                    .strokeBorder(
-                        Color.white.opacity(colorScheme == .dark ? 0.28 : 0.68),
-                        lineWidth: 1
-                    )
-            }
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.26 : 0.10), radius: 2.5, y: 1)
+            .padding(3)
+            .functionalGlass(in: Circle(), interactive: true)
+            .contentShape(Circle())
         }
         .buttonStyle(TactilePressButtonStyle())
         .focusEffectDisabled()
