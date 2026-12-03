@@ -468,3 +468,25 @@ public final class CustomEmojiSpriteHostNSView: NSView {
             CustomEmojiSharedAnimator.shared.subscriberPauseChanged()
         }
     }
+
+    fileprivate func applySpriteFrame(_ cgImage: CGImage) {
+        guard currentAssignedImage !== cgImage else { return }
+        currentAssignedImage = cgImage
+        layer?.contents = cgImage
+    }
+
+    private func detachSubscription() {
+        if let oldKey = subscribedKey {
+            subscribedKey = nil
+            CustomEmojiSharedAnimator.shared.unsubscribe(self, key: oldKey)
+        }
+    }
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            if let key = subscribedKey {
+                CustomEmojiSharedAnimator.shared.unsubscribe(self, key: key)
+            }
+        } else if let key = subscribedKey {
+            // Re-subscribe when moved back into a live window
