@@ -98,7 +98,7 @@ public struct MainWorkspaceWindowView: View {
             }
 
             if appLock.isLocked && shouldShowWorkspace {
-                AppLockOverlayView()
+                AppLockOverlayView(store: store)
                     .zIndex(2000)
             }
         }
