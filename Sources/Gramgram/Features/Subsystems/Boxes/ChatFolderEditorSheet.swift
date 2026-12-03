@@ -108,6 +108,14 @@ public struct ChatFolderEditorSheet: View {
 
                         explicitChatsSection
 
+                        if let folderId = editingFolderId {
+                            FolderShareLinksSection(
+                                store: store,
+                                folderId: folderId,
+                                includedChatIds: Array(detail.includedChatIds)
+                            )
+                        }
+
                         if editingFolderId != nil {
                             Button(role: .destructive) {
                                 isConfirmingDelete = true
