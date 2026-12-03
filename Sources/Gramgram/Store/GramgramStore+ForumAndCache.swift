@@ -210,14 +210,14 @@ extension GramgramStore {
         )
     }
 
-    /// Throttles disk snapshot writes to idle periods (>= 12 seconds after the latest mutation burst),
-    /// ensuring JSON encoding never runs during active scrolling or rapid TDLib sync bursts.
+    /// Throttles disk snapshot writes to idle periods (>= 2.0 seconds after the latest mutation burst),
+    /// ensuring reading anchors & recent slices persist promptly without running JSON encoding mid-scroll.
     internal func scheduleDiskCacheSave() {
         guard hasAuthorizedSession, dialogsById.isEmpty == false else { return }
         diskCacheDebounceTask?.cancel()
 
         diskCacheDebounceTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(12.0))
+            try? await Task.sleep(for: .seconds(2.0))
             guard Task.isCancelled == false, let self else { return }
             self.diskCacheDebounceTask = nil
             guard self.hasAuthorizedSession, self.dialogsById.isEmpty == false else { return }
