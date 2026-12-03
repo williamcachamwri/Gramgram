@@ -2496,7 +2496,7 @@ public struct LiquidGlassComposerBar: View {
             }
 
             if let dialog = store.selectedDialog,
-               dialog.kind == .channel,
+               store.supportsSilentMode(for: dialog.kind),
                dialog.canSendMessages,
                store.editingMessageId == nil {
                 let isSilentBroadcast = store.isSilentBroadcastEnabled(for: dialog.id)
@@ -2514,7 +2514,11 @@ public struct LiquidGlassComposerBar: View {
                 }
                 .buttonStyle(TactilePressButtonStyle())
                 .focusEffectDisabled()
-                .help(isSilentBroadcast ? "Silent Broadcast is on — posts don't notify subscribers" : "Silent Broadcast")
+                .help(
+                    dialog.kind == .channel
+                        ? (isSilentBroadcast ? "Silent Broadcast is on — posts don't notify subscribers" : "Silent Broadcast")
+                        : (isSilentBroadcast ? "Silent mode is on — messages are sent without sound" : "Send Without Sound")
+                )
                 .accessibilityLabel("Silent broadcast")
             }
 
