@@ -2853,14 +2853,23 @@ extension GramgramStore {
             var videoSpec: PreparedVideoUploadSpec?
             let rawExt = stagedURL.pathExtension.lowercased()
             if !item.sendAsDocument {
-                let targetMaxDim = item.sendInHighResolution ? 2560 : 1280
-                stagedURL = (try? Self.transcodePhotoIfExceedingTelegramLimit(stagedURL, maxDimension: targetMaxDim, maxBytes: 9_400_000)) ?? stagedURL
+                if ["mp4", "mov", "m4v"].contains(rawExt) {
+                    let spec = await Self.prepareUploadableVideoMetadata(
+                        for: stagedURL,
+                        highResolution: item.sendInHighResolution
+                    )
+                    stagedURL = spec.videoURL
+                    videoSpec = spec
+                } else {
+                    let targetMaxDim = item.sendInHighResolution ? 2560 : 1280
+                    stagedURL = (try? Self.transcodePhotoIfExceedingTelegramLimit(stagedURL, maxDimension: targetMaxDim, maxBytes: 9_400_000)) ?? stagedURL
+                }
             }
             let stagedPath = stagedURL.path(percentEncoded: false)
             guard stagedPath.isEmpty == false, FileManager.default.isReadableFile(atPath: stagedPath) else {
                 throw TDLibError(code: 400, message: "Unable to read \(item.url.lastPathComponent).")
             }
-            stagedEntries.append((item, stagedURL, stagedPath))
+            stagedEntries.append((item, stagedURL, stagedPath, videoSpec))
         }
 
         var optionsDict: [String: TDJSON] = [
