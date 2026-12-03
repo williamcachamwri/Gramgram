@@ -1546,10 +1546,10 @@ public struct PreSendMediaEditorSheet: View {
         errorMessage = nil
         do {
             var replaced = try buildEditableItem(from: replacementURL)
-            replaced.hasSpoiler = items[index].hasSpoiler && replaced.isRasterImage
-            replaced.selfDestructSeconds = replaced.isRasterImage ? items[index].selfDestructSeconds : nil
+            replaced.hasSpoiler = items[index].hasSpoiler && replaced.isEphemeralEligibleMedia
+            replaced.selfDestructSeconds = replaced.isEphemeralEligibleMedia ? items[index].selfDestructSeconds : nil
             items[index] = replaced
-            if !hasAnyRasterImage {
+            if !hasAnySendableMedia {
                 sendAsDocument = true
             }
         } catch {
@@ -1562,7 +1562,7 @@ public struct PreSendMediaEditorSheet: View {
         items.remove(at: index)
         if items.isEmpty {
             dismiss()
-        } else if !hasAnyRasterImage {
+        } else if !hasAnySendableMedia {
             sendAsDocument = true
         }
     }
