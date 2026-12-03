@@ -2,8 +2,8 @@ import AppKit
 import AVFoundation
 import Foundation
 
-/// Authoritative resolved role & granular TDLib permissions (`chat.permissions` + `supergroup.status` / `basicGroup.status`)
-/// matching `tdesktop`'s `Data::CanSend` & `ChatRestrictions` 1:1.
+/// Authoritative resolved role & granular TDLib permissions (`chat.permissions` + `supergroup.status` / &
+/// `basicGroup.status`) matching `tdesktop`'s `Data::CanSend` `ChatRestrictions` .
 public struct EffectivePeerPermissions: Equatable, Sendable {
     public var isMember: Bool = true
     public var isCreator: Bool = false
@@ -24,7 +24,7 @@ public struct EffectivePeerPermissions: Equatable, Sendable {
     public var canChangeInfo: Bool = true
     public var canManageVideoChats: Bool = false
 
-    /// Creators and Administrators are NEVER subject to Slow Mode in Telegram!
+    /// Creators and Administrators are NEVER subject to Slow Mode in Telegram.
     public var isExemptFromSlowMode: Bool {
         isAdminOrCreator
     }
@@ -126,7 +126,7 @@ extension GramgramStore {
                     canManageVideoChats: rights["can_manage_video_chats"].boolValue ?? false
                 )
             default:
-                // Regular subscriber in a broadcast channel: read-only!
+                // Regular subscriber in a broadcast channel: read-only.
                 return EffectivePeerPermissions(
                     isMember: isMember,
                     isCreator: false,
@@ -396,11 +396,10 @@ extension GramgramStore {
         }
     }
 
-    // MARK: - 1. Bot Chats & In-App Mini Web Apps (`launchBotWebApp`, `closeActiveWebApp`, `sendWebAppData`)
+    // MARK: - Bot Chats & In-App Mini Web Apps (`launchBotWebApp`, `closeActiveWebApp`, `sendWebAppData`)
 
-    /// Strips TDLib internal `menu://` and `start://` pseudo-schemes (`BotMenuButton.cpp` / `WebAppManager.cpp`)
-    /// so `openWebApp`, `getWebAppUrl`, and `WKWebView` always receive a valid `https://` / `http://` URL and
-    /// macOS NEVER attempts to open `menu://https://...` in Finder!
+    /// Strips TDLib internal `menu://` and `start://` pseudo-schemes (`BotMenuButton.cpp` / so `openWebApp`, a
+    /// `WebAppManager.cpp`) `getWebAppUrl`, and `WKWebView` always receive valid `https://` / `http://` URL and macOS NEVER.
     internal static func sanitizeBotWebAppURLString(_ raw: String?) -> String {
         guard var s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else {
             return ""
@@ -484,9 +483,8 @@ extension GramgramStore {
         return 0
     }
 
-    /// Launches a Telegram Bot Mini Web App in-app (`openWebApp` / `getMainWebApp` / `getWebAppUrl`),
-    /// preserving TDLib's `"menu://"` prefix into `openWebApp` (`from_bot_menu: true` in `WebAppManager.cpp` / `bot_attach_web_view.cpp:1252`)
-    /// so bots like `@nghientrickshop_bot` receive authenticated `#tgWebAppData=...` 100% identical to `tdesktop`.
+    /// Launches a Telegram Bot Mini Web App in-app (`openWebApp` / `getMainWebApp` / `getWebAppUrl`), TDLib's
+    /// preserving `"menu://"` prefix into `openWebApp` (`from_bot_menu: true` in `WebAppManager.cpp` / `bot_attach_web_view.cpp.
     public func launchBotWebApp(
         chatId: Int64,
         botUserId: Int64,
@@ -538,7 +536,7 @@ extension GramgramStore {
             return nil
         }
 
-        // 1. Explicit WebApp URL: pass `trimmedRaw` (`menu://https://...`) FIRST so TDLib sets `from_bot_menu = true`!
+        // 1. Explicit WebApp URL: pass `trimmedRaw` (`menu://https://.`) FIRST so TDLib sets `from_bot_menu = true`.
         if !sanitizedURL.isEmpty {
             var candidates: [String] = []
             if !trimmedRaw.isEmpty {
@@ -583,7 +581,7 @@ extension GramgramStore {
             }
         }
 
-        // 2. Main Mini App (`getMainWebApp`) or Bot Menu Button (`getMenuButton` -> `openWebApp` with `menu://...`)
+        // 2. Main Mini App (`getMainWebApp`) or Bot Menu Button (`getMenuButton` -> `openWebApp` with `menu://.`)
         for params in [openParams, minimalParams] {
             if let resp = try? await engine.send([
                 "@type": "getMainWebApp",
@@ -654,8 +652,8 @@ extension GramgramStore {
         )
     }
 
-    /// Launches a direct-link Mini App (`https://t.me/<bot>/<short_name>?startapp=...` or `https://t.me/<bot>?startapp=...`)
-    /// using TDLib `searchPublicChat` + `searchWebApp` + `getWebAppLinkUrl` / `getMainWebApp`.
+    /// Launches a direct-link Mini App (`https://t.me/<bot>/<short_name>?startapp=.` or using TDLib + + /
+    /// `https://t.me/<bot>?startapp=.`) `searchPublicChat` `searchWebApp` `getWebAppLinkUrl` `getMainWebApp`.
     public func launchDirectLinkMiniApp(
         botUsername: String,
         appShortName: String?,
@@ -715,7 +713,8 @@ extension GramgramStore {
         return activeWebAppSession != nil
     }
 
-    /// Invokes a custom Bot Mini Web App method (`web_app_invoke_custom_method` -> `sendWebAppCustomRequest`, e.g. `CloudStorage`).
+    /// Invokes a custom Bot Mini Web App method (`web_app_invoke_custom_method` -> `sendWebAppCustomRequest`,
+    /// e.g. `CloudStorage`).
     public func invokeWebAppCustomMethod(botUserId: Int64, method: String, parametersJSON: String) async -> (result: String?, error: String?) {
         do {
             let resp = try await engine.send([
@@ -743,7 +742,7 @@ extension GramgramStore {
         }
     }
 
-    /// Closes the active Bot Mini Web App sheet and notifies TDLib (`closeWebApp`) when `launchId != 0`.
+    /// Closes the active Bot Mini Web App sheet and notifies TDLib (`closeWebApp`) when `launchId .= 0`.
     public func closeActiveWebApp() {
         let launchId = activeWebAppSession?.launchId ?? 0
         activeWebAppSession = nil
@@ -757,7 +756,8 @@ extension GramgramStore {
         }
     }
 
-    /// Sends result data from a Bot Mini Web App (`web_app_data_send` -> `sendWebAppData`) and closes the Mini App sheet.
+    /// Sends result data from a Bot Mini Web App (`web_app_data_send` -> `sendWebAppData`) and closes the Mini
+    /// App sheet.
     public func sendWebAppData(botUserId: Int64, buttonText: String, data: String) async {
         closeActiveWebApp()
         do {
@@ -774,7 +774,8 @@ extension GramgramStore {
         }
     }
 
-    /// Executes a bot or channel inline keyboard button (`getCallbackQueryAnswer`, in-app Mini WebApp, external URL, inline switch, or clipboard copy).
+    /// Executes a bot or channel inline keyboard button (`getCallbackQueryAnswer`, in-app Mini WebApp, URL, or
+    /// external inline switch, clipboard copy).
     public func activateInlineKeyboardButton(_ button: InlineKeyboardButtonItem, in message: ChatMessage) async {
         switch button.action {
         case .callback(let dataBase64):
@@ -851,7 +852,8 @@ extension GramgramStore {
         await sendText(buttonText, chatId: targetChatId)
     }
 
-    /// Starts a Telegram bot (`sendBotStartMessage` with deep-link parameter support, falling back cleanly to `/start`).
+    /// Starts a Telegram bot (`sendBotStartMessage` with deep-link parameter support, falling back cleanly to
+    /// `/start`).
     public func startBot(botUserId: Int64, chatId: Int64, parameter: String = "") async {
         let cleanParam = parameter.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleanParam.isEmpty == false {
@@ -884,10 +886,10 @@ extension GramgramStore {
         await startBot(botUserId: dialog.peerId, chatId: dialog.id, parameter: parameter)
     }
 
-    // MARK: - 2. Broadcast Channels & Linked Discussion Comments (`openChannelDiscussion`, `joinActiveChat`, `fetchMessageComments`, `sendCommentReply`)
+    // MARK: - Broadcast Channels & Linked Discussion Comments (`openChannelDiscussion`, `joinActiveChat`, `fetchMessageComments`, `sendCommentReply`)
 
-    /// Opens the linked discussion supergroup for a broadcast channel (`getSupergroupFullInfo` -> `linked_chat_id`),
-    /// navigating immediately when cached or showing an informative Liquid Glass toast when no discussion chat is linked.
+    /// Opens the linked discussion supergroup for a broadcast channel (`getSupergroupFullInfo` -> navigating
+    /// `linked_chat_id`), immediately when cached or showing an informative Liquid Glass toast when no discussion chat is linked.
     public func openChannelDiscussion(for chatId: Int64? = nil) async {
         guard let cid = chatId ?? selectedChatId else { return }
 
@@ -936,7 +938,8 @@ extension GramgramStore {
         return supergroupsById[sgId]?["join_by_request"].boolValue ?? false
     }
 
-    /// Joins the active public channel or supergroup (`joinChat`) and refreshes posting/membership state (supporting `join_by_request`).
+    /// Joins the active public channel or supergroup (`joinChat`) and refreshes posting/membership state
+    /// (supporting `join_by_request`).
     public func joinActiveChat(chatId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId else { return }
         let needsApproval = requiresJoinApproval(for: targetChatId)
@@ -970,7 +973,8 @@ extension GramgramStore {
         }
     }
 
-    /// Loads chronological linked-discussion comments for a channel post (`getMessageThread` + `getMessageThreadHistory`).
+    /// Loads chronological linked-discussion comments for a channel post (`getMessageThread` +
+    /// `getMessageThreadHistory`).
     public func fetchMessageComments(chatId: Int64, messageId: Int64) async -> [ChatMessage] {
         let cacheKey = "\(chatId):\(messageId)"
         var discussionChatId: Int64?
@@ -1038,7 +1042,8 @@ extension GramgramStore {
         return comments
     }
 
-    /// Posts a comment into a channel post's linked discussion thread (`getMessageThread` -> `sendMessage` into `discussionChatId`).
+    /// Posts a comment into a channel post's linked discussion thread (`getMessageThread` -> `sendMessage`
+    /// into `discussionChatId`).
     public func sendCommentReply(chatId: Int64, threadMessageId: Int64, text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.isEmpty == false else { return }
@@ -1101,14 +1106,18 @@ extension GramgramStore {
         }
     }
 
-    // MARK: - 3. Custom Emoji Reactions & `getMessageAvailableReactions`
+    // MARK: - Custom Emoji Reactions & `getMessageAvailableReactions`
 
-    /// Toggles a Telegram Premium / VIP custom emoji reaction (`reactionTypeCustomEmoji`) on `message` with instant optimistic feedback.
+    /// Toggles a Telegram Premium / VIP custom emoji reaction (`reactionTypeCustomEmoji`) on `message` with
+    /// instant optimistic feedback.
     public func toggleCustomEmojiReaction(_ customEmojiId: Int64, on message: ChatMessage) {
         guard customEmojiId != 0 else { return }
         ensureCustomEmojisLoaded([customEmojiId])
 
         let alreadyChosen = message.reactions.contains { $0.customEmojiId == customEmojiId && $0.isSelectedByMe }
+        if !alreadyChosen {
+            MessagesSoundEffectsPlayer.shared.playTapback(enabled: soundEffectsEnabled)
+        }
         if var list = messagesByChatId[message.chatId],
            let idx = list.firstIndex(where: { $0.id == message.id }) {
             var updated = list[idx].reactions
@@ -1171,7 +1180,8 @@ extension GramgramStore {
         }
     }
 
-    /// Queries allowed Unicode and Custom Emoji reactions for `(chatId, messageId)` via TDLib `getMessageAvailableReactions`.
+    /// Queries allowed Unicode and Custom Emoji reactions for `(chatId, messageId)` via TDLib
+    /// `getMessageAvailableReactions`.
     public func fetchAvailableReactions(chatId: Int64, messageId: Int64) async -> [AvailableReactionItem] {
         guard let resp = try? await engine.send([
             "@type": "getMessageAvailableReactions",
@@ -1226,9 +1236,10 @@ extension GramgramStore {
         return results
     }
 
-    // MARK: - 4. `@mention` Member Autocomplete (`searchActiveChatMembers`)
+    // MARK: - `@mention` Member Autocomplete (`searchActiveChatMembers`)
 
-    /// Searches group/supergroup participants matching `query` via TDLib `searchChatMembers` (`chatMembersFilterMention`).
+    /// Searches group/supergroup participants matching `query` via TDLib `searchChatMembers`
+    /// (`chatMembersFilterMention`).
     public func searchActiveChatMembers(query: String, chatId: Int64? = nil) async -> [ContactUserItem] {
         guard let targetChatId = chatId ?? selectedChatId,
               let dialog = dialogsById[targetChatId]
@@ -1292,10 +1303,10 @@ extension GramgramStore {
         return members
     }
 
-    // MARK: - 5. Complete `+` Attachment Sending APIs (`sendAudioFiles`, `sendLocationMessage`, `sendContactMessage`)
+    // MARK: - Complete `+` Attachment Sending APIs (`sendAudioFiles`, `sendLocationMessage`, `sendContactMessage`)
 
-    /// Sends one or more audio files as playable Telegram Music attachments (`inputMessageAudio`),
-    /// extracting duration, title, and artist metadata via `AVURLAsset`.
+    /// Sends one or more audio files as playable Telegram Music attachments (`inputMessageAudio`), extracting
+    /// duration, title, and artist metadata via `AVURLAsset`.
     public func sendAudioFiles(_ urls: [URL], caption: String = "", chatId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId, urls.isEmpty == false else { return }
         let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
@@ -1380,7 +1391,8 @@ extension GramgramStore {
         }
     }
 
-    /// Sends a map coordinate (`inputMessageLocation`), live location (`inputMessageLiveLocation`), or named place (`inputMessageVenue`) to `chatId`.
+    /// Sends a map coordinate (`inputMessageLocation`), live location (`inputMessageLiveLocation`), or named
+    /// place (`inputMessageVenue`) to `chatId`.
     public func sendLocationMessage(
         latitude: Double,
         longitude: Double,
