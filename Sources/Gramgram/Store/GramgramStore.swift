@@ -273,6 +273,14 @@ public final class GramgramStore {
     public var activeJoinChatPreview: PendingJoinChatPreviewInfo?
     public var managePeerChatTarget: ManagePeerChatTarget?
     public var activeCommentsChannelPost: ChatMessage?
+    public internal(set) var activeCommentsThreadMessages: [ChatMessage] = []
+    public internal(set) var activeCommentsMessagesVersion: UInt64 = 0
+    public internal(set) var isCommentsThreadLoading: Bool = false
+    public internal(set) var canLoadOlderCommentsThread: Bool = false
+    public internal(set) var isLoadingOlderCommentsThread: Bool = false
+    public var activeCommentsReplyTarget: ReplyPreview? = nil
+    @ObservationIgnored internal var cachedThreadCommentsByKey: [String: [ChatMessage]] = [:]
+    @ObservationIgnored internal var activeDiscussionThreadTarget: (channelChatId: Int64, channelPostId: Int64, discussionChatId: Int64, threadId: Int64)?
     public var scheduledMessagesSheetChatId: Int64?
     public var forumTopicEditorChatId: Int64?
     public var editingForumTopic: ForumTopicSummary?
@@ -356,6 +364,10 @@ public final class GramgramStore {
     @ObservationIgnored internal var actionResetTasks: [Int64: Task<Void, Never>] = [:]
     @ObservationIgnored internal var supergroupsById: [Int64: TDJSON] = [:]
     @ObservationIgnored internal var basicGroupsById: [Int64: TDJSON] = [:]
+    @ObservationIgnored internal var chatIdsByPeerUserId: [Int64: Set<Int64>] = [:]
+    @ObservationIgnored internal var chatIdBySupergroupId: [Int64: Int64] = [:]
+    @ObservationIgnored internal var chatIdByBasicGroupId: [Int64: Int64] = [:]
+    @ObservationIgnored internal var storyRingByChatId: [Int64: StoryPeerRingSummary] = [:]
     @ObservationIgnored internal var pendingPositionsByChatId: [Int64: [ChatListPositionEntry]] = [:]
     @ObservationIgnored internal var hasLoadedAllChats: Set<ChatListSelection> = []
     @ObservationIgnored internal var inFlightChatLoads: Set<ChatListSelection> = []
@@ -996,7 +1008,7 @@ public final class GramgramStore {
             return true
         case "updateNewMessage":
             let cid = update["message"]["chat_id"].int64Value ?? 0
-            return cid != selectedChatId
+            return cid != selectedChatId && cid != activeDiscussionThreadTarget?.discussionChatId
         case "updateMessageContent",
              "updateMessageEdited",
              "updateMessageIsPinned",
@@ -1010,7 +1022,7 @@ public final class GramgramStore {
              "updateChatDraftMessage",
              "updateChatAction":
             let cid = update["chat_id"].int64Value ?? 0
-            return cid != selectedChatId
+            return cid != selectedChatId && cid != activeDiscussionThreadTarget?.discussionChatId
         case "updateFile":
             let completed = update["file"]["local"]["is_downloading_completed"].boolValue ?? false
             return completed == false
@@ -1097,11 +1109,15 @@ public final class GramgramStore {
                 if let userId = update["user_id"].int64Value {
                     let status = TDLibMapper.parseUserStatus(update["status"])
                     usersById[userId]?.presence = status
-                    for (chatId, var dialog) in dialogsById where dialog.peerId == userId && dialog.kind == .direct {
-                        if dialog.presence.isActiveChatAction == false && dialog.presence != status {
-                            dialog.presence = status
-                            dialogsById[chatId] = dialog
-                            dialogsDirty = true
+                    if let candidateChatIds = chatIdsByPeerUserId[userId] {
+                        for chatId in candidateChatIds {
+                            guard var dialog = dialogsById[chatId], dialog.kind == .direct else { continue }
+                            if dialog.presence.isActiveChatAction == false && dialog.presence != status {
+                                dialog.presence = status
+                                dialogsById[chatId] = dialog
+                                if selectedChatId == chatId { selectedDialog = dialog }
+                                dialogsDirty = true
+                            }
                         }
                     }
                 }
@@ -1111,9 +1127,7 @@ public final class GramgramStore {
                 if let groupId = bg["id"].int64Value {
                     basicGroupsById[groupId] = bg
                     let memberCount = bg["member_count"].intValue ?? 0
-                    var foundDialog = false
-                    for (chatId, var dialog) in dialogsById where dialog.basicGroupId == groupId {
-                        foundDialog = true
+                    if let chatId = chatIdByBasicGroupId[groupId], var dialog = dialogsById[chatId] {
                         let nextPresence = PresenceState.members(total: memberCount, online: 0)
                         let rights = computeMembershipAndSendRights(
                             chatId: chatId,
@@ -1128,10 +1142,10 @@ public final class GramgramStore {
                             dialog.isMember = rights.isMember
                             dialog.canSendMessages = rights.canSendMessages
                             dialogsById[chatId] = dialog
+                            if selectedChatId == chatId { selectedDialog = dialog }
                             dialogsDirty = true
                         }
-                    }
-                    if foundDialog == false && isActiveMemberStatus(bg["status"]) {
+                    } else if isActiveMemberStatus(bg["status"]) {
                         let key = "bg-\(groupId)"
                         if requestedGroupMaterializations.contains(key) == false {
                             requestedGroupMaterializations.insert(key)
@@ -1150,9 +1164,8 @@ public final class GramgramStore {
                     let username = sg["usernames"]["editable_username"].stringValue
                         ?? sg["usernames"]["active_usernames"].arrayValue?.first?.stringValue
                         ?? ""
-                    var foundDialog = false
-                    for (chatId, var dialog) in dialogsById where dialog.supergroupId == sgId {
-                        foundDialog = true
+                    if let chatId = chatIdBySupergroupId[sgId], var dialog = dialogsById[chatId] {
+                        let prevSnapshot = dialog
                         let nextKind: PeerKind = isChannel ? .channel : .supergroup
                         dialog.kind = nextKind
                         dialog.isForum = isForum
@@ -1167,7 +1180,7 @@ public final class GramgramStore {
                         }
                         dialog.presence = isChannel ? .subscribers(count) : .members(total: count, online: 0)
                         let sgStoryState = TDLibMapper.parseActiveStoryState(sg["active_story_state"])
-                        if let hydratedRing = storyRings.first(where: { $0.peerChatId == chatId }) {
+                        if let hydratedRing = storyRingByChatId[chatId] ?? storyRings.first(where: { $0.peerChatId == chatId }) {
                             dialog.activeStoryState = hydratedRing.ringDisplayState
                             dialog.storySegmentTotal = hydratedRing.stories.count
                             dialog.storySegmentUnread = hydratedRing.stories.filter { $0.id > hydratedRing.maxReadStoryId }.count
@@ -1182,15 +1195,17 @@ public final class GramgramStore {
                         )
                         dialog.isMember = rights.isMember
                         dialog.canSendMessages = rights.canSendMessages
-                        dialogsById[chatId] = dialog
-                        dialogsDirty = true
+                        if dialog != prevSnapshot {
+                            dialogsById[chatId] = dialog
+                            if selectedChatId == chatId { selectedDialog = dialog }
+                            dialogsDirty = true
+                        }
                         if isForum, chatId == selectedChatId,
                            loadedForumTopicChatIds.contains(chatId) == false,
                            inFlightForumTopicChatIds.contains(chatId) == false {
                             Task { await loadForumTopics(for: chatId) }
                         }
-                    }
-                    if foundDialog == false && isActiveMemberStatus(sg["status"]) {
+                    } else if isActiveMemberStatus(sg["status"]) {
                         let key = "sg-\(sgId)"
                         if requestedGroupMaterializations.contains(key) == false {
                             requestedGroupMaterializations.insert(key)
@@ -1268,22 +1283,28 @@ public final class GramgramStore {
                 }
 
             case "updateSupergroupFullInfo":
-                if let sgId = update["supergroup_id"].int64Value {
+                if let sgId = update["supergroup_id"].int64Value,
+                   let chatId = chatIdBySupergroupId[sgId],
+                   var dialog = dialogsById[chatId] {
                     let full = update["supergroup_full_info"]
                     let slowDelay = full["slow_mode_delay"].intValue ?? 0
                     let slowExpires = full["slow_mode_delay_expires_in"].doubleValue ?? 0
-                    for (chatId, var dialog) in dialogsById where dialog.supergroupId == sgId {
-                        if dialog.slowModeDelaySeconds != slowDelay {
-                            dialog.slowModeDelaySeconds = slowDelay
-                            dialogsById[chatId] = dialog
-                            if selectedChatId == chatId { selectedDialog = dialog }
-                            dialogsDirty = true
+                    let linkedCid = full["linked_chat_id"].int64Value
+                    if dialog.slowModeDelaySeconds != slowDelay
+                        || (linkedCid != nil && linkedCid != 0 && dialog.linkedDiscussionChatId != linkedCid) {
+                        dialog.slowModeDelaySeconds = slowDelay
+                        if let linkedCid, linkedCid != 0 {
+                            dialog.linkedDiscussionChatId = linkedCid
+                            dialog.hasLinkedDiscussion = true
                         }
-                        if slowDelay > 0 && slowExpires > 0.35 && !effectivePermissions(for: chatId).isExemptFromSlowMode {
-                            slowModeExpiresAtByChatId[chatId] = Date().addingTimeInterval(slowExpires)
-                        } else if slowDelay == 0 || slowExpires <= 0.1 {
-                            slowModeExpiresAtByChatId.removeValue(forKey: chatId)
-                        }
+                        dialogsById[chatId] = dialog
+                        if selectedChatId == chatId { selectedDialog = dialog }
+                        dialogsDirty = true
+                    }
+                    if slowDelay > 0 && slowExpires > 0.35 && !effectivePermissions(for: chatId).isExemptFromSlowMode {
+                        slowModeExpiresAtByChatId[chatId] = Date().addingTimeInterval(slowExpires)
+                    } else if slowDelay == 0 || slowExpires <= 0.1 {
+                        slowModeExpiresAtByChatId.removeValue(forKey: chatId)
                     }
                 }
 
@@ -1550,6 +1571,12 @@ public final class GramgramStore {
                         avatarURL: bannerAvatar
                     )
                 }
+                // Live inline Channel Comments thread update (real-time incoming/outgoing replies in linked discussion group)
+                if let threadTarget = activeDiscussionThreadTarget,
+                   msgChatId == threadTarget.discussionChatId,
+                   let liveComment = parseMessage(msgJson) {
+                    ingestLiveMessageIntoActiveCommentsThread(liveComment, rawMessageJson: msgJson, threadTarget: threadTarget)
+                }
                 // Only retain message arrays in RAM for the active chat or the <= 15 LRU recently opened chats.
                 let shouldRetainInRAM = (msgChatId == selectedChatId) || (messagesByChatId[msgChatId] != nil)
                 if shouldRetainInRAM, var parsed = parseMessage(msgJson) {
@@ -1665,6 +1692,10 @@ public final class GramgramStore {
                             forumTopicMessagesByKey[tKey] = tSlice
                         }
                     }
+                    if let threadTarget = activeDiscussionThreadTarget,
+                       parsed.chatId == threadTarget.discussionChatId {
+                        ingestConfirmedSendIntoActiveCommentsThread(parsed, oldId: oldId, threadTarget: threadTarget)
+                    }
                     if parsed.chatId == selectedChatId { activeChatDirty = true }
                 }
 
@@ -1687,6 +1718,10 @@ public final class GramgramStore {
                     }
                     recomputeMessageClusters(&list)
                     messagesByChatId[parsed.chatId] = list
+                    if let threadTarget = activeDiscussionThreadTarget,
+                       parsed.chatId == threadTarget.discussionChatId {
+                        ingestConfirmedSendIntoActiveCommentsThread(parsed, oldId: oldId, threadTarget: threadTarget)
+                    }
                     if parsed.chatId == selectedChatId { activeChatDirty = true }
                 }
 
@@ -1694,7 +1729,7 @@ public final class GramgramStore {
                 if let chatId = update["chat_id"].int64Value,
                    let msgId = update["message_id"].int64Value,
                    var list = messagesByChatId[chatId],
-                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                   let idx = list.lastIndex(where: { $0.id == msgId }) {
                     let newContent = update["new_content"]
                     let (payload, text) = TDLibMapper.parseMessageContent(newContent)
                     list[idx].content = payload
@@ -1718,7 +1753,7 @@ public final class GramgramStore {
                 if let chatId = update["chat_id"].int64Value,
                    let msgId = update["message_id"].int64Value,
                    var list = messagesByChatId[chatId],
-                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                   let idx = list.lastIndex(where: { $0.id == msgId }) {
                     if let ttl = list[idx].selfDestructSeconds {
                         if ttl == 0 {
                             list[idx].selfDestructIn = 1.0
@@ -1742,7 +1777,7 @@ public final class GramgramStore {
                 if let chatId = update["chat_id"].int64Value,
                    let msgId = update["message_id"].int64Value,
                    var list = messagesByChatId[chatId],
-                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                   let idx = list.lastIndex(where: { $0.id == msgId }) {
                     let editUnix = update["edit_date"].int64Value ?? 0
                     if editUnix > 0 {
                         list[idx].editedAt = Date(timeIntervalSince1970: TimeInterval(editUnix))
@@ -1763,7 +1798,7 @@ public final class GramgramStore {
                 if let chatId = update["chat_id"].int64Value,
                    let msgId = update["message_id"].int64Value,
                    var list = messagesByChatId[chatId],
-                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                   let idx = list.lastIndex(where: { $0.id == msgId }) {
                     list[idx].isPinned = update["is_pinned"].boolValue ?? false
                     messagesByChatId[chatId] = list
                     if chatId == selectedChatId { activeChatDirty = true }
@@ -1771,24 +1806,34 @@ public final class GramgramStore {
 
             case "updateMessageInteractionInfo":
                 if let chatId = update["chat_id"].int64Value,
-                   let msgId = update["message_id"].int64Value,
-                   var list = messagesByChatId[chatId],
-                   let idx = list.firstIndex(where: { $0.id == msgId }) {
+                   let msgId = update["message_id"].int64Value {
                     let info = TDLibMapper.parseInteractionInfo(update["interaction_info"])
-                    list[idx].reactions = info.reactions
-                    list[idx].viewsCount = info.views
-                    list[idx].replyThreadCount = info.replies
-                    list[idx].replyCommentCount = info.replies ?? 0
-                    list[idx].recentReplierPeerIds = info.recentReplierPeerIds
-                    if info.hasReplyInfo {
-                        list[idx].canGetMessageThread = true
-                    }
                     let reactionCustomIds = info.reactions.compactMap(\.customEmojiId).filter { $0 != 0 }
                     if reactionCustomIds.isEmpty == false {
                         ensureCustomEmojisLoaded(reactionCustomIds)
                     }
-                    messagesByChatId[chatId] = list
-                    if chatId == selectedChatId { activeChatDirty = true }
+                    if var list = messagesByChatId[chatId],
+                       let idx = list.lastIndex(where: { $0.id == msgId }) {
+                        list[idx].reactions = info.reactions
+                        list[idx].viewsCount = info.views
+                        list[idx].replyThreadCount = info.replies
+                        list[idx].replyCommentCount = info.replies ?? 0
+                        list[idx].recentReplierPeerIds = info.recentReplierPeerIds
+                        if info.hasReplyInfo {
+                            list[idx].canGetMessageThread = true
+                        }
+                        messagesByChatId[chatId] = list
+                        if chatId == selectedChatId { activeChatDirty = true }
+                    }
+                    if activeCommentsChannelPost?.chatId == chatId,
+                       activeCommentsChannelPost?.id == msgId,
+                       let replies = info.replies {
+                        activeCommentsChannelPost?.replyCommentCount = replies
+                    }
+                    mutateActiveCommentsThreadMessageIfPresent(chatId: chatId, messageId: msgId) { targetMsg in
+                        targetMsg.reactions = info.reactions
+                        targetMsg.viewsCount = info.views
+                    }
                 }
 
             case "updateDeleteMessages":
@@ -1796,9 +1841,12 @@ public final class GramgramStore {
                 let fromCache = update["from_cache"].boolValue ?? false
                 if isPermanent, fromCache == false,
                    let chatId = update["chat_id"].int64Value,
-                   let ids = update["message_ids"].arrayValue?.compactMap(\.int64Value),
-                   let list = messagesByChatId[chatId] {
+                   let ids = update["message_ids"].arrayValue?.compactMap(\.int64Value) {
                     let idSet = Set(ids)
+                    if chatId == activeDiscussionThreadTarget?.discussionChatId {
+                        removeActiveCommentsThreadMessagesIfPresent(chatId: chatId, ids: idSet)
+                    }
+                    if let list = messagesByChatId[chatId] {
                     let presentIds = idSet.filter { targetId in list.contains { $0.id == targetId } }
                     if !presentIds.isEmpty {
                         if chatId == selectedChatId
@@ -1822,6 +1870,7 @@ public final class GramgramStore {
                                 if chatId == selectedChatId { activeChatDirty = true }
                             }
                         }
+                    }
                     }
                 }
 
@@ -2009,6 +2058,15 @@ public final class GramgramStore {
 
         case .closed:
             dialogsById.removeAll()
+            chatIdsByPeerUserId.removeAll()
+            chatIdBySupergroupId.removeAll()
+            chatIdByBasicGroupId.removeAll()
+            storyRingByChatId.removeAll()
+            cachedThreadCommentsByKey.removeAll()
+            activeDiscussionThreadTarget = nil
+            activeCommentsChannelPost = nil
+            activeCommentsThreadMessages = []
+            activeCommentsReplyTarget = nil
             avatarChatIdsByFileId.removeAll()
             pendingPositionsByChatId.removeAll()
             hasLoadedAllChats.removeAll()
