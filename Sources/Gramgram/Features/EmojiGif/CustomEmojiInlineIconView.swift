@@ -145,7 +145,9 @@ public struct CustomEmojiInlineIconView: View {
                 sticker?.minithumbnail?.jpegData,
                 cacheKey: "ce-mini-\(customEmojiId)"
             )
-        let canAnimateNow = allowsAnimation && !store.isUserLiveScrolling
+        let warmFallbackCG = warmStatic?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        let spriteBucket = size <= 24 ? 56 : 88
+        let isPausedNow = !allowsAnimation || store.isUserLiveScrolling
 
         Group {
             if canAnimateNow, let sticker, sticker.format == .tgs, let tgsURL = mainURL {
