@@ -107,6 +107,30 @@ public enum TelegramReactionCatalog {
         "😡", "😢", "😂", "🥳", "🥺", "🫠", "🙌", "✨"
     ]
 
+    /// Converts TDLib's bare text-default Unicode reaction strings (such as `"❤"` `U+2764` without `U+FE0F`)
+    /// into full Apple Color Emoji presentation (`"❤️"` `U+2764 U+FE0F`) so macOS CoreText renders a vivid red heart
+    /// instead of a white monochrome Dingbats glyph (`1:1 tdesktop` & Apple `Messages.app`).
+    public static func colorPresentationEmoji(_ raw: String) -> String {
+        let trimmed = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\u{FE0E}", with: "")
+        guard !trimmed.isEmpty else { return raw }
+
+        let strippedFE0F = trimmed.replacingOccurrences(of: "\u{FE0F}", with: "")
+        switch strippedFE0F {
+        case "\u{2764}": return "❤️"
+        case "\u{2764}\u{200D}\u{1F525}": return "❤️‍🔥"
+        case "\u{26A1}": return "⚡️"
+        case "\u{270D}": return "✍️"
+        case "\u{1F54A}": return "🕊️"
+        case "\u{26C4}": return "⛄️"
+        case "\u{263A}": return "☺️"
+        case "\u{203C}": return "‼️"
+        case "\u{2049}": return "⁉️"
+        default:
+            return trimmed
+        }
+    }
     public static func mergedQuickStrip(
         availableReactions: [String] = [],
         recentlyUsedEmojis: [String] = [],
