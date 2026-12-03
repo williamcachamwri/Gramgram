@@ -3412,6 +3412,11 @@ extension GramgramStore {
             presentToast("Unable to read recorded video note", kind: .error)
             return
         }
+        let stagedThumbURL: URL? = thumbnailURL.flatMap { try? Self.stageUploadFile($0) }
+        let clampedDur = max(duration, 1)
+        let clampedLen = min(max(length, 240), 640)
+        let byteSize = (try? FileManager.default.attributesOfItem(atPath: stagedURL.path(percentEncoded: false))[.size] as? Int64) ?? 0
+
         let replySnap = (targetChatId == selectedChatId) ? activeReplyTarget : nil
         let replyId = replySnap?.messageId
         if targetChatId == selectedChatId {
