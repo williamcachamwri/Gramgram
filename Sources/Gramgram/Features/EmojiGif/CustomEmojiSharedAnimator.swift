@@ -350,3 +350,21 @@ public final class CustomEmojiSharedAnimator {
             return nil
         }
 
+        let scale = min(CGFloat(dim) / animBounds.width, CGFloat(dim) / animBounds.height)
+        let drawW = animBounds.width * scale
+        let drawH = animBounds.height * scale
+        let offsetX = (CGFloat(dim) - drawW) * 0.5
+        let offsetY = (CGFloat(dim) - drawH) * 0.5
+
+        var baked: [CGImage] = []
+        baked.reserveCapacity(sampleCount)
+
+        let chunkSize = 8
+        var frameIdx = 0
+        while frameIdx < sampleCount {
+            if Task.isCancelled { return nil }
+            let sliceEnd = min(frameIdx + chunkSize, sampleCount)
+            autoreleasepool {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                for i in frameIdx..<sliceEnd {
