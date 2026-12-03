@@ -190,7 +190,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
     private func serviceSingleRequest(
         _ loadingRequest: AVAssetResourceLoadingRequest,
         fileId: Int32,
-        triggerDownloadIfNeeded: Bool
+        forceTriggerDownload: Bool
     ) -> Bool {
         guard !loadingRequest.isFinished && !loadingRequest.isCancelled else { return true }
         let url = loadingRequest.request.url
@@ -201,9 +201,9 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
 
         let (engineRef, snapshot) = stateLock.withLock { ($0.engine, $0.fileSnapshots[fileId]) }
 
-        // 1. Populate ContentInformationRequest immediately if expectedSize is known; otherwise fetch `getFile`
+        // 1. Populate ContentInformationRequest immediately if expectedSize is known; otherwise fetch `getFile` once
         if let infoReq = loadingRequest.contentInformationRequest {
-            let resolvedSize = max(snapshot?.expectedSize ?? 0, querySize)
+            let resolvedSize = max(snapshot?.expectedSize ?? 0, max(snapshot?.downloadedSize ?? 0, querySize))
             if resolvedSize > 0 {
                 infoReq.contentLength = resolvedSize
                 infoReq.isByteRangeAccessSupported = true
