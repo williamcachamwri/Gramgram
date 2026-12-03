@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// Authentic Apple Messages (iMessage) macOS Tahoe bubble shape with continuous `18pt` corners,
-/// optional tight `6pt` inner-cluster corners, and the signature swept curved bubble tail.
-///
-/// Designed so short messages (`"Hi"`, `"Ok"`, `"..."`) form crisp intrinsic-width pills while
-/// consecutive bubble walls stay pixel-aligned whether `hasTail` is `true` or `false`.
+/// Apple Messages (iMessage) macOS Tahoe bubble shape with continuous `18pt` corners, optional tight `6pt`
+/// inner-cluster corners, and the signature swept curved bubble tail.
 public struct IMessageBubbleShape: InsettableShape, Sendable {
     public var isOutgoing: Bool
     public var hasTail: Bool
@@ -16,16 +13,6 @@ public struct IMessageBubbleShape: InsettableShape, Sendable {
     private var insetAmount: CGFloat = 0
 
     /// Creates an Apple Messages bubble shape.
-    ///
-    /// - Parameters:
-    ///   - isOutgoing: `true` places the tail and cluster corners on the trailing (right) edge; `false` on leading (left).
-    ///   - hasTail: `true` renders the curved iMessage tail at the bottom corner (use on the last bubble of a cluster).
-    ///   - mergesWithPrevious: Tightens the top inner-cluster corner radius to `tightCornerRadius`.
-    ///   - mergesWithNext: Tightens the bottom inner-cluster corner radius when `hasTail` is `false`.
-    ///   - cornerRadius: Standard outer corner radius (`18pt` matching macOS Tahoe Messages).
-    ///   - tightCornerRadius: Inner grouped corner radius (`6pt`) when `mergesWithPrevious`/`mergesWithNext` is enabled.
-    ///   - includesTailWithinBounds: Set `true` when using `.clipShape(...)` on media so the tail stays inside `rect`.
-    ///     Leave `false` (default) when using `.background(IMessageBubbleShape(...).fill(...))` so vertical bubble walls align.
     public init(
         isOutgoing: Bool,
         hasTail: Bool = true,
@@ -173,8 +160,8 @@ public struct IMessageBubbleShape: InsettableShape, Sendable {
 }
 
 extension View {
-    /// Applies the exact Apple Messages bubble fill (`#0A84FF`/`#007AFF` outgoing, `#262629`/`#E9E9EB` incoming)
-    /// and curved `IMessageBubbleShape` without adding borders in standard contrast.
+    /// Applies the exact Apple Messages bubble fill (`#0A84FF`/`#007AFF` outgoing, `#262629`/`#E9E9EB` and in
+    /// incoming) curved `IMessageBubbleShape` without adding borders standard contrast.
     public func iMessageBubbleBackground(
         isOutgoing: Bool,
         hasTail: Bool = true,
