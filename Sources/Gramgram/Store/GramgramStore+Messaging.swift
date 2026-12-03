@@ -573,6 +573,7 @@ extension GramgramStore {
             applyLastMessage(chatJson["last_message"], to: &summary)
         }
         summary.hasScheduledMessages = chatJson["has_scheduled_messages"].boolValue ?? existing?.hasScheduledMessages ?? false
+        applyChatActionBar(chatJson["action_bar"], chatId: chatId)
         summary.hasAnimatedAvatar = chatJson["photo"]["has_animation"].boolValue ?? existing?.hasAnimatedAvatar ?? false
         summary.animatedAvatarFileId = existing?.animatedAvatarFileId
         if let ring = storyRingByChatId[chatId] ?? storyRings.first(where: { $0.peerChatId == chatId }), kind != .savedMessages {
