@@ -25,8 +25,8 @@ public enum EmojiGifTabMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Bridge callbacks connecting `EmojiGifStickerPopoverView` (and its sub-panels) to `GramgramStore`
-/// and real TDLib media/inline engines without coupling subviews to mock state.
+/// Bridge callbacks connecting `EmojiGifStickerPopoverView` (and its sub-panels) to `GramgramStore` and to
+/// real TDLib media/inline engines without coupling subviews mock state.
 @MainActor
 public struct EmojiGifStudioActions {
     public var searchEmojisInTDLib: (String) async -> [String]
