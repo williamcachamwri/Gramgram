@@ -1,12 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Clean 1:1 macOS `Messages.app` × `tdesktop` Rich Message Cards (`history_view_giveaway.cpp`,
-/// `history_view_gift.cpp`, `history_view_todo_list.cpp`):
-/// - Strictly anti-AI-slop: calm Apple typography, hairline separators, real TDLib `.tgs`/`.webp` gift stickers,
-///   interactive checklist toggles, and zero neon double-bordered badge clutter.
+/// Clean macOS `Messages.app` × `tdesktop` Rich Message Cards (`history_view_giveaway.cpp`,
+/// `history_view_gift.cpp`, `history_view_todo_list.cpp`).
 
-// MARK: - 1. Telegram Giveaway & Giveaway Winners Card (`messageGiveaway` / `messageGiveawayWinners`)
+// MARK: - Telegram Giveaway & Giveaway Winners Card (`messageGiveaway` / `messageGiveawayWinners`)
 
 public struct GiveawayAttachmentView: View {
     public let store: GramgramStore
@@ -175,7 +173,7 @@ private struct FlowingPeerPillsView: View {
     }
 }
 
-// MARK: - 2. Telegram Gift / Collectible Gift / Gifted Premium / Stars Card (`history_view_gift.cpp`)
+// MARK: - Telegram Gift / Collectible Gift / Gifted Premium / Stars Card (`history_view_gift.cpp`)
 
 public struct TelegramGiftAttachmentView: View {
     public let store: GramgramStore
@@ -317,7 +315,7 @@ public struct TelegramGiftAttachmentView: View {
     }
 }
 
-// MARK: - 3. Interactive Telegram Checklist / Todo List Card (`messageChecklist`, `history_view_todo_list.cpp`)
+// MARK: - Interactive Telegram Checklist / Todo List Card (`messageChecklist`, `history_view_todo_list.cpp`)
 
 public struct ChecklistAttachmentView: View {
     public let store: GramgramStore
@@ -423,7 +421,7 @@ public struct ChecklistAttachmentView: View {
     }
 }
 
-// MARK: - 4. 1:1 `tdesktop` `Iv::RichPage` Rich Message Card (`messageRichMessage` — Headings, Lists, Code, Quotes, Tables, Photos, Buttons)
+// MARK: - `tdesktop` `Iv::RichPage` Rich Message Card (`messageRichMessage` — Headings, Lists, Code, Quotes, Tables, Photos, Buttons)
 
 public struct RichMessageBlocksAttachmentView: View {
     public let store: GramgramStore
