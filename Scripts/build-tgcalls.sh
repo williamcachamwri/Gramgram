@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds tg_owt (Telegram's WebRTC fork) and tgcalls for arm64 into .tools/tgcalls, using the same
-# tgcalls revision tdesktop pins. Needs: brew install cmake ninja nasm opus ffmpeg libvpx openssl@3 jpeg-turbo
+# tgcalls revision tdesktop pins. Needs: brew install cmake ninja nasm opus ffmpeg libvpx openssl@3 jpeg-turbo openh264
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,6 +39,8 @@ cmake -S "$WORK/tg_owt" -B "$WORK/tg_owt/out" -G Ninja \
   -DTG_OWT_LIBJPEG_INCLUDE_PATH="$BREW/opt/jpeg-turbo/include" \
   -DTG_OWT_OPENSSL_INCLUDE_PATH="$BREW/opt/openssl@3/include" \
   -DTG_OWT_OPUS_INCLUDE_PATH="$BREW/opt/opus/include/opus" \
+  -DTG_OWT_LIBVPX_INCLUDE_PATH="$BREW/opt/libvpx/include" \
+  -DTG_OWT_OPENH264_INCLUDE_PATH="$BREW/opt/openh264/include" \
   -DTG_OWT_FFMPEG_INCLUDE_PATH="$BREW/opt/ffmpeg@8/include"
 
 step "Building tg_owt"
