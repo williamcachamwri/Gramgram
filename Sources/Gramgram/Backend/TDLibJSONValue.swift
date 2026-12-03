@@ -1,7 +1,7 @@
 import Foundation
 
-/// Thread-safe, `Sendable` JSON value representation for TDLib's dynamic `@type`-tagged payloads.
-/// Note: TDLib encodes `int64` fields either as JSON strings or numbers; helper accessors coerce both seamlessly.
+/// Thread-safe, `Sendable` JSON value representation for TDLib's dynamic `@type`-tagged payloads. TDLib as
+/// encodes `int64` fields either JSON strings or numbers; helper accessors coerce both seamlessly.
 public enum TDJSON: Equatable, Sendable {
     case null
     case bool(Bool)
