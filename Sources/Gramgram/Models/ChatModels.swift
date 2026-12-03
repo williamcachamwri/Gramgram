@@ -409,6 +409,16 @@ public enum MessageContentPayload: Hashable, Codable, Sendable {
     case serviceEvent(String)
     case unsupported(typeName: String)
 
+    /// `true` for text-only payloads that have no file upload to cancel.
+    public var isPlainTextContent: Bool {
+        switch self {
+        case .text, .poll, .location, .venue, .contact, .dice, .checklist, .serviceEvent, .unsupported:
+            true
+        default:
+            false
+        }
+    }
+
     /// Short media type badge shown in `DialogRowView` and reply previews (e.g. `"GIF"`, `"Photo"`, `"Voice message"`).
     public var sidebarMediaBadge: String? {
         switch self {
