@@ -274,6 +274,15 @@ public final class GramgramStore {
     public var managePeerChatTarget: ManagePeerChatTarget?
     public var activeCommentsChannelPost: ChatMessage?
     public var pollVotersTarget: PollVotersTarget?
+    /// Channels in "Silent Broadcast" mode: every post is delivered without notification.
+    public internal(set) var silentSendChatIds: Set<Int64> = [] {
+        didSet {
+            guard oldValue != silentSendChatIds else { return }
+            UserDefaults.standard.set(Array(silentSendChatIds), forKey: silentSendDefaultsKey)
+            let ids = silentSendChatIds
+            Task { await engine.setSilentChatIds(ids) }
+        }
+    }
     public internal(set) var chatActionBarByChatId: [Int64: ChatActionBarKind] = [:]
     public internal(set) var activeCommentsThreadMessages: [ChatMessage] = []
     public internal(set) var activeCommentsMessagesVersion: UInt64 = 0
@@ -432,6 +441,7 @@ public final class GramgramStore {
 
         // Frame-0 Cold Start (`<10ms`): hydrate chats, avatars, folders, forum topics, and recent messages immediately.
         hydrateFromDiskCacheOnInit()
+        loadSilentSendPreference()
 
         if autoStart {
             startEngineIfNeeded()
