@@ -112,7 +112,34 @@ public struct ConversationDetailView: View {
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     }
 
-                    activeConversationBody(for: dialog)
+                    ZStack {
+                        let isShowingInlineComments = (store.activeCommentsChannelPost?.chatId == dialog.id)
+
+                        activeConversationBody(for: dialog)
+                            .opacity(isShowingInlineComments ? 0 : 1)
+                            .offset(x: (isShowingInlineComments && !reduceMotion) ? -24 : 0)
+                            .allowsHitTesting(!isShowingInlineComments)
+                            .accessibilityHidden(isShowingInlineComments)
+
+                        if let commentPost = store.activeCommentsChannelPost, commentPost.chatId == dialog.id {
+                            ChannelCommentsInlineStageView(
+                                store: store,
+                                router: router,
+                                channelDialog: dialog,
+                                channelPost: commentPost
+                            )
+                            .transition(
+                                reduceMotion
+                                    ? .opacity
+                                    : .asymmetric(
+                                        insertion: .move(edge: .trailing).combined(with: .opacity),
+                                        removal: .move(edge: .trailing).combined(with: .opacity)
+                                    )
+                            )
+                            .zIndex(420)
+                        }
+                    }
+                    .clipped()
                 }
                 .task(id: dialog.id) {
                     if dialog.isForum {
@@ -242,7 +269,7 @@ public struct ConversationDetailView: View {
                 StageRightClickMonitorRepresentable(
                     store: store,
                     registry: rightClickRegistry,
-                    isSelectionMode: store.isSelectingMessages,
+                    isSelectionMode: store.isSelectingMessages || store.activeCommentsChannelPost != nil,
                     onRightClickCluster: { targetMessages, stagePoint, screenPoint, _, selectedQuote in
                         rightClickRegistry.isOverlayCurrentlyPresented = true
                         withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
@@ -774,7 +801,11 @@ public struct ConversationDetailView: View {
                         }
                     },
                     onOpenComments: { channelPost in
-                        store.activeCommentsChannelPost = channelPost
+                        activeContextOverlayTarget = nil
+                        rightClickRegistry.isOverlayCurrentlyPresented = false
+                        withAnimation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0.0)) {
+                            store.openCommentsThread(for: channelPost)
+                        }
                     }
                 )
             }
