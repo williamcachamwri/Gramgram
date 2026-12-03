@@ -1,6 +1,7 @@
 import Foundation
 
-/// Output formats supported by `ChatHistoryExportSheet`, mirroring `tdesktop/Telegram/SourceFiles/export/output/` plus native Markdown.
+/// Output formats supported by `ChatHistoryExportSheet`, mirroring plus native Markdown.
+/// `tdesktop/Telegram/SourceFiles/export/output/`
 public enum ChatExportFormat: String, CaseIterable, Identifiable, Sendable {
     case html
     case json
@@ -41,7 +42,8 @@ public enum ChatExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Media and metadata filter flags mirroring `Export::MediaSettings` in `tdesktop/Telegram/SourceFiles/export/export_settings.h`.
+/// Media and metadata filter flags mirroring `Export::MediaSettings` in
+/// `tdesktop/Telegram/SourceFiles/export/export_settings.h`.
 public struct ChatExportOptions: Hashable, Sendable {
     public var format: ChatExportFormat
     public var includeTextMessages: Bool
