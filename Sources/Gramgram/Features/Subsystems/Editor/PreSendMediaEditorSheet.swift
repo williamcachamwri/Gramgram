@@ -1418,6 +1418,26 @@ public struct PreSendMediaEditorSheet: View {
                 items[idx].hasSpoiler = true
             }
         }
+        hydrateVideoPreviewsAsync()
+    }
+
+    private func hydrateVideoPreviewsAsync() {
+        let videoTargets = items.filter(\.isVideoFile).map { (id: $0.id, url: $0.stagedURL) }
+        guard !videoTargets.isEmpty else { return }
+        Task {
+            for target in videoTargets {
+                let asset = AVURLAsset(url: target.url)
+                var durSec = 0
+                if let cmDur = try? await asset.load(.duration) {
+                    let s = CMTimeGetSeconds(cmDur)
+                    if s.isFinite && s > 0 {
+                        durSec = max(1, Int(s.rounded()))
+                    }
+                }
+                let gen = AVAssetImageGenerator(asset: asset)
+                gen.appliesPreferredTrackTransform = true
+                gen.maximumSize = CGSize(width: 960, height: 960)
+                if let cgRes = try? await gen.image(at: CMTime(seconds: 0.1, preferredTimescale: 600)) {
     }
 
     private func buildEditableItem(from rawURL: URL) throws -> EditableAttachmentItem {
