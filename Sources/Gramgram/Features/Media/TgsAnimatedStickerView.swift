@@ -22,6 +22,25 @@ private nonisolated func gramgramSilentLottieWarn(
     _ fileID: StaticString,
     _ line: UInt
 ) {}
+
+private nonisolated func gramgramSilentLottieInfo(
+    _ message: @autoclosure () -> String
+) {}
+
+/// Creates a `nonisolated` silent `LottieLogger` safe to invoke from any thread without `@MainActor` executor traps.
+public nonisolated func makeGramgramSilentLottieLogger() -> LottieLogger {
+    LottieLogger(
+        assert: gramgramSilentLottieAssert,
+        assertionFailure: gramgramSilentLottieAssertionFailure,
+        warn: gramgramSilentLottieWarn,
+        info: gramgramSilentLottieInfo
+    )
+}
+
+/// Configures `LottieLogger.shared` and `LottieConfiguration.shared` once at launch using `nonisolated`
+/// top-level functions so background & main-thread Lottie interpolation/layer setup NEVER triggers
+/// `Swift.assertionFailure` or `_swift_task_checkIsolatedSwift` (`_dispatch_assert_queue_fail`).
+@MainActor
 public final class LottieAnimationMemoryCache: @unchecked Sendable {
     public static let shared = LottieAnimationMemoryCache()
 
