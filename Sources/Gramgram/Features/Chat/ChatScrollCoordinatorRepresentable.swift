@@ -756,8 +756,9 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
 
             let g = computeGeometry(sv: sv, doc: doc)
-            guard g.docHeight > g.clipHeight + 40 else { return }
-            let clampedDist = min(targetDist, max(0, g.docHeight - g.clipHeight))
+            guard g.docHeight > g.clipHeight + 24 else { return }
+            let maxScrollableDist = max(0, g.docHeight - g.clipHeight)
+            let clampedDist = min(targetDist, maxScrollableDist)
             let targetY = originYForDistFromBottom(
                 clampedDist,
                 sv: sv,
@@ -766,8 +767,9 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             )
             applyImmediateBoundsOriginY(targetY, in: sv, doc: doc, updateLockedDist: true)
             syncNearBottomHysteresis(distFromBottom: clampedDist)
-            if parent.isInitialHistorySettled {
+            if allowFinalize && parent.isInitialHistorySettled && (maxScrollableDist >= min(targetDist * 0.75, 600) || maxScrollableDist > 120) {
                 pendingSavedRestoreDistFromBottom = nil
+                suppressPersistenceUntilSettled = false
             }
         }
 
