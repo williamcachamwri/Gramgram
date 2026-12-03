@@ -2,8 +2,8 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// `NSHostingView` subclass accepting first-mouse clicks immediately inside a non-activating floating `NSPanel`
-/// without swallowing button clicks into window-background drags.
+/// `NSHostingView` subclass accepting first-mouse clicks immediately inside a non-activating floating into
+/// `NSPanel` without swallowing button clicks window-background drags.
 private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
@@ -26,14 +26,8 @@ private final class FloatingCallNSPanel: NSPanel {
     }
 }
 
-/// Manages a standalone, freely draggable macOS floating Liquid Glass call window (`NSPanel`)
-/// matching the macOS Tahoe Continuity / FaceTime call pill 1:1.
-///
-/// Key macOS WindowServer fixes:
-/// - `panel.hasShadow = false` + `24pt` transparent padding around the `348×124pt` pill eliminates the
-///   1px jagged black WindowServer shadow border around rounded `.glassEffect` / `NSVisualEffectView` corners.
-/// - `panel.isMovableByWindowBackground = false` + `FirstMouseHostingView` ensures all 5 circular buttons
-///   respond on the very first click, while the top header row performs smooth 120Hz `window?.performDrag(with:)`.
+/// Manages a standalone, freely draggable macOS floating Liquid Glass call window (`NSPanel`) matching the
+/// macOS Tahoe Continuity / FaceTime call pill .
 @MainActor
 @Observable
 public final class FloatingCallPanelController {
@@ -45,7 +39,8 @@ public final class FloatingCallPanelController {
     /// Indicates whether the standalone floating `NSPanel` is currently visible on screen.
     public private(set) var isPanelVisible: Bool = false
 
-    /// Tracks call IDs explicitly hung up or dismissed locally so stale `.error` / `.discarded` states never reopen the panel.
+    /// Tracks call IDs explicitly hung up or dismissed locally so stale `.error` / `.discarded` states never
+    /// reopen the panel.
     private var dismissedCallIds: Set<Int32> = []
     private var panel: FloatingCallNSPanel?
     private var hasPositionedOnce: Bool = false
@@ -147,7 +142,7 @@ public final class FloatingCallPanelController {
         self.isPanelVisible = false
     }
 
-    /// Alias for `hide()` preserving existing call sites.
+    /// Alias for `hide` preserving existing call sites.
     public func dismiss() {
         hide()
     }
