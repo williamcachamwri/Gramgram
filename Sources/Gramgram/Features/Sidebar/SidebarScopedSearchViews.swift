@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - 1. Horizontal Scrollable iOS 26 / macOS Tahoe Liquid Glass Chat Folders Strip (Image 2)
+// MARK: - Horizontal Scrollable iOS 26 / macOS Tahoe Liquid Glass Chat Folders Strip
 
 struct SidebarFolderChipsStripView: View {
     @Bindable var store: GramgramStore
@@ -187,7 +187,7 @@ struct SidebarFolderChipsStripView: View {
     }
 }
 
-// MARK: - 1B. 1:1 Apple Messages Sidebar "New Message" Active Row (Image 2)
+// MARK: - 1B. Apple Messages Sidebar "New Message" Active Row
 
 struct NewMessageSidebarActiveRowView: View {
     let recipientTitle: String?
@@ -260,7 +260,7 @@ struct NewMessageSidebarActiveRowView: View {
     }
 }
 
-// MARK: - 2. "Search messages in" Scope Selector Strip & Liquid Glass Menu (Images 4, 5, 6)
+// MARK: - "Search messages in" Scope Selector Strip & Liquid Glass Menu (Images 4, 5, 6)
 
 struct SidebarSearchScopeBarView: View {
     @Bindable var store: GramgramStore
@@ -566,7 +566,7 @@ struct SidebarSearchScopeBarView: View {
     }
 }
 
-// MARK: - 3. `👤` Sender Filter Popover (Image 6 Top-Right Search Icon)
+// MARK: - `👤` Sender Filter Popover
 
 struct SidebarSearchSenderFilterPopover: View {
     @Bindable var store: GramgramStore
@@ -671,7 +671,7 @@ struct SidebarSearchSenderFilterPopover: View {
     }
 }
 
-// MARK: - 4. 1:1 Apple Messages Search Result Row with Zero-Allocation Prebuilt `#0A84FF` Snippet
+// MARK: - Apple Messages Search Result Row with Zero-Allocation Prebuilt `#0A84FF` Snippet
 
 private struct SearchHitAvatarLeafView: View {
     let store: GramgramStore
@@ -697,7 +697,7 @@ private struct SearchHitAvatarLeafView: View {
         )
         .onAppear {
             if let fid = avatarFileId, resolvedURL == nil {
-                store.downloadFile(fileId: fid, priority: 12)
+                store.downloadFile(fileId: fid, priority: 32)
             }
         }
     }
