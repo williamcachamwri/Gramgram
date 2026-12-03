@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 
-// MARK: - 1. Star Gifts, Collectible Gifts, Business Profile & Admin Models (#5, #7, #8)
+// MARK: - Star Gifts, Collectible Gifts, Business Profile & Admin Models
 
 public struct CatalogStarGiftOption: Identifiable, Equatable, Sendable {
     public let id: Int64
@@ -192,11 +192,317 @@ public struct PendingJoinChatPreviewInfo: Identifiable, Equatable, Sendable {
     public let previewMemberIds: [Int64]
 }
 
-// MARK: - 2. GramgramStore Rich Profile, Star Gifts, Business, Admin & Utilities Engine
+// MARK: - GramgramStore Rich Profile, Star Gifts, Business, Admin & Utilities Engine
 
 extension GramgramStore {
 
-    // MARK: Rich Peer Extras Hydration (Images 4, 5, 6 & #7)
+    // MARK: - Rich Peer Extras Hydration (Images 4, 5, 6 & #7)
+
+    // MARK: - Standalone Peer Profile Bundle (`Contacts.app` + Full `ChatInspector` Parity Without Leaving Group Chat)
+
+    public struct StandalonePeerProfileBundle {
+        public let dialog: DialogSummary?
+        public let user: TelegramUserProfile?
+        public let fullInfo: PeerFullInfo?
+        public let extras: ActiveRichPeerExtras?
+        public let birthdayLabel: String?
+    }
+
+    /// Resolves or creates the 1-on-1 private `DialogSummary` in `dialogsById` **without** mutating `selectedChatId`.
+    public func ensureSilentPrivateChatId(for userId: Int64) async -> Int64? {
+        guard userId != 0 else { return nil }
+        if let existing = dialogsById.values.first(where: { ($0.kind == .direct || $0.kind == .bot) && $0.peerId == userId }) {
+            return existing.id
+        }
+        guard let chatJson = try? await engine.send([
+            "@type": "createPrivateChat",
+            "user_id": .int(userId),
+            "force": false
+        ]), let chatId = chatJson["id"].int64Value else {
+            return nil
+        }
+        ingestChatWithoutRebuild(chatJson)
+        return chatId
+    }
+
+    public func fetchStandalonePeerProfileBundle(userId: Int64) async -> StandalonePeerProfileBundle {
+        guard userId != 0 else {
+            return StandalonePeerProfileBundle(dialog: nil, user: nil, fullInfo: nil, extras: nil, birthdayLabel: nil)
+        }
+
+        if let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(userId)]),
+           let parsedUser = TDLibMapper.parseUser(uJson)
+        {
+            harvestFilesRecursively(from: uJson)
+            usersById[userId] = parsedUser
+            if let avId = parsedUser.avatarFileId {
+                downloadFile(fileId: avId, priority: 32)
+            }
+        }
+
+        let dmChatId = await ensureSilentPrivateChatId(for: userId)
+        if let dmChatId, let avId = dialogsById[dmChatId]?.avatarFileId {
+            downloadFile(fileId: avId, priority: 32)
+        }
+
+        var birthdayString: String?
+        var builtFullInfo: PeerFullInfo?
+        var builtExtras = ActiveRichPeerExtras(
+            chatId: dmChatId ?? userId,
+            personalChannelChat: nil,
+            profileAudioTitle: nil,
+            profileAudioPerformer: nil,
+            profileAudioFileId: nil,
+            profileAudioDuration: 0,
+            businessOpeningHoursSummary: nil,
+            businessIsOpenNow: false,
+            businessLocationAddress: nil,
+            businessLatitude: nil,
+            businessLongitude: nil,
+            isContact: usersById[userId]?.isContact == true || usersById[userId]?.isBot == true,
+            giftCount: 0,
+            receivedGifts: [],
+            groupsInCommonCount: 0,
+            groupsInCommon: [],
+            similarChats: [],
+            boostStatus: nil,
+            pendingJoinRequestsCount: 0,
+            pendingJoinRequests: [],
+            inviteLinks: [],
+            autoDeleteTimeSeconds: 0,
+            isAdminOrCreator: false
+        )
+
+        if let full = try? await engine.send(["@type": "getUserFullInfo", "user_id": .int(userId)]) {
+            harvestFilesRecursively(from: full["photo"])
+            harvestFilesRecursively(from: full["personal_photo"])
+            if let animAvatarId = full["personal_photo"]["animation"]["file"]["id"].int32Value
+                ?? full["photo"]["animation"]["file"]["id"].int32Value
+                ?? full["photo"]["small_animation"]["file"]["id"].int32Value,
+               animAvatarId > 0
+            {
+                downloadFile(fileId: animAvatarId, priority: 28)
+                usersById[userId]?.animatedAvatarFileId = animAvatarId
+                usersById[userId]?.hasAnimatedAvatar = true
+                if let dmChatId, var d = dialogsById[dmChatId] {
+                    d.animatedAvatarFileId = animAvatarId
+                    d.hasAnimatedAvatar = true
+                    dialogsById[dmChatId] = d
+                }
+            }
+
+            let bio = full["bio"]["text"].stringValue ?? ""
+            usersById[userId]?.bio = bio
+
+            let bdate = full["birthdate"]
+            if bdate != .null, let day = bdate["day"].intValue, let month = bdate["month"].intValue, day > 0, month > 0 {
+                let year = bdate["year"].intValue ?? 0
+                var comps = DateComponents()
+                comps.day = day
+                comps.month = month
+                comps.year = year > 0 ? year : 2000
+                if let date = Calendar.current.date(from: comps) {
+                    let df = DateFormatter()
+                    df.dateFormat = year > 0 ? "MMM d, yyyy" : "MMM d"
+                    birthdayString = df.string(from: date)
+                }
+            }
+
+            let commands: [BotCommandSummary] = (full["bot_info"]["commands"].arrayValue ?? []).compactMap { cmd in
+                guard let c = cmd["command"].stringValue else { return nil }
+                return BotCommandSummary(command: c, summary: cmd["description"].stringValue ?? "")
+            }
+
+            let rawMenu = full["bot_info"]["menu_button"]
+            var parsedMenuButton: BotMenuButtonInfo?
+            if rawMenu != .null {
+                let menuText = rawMenu["text"].stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let rawMenuURL = rawMenu["url"].stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let menuURL = Self.sanitizeBotWebAppURLString(rawMenuURL)
+                if !menuText.isEmpty || !menuURL.isEmpty {
+                    parsedMenuButton = BotMenuButtonInfo(
+                        text: menuText.isEmpty ? "Open App" : menuText,
+                        url: menuURL.isEmpty ? nil : menuURL
+                    )
+                }
+            }
+
+            let u = usersById[userId]
+            builtFullInfo = PeerFullInfo(
+                chatId: dmChatId ?? userId,
+                peerId: userId,
+                bioOrDescription: bio,
+                username: u?.username ?? "",
+                phoneNumber: u?.phoneNumber ?? "",
+                canCall: full["can_be_called"].boolValue ?? false,
+                canVideoCall: full["supports_video_calls"].boolValue ?? false,
+                isBlocked: full["block_list"] != .null,
+                botCommands: commands,
+                botMenuButton: parsedMenuButton,
+                hasMainWebApp: u?.hasMainWebApp ?? false,
+                botActiveUserCount: u?.botActiveUserCount ?? 0
+            )
+
+            builtExtras.giftCount = full["gift_count"].intValue ?? 0
+            builtExtras.groupsInCommonCount = full["group_in_common_count"].intValue ?? 0
+            if let personalChatId = full["personal_chat_id"].int64Value, personalChatId != 0 {
+                if dialogsById[personalChatId] == nil,
+                   let pChat = try? await engine.send(["@type": "getChat", "chat_id": .int(personalChatId)])
+                {
+                    ingestChatWithoutRebuild(pChat)
+                }
+                builtExtras.personalChannelChat = dialogsById[personalChatId]
+                if let avId = builtExtras.personalChannelChat?.avatarFileId {
+                    downloadFile(fileId: avId, priority: 28)
+                }
+            }
+
+            let audioNode = full["first_profile_audio"]
+            if audioNode != .null, let afid = audioNode["audio"]["id"].int32Value, afid != 0 {
+                builtExtras.profileAudioFileId = afid
+                builtExtras.profileAudioTitle = audioNode["title"].stringValue ?? audioNode["file_name"].stringValue ?? "Audio"
+                builtExtras.profileAudioPerformer = audioNode["performer"].stringValue
+                builtExtras.profileAudioDuration = audioNode["duration"].intValue ?? 0
+            }
+
+            let biz = full["business_info"]
+            if biz != .null {
+                let loc = biz["location"]
+                if loc != .null, let addr = loc["address"].stringValue, !addr.isEmpty {
+                    builtExtras.businessLocationAddress = addr
+                    builtExtras.businessLatitude = loc["location"]["latitude"].doubleValue
+                    builtExtras.businessLongitude = loc["location"]["longitude"].doubleValue
+                }
+                let hours = biz["opening_hours"]
+                if hours != .null, let intervals = hours["opening_hours"].arrayValue, !intervals.isEmpty {
+                    let firstStart = intervals.first?["start_minute"].intValue ?? 0
+                    let firstEnd = intervals.first?["end_minute"].intValue ?? 0
+                    if firstEnd - firstStart >= 1439 {
+                        builtExtras.businessOpeningHoursSummary = "open 24 hours"
+                        builtExtras.businessIsOpenNow = true
+                    } else {
+                        let sh = (firstStart % 1440) / 60
+                        let sm = firstStart % 60
+                        let eh = (firstEnd % 1440) / 60
+                        let em = firstEnd % 60
+                        builtExtras.businessOpeningHoursSummary = String(format: "%02d:%02d – %02d:%02d", sh, sm, eh, em)
+                        builtExtras.businessIsOpenNow = true
+                    }
+                }
+            }
+        }
+
+        // Received Star Gifts
+        let ownerTitle = usersById[userId]?.fullName ?? "User"
+        if let giftsResp = try? await engine.send([
+            "@type": "getReceivedGifts",
+            "owner_id": ["@type": "messageSenderUser", "user_id": .int(userId)],
+            "offset": "",
+            "limit": 18
+        ]) {
+            let parsedGifts = Self.parseReceivedGiftsResponse(giftsResp, defaultOwnerName: ownerTitle)
+            builtExtras.receivedGifts = parsedGifts
+            if let total = giftsResp["total_count"].intValue, total > builtExtras.giftCount {
+                builtExtras.giftCount = total
+            }
+            for g in parsedGifts.prefix(8) {
+                if let st = g.sticker {
+                    if let thumbId = st.thumbnailFileId, thumbId != 0 {
+                        downloadFile(fileId: thumbId, priority: 24)
+                    } else if st.fileId != 0 {
+                        downloadFile(fileId: st.fileId, priority: 18)
+                    }
+                }
+            }
+        }
+
+        // Groups in Common
+        if builtExtras.groupsInCommonCount > 0,
+           let commonResp = try? await engine.send([
+               "@type": "getGroupsInCommon",
+               "user_id": .int(userId),
+               "offset_chat_id": 0,
+               "limit": 20
+           ])
+        {
+            var commonDialogs: [DialogSummary] = []
+            for cid in (commonResp["chat_ids"].arrayValue?.compactMap(\.int64Value) ?? []) {
+                if dialogsById[cid] == nil,
+                   let cJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cid)])
+                {
+                    ingestChatWithoutRebuild(cJson)
+                }
+                if let d = dialogsById[cid] {
+                    if d.avatarLocalURL == nil, let avId = d.avatarFileId {
+                        downloadFile(fileId: avId, priority: 28)
+                    }
+                    commonDialogs.append(d)
+                }
+            }
+            builtExtras.groupsInCommon = commonDialogs
+        }
+
+        return StandalonePeerProfileBundle(
+            dialog: dmChatId.flatMap { dialogsById[$0] },
+            user: usersById[userId],
+            fullInfo: builtFullInfo,
+            extras: builtExtras,
+            birthdayLabel: birthdayString
+        )
+    }
+
+    /// Loads shared media (`Media`, `GIFs`, `Files`, `Links`, `Voice`) for a standalone profile modal without
+    /// mutating `sharedMediaMessages`.
+    public func fetchStandaloneSharedMedia(chatId: Int64, filter: SharedMediaFilter) async -> [ChatMessage] {
+        guard chatId != 0,
+              let resp = try? await engine.send([
+                  "@type": "searchChatMessages",
+                  "chat_id": .int(chatId),
+                  "query": "",
+                  "from_message_id": 0,
+                  "offset": 0,
+                  "limit": 48,
+                  "filter": ["@type": .string(filter.tdlibFilterType)]
+              ])
+        else {
+            return []
+        }
+        let parsed = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        for item in parsed.prefix(24) {
+            switch item.content {
+            case .photo(let p, _):
+                if let preview = p.previewVariant { downloadFile(fileId: preview.fileId, priority: 22) }
+            case .video(let v, _):
+                if let tid = v.thumbnailFileId { downloadFile(fileId: tid, priority: 22) }
+            case .animation(let a, _):
+                if let tid = a.thumbnailFileId { downloadFile(fileId: tid, priority: 22) }
+            default:
+                break
+            }
+        }
+        return parsed.sorted { $0.timestamp > $1.timestamp }
+    }
+
+    /// Fetches recent messages sent by `userId` inside `groupChatId` (`searchChatMessages` with `sender_id`).
+    public func fetchMemberMessagesInChat(groupChatId: Int64, userId: Int64) async -> [ChatMessage] {
+        guard groupChatId != 0, userId != 0,
+              let resp = try? await engine.send([
+                  "@type": "searchChatMessages",
+                  "chat_id": .int(groupChatId),
+                  "query": "",
+                  "sender_id": ["@type": "messageSenderUser", "user_id": .int(userId)],
+                  "from_message_id": 0,
+                  "offset": 0,
+                  "limit": 30,
+                  "filter": .null
+              ])
+        else {
+            return []
+        }
+        return (resp["messages"].arrayValue ?? [])
+            .compactMap { parseMessage($0) }
+            .sorted { $0.timestamp > $1.timestamp }
+    }
 
     public func loadRichPeerExtras(for chatId: Int64) async {
         guard let dialog = dialogsById[chatId] else { return }
@@ -235,7 +541,7 @@ extension GramgramStore {
             isAdminOrCreator: false
         )
 
-        // Direct User / Bot Full Info (`Image 4`: Personal Channel, Profile Music, Business Hours/Location, Gifts, Groups in Common)
+        // Direct User / Bot Full Info (``: Personal Channel, Profile Music, Business Hours/Location, Gifts, Groups in Common)
         if (dialog.kind == .direct || dialog.kind == .bot), dialog.peerId != 0 {
             let userId = dialog.peerId
             var userJsonRaw: TDJSON = .null
@@ -275,7 +581,7 @@ extension GramgramStore {
                     }
                 }
                 if dialog.kind == .bot && !extras.botCanBeEdited {
-                    // Authoritative TDLib ownership check: `getBotName` succeeds ONLY if current user owns/manages the bot!
+                    // Authoritative TDLib ownership check: `getBotName` succeeds ONLY if current user owns/manages the bot.
                     if (try? await engine.send([
                         "@type": "getBotName",
                         "bot_user_id": .int(userId),
@@ -286,7 +592,7 @@ extension GramgramStore {
                 }
                 let _ = userJsonRaw
 
-                // Personal Channel (`personal_chat_id` in Image 4!)
+                // Personal Channel (`personal_chat_id` in .)
                 if let personalChatId = full["personal_chat_id"].int64Value, personalChatId != 0 {
                     if dialogsById[personalChatId] == nil,
                        let pChat = try? await engine.send(["@type": "getChat", "chat_id": .int(personalChatId)])
@@ -296,7 +602,7 @@ extension GramgramStore {
                     extras.personalChannelChat = dialogsById[personalChatId]
                 }
 
-                // Profile Music (`first_profile_audio` in Image 4!)
+                // Profile Music (`first_profile_audio` in .)
                 let audioNode = full["first_profile_audio"]
                 if audioNode != .null, let afid = audioNode["audio"]["id"].int32Value, afid != 0 {
                     extras.profileAudioFileId = afid
@@ -305,7 +611,7 @@ extension GramgramStore {
                     extras.profileAudioDuration = audioNode["duration"].intValue ?? 0
                 }
 
-                // Business Hours & Business Location (`business_info` in Image 4!)
+                // Business Hours & Business Location (`business_info` in .)
                 let biz = full["business_info"]
                 if biz != .null {
                     let loc = biz["location"]
@@ -415,7 +721,7 @@ extension GramgramStore {
             }
         }
 
-        // Supergroup / Channel Boosts, Similar Channels, Admin Rights, Invite Links & Join Requests (#7)
+        // Supergroup / Channel Boosts, Similar Channels, Admin Rights, Invite Links & Join Requests
         if let sgId = dialog.supergroupId {
             if let sgJson = try? await engine.send(["@type": "getSupergroup", "supergroup_id": .int(sgId)]) {
                 let statusType = sgJson["status"]["@type"].stringValue ?? ""
@@ -517,7 +823,7 @@ extension GramgramStore {
         }
     }
 
-    // MARK: Star Gifts & Gift Premium Catalog (Images 5 & 6 — #5)
+    // MARK: - Star Gifts & Gift Premium Catalog (Images 5 & 6 — #5)
 
     public func fetchGiftCatalogAndPremiumOptions(for userId: Int64) async -> (gifts: [CatalogStarGiftOption], premiumTiers: [PremiumGiftTierOption]) {
         // Refresh Stars balance if available
@@ -727,7 +1033,7 @@ extension GramgramStore {
         return items
     }
 
-    // MARK: Group / Channel Admin Actions, Join Requests, Invite Links & Event Log (#7)
+    // MARK: - Group / Channel Admin Actions, Join Requests, Invite Links & Event Log
 
     public func addPeerUserToContacts(userId: Int64, fullName: String, phone: String) async {
         let parts = fullName.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
@@ -840,7 +1146,7 @@ extension GramgramStore {
         return items
     }
 
-    // MARK: Saved Messages Reaction Tags (#7)
+    // MARK: - Saved Messages Reaction Tags
 
     public func loadSavedMessagesReactionTags() async {
         guard let resp = try? await engine.send([
@@ -891,7 +1197,7 @@ extension GramgramStore {
         }
     }
 
-    // MARK: Inline Message Translation, Voice-to-Text & Auto-Delete Timer (#8)
+    // MARK: - Inline Message Translation, Voice-to-Text & Auto-Delete Timer
 
     /// Batch-translates the visible/recent foreign-language messages in `chatId` (`Translate Entire Chat` bar).
     public func translateRecentMessagesInChat(_ chatId: Int64) async {
@@ -904,7 +1210,8 @@ extension GramgramStore {
         }
     }
 
-    /// Triggers a full-stage 120fps celebration burst and notifies TDLib `clickAnimatedEmojiMessage` (`1:1 tdesktop` `EmojiInteractions`).
+    /// Triggers a full-stage 120fps celebration burst and notifies TDLib `clickAnimatedEmojiMessage`
+    /// (`tdesktop` `EmojiInteractions`).
     public func triggerAnimatedEmojiOrEffectClick(chatId: Int64, messageId: Int64, emoji: String, sendTDLibClick: Bool = true) {
         let cleanEmoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayEmoji = cleanEmoji.isEmpty ? "✨" : cleanEmoji
@@ -934,8 +1241,8 @@ extension GramgramStore {
         }
     }
 
-    /// `1:1 tdesktop` `Media::Player::Widget::playNext`: when a Voice Note or Round Video Note finishes playing,
-    /// automatically scrolls to and starts the next sequential Voice Note or Round Video Note below it in `chatId`!
+    /// `tdesktop` `Media::Player::Widget::playNext`: when a Voice Note or Round Video Note finishes playing,
+    /// automatically scrolls to and starts the next sequential Voice Note or Round Video Note below it in `chatId`.
     public func playNextSequentialVoiceOrVideoNote(afterMessageId currentMessageId: Int64, in chatId: Int64) {
         guard chatId != 0, let list = messagesByChatId[chatId],
               let idx = list.firstIndex(where: { $0.id == currentMessageId }),
@@ -1121,7 +1428,7 @@ extension GramgramStore {
         }
     }
 
-    // MARK: Owned Bot Management (`setBotName`, `setBotInfoShortDescription`, `setBotInfoDescription`, `setBotProfilePhoto`), Invite, Add to Group, Report & Stop/Block Bot
+    // MARK: - Owned Bot Management (`setBotName`, `setBotInfoShortDescription`, `setBotInfoDescription`, `setBotProfilePhoto`), Invite, Add to Group, Report & Stop/Block Bot
 
     public func loadOwnedBotEditableSnapshot(botUserId: Int64) async -> OwnedBotEditableSnapshot {
         let user = usersById[botUserId]
@@ -1306,7 +1613,7 @@ extension GramgramStore {
         }
     }
 
-    // MARK: `tdesktop`-Exact In-App `t.me` Link Router & Group / Supergroup / Channel Join Preview Sheet
+    // MARK: - `tdesktop`-Exact In-App `t.me` Link Router & Group / Supergroup / Channel Join Preview Sheet
 
     public func openTelegramUsernameInApp(_ rawUsername: String) async {
         let clean = rawUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@/ ").union(.whitespacesAndNewlines))
@@ -1335,7 +1642,7 @@ extension GramgramStore {
         let scheme = (url.scheme ?? "").lowercased()
         let host = (url.host ?? "").lowercased()
 
-        // 1. `tg://join?invite=...` or `tg://resolve?domain=...`
+        // 1. `tg://join?invite=.` or `tg://resolve?domain=.`
         if scheme == "tg" {
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
             if host == "join",
@@ -1357,7 +1664,7 @@ extension GramgramStore {
             return
         }
 
-        // 2. `https://t.me/...` or `https://telegram.me/...`
+        // 2. `https://t.me/.` or `https://telegram.me/.`
         guard host == "t.me" || host == "www.t.me" || host == "telegram.me" || host == "telegram.dog" else {
             NSWorkspace.shared.open(url)
             return
@@ -1394,7 +1701,7 @@ extension GramgramStore {
             }
         }
 
-        // Direct-link Mini Apps: `t.me/<bot>/<short_name>?startapp=...` or `t.me/<bot>?startapp=...`
+        // Direct-link Mini Apps: `t.me/<bot>/<short_name>?startapp=.` or `t.me/<bot>?startapp=.`
         let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let startAppParam = comps?.queryItems?.first(where: { $0.name == "startapp" || $0.name == "startattach" })?.value
         if parts.count == 2 && Int64(parts[1]) == nil {
@@ -1503,8 +1810,7 @@ extension GramgramStore {
         ingestChat(chatJson)
         guard let dialog = dialogsById[chatId] else { return }
 
-        // If it's a Group / Supergroup / Channel that the user has NOT joined yet (and no specific message link),
-        // present the 1:1 `tdesktop` Liquid Glass Group / Channel Preview & Join Sheet!
+        // If it's a Group / Supergroup / Channel that the user has NOT joined yet (and no specific message link), present.
         if dialog.kind.isGroupOrChannel && !dialog.isMember && postId == nil {
             var memberCount = 0
             var desc = ""
