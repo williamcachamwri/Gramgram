@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// Selective 4-corner continuous radii for standalone (`18pt` all around) vs captioned (`18pt` top, `0pt` bottom) media cards.
+/// Selective 4-corner continuous radii for standalone (`18pt` all around) vs captioned (`18pt` top, `0pt`
+/// bottom) media cards.
 public struct MediaBubbleCornerRadii: Equatable, Hashable, Sendable {
     public var topLeading: CGFloat
     public var topTrailing: CGFloat
