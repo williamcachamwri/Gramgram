@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 
-// MARK: - 1. Multi-Account Session Manager (Up to 4 Independent TDLib Accounts — P2.9)
+// MARK: - Multi-Account Session Manager (Up to 4 Independent TDLib Accounts — P2.9)
 
 public struct AccountSlotSummary: Identifiable, Codable, Equatable, Sendable {
     public var slot: Int
@@ -122,7 +122,7 @@ public final class AccountSessionManager {
     }
 }
 
-// MARK: - 2. GramgramStore Extensions for Forum Topic CRUD (P1.6), Prefetcher (P1.8), Voice Chat & Secret Chats (P2.10)
+// MARK: - GramgramStore Extensions for Forum Topic CRUD (P1.6), Prefetcher (P1.8), Voice Chat & Secret Chats (P2.10)
 
 public struct GroupCallParticipantItem: Identifiable, Equatable, Sendable {
     public let id: Int64
@@ -155,7 +155,7 @@ extension GramgramStore {
         return dir
     }
 
-    // MARK: P1.8 Viewport Media Thumbnail Prefetcher
+    // MARK: - P1.8 Viewport Media Thumbnail Prefetcher
 
     internal func prefetchViewportMediaThumbnails(for messages: ArraySlice<ChatMessage>) {
         for msg in messages {
@@ -185,7 +185,7 @@ extension GramgramStore {
         }
     }
 
-    // MARK: P1.6 Forum Topic CRUD (`createForumTopic`, `editForumTopic`, `toggleForumTopicIsClosed`, `toggleForumTopicIsPinned`, `deleteForumTopic`)
+    // MARK: - P1.6 Forum Topic CRUD (`createForumTopic`, `editForumTopic`, `toggleForumTopicIsClosed`, `toggleForumTopicIsPinned`, `deleteForumTopic`)
 
     public func createNewForumTopic(
         chatId: Int64,
@@ -270,7 +270,7 @@ extension GramgramStore {
         await loadForumTopics(for: chatId)
     }
 
-    // MARK: P2.10 Secret Chats (`createNewSecretChat`, `createSecretChat`, `closeSecretChat`, Handshake Queue & Key Fingerprint)
+    // MARK: - P2.10 Secret Chats (`createNewSecretChat`, `createSecretChat`, `closeSecretChat`, Handshake Queue & Key Fingerprint)
 
     internal static func parseSecretChatLifecycleState(_ stateNode: TDJSON) -> SecretChatLifecycleState {
         switch stateNode.typeName {
@@ -418,7 +418,7 @@ extension GramgramStore {
         return stateName == "secretChatStatePending" ? "Waiting for peer to come online…" : "End-to-End Encrypted"
     }
 
-    // MARK: P2.10 Group Voice Chat / Live Stream (`createVideoChat`, `getGroupCall`, `leaveGroupCall`, `endGroupCall`)
+    // MARK: - P2.10 Group Voice Chat / Live Stream (`createVideoChat`, `getGroupCall`, `leaveGroupCall`, `endGroupCall`)
 
     public func loadOrStartGroupCallSnapshot(chatId: Int64, createIfMissing: Bool = false) async -> ActiveGroupCallSnapshot? {
         var callId = dialogsById[chatId]?.activeGroupCallId ?? 0
@@ -550,7 +550,7 @@ extension GramgramStore {
     }
 }
 
-// MARK: - 3. Scheduled Messages Queue Sheet (`P1.7`)
+// MARK: - Scheduled Messages Queue Sheet (`P1.7`)
 
 public struct ScheduledMessagesSheetView: View {
     @Bindable public var store: GramgramStore
@@ -735,7 +735,7 @@ public struct ScheduledMessagesSheetView: View {
     }
 }
 
-// MARK: - 4. Forum Topic Create / Edit Sheet (`P1.6`)
+// MARK: - Forum Topic Create / Edit Sheet (`P1.6`)
 
 public struct ForumTopicEditorSheetView: View {
     @Bindable public var store: GramgramStore
@@ -870,7 +870,7 @@ public struct ForumTopicEditorSheetView: View {
     }
 }
 
-// MARK: - 5. Group Voice Chat / Live Stream Sheet (`P2.10`)
+// MARK: - Group Voice Chat / Live Stream Sheet (`P2.10`)
 
 public struct GroupVoiceChatSheetView: View {
     @Bindable public var store: GramgramStore
