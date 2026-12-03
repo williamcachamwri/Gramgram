@@ -154,6 +154,8 @@ public struct GramgramSettingsView: View {
                         .controlSize(.small)
                     }
 
+                    AppLockSettingsRows()
+
                     HStack {
                         Text("Telegram Stars & Passport")
                         Spacer()
