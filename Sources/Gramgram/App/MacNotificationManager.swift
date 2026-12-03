@@ -2,11 +2,7 @@ import AppKit
 import Foundation
 import UserNotifications
 
-/// Native macOS `UNUserNotificationCenter` integration (`P1.5`) providing:
-/// - Sender/chat avatar `UNNotificationAttachment` thumbnails
-/// - Inline quick-reply (`UNTextInputNotificationAction`) directly from the macOS notification banner
-/// - Click-to-open-conversation & jump-to-message
-/// - Strict mute & active-window suppression (`0` duplicate banners while viewing the same chat in foreground)
+/// Native macOS `UNUserNotificationCenter` integration (`P1.5`) providing.
 @MainActor
 public final class MacNotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDelegate {
     public static let shared = MacNotificationManager()
