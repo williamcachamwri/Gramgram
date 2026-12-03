@@ -132,6 +132,10 @@ public struct PreSendMediaEditorSheet: View {
         items.isEmpty == false && items.allSatisfy(\.isRasterImage)
     }
 
+    private var allItemsAreVideoFiles: Bool {
+        items.isEmpty == false && items.allSatisfy(\.isVideoFile)
+    }
+
     private var allRasterItemsHaveSpoiler: Bool {
         let rasters = items.filter(\.isRasterImage)
         return rasters.isEmpty == false && rasters.allSatisfy(\.hasSpoiler)
@@ -139,7 +143,7 @@ public struct PreSendMediaEditorSheet: View {
 
     private var headerTitle: String {
         let count = items.count
-        if sendAsDocument || !allItemsAreRasterImages {
+        if sendAsDocument || !hasAnySendableMedia {
             return count <= 1 ? "Send File" : "Send \(count) Files"
         }
         return count <= 1 ? "Send Photo" : "Send \(count) Photos"
