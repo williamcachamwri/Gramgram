@@ -3519,11 +3519,19 @@ extension GramgramStore {
         }
 
         do {
-            let sent = try await engine.send(req)
-            if let parsed = parseMessage(sent) {
-                if targetChatId == selectedChatId {
-                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
-                }
+            let sent: TDJSON
+            do {
+                sent = try await engine.send(buildRequest(wrappedInputVideoNote: true))
+            } catch {
+                sent = try await engine.send(buildRequest(wrappedInputVideoNote: false))
+            }
+
+            if var list = messagesByChatId[targetChatId] {
+                list.removeAll { $0.id == tempId }
+                messagesByChatId[targetChatId] = list
+            }
+            if var parsed = parseMessage(sent) {
+                parsed.stableClientId = tempId
                 upsertMessage(parsed)
                 if targetChatId == selectedChatId {
                     outgoingSendScrollTrigger &+= 1
