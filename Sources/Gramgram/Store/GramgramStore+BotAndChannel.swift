@@ -2250,15 +2250,24 @@ extension GramgramStore {
         silentSendChatIds.contains(chatId)
     }
 
-    /// Toggles Silent Broadcast for a channel the user can post in.
+    /// Chat kinds where a persistent "send silently" mode makes sense (not Saved Messages or secret chats).
+    public func supportsSilentMode(for kind: PeerKind) -> Bool {
+        switch kind {
+        case .channel, .direct, .basicGroup, .supergroup: true
+        default: false
+        }
+    }
+
+    /// Toggles persistent silent delivery for a chat the user can post in (channel bell or 1-on-1 / group).
     public func toggleSilentBroadcast(for chatId: Int64) {
-        guard dialogsById[chatId]?.kind == .channel else { return }
+        guard let kind = dialogsById[chatId]?.kind, supportsSilentMode(for: kind) else { return }
+        let isChannel = (kind == .channel)
         if silentSendChatIds.contains(chatId) {
             silentSendChatIds.remove(chatId)
-            showTransientStatus("Posts will notify subscribers")
+            showTransientStatus(isChannel ? "Posts will notify subscribers" : "Messages will notify as usual")
         } else {
             silentSendChatIds.insert(chatId)
-            showTransientStatus("Posts will be sent silently")
+            showTransientStatus(isChannel ? "Posts will be sent silently" : "Messages will be sent without sound")
         }
     }
 
