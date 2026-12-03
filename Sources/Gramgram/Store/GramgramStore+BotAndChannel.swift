@@ -1192,9 +1192,11 @@ extension GramgramStore {
                 let rType = entry["type"]
                 switch rType.typeName {
                 case "reactionTypeEmoji":
-                    guard let emoji = rType["emoji"].stringValue, emoji.isEmpty == false else { continue }
+                    guard let rawEmoji = rType["emoji"].stringValue, rawEmoji.isEmpty == false else { continue }
+                    let emoji = TelegramReactionCatalog.colorPresentationEmoji(rawEmoji)
+                    let dedupeKey = "emoji:\(TelegramReactionCatalog.tdlibWireReactionEmoji(emoji))"
                     let item = AvailableReactionItem(emoji: emoji, customEmojiId: nil, needsPremium: needsPremium)
-                    if seenIds.insert(item.id).inserted {
+                    if seenIds.insert(dedupeKey).inserted {
                         results.append(item)
                     }
                 case "reactionTypeCustomEmoji":
