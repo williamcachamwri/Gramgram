@@ -1,11 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Primary resizable macOS 26 Tahoe workspace booting straight into the cached desktop workspace on Frame 0
-/// via `store.shouldPresentWorkspaceImmediately`, with floating inset Apple Messages Liquid Glass sidebars,
-/// AppKit `SidebarResizeDividerRepresentable` (`240...380pt` <-> `76pt` Avatar-Only Rail), top-center
-/// `LiquidGlassToastBannerView` (`.liquidGlassToast`), `BotMiniWebAppSheetView`, `MyProfileContactsSheetView`,
-/// inline Custom Emoji lookup environment, and draggable `FloatingCallPanelController` sync.
+/// Primary resizable macOS 26 Tahoe workspace booting straight into the cached desktop workspace on Frame
+/// 0 via `store.shouldPresentWorkspaceImmediately`, with floating inset Apple Messages Liquid Glass sidebars.
 public struct MainWorkspaceWindowView: View {
     @Bindable public var store: GramgramStore
     @Bindable public var router: WorkspaceSheetRouter
@@ -54,8 +51,7 @@ public struct MainWorkspaceWindowView: View {
             )
             .ignoresSafeArea()
 
-            // Full-window atmospheric Chat Backdrop underneath BOTH the floating Liquid Glass Sidebar
-            // and the floating Liquid Glass Chat Inspector (never overriding their `.glassEffect`!).
+            // Full-window atmospheric Chat Backdrop underneath BOTH the floating Liquid Glass Sidebar and the floating Liquid.
             if shouldShowWorkspace,
                let activeDialogId = store.selectedChatId,
                let tintSlot = store.perChatBackdropTintByChatId[activeDialogId]
@@ -170,7 +166,7 @@ public struct MainWorkspaceWindowView: View {
         }
     }
 
-    // MARK: - 1:1 Apple Messages Tahoe Floating Liquid Glass Split Workspace
+    // MARK: - Apple Messages Tahoe Floating Liquid Glass Split Workspace
 
     private var authenticatedFloatingSplitWorkspace: some View {
         HStack(spacing: 0) {
@@ -289,11 +285,13 @@ public struct MainWorkspaceWindowView: View {
         case scheduledMessages(Int64)
         case forumTopicEditor(Int64)
         case groupVoiceChat(Int64)
+        case peerProfile(Int64)
 
         var id: String {
             switch self {
             case .quickSwitcher: return "quick-switcher"
             case .myProfile: return "my-profile"
+            case .peerProfile(let uid): return "peer-profile-\(uid)"
             case .postStory: return "post-story"
             case .sendGift(let uid): return "send-gift-\(uid)"
             case .receivedGift(let gift): return "received-gift-\(gift.id)"
@@ -379,6 +377,9 @@ public struct MainWorkspaceWindowView: View {
         if store.isMyProfilePresented {
             return .myProfile
         }
+        if let peerUid = store.inspectedPeerUserId {
+            return .peerProfile(peerUid)
+        }
         if store.isQuickSwitcherPresented {
             return .quickSwitcher
         }
@@ -398,6 +399,8 @@ public struct MainWorkspaceWindowView: View {
                     store.isQuickSwitcherPresented = false
                 case .myProfile:
                     store.isMyProfilePresented = false
+                case .peerProfile:
+                    store.inspectedPeerUserId = nil
                 case .postStory:
                     store.isPostStorySheetPresented = false
                 case .sendGift:
@@ -449,6 +452,8 @@ public struct MainWorkspaceWindowView: View {
             QuickSwitcherSheetView(store: store)
         case .myProfile:
             MyProfileContactsSheetView(store: store)
+        case .peerProfile(let uid):
+            PeerContactsProfileSheetView(store: store, userId: uid)
         case .postStory:
             PostStorySheetView(store: store)
         case .sendGift(let uid):
