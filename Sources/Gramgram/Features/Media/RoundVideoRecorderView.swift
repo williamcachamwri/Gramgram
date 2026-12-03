@@ -1,5 +1,7 @@
 import AppKit
 import AVFoundation
+import CoreGraphics
+import ImageIO
 import Observation
 import SwiftUI
 
