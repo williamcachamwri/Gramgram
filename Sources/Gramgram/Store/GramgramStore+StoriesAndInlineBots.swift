@@ -567,11 +567,30 @@ extension GramgramStore {
             storyRings[rIdx].maxReadStoryId = storyId
             syncDialogActiveStoryState(chatId: posterChatId, state: storyRings[rIdx].ringDisplayState)
         }
-        if let ring = storyRings.first(where: { $0.peerChatId == posterChatId }),
-           let story = ring.stories.first(where: { $0.id == storyId })
-        {
-            if let fid = story.videoFileId ?? story.photoFileId, fid != 0 {
-                downloadFile(fileId: fid, priority: 28)
+        if let rIdx = storyRings.firstIndex(where: { $0.peerChatId == posterChatId }) {
+            let ring = storyRings[rIdx]
+            if let sIdx = ring.stories.firstIndex(where: { $0.id == storyId }) {
+                let story = ring.stories[sIdx]
+                if let tid = story.thumbnailFileId, tid != 0 {
+                    downloadFile(fileId: tid, priority: 30)
+                }
+                if let pFid = story.photoFileId, pFid != 0 {
+                    downloadFile(fileId: pFid, priority: 30)
+                }
+                if let vFid = story.videoFileId, vFid != 0, localFileURLs[vFid] == nil {
+                    // Kick off high-priority streaming prefix (`2 MB` moov + initial A/V GOP) right away (`1:1 tdesktop`)
+                    let eng = engine
+                    Task {
+                        _ = try? await eng.send([
+                            "@type": "downloadFile",
+                            "file_id": .int(Int64(vFid)),
+                            "priority": 32,
+                            "offset": 0,
+                            "limit": 2_097_152,
+                            "synchronous": false
+                        ])
+                    }
+                }
             }
             if let tid = story.thumbnailFileId, tid != 0 {
                 downloadFile(fileId: tid, priority: 24)
