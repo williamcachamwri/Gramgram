@@ -83,6 +83,21 @@ for DYLIB_CANDIDATE in "$ROOT_DIR/.Frameworks/"*.dylib "$BIN_DIR/"*.dylib; do
   fi
 done
 
+if [[ "${GRAMGRAM_BUNDLE_HOMEBREW_DYLIBS:-0}" == "1" ]]; then
+  while IFS= read -r BREW_REF; do
+    [[ -z "$BREW_REF" || ! -f "$BREW_REF" ]] && continue
+    BREW_NAME="$(basename "$BREW_REF")"
+    if [[ ! -f "$FRAMEWORKS_DIR/$BREW_NAME" ]]; then
+      echo "==> Bundling Homebrew dylib $BREW_NAME..."
+      cp -L "$BREW_REF" "$FRAMEWORKS_DIR/$BREW_NAME"
+      chmod +w,+x "$FRAMEWORKS_DIR/$BREW_NAME"
+      install_name_tool -id "@rpath/$BREW_NAME" "$FRAMEWORKS_DIR/$BREW_NAME" 2>/dev/null || true
+      codesign --force --sign - "$FRAMEWORKS_DIR/$BREW_NAME" >/dev/null 2>&1 || true
+    fi
+    install_name_tool -change "$BREW_REF" "@rpath/$BREW_NAME" "$MACOS_DIR/Gramgram" 2>/dev/null || true
+  done < <(otool -L "$MACOS_DIR/Gramgram" | awk '/\/(opt\/homebrew|usr\/local)\// {print $1}')
+fi
+
 if ! otool -l "$MACOS_DIR/Gramgram" | grep -A2 LC_RPATH | grep -q "@executable_path/../Frameworks"; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/Gramgram" 2>/dev/null || true
 fi
@@ -219,9 +234,9 @@ cat > "$CONTENTS_DIR/Info.plist" << PLIST
     <key>NSSupportsAutomaticTermination</key>
     <false/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Gramgram uses your microphone to record and send voice messages in Telegram conversations.</string>
+    <string>Gramgram uses your microphone for voice and video calls, group voice chats, and voice messages.</string>
     <key>NSCameraUsageDescription</key>
-    <string>Gramgram uses your camera to capture photos and video messages.</string>
+    <string>Gramgram uses your camera for video calls, group video chats, and video messages.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Gramgram uses your Mac location only when you choose to share a location pin in a conversation.</string>
 </dict>
