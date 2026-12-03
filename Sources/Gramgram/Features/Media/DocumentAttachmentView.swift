@@ -198,34 +198,6 @@ public struct DocumentAttachmentView: View {
             .padding(.trailing, 2)
             .frame(maxWidth: fillsAvailableWidth ? .infinity : nil, alignment: .leading)
         }
-        .overlay(alignment: .trailing) {
-            if isHovered, let url = resolvedLocalURL {
-                HStack(spacing: 2) {
-                    Button("Quick Look", systemImage: "eye") {
-                        MediaQuickLookCoordinator.shared.presentQuickLook(for: [url])
-                    }
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(secondaryFg)
-                    .frame(width: 24, height: 24)
-                    .buttonStyle(.plain)
-                    .help("Quick Look")
-
-                    Button("Show in Finder", systemImage: "folder") {
-                        if FileManager.default.fileExists(atPath: url.path) {
-                            NSWorkspace.shared.activateFileViewerSelecting([url])
-                        }
-                    }
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(secondaryFg)
-                    .frame(width: 24, height: 24)
-                    .buttonStyle(.plain)
-                    .help("Show in Finder")
-                }
-                .transition(.opacity)
-            }
-        }
 
         Group {
             if fillsAvailableWidth {
