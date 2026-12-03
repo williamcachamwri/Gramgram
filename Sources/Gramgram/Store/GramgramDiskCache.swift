@@ -1,6 +1,7 @@
 import Foundation
 
-/// Persisted reading position for a chat (`1:1 tdesktop` `_scrollTopState` — survives full app restarts even in `>10,000`-unread supergroups).
+/// Persisted reading position for a chat (`tdesktop` `_scrollTopState` — survives full app restarts even
+/// in `>10,000`-unread supergroups).
 public struct PersistedChatReadingAnchor: Codable, Hashable, Sendable {
     public var anchorMessageId: Int64
     public var distFromBottom: Double
@@ -13,9 +14,8 @@ public struct PersistedChatReadingAnchor: Codable, Hashable, Sendable {
     }
 }
 
-/// Multi-tier `tdesktop`-inspired local workspace snapshot (`~/Library/Application Support/Gramgram/cache/workspace-snapshot-v1.json`).
-/// Stores ONLY real TDLib-sourced state (never mockups) so cold launches hydrate the full chat list, avatars, folders,
-/// forum topics, and recent messages synchronously on Frame 0 (`<10ms`) while TDLib opens `td.binlog` in the background.
+/// Multi-tier `tdesktop`-inspired local workspace snapshot (`~/Library/Application Stores ONLY real state
+/// Support/Gramgram/cache/workspace-snapshot-v1.json`). TDLib-sourced (never mockups) so cold launches hydrate the full cha.
 public struct WorkspaceCacheSnapshot: Codable, Sendable {
     public var schemaVersion: Int
     public var savedAt: Date
@@ -94,7 +94,7 @@ public enum GramgramDiskCache {
         try? encoded.write(to: url, options: [.atomic])
     }
 
-    /// Removes the cached snapshot on explicit `logOut()` or invalidated session.
+    /// Removes the cached snapshot on explicit `logOut` or invalidated session.
     public static func clear(slot: Int = 0) {
         try? FileManager.default.removeItem(at: snapshotURL(forSlot: slot))
     }
