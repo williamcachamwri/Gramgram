@@ -119,6 +119,8 @@ public struct SidebarColumnView: View {
                     .fill(GramgramPalette.separator.opacity(0.5))
                     .frame(width: 36, height: 0.5)
 
+                settingsGlassMenu(size: 34)
+
                 myProfileAvatarButton(size: 38)
             }
             .padding(.top, 4)
@@ -333,8 +335,48 @@ public struct SidebarColumnView: View {
             .help("Filter Conversations & Chat Folders")
             .accessibilityLabel("Filter Conversations and Folders")
 
+            settingsGlassMenu(size: 26)
+
             myProfileAvatarButton(size: 26)
         }
+    }
+
+    /// Liquid Glass gear: Settings, Telegram Stars & Passport, Calls and Contacts in one place.
+    private func settingsGlassMenu(size: CGFloat) -> some View {
+        Menu {
+            Button("Settings…", systemImage: "gearshape") {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
+            .keyboardShortcut(",", modifiers: .command)
+
+            Button("Telegram Stars & Passport…", systemImage: "star.circle") {
+                router.present(.paymentsAndPassport(initialTab: .starsAndPayments))
+            }
+
+            Divider()
+
+            Button("Calls History…", systemImage: "phone") {
+                router.present(.callsHistory)
+            }
+
+            Button("Contacts…", systemImage: "person.crop.circle") {
+                router.present(.contacts)
+            }
+        } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: size * 0.5, weight: .medium))
+                .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                .frame(width: size, height: size)
+                .padding(3)
+                .functionalGlass(in: Circle(), interactive: true)
+                .contentShape(Circle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .focusEffectDisabled()
+        .help("Settings, Stars & Passport")
+        .accessibilityLabel("Settings")
     }
 
     @ViewBuilder
