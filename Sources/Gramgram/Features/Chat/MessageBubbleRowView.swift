@@ -3453,31 +3453,3 @@ private struct ConnectedSelectionHighlightShape: Shape {
         .path(in: rect)
     }
 }
-
-/// `1:1 tdesktop` (`Image 3`) smooth bubble-background illumination when jumping to any incoming or outgoing message:
-/// brightens the bubble's own fill seamlessly without adding an outer rounded wrapper box or shifting row layout.
-private struct SmoothBubbleJumpIlluminationModifier: ViewModifier {
-    let intensity: Double
-    let isOutgoing: Bool
-    let isFrameless: Bool
-    let colorScheme: ColorScheme
-
-    func body(content: Content) -> some View {
-        let clamped = min(max(intensity, 0), 1)
-        if clamped <= 0.001 || isFrameless {
-            content
-        } else {
-            let deltaBrightness: Double = isOutgoing
-                ? (clamped * 0.17)
-                : (colorScheme == .dark ? (clamped * 0.21) : (-clamped * 0.06))
-            content
-                .brightness(deltaBrightness)
-                .shadow(
-                    color: GramgramPalette.iMessageBlue.opacity(clamped * (colorScheme == .dark ? 0.34 : 0.22)),
-                    radius: 10 * clamped,
-                    x: 0,
-                    y: 0
-                )
-        }
-    }
-}
