@@ -527,6 +527,24 @@ public struct ConversationDetailView: View {
                 activeContextOverlayTarget = nil
                 rightClickRegistry.isOverlayCurrentlyPresented = false
             }
+            .onChange(of: store.silentRestoreAnchorTrigger) { _, _ in
+                guard let anchorMsgId = store.silentRestoreAnchorMessageId else { return }
+                let targetClusterId = timelineMemo.items.first(where: { $0.contains(messageId: anchorMsgId) })?.id
+                    ?? timelineItems.first(where: { $0.contains(messageId: anchorMsgId) })?.id
+                    ?? anchorMsgId
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) {
+                    scrollProxy.scrollTo(targetClusterId, anchor: .center)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                    var tx2 = Transaction()
+                    tx2.disablesAnimations = true
+                    withTransaction(tx2) {
+                        scrollProxy.scrollTo(targetClusterId, anchor: .center)
+                    }
+                }
+            }
             .onChange(of: store.outgoingSendScrollTrigger) { _, _ in
                 isNearBottom = true
             }
