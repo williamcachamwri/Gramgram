@@ -381,9 +381,10 @@ public struct QuickReactionStripBarView: View {
                 let isSelected: Bool = if let cid = item.customEmojiId, cid != 0 {
                     selectedCustomEmojiIds.contains(cid)
                 } else {
-                    selectedReactions.contains(item.emoji)
+                    TelegramReactionCatalog.containsEquivalentReaction(in: selectedReactions, emoji: item.emoji)
                 }
                 let isHovered = (hoveredID == item.id)
+                let displayEmoji = TelegramReactionCatalog.colorPresentationEmoji(item.emoji)
 
                 Button {
                     if let cid = item.customEmojiId, cid != 0, let onSelectCustomEmojiReaction {
