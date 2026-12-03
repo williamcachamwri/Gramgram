@@ -103,6 +103,7 @@ public actor TDLibEngine {
     private var silentChatIds: Set<Int64> = []
     private var silentOnceChatId: Int64?
     private var sendFailureHandler: (@Sendable (String) -> Void)?
+    private var silentOnceConsumedHandler: (@Sendable (Int64) -> Void)?
     private let batchContinuation: AsyncStream<[TDJSON]>.Continuation
 
     /// Coalesced stream of ordered TDLib `update*` batches (~32ms window) decoded off `@MainActor`.
@@ -125,7 +126,12 @@ public actor TDLibEngine {
         sendFailureHandler = handler
     }
 
-    /// Re-delivers the messages returned by a send RPC as `updateNewMessage`, so a bubble always appears even if
+    /// Called when a one-shot silent arm (`setSilentOnce`) is consumed by an outgoing message.
+    public func setSilentOnceConsumedHandler(_ handler: (@Sendable (Int64) -> Void)?) {
+        silentOnceConsumedHandler = handler
+    }
+
+    /// Re-delivers unscheduled messages returned by a send RPC as `updateNewMessage`, so a bubble always appears even if
     /// the matching TDLib update is late; the store de-duplicates by message id.
     private func echoSentMessages(from response: TDJSON) {
         var messages: [TDJSON] = []
@@ -135,7 +141,10 @@ public actor TDLibEngine {
             messages = list
         }
         let updates = messages.compactMap { message -> TDJSON? in
-            guard message["id"].int64Value != nil, message["is_outgoing"].boolValue == true else { return nil }
+            guard message["id"].int64Value != nil,
+                  message["is_outgoing"].boolValue == true,
+                  message["scheduling_state"] == .null
+            else { return nil }
             return .object(["@type": "updateNewMessage", "message": message])
         }
         guard !updates.isEmpty else { return }
@@ -161,7 +170,10 @@ public actor TDLibEngine {
         }
         let isOnce = (silentOnceChatId == chatId)
         guard isOnce || silentChatIds.contains(chatId) else { return request }
-        if isOnce { silentOnceChatId = nil }
+        if isOnce {
+            silentOnceChatId = nil
+            silentOnceConsumedHandler?(chatId)
+        }
 
         var options: [String: TDJSON]
         if case .object(let existing)? = request["options"] {
@@ -258,7 +270,6 @@ public actor TDLibEngine {
         let requestType: String? = if case .string(let name)? = request["@type"] { name } else { nil }
         let isSendRequest = requestType.map(Self.silentCapableRequests.contains) ?? false
         let patched = applySilentPolicy(to: request)
-        let wasMadeSilent = (patched != request)
         var tagged = patched
         tagged["@extra"] = .string(extraToken)
         guard let serialized = TDJSON.object(tagged).serializedString() else {
@@ -277,7 +288,7 @@ public actor TDLibEngine {
                 let message = response["message"].stringValue ?? "Unknown Telegram error"
                 throw TDLibError(code: code, message: message)
             }
-            if isSendRequest && wasMadeSilent {
+            if isSendRequest {
                 echoSentMessages(from: response)
             }
             return response
@@ -318,7 +329,12 @@ public actor TDLibEngine {
         }
 
         // 3. Flush immediately on critical lifecycle transitions or when batch reaches 250 items; otherwise coalesce over a.
-        let urgentFlush = (type == "updateAuthorizationState" || type == "updateCall" || bufferedUpdates.count >= 250)
+        let urgentFlush = (
+            type == "updateAuthorizationState"
+                || type == "updateCall"
+                || type == "updateNewCallSignalingData"
+                || bufferedUpdates.count >= 250
+        )
         if urgentFlush {
             flushTask?.cancel()
             flushTask = nil
