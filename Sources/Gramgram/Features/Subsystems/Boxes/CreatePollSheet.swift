@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Authentic macOS Tahoe `Contacts.app` + `Messages.app` Liquid Glass Poll composer (`create_poll_box.cpp`):
-/// - Clean top navigation bar (`Cancel` | `New Poll` + conversation subtitle | `Send`) with subtle avatar backdrop wash.
-/// - Zero gimmicky hero icon circles or numbered badges (strictly anti-AI-slop).
-/// - Morphing Liquid Glass segmented mode bar (`Regular` | `Multiple` | `Quiz`) and borderless `Contacts.app` grouped cards.
+/// macOS Tahoe `Contacts.app` + `Messages.app` Liquid Glass Poll composer (`create_poll_box.cpp`).
 public struct CreatePollSheet: View {
     public enum PollKind: String, CaseIterable, Identifiable, Sendable {
         case singleChoice
