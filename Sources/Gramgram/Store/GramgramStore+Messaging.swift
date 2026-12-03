@@ -5,8 +5,8 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Ultra-fast `@MainActor` POSIX `localtime_r` formatter caching `(shortTime, localDayKey)` per epoch minute.
-/// Eliminates hundreds of Foundation ICU `FormatStyle` and `Calendar.isDate(_:inSameDayAs:)` allocations on `@MainActor`.
+/// Ultra-fast `@MainActor` POSIX `localtime_r` formatter caching `(shortTime, localDayKey)` per epoch of
+/// minute. Eliminates hundreds Foundation ICU `FormatStyle` and `Calendar.isDate(_:inSameDayAs:)` allocations on `@MainActor`.
 @MainActor
 internal enum FastTimeFormatter {
     struct MinuteEntry {
@@ -64,8 +64,8 @@ internal enum FastTimeFormatter {
 }
 
 extension GramgramStore {
-    /// Chronological comparator ensuring optimistic pending messages (`id < 0`) ALWAYS sort at the tail
-    /// AFTER real TDLib server messages (`id > 0`), preventing `id = -1000` from jumping between `index 0` and `index N-1`!
+    /// Chronological comparator ensuring optimistic pending messages (`id < 0`) ALWAYS sort at the tail AFTER
+    /// real TDLib server messages (`id > 0`), preventing `id = -1000` from jumping between `index 0` and `index N-1`.
     internal static func isMessageOrderedBefore(_ lhs: ChatMessage, _ rhs: ChatMessage) -> Bool {
         let lhsOptimistic = lhs.id < 0
         let rhsOptimistic = rhs.id < 0
@@ -114,8 +114,8 @@ extension GramgramStore {
         return "\(date.formatted(weekdayHeaderStyle)) at \(timePart)"
     }
 
-    /// Precomputes `isFirstInGroup`, `isLastInGroup`, `showsDateHeader`, `formattedTimeShort`, and `isLatestOutgoingInChat`
-    /// in one O(N) pass whenever a chat's message array changes, so SwiftUI `body` performs zero O(N) scans or `Date` formatting.
+    /// Precomputes `isFirstInGroup`, `isLastInGroup`, `showsDateHeader`, `formattedTimeShort`, and in one O(N)
+    /// `isLatestOutgoingInChat` pass whenever a chat's message array changes.
     internal func recomputeMessageClusters(_ list: inout [ChatMessage]) {
         guard list.isEmpty == false else { return }
         let cal = Calendar.autoupdatingCurrent
@@ -183,14 +183,23 @@ extension GramgramStore {
         let allForChat = messagesByChatId[chatId] ?? []
         let current: [ChatMessage]
         if let topicId = selectedForumTopicId, dialogsById[chatId]?.isForum == true {
-            let generalId = forumTopicsByChatId[chatId]?.first(where: \.isGeneral)?.id
-            var filtered = allForChat.filter { msg in
-                if msg.forumTopicId == topicId { return true }
-                if topicId == generalId && (msg.forumTopicId == nil || msg.forumTopicId == 0) { return true }
-                return false
+            let key = "\(chatId):\(topicId)"
+            if let cachedTopicSlice = forumTopicMessagesByKey[key] {
+                // O(1) slice swap (`tdesktop` `Data::ForumTopic`) — zero per-tick filtering or cluster recomputation.
+                current = cachedTopicSlice
+            } else {
+                let generalId = forumTopicsByChatId[chatId]?.first(where: \.isGeneral)?.id ?? 1
+                var filtered = allForChat.filter { msg in
+                    if msg.forumTopicId == topicId { return true }
+                    if topicId == generalId && (msg.forumTopicId == nil || msg.forumTopicId == 0) { return true }
+                    return false
+                }
+                if !filtered.isEmpty {
+                    recomputeMessageClusters(&filtered)
+                    forumTopicMessagesByKey[key] = filtered
+                }
+                current = filtered
             }
-            recomputeMessageClusters(&filtered)
-            current = filtered
         } else {
             current = allForChat
         }
@@ -217,7 +226,11 @@ extension GramgramStore {
         if pinnedMessagesInActiveDialog != pinned {
             pinnedMessagesInActiveDialog = pinned
         }
-        let nextCanLoad = canLoadOlderMessagesByChatId[chatId] ?? true
+        let nextCanLoad: Bool = if let topicId = selectedForumTopicId, dialogsById[chatId]?.isForum == true {
+            canLoadOlderForumTopicByKey["\(chatId):\(topicId)"] ?? true
+        } else {
+            canLoadOlderMessagesByChatId[chatId] ?? true
+        }
         if canLoadOlderMessages != nextCanLoad {
             canLoadOlderMessages = nextCanLoad
         }
@@ -225,8 +238,8 @@ extension GramgramStore {
 
     // MARK: - Exhaustive Chat List Sync (`loadChats` until `404` + `getChats(limit: 500)`)
 
-    /// Loops TDLib `loadChats(limit: 100)` until HTTP/error `code == 404` (all chats loaded) and cross-checks `getChats(limit: 500)`
-    /// so every joined group, supergroup, broadcast channel, bot, and past DM is guaranteed present.
+    /// Loops TDLib `loadChats(limit: 100)` until HTTP/error `code == 404` (all chats loaded) and cross-checks
+    /// `getChats(limit: 500)` so every joined group, supergroup, broadcast channel, bot, and past DM is guaranteed present.
     public func loadChatsExhaustively(for list: ChatListSelection = .main) async {
         guard authState.isReady else { return }
         guard hasLoadedAllChats.contains(list) == false,
@@ -456,7 +469,7 @@ extension GramgramStore {
             String(title.prefix(2)).uppercased()
         }
 
-        // Merge incoming positions + any existing positions + any out-of-order pending positions!
+        // Merge incoming positions + any existing positions + any out-of-order pending positions.
         var mergedPositions = existing?.positions ?? []
         if let pending = pendingPositionsByChatId.removeValue(forKey: chatId) {
             for pos in pending {
@@ -738,7 +751,7 @@ extension GramgramStore {
             selectedDialog = nextSelected
         }
 
-        // Compute main & archive unread badges once per rebuild (`1:1 tdesktop` includes muted main-list chats by default)
+        // Compute main & archive unread badges once per rebuild (`tdesktop` includes muted main-list chats by default)
         var mainUnread = 0
         var archiveUnread = 0
         for dialog in allValues where dialog.unreadCount > 0 || dialog.isMarkedAsUnread {
@@ -783,7 +796,7 @@ extension GramgramStore {
                     || dialog.lastMessagePreview.localizedStandardContains(needle)
             }
 
-            // Include chats placed in `activeList`; for `.main`, also include joined groups/channels/DMs whose initial position is still in-flight so zero chats vanish!
+            // Include chats placed in `activeList`; for `.main`, also include joined groups/channels/DMs whose initial position.
             let inList: Bool = switch activeList {
             case .main:
                 dialog.sortOrder(in: .main) != 0
@@ -818,6 +831,30 @@ extension GramgramStore {
         }
         if filteredDialogs != nextFiltered {
             filteredDialogs = nextFiltered
+        }
+
+        let activeDisplayList = (activeList == .archive) ? nextArchived : nextFiltered
+        let nextPinnedIds = activeDisplayList.filter { $0.isPinned(in: activeList) }.map(\.id)
+        if pinnedDialogIdsInActiveList != nextPinnedIds {
+            pinnedDialogIdsInActiveList = nextPinnedIds
+        }
+
+        // `tdesktop` high-priority (`32`) immediate avatar fetch for top search matches.
+        if needle.isEmpty == false {
+            for dialog in nextFiltered.prefix(32) {
+                if dialog.avatarLocalURL == nil, let avId = dialog.avatarFileId {
+                    downloadFile(fileId: avId, priority: 32)
+                }
+            }
+            for contact in contacts.prefix(64) {
+                if contact.fullName.localizedStandardContains(needle)
+                    || contact.username.localizedStandardContains(needle)
+                    || contact.phoneNumber.localizedStandardContains(needle),
+                   let avId = contact.avatarFileId
+                {
+                    downloadFile(fileId: avId, priority: 32)
+                }
+            }
         }
 
         // Update folder unread counts only when changed
@@ -878,11 +915,17 @@ extension GramgramStore {
         var didIngestNew = false
         for chatId in discoveredIds {
             if let existing = dialogsById[chatId] {
+                if existing.avatarLocalURL == nil, let avId = existing.avatarFileId {
+                    downloadFile(fileId: avId, priority: 32)
+                }
                 results.append(existing)
             } else if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
                 ingestChatWithoutRebuild(chatJson)
                 didIngestNew = true
                 if let newlyIngested = dialogsById[chatId] {
+                    if newlyIngested.avatarLocalURL == nil, let avId = newlyIngested.avatarFileId {
+                        downloadFile(fileId: avId, priority: 32)
+                    }
                     results.append(newlyIngested)
                 }
             }
@@ -898,6 +941,9 @@ extension GramgramStore {
     internal func handleChatSelectionChange(from oldChatId: Int64?, to newChatId: Int64?) {
         activeChatSelectionTask?.cancel()
         activeChatSelectionTask = nil
+        if isSelectingMessages || !selectedMessageIds.isEmpty {
+            endSelectingMessages()
+        }
 
         if let oldChatId {
             if editingMessageId == nil {
@@ -1009,8 +1055,8 @@ extension GramgramStore {
         }
     }
 
-    /// Merge a newly fetched history slice into `messagesByChatId[chatId]` in `O(N)` without clobbering
-    /// live `updateNewMessage`, `updateMessageContent`, or optimistic outgoing messages that arrived mid-RPC.
+    /// Merge a newly fetched history slice into `messagesByChatId[chatId]` in `O(N)` without clobbering live
+    /// `updateNewMessage`, `updateMessageContent`, or optimistic outgoing messages that arrived mid-RPC.
     @discardableResult
     internal func mergeHistorySliceIntoChat(_ slice: [ChatMessage], chatId: Int64) -> Int {
         guard !slice.isEmpty else { return 0 }
@@ -1043,10 +1089,8 @@ extension GramgramStore {
         return addedCount
     }
 
-    /// Two-phase `getChatHistory` (`1:1 tdesktop` `HistoryWidget::firstLoadMessages`):
-    /// Phase 1 (`only_local: true`) reads TDLib SQLite in `<1ms` whenever `< 25` messages are in RAM (even if `lastMessage` was cached!);
-    /// Phase 2 (`only_local: false`) tracks `remoteCursorId` strictly from each batch's oldest message ID (never skipping gaps!)
-    /// and merges progressively into `messagesByChatId` so zero live messages are ever overwritten or lost.
+    /// Two-phase `getChatHistory` (`tdesktop` `HistoryWidget::firstLoadMessages`): Phase 1 (`only_local: reads
+    /// true`) TDLib SQLite in `<1ms` whenever `< 25` messages are in RAM (even if `lastMessage` was cached.).
     public func loadInitialHistory(for chatId: Int64) async {
         let savedAnchor: PersistedChatReadingAnchor? = if selectedForumTopicId == nil,
                                                           let anchor = readingAnchorsByChatId[chatId],
@@ -1068,8 +1112,7 @@ extension GramgramStore {
             }
         }
 
-        // Phase 2: Contiguous remote server synchronization (`only_local: false`) starting strictly from `0` downward.
-        // If `savedAnchor` exists within a moderate offset (`< 4,500pt`), allow up to 6 hops so the saved reading slice is contiguous!
+        // Phase 2: Contiguous remote server synchronization (`only_local: false`)
         let maxHops = (savedAnchor != nil && (savedAnchor?.distFromBottom ?? 0) < 4_500) ? 6 : 4
         let targetContiguousCount = (savedAnchor != nil && (savedAnchor?.distFromBottom ?? 0) < 4_500) ? 140 : 40
         var remoteCursorId: Int64 = 0
@@ -1093,7 +1136,7 @@ extension GramgramStore {
             let added = mergeHistorySliceIntoChat(batch, chatId: chatId)
             contiguousLoadedCount += batch.count
 
-            // Surface the very first remote batch immediately on screen so large chats feel instantaneous!
+            // Surface the very first remote batch immediately on screen so large chats feel instantaneous.
             if hop == 0, selectedChatId == chatId {
                 syncActiveChatDerivedMessages()
                 if savedAnchor == nil, (messagesByChatId[chatId]?.count ?? 0) >= 18 {
@@ -1119,7 +1162,7 @@ extension GramgramStore {
             remoteCursorId = batchOldestId
         }
 
-        // Phase 2B: Deep `>10,000`-unread supergroup cold-restart anchor hydration (`1:1 tdesktop` `_scrollTopState`)
+        // Phase 2B: Deep `>10,000`-unread supergroup cold-restart anchor hydration (`tdesktop` `_scrollTopState`)
         if let anchorId = savedAnchor?.anchorMessageId,
            anchorId > 0,
            Task.isCancelled == false,
@@ -1178,15 +1221,19 @@ extension GramgramStore {
         }
     }
 
-    /// Paginates upward to load older messages in the active conversation (`getChatHistory`),
-    /// chaining across TDLib's local-to-remote segment boundary without ever dropping newer messages at the tail
-    /// or falsely locking `canLoadOlderMessages = false`.
+    /// Paginates upward to load older messages in the active conversation (`getChatHistory`), chaining across
+    /// TDLib's local-to-remote segment boundary without ever dropping newer messages at the tail or falsely locking `canLoadOld.
     @discardableResult
     public func loadOlderMessages() async -> Int {
         guard let chatId = selectedChatId,
-              isLoadingOlderMessages == false,
-              (canLoadOlderMessagesByChatId[chatId] ?? true)
+              isLoadingOlderMessages == false
         else {
+            return 0
+        }
+        if let topicId = selectedForumTopicId, dialogsById[chatId]?.isForum == true {
+            return await loadOlderForumTopicMessages(chatId: chatId, topicId: topicId)
+        }
+        guard (canLoadOlderMessagesByChatId[chatId] ?? true) else {
             return 0
         }
         guard let oldestId = messagesByChatId[chatId]?.first(where: { $0.id > 0 })?.id else {
@@ -1206,7 +1253,7 @@ extension GramgramStore {
             collected.append(msg)
         }
 
-        // Phase 2: Remote fetch (`only_local: false`), chaining 1 extra hop if TDLib returned a tiny boundary segment (`< 12` msgs)
+        // Phase 2: Remote fetch (`only_local: false`), chaining 1 extra hop if TDLib returned a tiny boundary segment (`<.
         if collected.count < 20 {
             let startCursor = collected.lazy.filter({ $0.id > 0 }).map(\.id).min() ?? oldestId
             let remoteBatch1 = await fetchHistoryBatch(chatId: chatId, fromMessageId: startCursor, offset: 0, limit: 50, onlyLocal: false)
@@ -1238,7 +1285,7 @@ extension GramgramStore {
             return 0
         }
 
-        // Snapshot exact `distFromBottom` in `ChatScrollCoordinatorRepresentable` BEFORE mutating `activeMessages`!
+        // Snapshot exact `distFromBottom` in `ChatScrollCoordinatorRepresentable` BEFORE mutating `activeMessages`.
         if selectedChatId == chatId {
             willPrependActiveChatHistory?()
         }
@@ -1273,8 +1320,7 @@ extension GramgramStore {
         let rawMessages = resp["messages"].arrayValue ?? []
         guard !rawMessages.isEmpty else { return [] }
 
-        // Parse oldest-first (`reversed()`) with an in-batch lookup map so replies within the same 55-message page
-        // resolve synchronously in `0.0ms` without `"Loading…"` placeholders or extra `getMessage` RPCs!
+        // Parse oldest-first (`reversed`)
         var parsedBatch: [ChatMessage] = []
         parsedBatch.reserveCapacity(rawMessages.count)
         var inBatchById: [Int64: ChatMessage] = Dictionary(minimumCapacity: rawMessages.count)
@@ -1327,8 +1373,8 @@ extension GramgramStore {
         }
     }
 
-    /// `1:1 tdesktop` `HistoryWidget::checkReplyReturns` (`history_widget.cpp:5568`):
-    /// Clears pending reply-return stack (and resolved detached slice marker) as soon as the user reaches the latest bottom message!
+    /// `tdesktop` `HistoryWidget::checkReplyReturns` (`history_widget.cpp:5568`): Clears pending reply-return
+    /// stack (and resolved detached slice marker) as soon as the user reaches the latest bottom message.
     public func clearReplyReturnStackAtBottomIfNeeded(for chatId: Int64) {
         if replyReturnStackByChatId[chatId] != nil {
             replyReturnStackByChatId.removeValue(forKey: chatId)
@@ -1791,20 +1837,26 @@ extension GramgramStore {
 
     internal func upsertMessageWithoutSync(_ message: ChatMessage) {
         var list = messagesByChatId[message.chatId] ?? []
+        var effectiveMessage = message
         if let idx = list.firstIndex(where: { $0.id == message.id }) {
-            list[idx] = message
+            if effectiveMessage.stableClientId == nil {
+                effectiveMessage.stableClientId = list[idx].stableClientId
+            }
+            list[idx] = effectiveMessage
         } else if detachedSliceChatIds.contains(message.chatId) {
-            // `1:1 tdesktop` `_aroundPosition`: while reading a detached historical slice from months/years ago,
-            // NEVER append brand-new live messages onto the old slice (which would create a multi-year gap & snap to bottom!).
-            if message.isOutgoing && message.deliveryStatus == .sending {
+            // `tdesktop` `_aroundPosition`: while reading a detached historical slice from months/years ago, NEVER append.
+            if effectiveMessage.isOutgoing && effectiveMessage.deliveryStatus == .sending {
                 detachedSliceChatIds.remove(message.chatId)
-                list = [message]
+                list = [effectiveMessage]
             } else {
                 return
             }
         } else {
-            list.append(message)
-            list.sort(by: Self.isMessageOrderedBefore)
+            let wasAlreadyOrderedTail = list.last.map { !Self.isMessageOrderedBefore(effectiveMessage, $0) } ?? true
+            list.append(effectiveMessage)
+            if !wasAlreadyOrderedTail {
+                list.sort(by: Self.isMessageOrderedBefore)
+            }
         }
         if message.chatId != selectedChatId && list.count > 120 {
             list = Array(list.suffix(120))
@@ -1814,13 +1866,35 @@ extension GramgramStore {
                   (readingAnchorsByChatId[message.chatId]?.distFromBottom ?? 0) <= 220,
                   list.count > 360
         {
-            // Keep active supergroups bounded to 300 messages when resting near the bottom so hours of live traffic
-            // never grow RAM or SwiftUI `AttributeGraph` observer subgraphs unboundedly.
+            // Keep active supergroups bounded to 300 messages when resting near the bottom so hours of live traffic never grow.
             list = Array(list.suffix(300))
             canLoadOlderMessagesByChatId[message.chatId] = true
         }
         recomputeMessageClusters(&list)
         messagesByChatId[message.chatId] = list
+
+        // Keep warm `forumTopicMessagesByKey` slice in sync in O(K) so open Forum Topics update live at 120fps
+        if dialogsById[effectiveMessage.chatId]?.isForum == true {
+            let generalId = forumTopicsByChatId[effectiveMessage.chatId]?.first(where: \.isGeneral)?.id ?? 1
+            let resolvedTopicId = (effectiveMessage.forumTopicId ?? 0) != 0 ? effectiveMessage.forumTopicId! : generalId
+            let topicKey = "\(effectiveMessage.chatId):\(resolvedTopicId)"
+            if var topicSlice = forumTopicMessagesByKey[topicKey] {
+                if let tIdx = topicSlice.firstIndex(where: { $0.id == effectiveMessage.id }) {
+                    if effectiveMessage.stableClientId == nil {
+                        effectiveMessage.stableClientId = topicSlice[tIdx].stableClientId
+                    }
+                    topicSlice[tIdx] = effectiveMessage
+                } else {
+                    topicSlice.append(effectiveMessage)
+                    topicSlice.sort(by: Self.isMessageOrderedBefore)
+                    if topicSlice.count > 260 {
+                        topicSlice = Array(topicSlice.suffix(220))
+                    }
+                }
+                recomputeMessageClusters(&topicSlice)
+                forumTopicMessagesByKey[topicKey] = topicSlice
+            }
+        }
     }
 
     internal func resolveSenderRoleBadge(
@@ -1850,8 +1924,8 @@ extension GramgramStore {
         return (nil, nil)
     }
 
-    /// Fetches `getChatAdministrators(chat_id:)` for groups & supergroups and backfills `Owner` / `Admin` / custom rank pills
-    /// onto cached messages (`1:1 tdesktop` `HistoryView::Message::refreshRightBadge` in `history_view_message.cpp:1105`).
+    /// Fetches `getChatAdministrators(chat_id:)` for groups & supergroups and backfills `Owner` / `Admin` / in
+    /// custom rank pills onto cached messages (`tdesktop` `HistoryView::Message::refreshRightBadge` `history_view_message.cpp:1.
     internal func hydrateChatAdministratorsForBadges(chatId: Int64) async {
         guard let kind = dialogsById[chatId]?.kind, kind == .basicGroup || kind == .supergroup else { return }
         guard let resp = try? await engine.send([
@@ -1982,22 +2056,28 @@ extension GramgramStore {
             return
         }
 
-        // Frame-0 synchronous optimistic bubble insertion so SwiftUI's spring & CADisplayLink start on the exact same vsync!
+        // Frame-0 synchronous optimistic bubble insertion so SwiftUI's spring & CADisplayLink start on the exact same vsync.
+        let preparedFormattedJSON = Self.parseOutboundFormattedTextJSON(text)
         let optimisticId = insertOptimisticOutgoingTextMessage(
             text: text,
             targetChatId: chatId,
             replyToMessageId: replyId,
-            replyPreview: replySnapshot
+            replyPreview: replySnapshot,
+            preparsedFormattedJSON: preparedFormattedJSON
         )
         Task {
-            saveDraft(for: chatId, text: "", replyToMessageId: nil)
             await dispatchPreparedTextRPC(
                 trimmed: text,
                 targetChatId: chatId,
                 replyToMessageId: replyId,
                 replyQuoteText: replyQuote,
+                preparsedFormattedJSON: preparedFormattedJSON,
                 tempId: optimisticId
             )
+            // `"clear_draft": true` in `inputMessageText` already clears TDLib's server draft; clear local UI draft state after.
+            if dialogsById[chatId]?.draftText.isEmpty == false || dialogsById[chatId]?.draftReplyToMessageId != nil {
+                saveDraft(for: chatId, text: "", replyToMessageId: nil)
+            }
         }
     }
 
@@ -2005,7 +2085,8 @@ extension GramgramStore {
         text: String,
         targetChatId: Int64,
         replyToMessageId: Int64?,
-        replyPreview: ReplyPreview? = nil
+        replyPreview: ReplyPreview? = nil,
+        preparsedFormattedJSON: TDJSON? = nil
     ) -> Int64 {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
@@ -2014,7 +2095,7 @@ extension GramgramStore {
         let activeTopicName = activeTopicId.flatMap { tid in
             forumTopicsByChatId[targetChatId]?.first(where: { $0.id == tid })?.name
         }
-        let parsedFormattedJson = Self.parseOutboundFormattedTextJSON(trimmed)
+        let parsedFormattedJson = preparsedFormattedJSON ?? Self.parseOutboundFormattedTextJSON(trimmed)
         let formattedContent = TDLibMapper.parseFormattedText(parsedFormattedJson)
 
         let tempId = nextOptimisticMessageId
@@ -2263,8 +2344,8 @@ extension GramgramStore {
         composerLinkPreview = latest
     }
 
-    /// Sends a real text message via TDLib (`sendMessage` + `inputMessageText`) with `<1ms` optimistic bubble insertion
-    /// and Forum Topic (`messageTopicForum`) routing when sending inside an active Forum topic.
+    /// Sends a real text message via TDLib (`sendMessage` + `inputMessageText`) with `<1ms` optimistic bubble
+    /// insertion and Forum Topic (`messageTopicForum`) routing when sending inside an active Forum topic.
     public func sendText(_ text: String, chatId: Int64? = nil, replyToMessageId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2335,12 +2416,13 @@ extension GramgramStore {
         replyQuoteText: String? = nil,
         replySnapshot: ReplyPreview? = nil,
         linkPreviewState: ComposerLinkPreviewState? = nil,
+        preparsedFormattedJSON: TDJSON? = nil,
         tempId: Int64
     ) async {
         let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
             ? selectedForumTopicId
             : nil
-        let formattedNode = Self.parseOutboundFormattedTextJSON(trimmed)
+        let formattedNode = preparsedFormattedJSON ?? Self.parseOutboundFormattedTextJSON(trimmed)
         var textContentDict: [String: TDJSON] = [
             "@type": "inputMessageText",
             "text": formattedNode,
@@ -2379,13 +2461,24 @@ extension GramgramStore {
                 list.removeAll { $0.id == tempId }
                 if var parsed = parseMessage(sent) {
                     parsed.stableClientId = tempId
-                    if targetChatId == selectedChatId {
-                        recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
-                        recordOutgoingSendEntrance(renderId: parsed.id)
-                    }
                     list.removeAll { $0.id == parsed.id }
+                    let alreadyOrdered = list.last.map { !Self.isMessageOrderedBefore(parsed, $0) } ?? true
                     list.append(parsed)
-                    list.sort(by: Self.isMessageOrderedBefore)
+                    if !alreadyOrdered {
+                        list.sort(by: Self.isMessageOrderedBefore)
+                    }
+                    if dialogsById[targetChatId]?.isForum == true {
+                        let generalId = forumTopicsByChatId[targetChatId]?.first(where: \.isGeneral)?.id ?? 1
+                        let resolvedTid = (parsed.forumTopicId ?? 0) != 0 ? parsed.forumTopicId! : generalId
+                        let tKey = "\(targetChatId):\(resolvedTid)"
+                        if var tSlice = forumTopicMessagesByKey[tKey] {
+                            tSlice.removeAll { $0.id == tempId || $0.id == parsed.id }
+                            tSlice.append(parsed)
+                            tSlice.sort(by: Self.isMessageOrderedBefore)
+                            recomputeMessageClusters(&tSlice)
+                            forumTopicMessagesByKey[tKey] = tSlice
+                        }
+                    }
                 }
                 recomputeMessageClusters(&list)
                 messagesByChatId[targetChatId] = list
@@ -2406,8 +2499,8 @@ extension GramgramStore {
         }
     }
 
-    /// Sends text with Apple Messages `+` menu options: **Send Later** (`scheduleDate`), **Send Without Sound** (`disableNotification`),
-    /// and **Message Effects / Spoiler** (`hasSpoiler`), supporting Forum Topic routing.
+    /// Sends text with Apple Messages `+` menu options: **Send Later** (`scheduleDate`), **Send Without and /
+    /// Sound** (`disableNotification`), **Message Effects Spoiler** (`hasSpoiler`), supporting Forum Topic routing.
     public func sendTextScheduledOrSilent(
         _ text: String,
         chatId: Int64? = nil,
@@ -2552,7 +2645,7 @@ extension GramgramStore {
         }
     }
 
-    /// Queries the shareable deep link (`https://t.me/...`) for a message via TDLib `getMessageLink`.
+    /// Queries the shareable deep link (`https://t.me/.`) for a message via TDLib `getMessageLink`.
     public func getMessageLink(chatId: Int64, messageId: Int64) async -> String? {
         guard messageId > 0 else { return nil }
         let inThread = (dialogsById[chatId]?.isForum == true) && (selectedForumTopicId != nil)
@@ -2587,7 +2680,7 @@ extension GramgramStore {
         }
     }
 
-    /// Enters multi-message selection mode (Image 2 `Select` context action).
+    /// Enters multi-message selection mode .
     public func beginSelectingMessages(startingWith messageId: Int64? = nil) {
         isSelectingMessages = true
         selectedMessageIds.removeAll()
@@ -2611,9 +2704,8 @@ extension GramgramStore {
         selectedMessageIds.removeAll()
     }
 
-    /// Stages any incoming `URL` (including security-scoped `NSOpenPanel` / Finder URLs or macOS screenshot paths containing `\u{202F}`)
-    /// into a verified readable file inside `~/Library/Caches/Gramgram/staged-uploads/`, preserving the clean display filename.
-    /// Prevents TDLib `"InputFile is not specified"` errors across all photo, video, audio, voice, and document sends.
+    /// Stages any incoming `URL` (including security-scoped `NSOpenPanel` / Finder URLs or macOS screenshot a
+    /// paths containing `\u{202F}`) into verified readable file inside `~/Library/Caches/Gramgram/staged-uploads/`.
     public nonisolated static func stageUploadFile(_ rawURL: URL) throws -> URL {
         let didAccess = rawURL.startAccessingSecurityScopedResource()
         defer {
@@ -2708,8 +2800,8 @@ extension GramgramStore {
         let thumbHeight: Int
     }
 
-    /// Ensures any local video (`.mov`, `.m4v`, `.mp4`) is packaged as a streamable fast-start `.mp4`
-    /// with probed `(width, height, duration)` and a `320px` JPEG `inputThumbnail` (`1:1 tdesktop` `PrepareVideo`).
+    /// Ensures any local video (`.mov`, `.m4v`, `.mp4`) is packaged as a streamable fast-start `.mp4` with and
+    /// probed `(width, height, duration)` a `320px` JPEG `inputThumbnail` (`tdesktop` `PrepareVideo`).
     private nonisolated static func prepareUploadableVideoMetadata(for stagedURL: URL, highResolution: Bool) async -> PreparedVideoUploadSpec {
         var workingURL = stagedURL
         let ext = stagedURL.pathExtension.lowercased()
@@ -2805,10 +2897,8 @@ extension GramgramStore {
         }
     }
 
-    /// Unified rich pre-send media uploader (`PreSendMediaEditorSheet` & Finder drops),
-    /// staging every file into `~/Library/Caches/Gramgram/staged-uploads/`, validating readable non-empty paths,
-    /// and supporting `sendMessageAlbum` (2..10 items), `sendAsDocument`, `hasSpoiler`, `selfDestructSeconds`,
-    /// silent sends, scheduled sends, and animated message effects.
+    /// Unified rich pre-send media uploader (`PreSendMediaEditorSheet` & Finder drops), staging every file and
+    /// into `~/Library/Caches/Gramgram/staged-uploads/`, validating readable non-empty paths.
     public func sendPreparedMediaBatch(
         _ items: [PreparedMediaSendItem],
         chatId: Int64,
@@ -3144,7 +3234,12 @@ extension GramgramStore {
                     parsed.selfDestructSeconds = configuredTTL
                 }
                 if chatId == selectedChatId {
-                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                    recordOutgoingSendEntrance(
+                        renderId: parsed.stableRenderIdentity,
+                        aliasId: parsed.id,
+                        staggerIndex: idx,
+                        batchSize: stagedEntries.count
+                    )
                 }
                 upsertMessage(parsed)
                 if chatId == selectedChatId {
@@ -3157,7 +3252,8 @@ extension GramgramStore {
         }
     }
 
-    /// Sends local files via TDLib, staging every URL safely and automatically classifying photos, GIFs, videos, audio, and documents.
+    /// Sends local files via TDLib, staging every URL safely and automatically classifying photos, GIFs, and
+    /// videos, audio, documents.
     public func sendFiles(_ urls: [URL], chatId: Int64? = nil, caption: String = "") async {
         guard let targetChatId = chatId ?? selectedChatId, urls.isEmpty == false else { return }
 
@@ -3219,7 +3315,8 @@ extension GramgramStore {
         }
     }
 
-    /// Searches audio/music tracks across the user's Telegram chats (`searchMessages` + active `searchChatMessages` with `searchMessagesFilterAudio`).
+    /// Searches audio/music tracks across the user's Telegram chats (`searchMessages` + active with
+    /// `searchChatMessages` `searchMessagesFilterAudio`).
     public func searchAudioTracksInChats(query: String = "", limit: Int = 40) async -> [ChatMessage] {
         guard authState.isReady else { return [] }
         let cleanQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3281,7 +3378,8 @@ extension GramgramStore {
         return Array(collected.prefix(cappedLimit))
     }
 
-    /// Sends an existing Telegram `AudioAttachment` from `Your chats` directly into `chatId` without re-uploading (`inputMessageAudio` + `inputAudio`).
+    /// Sends an existing Telegram `AudioAttachment` from `Your chats` directly into `chatId` without +
+    /// re-uploading (`inputMessageAudio` `inputAudio`).
     public func sendExistingAudio(_ audio: AudioAttachment, caption: String = "", chatId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId, audio.fileId > 0 else { return }
         let replyId = (targetChatId == selectedChatId) ? activeReplyTarget?.messageId : nil
@@ -3345,7 +3443,8 @@ extension GramgramStore {
         }
     }
 
-    /// Sends a recorded voice note (`inputMessageVoiceNote` + TDLib 1.8.71 `inputVoiceNote`) with 5-bit TDLib waveform bars.
+    /// Sends a recorded voice note (`inputMessageVoiceNote` + TDLib 1.8.71 `inputVoiceNote`) with 5-bit TDLib
+    /// waveform bars.
     public func sendVoiceNote(url: URL, duration: Int, waveform: [Double], chatId: Int64? = nil, caption: String = "") async {
         guard let targetChatId = chatId ?? selectedChatId else { return }
         guard let stagedURL = try? Self.stageUploadFile(url) else {
@@ -3591,7 +3690,8 @@ extension GramgramStore {
         }
     }
 
-    /// Records or clears the persisted reading anchor for `chatId` (`1:1 tdesktop` `_scrollTopState` — survives app restarts & `>10,000` unread slices).
+    /// Records or clears the persisted reading anchor for `chatId` (`tdesktop` `_scrollTopState` — survives &
+    /// app restarts `>10,000` unread slices).
     public func updatePersistedReadingPosition(chatId: Int64, distFromBottom: CGFloat, docHeight: CGFloat) {
         guard chatId != 0 else { return }
         if distFromBottom <= 200 {
@@ -3620,7 +3720,8 @@ extension GramgramStore {
         }
     }
 
-    /// Persists the conversation's rich draft message in TDLib (`setChatDraftMessage` with entities, reply quote & `link_preview_options`).
+    /// Persists the conversation's rich draft message in TDLib (`setChatDraftMessage` with entities, reply &
+    /// quote `link_preview_options`).
     public func saveDraft(for chatId: Int64, text: String, replyToMessageId: Int64? = nil) {
         guard authState.isReady else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3828,8 +3929,8 @@ extension GramgramStore {
         }
     }
 
-    /// Begins replying to `message` inside the composer, supporting exact substring quoting (`inputTextQuote` with entities)
-    /// and cross-chat external replies (`inputMessageReplyToExternalMessage` when `targetChatId != message.chatId`).
+    /// Begins replying to `message` inside the composer, supporting exact substring quoting (`inputTextQuote`
+    /// with entities) and cross-chat external replies (`inputMessageReplyToExternalMessage` when `targetChatId .= message.chatId`).
     public func beginReply(
         to message: ChatMessage,
         quoteText: String? = nil,
@@ -3863,7 +3964,7 @@ extension GramgramStore {
         )
         if isExternal && selectedChatId != destChatId {
             selectedChatId = destChatId
-            // Re-apply after `selectedChatId.didSet` draft restoration so external reply stays armed in the destination chat!
+            // Re-apply after `selectedChatId.didSet` draft restoration so external reply stays armed in the destination chat.
             Task { @MainActor [weak self] in
                 self?.activeReplyTarget = preview
             }
@@ -3944,22 +4045,30 @@ extension GramgramStore {
         }
     }
 
-    /// Marks a newly sent bubble's `stableRenderIdentity` for a `0.42s` spring entrance animation from the composer.
-    internal func recordOutgoingSendEntrance(renderId: Int64) {
-        recentlySentRenderIds.insert(renderId)
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(460))
-            self?.recentlySentRenderIds.remove(renderId)
-        }
+    /// Registers an outgoing message entrance ticket in `MessageEntranceCoordinator` (`0` `@Observable` timer
+    /// churn.) and plays Apple `Messages.app`'s `SentMessage.caf` swoosh when enabled.
+    internal func recordOutgoingSendEntrance(
+        renderId: Int64,
+        aliasId: Int64? = nil,
+        staggerIndex: Int = 0,
+        batchSize: Int = 1
+    ) {
+        MessageEntranceCoordinator.shared.registerOutgoingSend(
+            renderIdentity: renderId,
+            aliasId: aliasId,
+            staggerIndex: staggerIndex,
+            batchSize: batchSize,
+            soundEnabled: soundEffectsEnabled
+        )
     }
 
-    /// Plays the `0.95s` Telegram 1:1 slow-floating particle disintegration effect for incoming remote unsends
-    /// before collapsing the row with a smooth spring.
+    /// Plays the `0.95s` Telegram slow-floating particle disintegration effect for incoming remote unsends the
+    /// before collapsing row with a smooth spring.
     internal func animateRemoteMessageDisintegration(chatId: Int64, ids: Set<Int64>) {
         guard !ids.isEmpty else { return }
         deletingMessageIds.formUnion(ids)
         Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(940))
+            try? await Task.sleep(for: .milliseconds(790))
             guard let self else { return }
             self.deletingMessageIds.subtract(ids)
             if var list = self.messagesByChatId[chatId] {
@@ -3973,8 +4082,8 @@ extension GramgramStore {
         }
     }
 
-    /// Opens an ephemeral self-destructing photo/video (`openMessageContent`), starting TDLib's server countdown
-    /// and transitioning into `messageExpiredPhoto` / `messageExpiredVideo` when the timer finishes!
+    /// Opens an ephemeral self-destructing photo/video (`openMessageContent`), starting TDLib's server and /
+    /// countdown transitioning into `messageExpiredPhoto` `messageExpiredVideo` when the timer finishes.
     public func openEphemeralMessageContent(
         chatId: Int64,
         messageId: Int64,
@@ -4040,8 +4149,8 @@ extension GramgramStore {
         }
     }
 
-    /// Fetches `getMessageAddedReactions` + `getMessageViewers` for a message so right-click shows real Telegram
-    /// `Seen by N` / `Reacted` actors (`1:1 tdesktop` `HistoryView::Controls` context menu).
+    /// Fetches `getMessageAddedReactions` + `getMessageViewers` for a message so right-click shows real `Seen
+    /// Telegram by N` / `Reacted` actors (`tdesktop` `HistoryView::Controls` context menu).
     public func fetchMessageViewersAndReactors(
         chatId: Int64,
         messageId: Int64,
@@ -4158,7 +4267,8 @@ extension GramgramStore {
         return items
     }
 
-    /// P0.3 — Retries failed outgoing messages via TDLib `resendMessages` (with local re-dispatch for optimistic negative IDs).
+    /// P0.3 — Retries failed outgoing messages via TDLib `resendMessages` (with local re-dispatch for negative
+    /// optimistic IDs).
     public func resendFailedMessages(chatId: Int64, messageIds: [Int64]) async {
         let positiveIds = messageIds.filter { $0 > 0 }
         let negativeIds = Set(messageIds.filter { $0 <= 0 })
@@ -4199,8 +4309,8 @@ extension GramgramStore {
         }
     }
 
-    /// P0.4 — Fetches up to 100 chronological photos & videos in `chatId` via `searchChatMessages` (`searchMessagesFilterPhotoAndVideo`)
-    /// so `MediaLightboxWindowView` `←` / `→` navigates across the entire conversation's media gallery.
+    /// P0.4 — Fetches up to 100 chronological photos & videos in `chatId` via `searchChatMessages` so `←` /
+    /// (`searchMessagesFilterPhotoAndVideo`) `MediaLightboxWindowView` `→` navigates across the entire conversation's media gal.
     public func fetchConversationMediaGalleryMessages(chatId: Int64, aroundMessageId: Int64) async -> [ChatMessage] {
         guard chatId != 0 else { return [] }
         guard let resp = try? await engine.send([
@@ -4336,8 +4446,8 @@ extension GramgramStore {
         ])
     }
 
-    /// Transcodes any raster image exceeding Telegram's `10 MB` (`10,485,760 bytes`) photo limit or `maxDimension`
-    /// into a crisp Display-P3/sRGB JPEG using `ImageIO` (`CGImageDestination`) so PNG screenshots never fail upload!
+    /// Transcodes any raster image exceeding Telegram's `10 MB` (`10,485,760 bytes`) photo limit or into a so
+    /// `maxDimension` crisp Display-P3/sRGB JPEG using `ImageIO` (`CGImageDestination`) PNG screenshots never fail upload.
     public static func transcodePhotoIfExceedingTelegramLimit(
         _ sourceURL: URL,
         maxDimension: Int = 1920,
@@ -4396,15 +4506,26 @@ extension GramgramStore {
         guard messageIds.isEmpty == false else { return }
         let positiveServerIds = messageIds.filter { $0 > 0 }
         let localOnlyIds = Set(messageIds.filter { $0 <= 0 })
-        let idSet = Set(messageIds)
 
         if !localOnlyIds.isEmpty {
             pendingSecretChatOutboxByChatId[chatId]?.removeAll { localOnlyIds.contains($0.tempId) }
-            if var list = messagesByChatId[chatId] {
+            if chatId == selectedChatId {
+                deletingMessageIds.formUnion(localOnlyIds)
+                Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(790))
+                    guard let self else { return }
+                    self.deletingMessageIds.subtract(localOnlyIds)
+                    if var list = self.messagesByChatId[chatId] {
+                        list.removeAll { localOnlyIds.contains($0.id) }
+                        self.recomputeMessageClusters(&list)
+                        self.messagesByChatId[chatId] = list
+                        if self.selectedChatId == chatId { self.syncActiveChatDerivedMessages() }
+                    }
+                }
+            } else if var list = messagesByChatId[chatId] {
                 list.removeAll { localOnlyIds.contains($0.id) }
                 recomputeMessageClusters(&list)
                 messagesByChatId[chatId] = list
-                if chatId == selectedChatId { syncActiveChatDerivedMessages() }
             }
         }
         guard !positiveServerIds.isEmpty else {
@@ -4426,13 +4547,13 @@ extension GramgramStore {
                 "revoke": .bool(effectiveRevoke)
             ])
             if chatId == selectedChatId {
-                try? await Task.sleep(for: .milliseconds(940))
+                try? await Task.sleep(for: .milliseconds(790))
             }
             _ = try await rpcResult
 
             deletingMessageIds.subtract(positiveIdSet)
             if var list = messagesByChatId[chatId] {
-                list.removeAll { idSet.contains($0.id) }
+                list.removeAll { positiveIdSet.contains($0.id) }
                 recomputeMessageClusters(&list)
                 messagesByChatId[chatId] = list
                 if chatId == selectedChatId { syncActiveChatDerivedMessages() }
@@ -4574,6 +4695,9 @@ extension GramgramStore {
                 && $0.isSelectedByMe
         }
         applyOptimisticUnicodeReaction(displayEmoji, removing: alreadyChosen, in: message.chatId, messageId: message.id)
+        if !alreadyChosen {
+            MessagesSoundEffectsPlayer.shared.playTapback(enabled: soundEffectsEnabled)
+        }
         Task {
             if alreadyChosen {
                 await removeReaction(displayEmoji, chatId: message.chatId, messageId: message.id)
@@ -4748,7 +4872,8 @@ extension GramgramStore {
         }
     }
 
-    /// Mutes or unmutes notifications for `chatId` (`setChatNotificationSettings`) with instant UI feedback and semantic Liquid Glass toast.
+    /// Mutes or unmutes notifications for `chatId` (`setChatNotificationSettings`) with instant UI feedback
+    /// and semantic Liquid Glass toast.
     public func toggleMuteDialog(_ chatId: Int64) async {
         let currentlyMuted = dialogsById[chatId]?.isMuted ?? false
         let nextMuted = !currentlyMuted
@@ -4871,8 +4996,8 @@ extension GramgramStore {
 
     // MARK: - In-Chat Search (`_cacheOfStartByToken` + Infinite Upward Pagination), `showAroundPosition` Jump & `CornerButtons`
 
-    /// Searches messages inside the active conversation via TDLib `searchChatMessages` with `<0.1ms` first-page token caching
-    /// (`1:1 tdesktop` `Api::MessagesSearch::_cacheOfStartByToken` in `api_messages_search.cpp:104`).
+    /// Searches messages inside the active conversation via TDLib `searchChatMessages` with `<0.1ms` token in
+    /// first-page caching (`tdesktop` `Api::MessagesSearch::_cacheOfStartByToken` `api_messages_search.cpp:104`).
     public func performInChatSearch(_ query: String) async {
         guard let chatId = selectedChatId else { return }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -4960,7 +5085,8 @@ extension GramgramStore {
         inChatSearchHasMore = added >= 25 && appended.count < inChatSearchTotalCount
     }
 
-    /// Navigates to the next (older) match in `inChatSearchResults`, prefetching older pages seamlessly before reaching the end.
+    /// Navigates to the next (older) match in `inChatSearchResults`, prefetching older pages seamlessly before
+    /// reaching the end.
     public func selectNextSearchMatch() {
         guard inChatSearchResults.isEmpty == false else { return }
         inChatSearchSelectedIndex = (inChatSearchSelectedIndex + 1) % inChatSearchResults.count
@@ -4979,11 +5105,8 @@ extension GramgramStore {
         Task { await jumpToMessage(target.id, in: target.chatId) }
     }
 
-    /// `1:1 tdesktop` `ListWidget::showAtPosition` + `showAroundPosition` + `CornerButtons::doneJumpFrom` (`history_view_list_widget.cpp:1426`):
-    /// - Pushes `fromOriginMessageId` onto `replyReturnStackByChatId` so `[⌄]` jumps right back to your reply!
-    /// - Uses `<0.8ms` local SQLite fast-path (`only_local: true`) before network fallback (`only_local: false`).
-    /// - Commits a clean contiguous 50-message slice in ONE `O(N)` pass (`0` loop re-sorts, `0` multi-year discontiguous gaps!)
-    ///   and signals `isJumpTargetFarTeleport` so `LazyVStack` never animates across 100+ offscreen rows!
+    /// `tdesktop` `ListWidget::showAtPosition` + `showAroundPosition` + `CornerButtons::doneJumpFrom`
+    /// (`history_view_list_widget.cpp:1426`).
     public func jumpToMessage(
         _ messageId: Int64,
         in chatId: Int64? = nil,
@@ -4992,7 +5115,7 @@ extension GramgramStore {
         let targetChatId = chatId ?? selectedChatId
         guard let targetChatId, messageId != 0 else { return }
 
-        // 1. Push origin onto `_replyReturns` stack when clicking a reply header inside the same chat (`history_view_corner_buttons.cpp:400`)
+        // 1. Push origin onto `_replyReturns` stack when clicking a reply header inside the same chat.
         if let originId = fromOriginMessageId, originId != 0, originId != messageId, selectedChatId == targetChatId {
             var stack = replyReturnStackByChatId[targetChatId] ?? []
             stack.removeAll { $0 == messageId }
@@ -5006,15 +5129,14 @@ extension GramgramStore {
             replyReturnStackByChatId[targetChatId] = stack.isEmpty ? nil : stack
         }
 
-        // 2. Cross-chat jump: arm `pendingInitialJumpMessageId` BEFORE switching `selectedChatId` so `handleChatSelectionChange`
-        //    never snaps to bottom or clears `highlightedMessageId`!
+        // 2. Cross-chat jump: arm `pendingInitialJumpMessageId` BEFORE switching `selectedChatId` so.
         let isSwitchingChats = (selectedChatId != targetChatId)
         if isSwitchingChats {
             pendingInitialJumpMessageId = messageId
             selectedChatId = targetChatId
         }
 
-        // 3. Fast-Path (`showAtPositionNow`): target message is ALREADY in the active loaded slice!
+        // 3. Fast-Path (`showAtPositionNow`): target message is ALREADY in the active loaded slice.
         if let existingList = messagesByChatId[targetChatId],
            let foundIdx = existingList.firstIndex(where: { $0.id == messageId })
         {
@@ -5037,9 +5159,7 @@ extension GramgramStore {
             return
         }
 
-        // 4. Windowed Slice Teleport (`showAroundPosition` — `Data::LoadDirection::Around`)
-        //    IMPORTANT: For ultra-old messages not yet in TDLib's local SQLite cache, `getChatHistory(from_message_id:)`
-        //    returns `[]` unless `getMessage` is called first to materialize `messageId` from Telegram servers!
+        // 4. Windowed Slice Teleport (`showAroundPosition` — `Data::LoadDirection::Around`) For ultra-old messages not yet.
         var around = await fetchHistoryBatch(
             chatId: targetChatId,
             fromMessageId: messageId,
@@ -5114,7 +5234,7 @@ extension GramgramStore {
             for m in around { byId[m.id] = m }
             nextList = Array(byId.values)
         } else {
-            // Clean contiguous historical slice (`tdesktop` `_aroundPosition` — `0` multi-year gaps, `<0.15ms` layout!)
+            // Clean contiguous historical slice (`tdesktop` `_aroundPosition` — `0` multi-year gaps, `<0.15ms` layout.)
             nextList = around
         }
 
@@ -5124,7 +5244,7 @@ extension GramgramStore {
         canLoadOlderMessagesByChatId[targetChatId] = true
         canLoadOlderMessages = true
 
-        // Accurately mark `detachedSliceChatIds` ONLY if `nextList` does NOT already contain the dialog's latest message!
+        // Accurately mark `detachedSliceChatIds` ONLY if `nextList` does NOT already contain the dialog's latest message.
         let knownLastId = dialogsById[targetChatId]?.lastMessageId ?? 0
         let containsLatestTail = knownLastId > 0 && nextList.contains(where: { $0.id >= knownLastId })
         if containsLatestTail {
@@ -5157,10 +5277,7 @@ extension GramgramStore {
         }
     }
 
-    /// `1:1 tdesktop` `CornerButtons` `[⌄]` action:
-    /// 1. If `replyReturnStackByChatId` has a saved origin message, pops it and jumps right back to your reply!
-    /// 2. Else if viewing a detached historical slice from months/years ago, reloads the latest bottom slice and snaps to bottom!
-    /// 3. Otherwise returns `false` so `ConversationDetailView` glides to the bottom of the current slice.
+    /// `tdesktop` `CornerButtons` `[⌄]` action.
     public func handleBottomCornerJumpAction() async -> Bool {
         guard let chatId = selectedChatId else { return false }
         if var stack = replyReturnStackByChatId[chatId], let returnMsgId = stack.popLast() {
@@ -5180,8 +5297,8 @@ extension GramgramStore {
         return false
     }
 
-    /// `1:1 tdesktop` `CornerButtons::Type::Mentions` — jumps to the next unread `@mention` (`searchMessagesFilterUnreadMention`)
-    /// and marks it read (`readAllChatMentions` once cleared).
+    /// `tdesktop` `CornerButtons::Type::Mentions` — jumps to the next unread `@mention` and marks it read once
+    /// (`searchMessagesFilterUnreadMention`) (`readAllChatMentions` cleared).
     public func jumpToNextUnreadMention(in chatId: Int64) async {
         if let resp = try? await engine.send([
             "@type": "searchChatMessages",
@@ -5226,8 +5343,8 @@ extension GramgramStore {
         }
     }
 
-    /// `1:1 tdesktop` `CornerButtons::Type::Reactions` — jumps to the next unread `❤️` reaction (`searchMessagesFilterUnreadReaction`)
-    /// and clears unread reactions (`readAllChatReactions`).
+    /// `tdesktop` `CornerButtons::Type::Reactions` — jumps to the next unread `❤️` reaction and clears unread
+    /// (`searchMessagesFilterUnreadReaction`) reactions (`readAllChatReactions`).
     public func jumpToNextUnreadReaction(in chatId: Int64) async {
         if let resp = try? await engine.send([
             "@type": "searchChatMessages",
@@ -5263,8 +5380,8 @@ extension GramgramStore {
         }
     }
 
-    /// `1:1 tdesktop` `Data::SearchCalendar` (`data_search_calendar.cpp`) — jumps directly to the conversation message
-    /// closest to `date` via TDLib `getChatMessageByDate`.
+    /// `tdesktop` `Data::SearchCalendar` (`data_search_calendar.cpp`) — jumps directly to the conversation to
+    /// message closest `date` via TDLib `getChatMessageByDate`.
     public func jumpToConversationDate(_ date: Date, in chatId: Int64) async {
         let endOfSelectedDay = Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: date) ?? date
         if let resp = try? await engine.send([
@@ -5450,8 +5567,8 @@ extension GramgramStore {
         }
     }
 
-    /// Loads shared media items (`Media`, `GIFs`, `Files`, `Links`, `Voice`) for the Inspector via `searchChatMessages`,
-    /// deduplicated and sorted strictly newest-first with validated media dimensions.
+    /// Loads shared media items (`Media`, `GIFs`, `Files`, `Links`, `Voice`) for the Inspector via and sorted
+    /// `searchChatMessages`, deduplicated strictly newest-first with validated media dimensions.
     public func loadSharedMedia(filter: SharedMediaFilter, chatId: Int64? = nil) async {
         guard let targetChatId = chatId ?? selectedChatId else { return }
         isLoadingSharedMedia = true
@@ -5597,8 +5714,8 @@ extension GramgramStore {
         )
     }
 
-    /// Purges disposable cached media files (`optimizeStorage`), reconciles all in-memory file slots/LRU bitmaps,
-    /// and immediately re-streams visible Retina photos (`1:1 tdesktop` `settings_local_storage.cpp`).
+    /// Purges disposable cached media files (`optimizeStorage`), reconciles all in-memory file slots/LRU and
+    /// bitmaps, immediately re-streams visible Retina photos (`tdesktop` `settings_local_storage.cpp`).
     @discardableResult
     public func optimizeStorage(categories: Set<StorageCategoryKind>? = nil) async -> Int64 {
         let allSelected = categories == nil || categories?.count == StorageCategoryKind.allCases.count
