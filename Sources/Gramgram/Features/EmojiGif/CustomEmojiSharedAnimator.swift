@@ -368,3 +368,27 @@ public final class CustomEmojiSharedAnimator {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 for i in frameIdx..<sliceEnd {
+                    let progress = sampleCount > 1 ? Double(i) / Double(sampleCount) : 0.0
+                    let frameNum = animation.startFrame + AnimationFrameTime(progress * totalRawFrames)
+                    renderLayer.currentFrame = frameNum
+                    renderLayer.displayIfNeeded()
+
+                    ctx.clear(CGRect(x: 0, y: 0, width: dim, height: dim))
+                    ctx.saveGState()
+                    ctx.translateBy(x: offsetX, y: CGFloat(dim) - offsetY)
+                    ctx.scaleBy(x: scale, y: -scale)
+                    ctx.translateBy(x: -animBounds.minX, y: -animBounds.minY)
+                    renderLayer.render(in: ctx)
+                    ctx.restoreGState()
+
+                    if let cg = ctx.makeImage() {
+                        baked.append(cg)
+                    }
+                }
+                CATransaction.commit()
+            }
+            frameIdx = sliceEnd
+            if frameIdx < sampleCount {
+                await Task.yield()
+            }
+        }
