@@ -2705,12 +2705,46 @@ extension GramgramStore {
             req["reply_to"] = replySpec
         }
 
+        // Show the bubble on Frame 0 for immediate sends (scheduled messages live in the Scheduled queue instead).
+        var optimisticId: Int64?
+        if !isScheduled {
+            let previewJSON: TDJSON = [
+                "@type": "formattedText",
+                "text": .string(finalTextString),
+                "entities": .array(entities)
+            ]
+            optimisticId = insertOptimisticOutgoingTextMessage(
+                text: trimmed,
+                targetChatId: targetChatId,
+                replyToMessageId: effectiveReplyId,
+                replyPreview: replySnap,
+                preparsedFormattedJSON: previewJSON
+            )
+        }
+
         do {
             let sent = try await engine.send(req)
             if isScheduled {
-                showTransientStatus(deliversWhenOnline ? "Will send when they come online" : "Message scheduled")
-            } else if let parsed = parseMessage(sent) {
-                if targetChatId == selectedChatId {
+                if var dialog = dialogsById[targetChatId], !dialog.hasScheduledMessages {
+                    dialog.hasScheduledMessages = true
+                    dialogsById[targetChatId] = dialog
+                    if selectedChatId == targetChatId { selectedDialog = dialog }
+                }
+                if deliversWhenOnline {
+                    showTransientStatus("Will send when they come online")
+                } else if let scheduleDate {
+                    showTransientStatus("Scheduled for \(scheduleDate.formatted(date: .abbreviated, time: .shortened))")
+                } else {
+                    showTransientStatus("Message scheduled")
+                }
+            } else if var parsed = parseMessage(sent) {
+                if let optimisticId {
+                    parsed.stableClientId = optimisticId
+                    if var list = messagesByChatId[targetChatId] {
+                        list.removeAll { $0.id == optimisticId }
+                        messagesByChatId[targetChatId] = list
+                    }
+                } else if targetChatId == selectedChatId {
                     recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
                 }
                 upsertMessage(parsed)
@@ -2722,7 +2756,17 @@ extension GramgramStore {
                 }
             }
         } catch {
+            if let optimisticId,
+               var list = messagesByChatId[targetChatId],
+               let idx = list.firstIndex(where: { $0.id == optimisticId }) {
+                list[idx].deliveryStatus = .failed
+                messagesByChatId[targetChatId] = list
+                if targetChatId == selectedChatId {
+                    syncActiveChatDerivedMessages()
+                }
+            }
             lastErrorMessage = error.message
+            presentToast(error.message, kind: .error)
         }
     }
 
