@@ -3465,8 +3465,13 @@ extension GramgramStore {
             "@type": "inputFileLocal",
             "path": .string(stagedURL.path(percentEncoded: false))
         ]
-        if targetChatId == selectedChatId, dialogsById[targetChatId]?.isForum == true, let tid = selectedForumTopicId {
-            req["topic_id"] = ["@type": "messageTopicForum", "forum_topic_id": .int(tid)]
+        let thumbNode: TDJSON? = stagedThumbURL.map { tURL in
+            [
+                "@type": "inputThumbnail",
+                "thumbnail": ["@type": "inputFileLocal", "path": .string(tURL.path(percentEncoded: false))],
+                "width": 320,
+                "height": 320
+            ]
         }
         let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId, replySnapshot: replySnap)
         if replySpec != .null {
