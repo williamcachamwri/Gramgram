@@ -1,6 +1,7 @@
 import Foundation
 
-/// Read-only verification snapshot of the untouched `telegramdesktop/tdesktop` macOS sparse checkout and linked TDLib engine.
+/// Read-only verification snapshot of the untouched `telegramdesktop/tdesktop` macOS sparse checkout and
+/// linked TDLib engine.
 public struct TDesktopIntegrityReport: Equatable, Sendable {
     public var repositoryPresent: Bool
     public var mtprotoPresent: Bool
