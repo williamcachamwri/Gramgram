@@ -1,10 +1,6 @@
 import SwiftUI
 
 /// Shared Apple Messages macOS Tahoe sheet styling tokens and components for `Features/Subsystems/`.
-///
-/// Follows Apple's Liquid Glass sheet rules (`liquid-glass-controls`):
-/// - Never paint an opaque window background inside a `.sheet` so macOS 26's native inset Liquid Glass sheet material shines through.
-/// - Use `GramgramTheme`'s `.messagesInspectorGroupCard(cornerRadius: 14)` (`rgba(255,255,255,0.07)` Dark / `rgba(0,0,0,0.04)` Light) with subtle specular hairline rims.
 enum SubsystemTahoeStyle {
     /// Apple Messages vibrant primary blue (`#0A84FF`).
     static let messagesBlue = Color(red: 0.039, green: 0.518, blue: 1.0)
@@ -15,7 +11,8 @@ enum SubsystemTahoeStyle {
     /// Apple Call / FaceTime vibrant incoming accept green (`#30D158`).
     static let callAcceptGreen = Color(red: 0.188, green: 0.820, blue: 0.345)
 
-    /// Standard leading inset (`64pt`) aligning row hairlines cleanly with text beside a `40pt` avatar (`12 + 40 + 12`).
+    /// Standard leading inset (`64pt`) aligning row hairlines cleanly with text beside a `40pt` avatar (`12 +
+    /// 40 + 12`).
     static let avatarRowDividerInset: CGFloat = 64
 }
 
@@ -72,7 +69,8 @@ struct SubsystemSearchPill: View {
 }
 
 extension View {
-    /// Applies the unified Apple Messages Tahoe grouped card treatment (`14pt` continuous corners, zero boxy opaque slab).
+    /// Applies the unified Apple Messages Tahoe grouped card treatment (`14pt` continuous corners, zero boxy
+    /// opaque slab).
     func subsystemGroupCard(cornerRadius: CGFloat = 14) -> some View {
         messagesInspectorGroupCard(cornerRadius: cornerRadius)
     }
