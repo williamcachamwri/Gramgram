@@ -241,37 +241,6 @@ public struct DocumentAttachmentView: View {
                 onRequestDownload?()
             }
         }
-        .contextMenu {
-            if let url = resolvedLocalURL {
-                Button("Quick Look", systemImage: "eye") {
-                    MediaQuickLookCoordinator.shared.presentQuickLook(for: [url])
-                }
-                Button("Open Document", systemImage: "arrow.up.forward.app") {
-                    if FileManager.default.fileExists(atPath: url.path) {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                Button("Show in Finder", systemImage: "folder") {
-                    if FileManager.default.fileExists(atPath: url.path) {
-                        NSWorkspace.shared.activateFileViewerSelecting([url])
-                    }
-                }
-                Button("Save Copy to Downloads", systemImage: "arrow.down.circle") {
-                    guard FileManager.default.fileExists(atPath: url.path) else { return }
-                    let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-                        ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
-                    try? FileManager.default.copyItem(at: url, to: downloads.appendingPathComponent(url.lastPathComponent))
-                }
-            } else if resolvedIsDownloading {
-                Button("Cancel Download", systemImage: "xmark.circle") {
-                    onCancelDownload?()
-                }
-            } else {
-                Button("Download File", systemImage: "arrow.down.circle") {
-                    onRequestDownload?()
-                }
-            }
-        }
     }
 
     private var leadingCircleButton: some View {
