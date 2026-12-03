@@ -240,9 +240,11 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
                 cont?.resume(returning: nil)
                 return
             }
-            if FileManager.default.fileExists(atPath: outputFileURL.path) {
-                cont?.resume(returning: (url: outputFileURL, duration: min(60, dur)))
-            } else {
+
+            if let fatalErrorMessage, !FileManager.default.fileExists(atPath: outputFileURL.path) {
+                self.state = .failed(fatalErrorMessage)
+                let cont = self.finishContinuation
+                self.finishContinuation = nil
                 cont?.resume(returning: nil)
             }
         }
