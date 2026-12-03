@@ -1556,16 +1556,24 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
         )
     }
 
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
-        view.controlsStyle = .none
-        view.videoGravity = .resizeAspectFill
-        context.coordinator.configure(view: view, url: url, isPaused: isPaused, isMuted: isMuted)
+    func makeNSView(context: Context) -> StoryAVLayerHostView {
+        let view = StoryAVLayerHostView()
+        context.coordinator.configure(
+            view: view,
+            storyKey: storyKey,
+            completedFileURL: completedFileURL,
+            streamFileId: streamFileId,
+            expectedByteSize: expectedByteSize,
+            mimeType: mimeType,
+            isPaused: isPaused,
+            isMuted: isMuted
+        )
         return view
     }
 
-    func updateNSView(_ nsView: AVPlayerView, context: Context) {
+    func updateNSView(_ nsView: StoryAVLayerHostView, context: Context) {
         context.coordinator.fallbackDuration = fallbackDuration
+        context.coordinator.onBufferingChanged = onBufferingChanged
         context.coordinator.onProgress = onProgress
         context.coordinator.onEnded = onEnded
         context.coordinator.configure(view: nsView, url: url, isPaused: isPaused, isMuted: isMuted)
