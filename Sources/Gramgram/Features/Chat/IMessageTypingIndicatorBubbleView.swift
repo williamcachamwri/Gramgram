@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Authentic Apple Messages (iMessage) gray `•••` live typing indicator bubble with curved `IMessageBubbleShape` tail.
-///
-/// Mounted strictly when `store.activeChatTypingSubtitle != nil`, consuming `0.0%` CPU when no peer is typing.
+/// Apple Messages (iMessage) gray `•••` live typing indicator bubble with curved `IMessageBubbleShape` tail.
 struct IMessageTypingIndicatorBubbleView: View {
     let subtitle: String
     let showsAvatarSpacer: Bool
