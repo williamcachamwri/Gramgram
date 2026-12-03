@@ -325,6 +325,33 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
             compCfg.renderSize = CGSize(width: side, height: side)
             compCfg.frameDuration = CMTime(value: 1, timescale: 30)
             compCfg.instructions = [instruction]
+            let composition = AVVideoComposition(configuration: compCfg)
+
+            if let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) {
+                exporter.shouldOptimizeForNetworkUse = true
+                exporter.videoComposition = composition
+                try? await exporter.export(to: outMP4, as: .mp4)
+                if let sz = (try? FileManager.default.attributesOfItem(atPath: outMP4.path)[.size] as? Int64),
+                   sz > 0
+                {
+                    didExportSquareMP4 = true
+                }
+            }
+        }
+
+        // Fallback straight `.mp4` passthrough if custom composition wasn't supported by camera pixel format
+        if !didExportSquareMP4 {
+            try? FileManager.default.removeItem(at: outMP4)
+            if let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality) {
+                exporter.shouldOptimizeForNetworkUse = true
+                try? await exporter.export(to: outMP4, as: .mp4)
+                if let sz = (try? FileManager.default.attributesOfItem(atPath: outMP4.path)[.size] as? Int64),
+                   sz > 0
+                {
+                    didExportSquareMP4 = true
+                }
+            }
+        }
             }
         }
     }
