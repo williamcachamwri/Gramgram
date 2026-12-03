@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Native macOS Tahoe Safari-Reader-grade port of `tdesktop/Telegram/SourceFiles/iv/` (`iv_controller.cpp`,
-/// `iv_rich_page.cpp`, `iv_search_bar.cpp`, `iv_zoom_controls.cpp`).
+/// Native macOS Tahoe Safari-Reader-grade port of `tdesktop/Telegram/SourceFiles/iv/` `iv_rich_page.cpp`,
+/// (`iv_controller.cpp`, `iv_search_bar.cpp`, `iv_zoom_controls.cpp`).
 public struct InstantViewReaderSheet: View {
     @Bindable public var store: GramgramStore
     public let initialURL: String
