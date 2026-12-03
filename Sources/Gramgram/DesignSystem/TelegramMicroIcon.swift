@@ -1,8 +1,6 @@
 import SwiftUI
 
 /// Discrete, zero-idle-CPU micro-animation preset roles inspired by native Telegram Desktop and SF Symbols 7.
-///
-/// Every preset is strictly value-driven (`0.0%` CPU at rest, zero perpetual timers) and honors Reduce Motion.
 public enum TelegramMicroIconPreset: Hashable, Sendable {
     /// Upward paperplane / arrow launch impulse on send.
     case sendLaunch
@@ -24,9 +22,8 @@ public enum TelegramMicroIconPreset: Hashable, Sendable {
     case attentionWiggle
 }
 
-/// Reusable SF Symbol micro-interaction view combining SF Symbols 7 discrete effects with keyframe spring choreography.
-///
-/// Consumes `0.0%` CPU when idle: animations fire strictly when `trigger` or `systemName` changes.
+/// Reusable SF Symbol micro-interaction view combining SF Symbols 7 discrete effects with keyframe spring
+/// choreography.
 public struct AnimatedSymbolIcon<Trigger: Equatable & Sendable>: View {
     public let systemName: String
     public let preset: TelegramMicroIconPreset
@@ -186,8 +183,8 @@ public struct AnimatedSymbolIcon<Trigger: Equatable & Sendable>: View {
 /// Typealias matching both naming conventions in swarm specs (`TelegramMicroIcon` & `AnimatedSymbolIcon`).
 public typealias TelegramMicroIcon<Trigger: Equatable & Sendable> = AnimatedSymbolIcon<Trigger>
 
-/// Apple Messages inline composer trailing control morphing smoothly between `waveform` (voice note)
-/// and the iMessage Blue `arrow.up.circle.fill` (or `checkmark.circle.fill` when editing) send button.
+/// Apple Messages inline composer trailing control morphing smoothly between `waveform` (voice note) and
+/// the iMessage Blue `arrow.up.circle.fill` (or `checkmark.circle.fill` when editing) send button.
 public struct ComposerActionMorphIcon: View {
     public let hasSendableContent: Bool
     public let isEditingMessage: Bool
@@ -243,8 +240,8 @@ public struct ComposerActionMorphIcon: View {
     }
 }
 
-/// Crisp Telegram / iMessage outgoing delivery indicator supporting `.sending` clock, single `.sent` check,
-/// staggered double `.read` checkmarks, and red `.failed` (`!`) badge with zero idle CPU.
+/// Crisp Telegram / iMessage outgoing delivery indicator supporting `.sending` clock, single `.sent` and
+/// check, staggered double `.read` checkmarks, red `.failed` (`.`) badge with zero idle CPU.
 public struct TelegramReadCheckmarksView: View {
     public let status: DeliveryStatus
     public let size: CGFloat
@@ -308,11 +305,8 @@ public struct TelegramReadCheckmarksView: View {
     }
 }
 
-/// Crisp vector Telegram Premium VIP star badge (`#6B73FF -> #9B59FF -> #DF57BC`) for Premium users,
-/// bots, and groups/channels when no custom emoji status sticker is set (or while custom emoji stickers load).
-///
-/// Consumes `0.0%` idle CPU (pure vector `Shape`, zero timers) and supports optional `monochromeTint`
-/// (e.g., `.white` when rendered on a selected iMessage Blue sidebar row).
+/// Crisp vector Telegram Premium VIP star badge (`#6B73FF -> #9B59FF -> #DF57BC`) for Premium users, bots,
+/// and groups/channels when no custom emoji status sticker is set (or while custom emoji stickers load).
 public struct TelegramPremiumStarBadge: View {
     public let size: CGFloat
     public let monochromeTint: Color?
