@@ -386,20 +386,16 @@ public struct LiquidGlassStoryViewerOverlay: View {
 
                 // Media canvas (with progressive A/V-synced `tgstream://` Story video streaming, double-tap ❤️ burst & press-hold to pause)
                 Group {
-                    if story.isVideo, let videoURL = mediaURL {
-                        StoryInlineAVPlayerRepresentable(
-                            url: videoURL,
-                            isPaused: isEffectivePaused,
-                            isMuted: isVideoMuted,
-                            fallbackDuration: story.videoDurationSeconds > 0 ? story.videoDurationSeconds : 15.0,
-                            onProgress: { elapsed, duration in
-                                guard duration > 0.1 else { return }
-                                let frac = min(max(elapsed / duration, 0), 1)
-                                storyProgress = frac
-                                storyRemainingSeconds = max(0, duration - elapsed)
-                            },
-                            onEnded: {
-                                stepStory(forward: true)
+                    if story.isVideo, let vFileId = story.videoFileId, vFileId != 0 {
+                        ZStack {
+                            if let tURL = thumbURL,
+                               let tImg = MinithumbnailImageDecoder.cachedImage(at: tURL, maxPixelSize: 480) ?? NSImage(contentsOf: tURL)
+                            {
+                                Image(nsImage: tImg)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .blur(radius: 16)
+                                    .overlay(Color.black.opacity(0.28))
                             }
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
