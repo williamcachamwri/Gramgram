@@ -125,21 +125,17 @@ public struct MessageContextReactionOverlayView: View {
         }
     }
 
-    public var body: some View {
-        GeometryReader { geo in
-            let layout = computeOverlayPlacement(in: geo.size)
-
-            ZStack(alignment: .topLeading) {
-                // Full-stage transparent click/right-click catcher to dismiss cleanly
-                Color.black.opacity(0.001)
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        onDismiss()
-                    }
-                    .overlay {
-                        BackdropRightClickDismissCatcher(onRightClick: onDismiss)
-                    }
+    @ViewBuilder
+    private var menuStackCore: some View {
+        VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 8) {
+            MessageReactionPickerOverlayView(
+                store: store,
+                message: interactionMessage,
+                isExpanded: $isReactionGridExpanded,
+                onAfterSelectReaction: { _ in
+                    onDismiss()
+                }
+            )
 
                 VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 8) {
                     MessageReactionPickerOverlayView(
