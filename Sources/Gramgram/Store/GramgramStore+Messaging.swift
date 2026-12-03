@@ -3423,18 +3423,24 @@ extension GramgramStore {
             activeReplyTarget = nil
         }
 
-        var req: [String: TDJSON] = [
-            "@type": "sendMessage",
-            "chat_id": .int(targetChatId),
-            "input_message_content": [
-                "@type": "inputMessageVideoNote",
-                "video_note": [
-                    "@type": "inputFileLocal",
-                    "path": .string(stagedURL.path(percentEncoded: false))
-                ],
-                "duration": .int(Int64(max(duration, 1))),
-                "length": .int(Int64(max(length, 240)))
-            ]
+        // Insert immediate optimistic `.sending` Round Video Note bubble
+        let tempId = nextOptimisticMessageId
+        nextOptimisticMessageId &-= 1
+        let now = Date.now
+        let optimistic = ChatMessage(
+            id: tempId,
+            chatId: targetChatId,
+            senderUserId: currentUser?.id,
+            senderName: currentUser?.fullName ?? "You",
+            senderAvatarFileId: currentUser?.avatarFileId,
+            senderColorSlot: currentUser?.colorSlot ?? .blue,
+            isOutgoing: true,
+            content: .videoNote(
+                VideoNoteAttachment(
+                    fileId: 0,
+                    durationSeconds: clampedDur,
+                    length: clampedLen,
+                    byteSize: byteSize,
         ]
         if targetChatId == selectedChatId, dialogsById[targetChatId]?.isForum == true, let tid = selectedForumTopicId {
             req["topic_id"] = ["@type": "messageTopicForum", "forum_topic_id": .int(tid)]
