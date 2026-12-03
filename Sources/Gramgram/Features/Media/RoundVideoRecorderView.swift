@@ -267,6 +267,25 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
             }
         }
     }
+
+    /// Center-crops `fromMovURL` into a `384×384` (`1:1`) fast-start `.mp4` + `320×320` JPEG thumbnail off `@MainActor`.
+    private static func exportSquareMP4VideoNote(
+        fromMovURL sourceURL: URL,
+        fallbackDuration: Int,
+        sideLength: Int
+    ) async -> RecordedRoundVideoNoteArtifact? {
+        guard FileManager.default.fileExists(atPath: sourceURL.path) else { return nil }
+        let asset = AVURLAsset(url: sourceURL)
+        let side = CGFloat(sideLength)
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GramgramVideoNotes", isDirectory: true)
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let outMP4 = tempDir.appendingPathComponent("videonote-\(UUID().uuidString).mp4")
+        try? FileManager.default.removeItem(at: outMP4)
+
+        var resolvedDuration = fallbackDuration
+        if let cmDur = try? await asset.load(.duration) {
             }
         }
     }
