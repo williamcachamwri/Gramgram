@@ -173,7 +173,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             }
             guard let foundScrollView = findEnclosingScrollView(from: probe) else { return }
             if scrollView !== foundScrollView {
-                teardownAll()
+                teardownAll(persistBeforeTeardown: false)
                 parent.store.willPrependActiveChatHistory = { [weak self] in
                     self?.capturePrePrependAnchor()
                 }
