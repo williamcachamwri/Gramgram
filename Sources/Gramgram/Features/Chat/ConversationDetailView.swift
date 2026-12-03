@@ -147,6 +147,7 @@ public struct ConversationDetailView: View {
                     }
                     if dialog.kind == .savedMessages {
                         await store.loadSavedMessagesReactionTags()
+                        await store.loadSavedMessagesTopics()
                     }
                 }
             } else {
@@ -1060,6 +1061,10 @@ public struct ConversationDetailView: View {
                         store: store,
                         isSideColumnVisible: $isForumTopicsColumnVisible
                     )
+                }
+
+                if dialog.kind == .savedMessages && store.savedMessagesTopics.count > 1 {
+                    SavedMessagesTopicsBarView(store: store)
                 }
 
                 if dialog.kind == .savedMessages && !store.savedMessagesTags.isEmpty {
