@@ -289,6 +289,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
                     )
                 }
             }
+        }
 
             Task {
                 guard let prefixResp = try? await engineRef.send([
