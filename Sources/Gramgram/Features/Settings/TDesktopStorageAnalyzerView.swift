@@ -1,11 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// `1:1 tdesktop` (`settings_local_storage.cpp`) Local Storage Analyzer & Cache Clear Experience:
-/// - Multi-segment Liquid Glass arc ring (`kChartMorphDuration = 0.65s`) that sweeps smoothly as categories are toggled or purged
-/// - `contentTransition(.numericText())` rolling byte readout
-/// - Selective category checkboxes (`Photos`, `Videos`, `Files`, `Music & Voice`, `Stickers & GIFs`, `Other`)
-/// - 25 drifting celebration sparkles (`kCompleteParticlesCount = 25` in `settings_local_storage.cpp:65`) rendered at 120fps on purge completion
+/// `tdesktop` (`settings_local_storage.cpp`) Local Storage Analyzer & Cache Clear Experience.
 struct TDesktopStorageAnalyzerView: View {
     @Bindable var store: GramgramStore
     @State private var selectedCategories: Set<StorageCategoryKind> = Set(StorageCategoryKind.allCases)
