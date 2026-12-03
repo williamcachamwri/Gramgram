@@ -275,6 +275,8 @@ public final class GramgramStore {
     public var activeCommentsChannelPost: ChatMessage?
     public var pollVotersTarget: PollVotersTarget?
     public var pendingFolderInvite: FolderInvitePreview?
+    public internal(set) var liveGroupCallInfoById: [Int32: LiveGroupCallInfo] = [:]
+    public internal(set) var liveGroupCallParticipantsById: [Int32: [LiveGroupCallParticipant]] = [:]
     public internal(set) var sendAsOptionsByChatId: [Int64: [SendAsOption]] = [:]
     public internal(set) var selectedSendAsKeyByChatId: [Int64: String] = [:]
     /// Channels in "Silent Broadcast" mode: every post is delivered without notification.
@@ -1949,6 +1951,14 @@ public final class GramgramStore {
 
             case "updateCall":
                 handleCallUpdate(update["call"])
+
+            case "updateGroupCall":
+                applyLiveGroupCall(update["group_call"])
+
+            case "updateGroupCallParticipant":
+                if let callId = update["group_call_id"].int32Value {
+                    applyLiveGroupCallParticipant(groupCallId: callId, update["participant"])
+                }
 
             case "updateChatActiveStories":
                 ingestChatActiveStoriesUpdate(update["active_stories"])
