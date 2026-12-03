@@ -490,3 +490,28 @@ public final class CustomEmojiSpriteHostNSView: NSView {
             }
         } else if let key = subscribedKey {
             // Re-subscribe when moved back into a live window
+            let parts = key.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            if parts.count == 3,
+               let fmt = StickerFormatKind(rawValue: String(parts[0])),
+               let px = Int(parts[1])
+            {
+                let path = String(parts[2])
+                CustomEmojiSharedAnimator.shared.subscribe(
+                    self,
+                    key: key,
+                    fileURL: URL(fileURLWithPath: path),
+                    format: fmt,
+                    pixelBucket: px
+                )
+            }
+        }
+    }
+
+    deinit {
+        if let key = subscribedKey, Thread.isMainThread {
+            MainActor.assumeIsolated {
+                CustomEmojiSharedAnimator.shared.unsubscribe(self, key: key)
+            }
+        }
+    }
+}
