@@ -2970,11 +2970,18 @@ extension GramgramStore {
                         "width": .int(Int64(vWidth)),
                         "height": .int(Int64(vHeight)),
                         "supports_streaming": true
-                    ],
-                    "caption": captionNode,
-                    "show_caption_above_media": false,
-                    "has_spoiler": .bool(entry.item.hasSpoiler && selfDestructNode == nil)
-                ]
+                    ]
+                    if let thumbNode {
+                        videoInner["thumbnail"] = thumbNode
+                    }
+                    dict = [
+                        "@type": "inputMessageVideo",
+                        "video": .object(videoInner),
+                        "caption": captionNode,
+                        "show_caption_above_media": false,
+                        "has_spoiler": .bool(entry.item.hasSpoiler && selfDestructNode == nil)
+                    ]
+                }
                 if let selfDestructNode {
                     dict["self_destruct_type"] = selfDestructNode
                 }
