@@ -67,7 +67,7 @@ public final class AppLockManager {
 
     public func lock() {
         guard isEnabled else { return }
-        isLocked = true
+        withAnimation(.easeOut(duration: 0.22)) { isLocked = true }
         lastErrorMessage = nil
     }
 
@@ -88,7 +88,7 @@ public final class AppLockManager {
     public func unlock() async {
         guard isLocked, !isAuthenticating else { return }
         if await authenticate(reason: "Unlock Gramgram") {
-            isLocked = false
+            withAnimation(.easeOut(duration: 0.28)) { isLocked = false }
             resignedAt = nil
             lastErrorMessage = nil
         }
@@ -143,9 +143,13 @@ public final class AppLockManager {
     }
 }
 
-/// Opaque cover shown while the app is locked; prompts for Touch ID / password automatically.
+/// Opaque lock screen: ambient glow, large clock, account avatar and a single Unlock action.
 struct AppLockOverlayView: View {
+    let store: GramgramStore
+
     @State private var lock = AppLockManager.shared
+    @State private var glowPhase = false
+    @State private var didAppear = false
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -158,52 +162,156 @@ struct AppLockOverlayView: View {
                 colorScheme: colorScheme,
                 highContrast: contrast == .increased
             )
-            .ignoresSafeArea()
 
-            VStack(spacing: 14) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
-                    .frame(width: 72, height: 72)
-                    .adaptiveFunctionalGlass(
-                        in: Circle(),
-                        reduceTransparency: reduceTransparency,
-                        highContrast: contrast == .increased
-                    )
-
-                Text("Gramgram is Locked")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(GramgramPalette.primaryLabel)
-
-                if let message = lock.lastErrorMessage {
-                    Text(message)
-                        .font(.system(size: 12))
-                        .foregroundStyle(GramgramPalette.destructive)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 280)
-                }
-
-                Button {
-                    Task { await lock.unlock() }
-                } label: {
-                    Label("Unlock", systemImage: "touchid")
-                        .font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 6)
-                }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.capsule)
-                .tint(GramgramPalette.iMessageBlue)
-                .keyboardShortcut(.defaultAction)
-                .disabled(lock.isAuthenticating)
+            if !reduceTransparency && contrast != .increased {
+                ambientGlow
             }
+
+            VStack(spacing: 0) {
+                clock
+                    .padding(.top, 64)
+
+                Spacer(minLength: 24)
+
+                identityBlock
+
+                Spacer(minLength: 24)
+
+                Text("Press Return to unlock")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    .padding(.bottom, 28)
+            }
+            .padding(.horizontal, 32)
+            .opacity(didAppear ? 1 : 0)
+            .offset(y: didAppear || reduceMotion ? 0 : 10)
+        }
+        .ignoresSafeArea()
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.38)) { didAppear = true }
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) { glowPhase = true }
         }
         .task {
-            try? await Task.sleep(for: .milliseconds(280))
+            try? await Task.sleep(for: .milliseconds(320))
             if NSApplication.shared.isActive {
                 await lock.unlock()
             }
         }
-        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.02)))
+        .transition(.opacity)
+    }
+
+    // MARK: Pieces
+
+    private var ambientGlow: some View {
+        ZStack {
+            Circle()
+                .fill(GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.34 : 0.22))
+                .frame(width: 520, height: 520)
+                .offset(x: glowPhase ? -170 : -90, y: glowPhase ? -150 : -230)
+
+            Circle()
+                .fill(Color(red: 0.55, green: 0.35, blue: 0.95).opacity(colorScheme == .dark ? 0.26 : 0.16))
+                .frame(width: 460, height: 460)
+                .offset(x: glowPhase ? 190 : 110, y: glowPhase ? 170 : 90)
+
+            Circle()
+                .fill(Color(red: 0.20, green: 0.78, blue: 0.80).opacity(colorScheme == .dark ? 0.16 : 0.10))
+                .frame(width: 380, height: 380)
+                .offset(x: glowPhase ? 40 : 120, y: glowPhase ? -60 : 10)
+        }
+        .blur(radius: 110)
+        .allowsHitTesting(false)
+    }
+
+    private var clock: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            VStack(spacing: 2) {
+                Text(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+
+                Text(context.date.formatted(.dateTime.hour().minute()))
+                    .font(.system(size: 84, weight: .thin))
+                    .monospacedDigit()
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+                    .contentTransition(.numericText())
+            }
+        }
+    }
+
+    private var identityBlock: some View {
+        VStack(spacing: 14) {
+            avatar
+                .padding(6)
+                .adaptiveFunctionalGlass(
+                    in: Circle(),
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                )
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 18, y: 8)
+
+            VStack(spacing: 3) {
+                Text(store.currentUser?.fullName ?? "Gramgram")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(GramgramPalette.primaryLabel)
+
+                HStack(spacing: 5) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text("Locked")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .foregroundStyle(GramgramPalette.secondaryLabel)
+            }
+
+            Button {
+                Task { await lock.unlock() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "touchid")
+                        .font(.system(size: 16, weight: .regular))
+                    Text(lock.isAuthenticating ? "Authenticating…" : "Unlock with Touch ID or Password")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 20)
+                .frame(height: 40)
+                .background(Capsule().fill(GramgramPalette.iMessageBlue))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .focusEffectDisabled()
+            .keyboardShortcut(.defaultAction)
+            .disabled(lock.isAuthenticating)
+            .padding(.top, 4)
+
+            if let message = lock.lastErrorMessage {
+                Text(message)
+                    .font(.system(size: 12))
+                    .foregroundStyle(GramgramPalette.destructive)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 300)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var avatar: some View {
+        if let me = store.currentUser {
+            PeerAvatarView(
+                peerID: me.id,
+                title: me.fullName,
+                avatarURL: store.fileURL(for: me.avatarFileId),
+                size: 88,
+                isDecorative: true
+            )
+        } else {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(GramgramPalette.floatingChromeIcon(for: colorScheme))
+                .frame(width: 88, height: 88)
+        }
     }
 }
 
