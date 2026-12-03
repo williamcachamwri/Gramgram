@@ -155,14 +155,12 @@ extension GramgramStore {
                     }
                     if parsed.fileId != 0 {
                         customEmojiFileIds.insert(parsed.fileId)
-                        if localFileURLs[parsed.fileId] != nil {
-                            didResolveAnyURL = true
-                        } else {
-                            downloadFile(fileId: parsed.fileId, priority: 24)
+                        if localFileURLs[parsed.fileId] == nil {
+                            downloadFile(fileId: parsed.fileId, priority: 28)
                         }
                     }
                 }
-                if didResolveAnyURL {
+                if didIngestAny {
                     scheduleCustomEmojiRenderVersionBump()
                 }
             }
