@@ -38,7 +38,7 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
     let store: GramgramStore
     let registry: StageBubbleRightClickRegistry
     let isSelectionMode: Bool
-    let onRightClickCluster: @MainActor ([ChatMessage], CGPoint) -> Void
+    let onRightClickCluster: @MainActor ([ChatMessage], CGPoint, CGPoint, NSWindow?, String?) -> Void
 
     func makeNSView(context: Context) -> StageMonitorNSView {
         let view = StageMonitorNSView()
@@ -64,10 +64,11 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
         weak var store: GramgramStore?
         weak var registry: StageBubbleRightClickRegistry?
         var isSelectionMode: Bool = false
-        var onRightClickCluster: (@MainActor ([ChatMessage], CGPoint) -> Void)?
+        var onRightClickCluster: (@MainActor ([ChatMessage], CGPoint, CGPoint, NSWindow?, String?) -> Void)?
         nonisolated(unsafe) private var eventMonitor: Any?
 
         // Drag-Lasso state (`@MainActor`)
+        private var consumeNextRightMouseUp = false
         private var isTrackingPotentialLasso = false
         private var isLassoActive = false
         private var lassoStartStageY: CGFloat = 0
@@ -91,7 +92,7 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
         private func installMonitorIfNeeded() {
             guard eventMonitor == nil else { return }
             eventMonitor = NSEvent.addLocalMonitorForEvents(
-                matching: [.rightMouseDown, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
+                matching: [.rightMouseDown, .rightMouseUp, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
             ) { [weak self] event in
                 guard let self else { return event }
                 let type = event.type
