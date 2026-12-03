@@ -27,7 +27,8 @@ private nonisolated func gramgramSilentLottieInfo(
     _ message: @autoclosure () -> String
 ) {}
 
-/// Creates a `nonisolated` silent `LottieLogger` safe to invoke from any thread without `@MainActor` executor traps.
+/// Creates a `nonisolated` silent `LottieLogger` safe to invoke from any thread without `@MainActor`
+/// executor traps.
 public nonisolated func makeGramgramSilentLottieLogger() -> LottieLogger {
     LottieLogger(
         assert: gramgramSilentLottieAssert,
@@ -37,9 +38,8 @@ public nonisolated func makeGramgramSilentLottieLogger() -> LottieLogger {
     )
 }
 
-/// Configures `LottieLogger.shared` and `LottieConfiguration.shared` once at launch using `nonisolated`
-/// top-level functions so background & main-thread Lottie interpolation/layer setup NEVER triggers
-/// `Swift.assertionFailure` or `_swift_task_checkIsolatedSwift` (`_dispatch_assert_queue_fail`).
+/// Configures `LottieLogger.shared` and `LottieConfiguration.shared` once at launch using `nonisolated` so
+/// top-level functions background & main-thread Lottie interpolation/layer setup NEVER triggers `Swift.assertionFailure` or.
 @MainActor
 public enum LottieRuntimeGuard {
     private static var didInstall = false
@@ -52,8 +52,8 @@ public enum LottieRuntimeGuard {
     }
 }
 
-/// Strictly bounded LRU cache holding up to **180** parsed `LottieAnimation` vector models in memory
-/// so `.tgs` animated emojis & stickers play instantly at 60/120fps without unbounded growth.
+/// Strictly bounded LRU cache holding up to **180** parsed `LottieAnimation` vector models in memory so &
+/// `.tgs` animated emojis stickers play instantly at 60/120fps without unbounded growth.
 public final class LottieAnimationMemoryCache: @unchecked Sendable {
     public static let shared = LottieAnimationMemoryCache()
 
@@ -103,10 +103,6 @@ public final class LottieAnimationMemoryCache: @unchecked Sendable {
 }
 
 /// GPU CoreAnimation `.tgs` Lottie renderer (`LottieConfiguration(renderingEngine: .coreAnimation)`).
-///
-/// Resolves `LottieAnimationMemoryCache.shared` synchronously on Frame 0 inside `body` with zero async hop
-/// when cached, decompresses cold `.tgs` files off `@MainActor` with `Task.isCancelled` guards, and pauses
-/// automatically offscreen (`<1%` main-thread CPU).
 public struct TgsAnimatedStickerView: View {
     public let tgsFileURL: URL?
     public let fallbackThumbnailURL: URL?
@@ -227,8 +223,8 @@ public struct TgsAnimatedStickerView: View {
 // MARK: - Off-MainActor `zlib` `.tgs` Decompressor + `LottieAnimation` Parser
 
 public enum TgsGzipDecoder {
-    /// Decompresses a `.tgs` archive and decodes `LottieAnimation` completely off `@MainActor`,
-    /// checking `Task.isCancelled` so fast flick-scrolling discards offscreen work immediately.
+    /// Decompresses a `.tgs` archive and decodes `LottieAnimation` completely off `@MainActor`, checking so
+    /// `Task.isCancelled` fast flick-scrolling discards offscreen work immediately.
     @concurrent
     public static func decodeLottieAnimationAsync(at url: URL) async -> LottieAnimation? {
         let key = url.path
