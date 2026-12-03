@@ -616,8 +616,14 @@ extension GramgramStore {
                     }
                 }
             }
-            if let tid = story.thumbnailFileId, tid != 0 {
-                downloadFile(fileId: tid, priority: 24)
+            // Also warm thumbnail + prefix of the first story in the next peer ring
+            if rIdx + 1 < storyRings.count, let nextRingFirst = storyRings[rIdx + 1].stories.first {
+                if let nThumb = nextRingFirst.thumbnailFileId, nThumb != 0 {
+                    downloadFile(fileId: nThumb, priority: 18)
+                }
+                if let nPhoto = nextRingFirst.photoFileId, nPhoto != 0 {
+                    downloadFile(fileId: nPhoto, priority: 16)
+                }
             }
         }
         Task {
@@ -634,15 +640,18 @@ extension GramgramStore {
               let sIdx = storyRings[rIdx].stories.firstIndex(where: { $0.id == storyId })
         else { return }
 
+        let displayEmoji = TelegramReactionCatalog.colorPresentationEmoji(emoji)
+        let wireEmoji = TelegramReactionCatalog.tdlibWireReactionEmoji(displayEmoji)
         let currentEmoji = storyRings[rIdx].stories[sIdx].chosenReactionEmoji
-        let shouldClear = !forceSet && storyRings[rIdx].stories[sIdx].isLikedByMe && (currentEmoji == emoji || currentEmoji == nil)
+        let matchesCurrent = currentEmoji.map { TelegramReactionCatalog.areEquivalentReactionEmojis($0, displayEmoji) } ?? true
+        let shouldClear = !forceSet && storyRings[rIdx].stories[sIdx].isLikedByMe && matchesCurrent
         let nextLiked = !shouldClear
         storyRings[rIdx].stories[sIdx].isLikedByMe = nextLiked
-        storyRings[rIdx].stories[sIdx].chosenReactionEmoji = nextLiked ? emoji : nil
+        storyRings[rIdx].stories[sIdx].chosenReactionEmoji = nextLiked ? displayEmoji : nil
         cachedStoriesByCompositeKey["\(posterChatId):\(storyId)"] = storyRings[rIdx].stories[sIdx]
 
         let reactionSpec: TDJSON = nextLiked
-            ? ["@type": "reactionTypeEmoji", "emoji": .string(emoji)]
+            ? ["@type": "reactionTypeEmoji", "emoji": .string(wireEmoji)]
             : .null
 
         _ = try? await engine.send([
