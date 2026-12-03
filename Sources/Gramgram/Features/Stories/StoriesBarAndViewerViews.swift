@@ -1390,12 +1390,19 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
                 player.removeTimeObserver(timeObserver)
             }
             timeObserver = nil
+            statusObservation?.invalidate()
+            statusObservation = nil
+            readyObservation?.invalidate()
+            readyObservation = nil
             if let endObserver {
                 NotificationCenter.default.removeObserver(endObserver)
             }
             endObserver = nil
             player?.pause()
+            player?.replaceCurrentItem(with: nil)
             player = nil
+            currentStoryKey = nil
+            lastAppliedPaused = nil
         }
 
         func configure(view: AVPlayerView, url: URL, isPaused: Bool, isMuted: Bool) {
