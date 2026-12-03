@@ -985,6 +985,9 @@ extension GramgramStore {
         if activeCommentsChannelPost != nil {
             closeCommentsThread()
         }
+        if selectedSavedMessagesTopicId != nil {
+            selectedSavedMessagesTopicId = nil
+        }
 
         if let oldChatId {
             if editingMessageId == nil {
