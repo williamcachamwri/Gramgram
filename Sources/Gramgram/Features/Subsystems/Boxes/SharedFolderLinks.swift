@@ -122,16 +122,41 @@ extension GramgramStore {
 // MARK: - Folder Editor Section
 
 /// Share links for an existing folder, shown inside the folder editor.
+///
+/// Telegram only lets a folder be shared when it is made of explicitly chosen chats: no chat-type categories
+/// (Contacts, Groups…), no excluded states and no excluded chats. Otherwise it fails with `FILTER_NOT_SUPPORTED`.
 struct FolderShareLinksSection: View {
     @Bindable var store: GramgramStore
     let folderId: Int32
-    let includedChatIds: [Int64]
+    @Binding var detail: ChatFolderConfiguration
 
     @State private var links: [SharedFolderLink] = []
     @State private var isBusy = false
     @State private var errorMessage: String?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var blockers: [String] {
+        var result: [String] = []
+        let types = [
+            (detail.includeContacts, "Contacts"),
+            (detail.includeNonContacts, "Non-Contacts"),
+            (detail.includeGroups, "Groups"),
+            (detail.includeChannels, "Channels"),
+            (detail.includeBots, "Bots")
+        ].filter(\.0).map(\.1)
+        if !types.isEmpty { result.append("chat types (\(types.joined(separator: ", ")))") }
+        let states = [
+            (detail.excludeMuted, "Muted"),
+            (detail.excludeRead, "Read"),
+            (detail.excludeArchived, "Archived")
+        ].filter(\.0).map(\.1)
+        if !states.isEmpty { result.append("excluded states (\(states.joined(separator: ", ")))") }
+        if !detail.excludedChatIds.isEmpty { result.append("excluded chats") }
+        return result
+    }
+
+    private var isShareable: Bool { blockers.isEmpty && !detail.includedChatIds.isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -181,25 +206,26 @@ struct FolderShareLinksSection: View {
                 Button {
                     createLink()
                 } label: {
-                    Label(isBusy ? "Creating…" : "Create Invite Link", systemImage: "plus.circle.fill")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(GramgramPalette.iMessageBlue)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .contentShape(Rectangle())
+                    Label(
+                        isBusy ? "Creating…" : (blockers.isEmpty ? "Create Invite Link" : "Make Shareable & Create Link"),
+                        systemImage: "plus.circle.fill"
+                    )
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.iMessageBlue)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(isBusy || includedChatIds.isEmpty)
+                .disabled(isBusy || detail.includedChatIds.isEmpty)
             }
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color.primary.opacity(0.05))
             )
 
-            Text(includedChatIds.isEmpty
-                 ? "Add chats to the folder to share it."
-                 : "Anyone with the link can add this folder and its public chats.")
+            Text(helpText)
                 .font(GramgramTypography.captionMeta)
                 .foregroundStyle(GramgramPalette.secondaryLabel)
 
@@ -212,23 +238,61 @@ struct FolderShareLinksSection: View {
         .task { links = await store.fetchSharedFolderLinks(folderId: folderId) }
     }
 
+    private var helpText: String {
+        if detail.includedChatIds.isEmpty {
+            return "Choose the chats to share under Include first."
+        }
+        if !blockers.isEmpty {
+            return "Shared folders can only contain chosen chats. Creating a link will turn off \(blockers.joined(separator: " and "))."
+        }
+        return "Anyone with the link can add this folder and its public chats."
+    }
+
     private func createLink() {
         isBusy = true
         errorMessage = nil
         Task {
             do {
+                if !blockers.isEmpty {
+                    var shareable = detail
+                    shareable.includeContacts = false
+                    shareable.includeNonContacts = false
+                    shareable.includeGroups = false
+                    shareable.includeChannels = false
+                    shareable.includeBots = false
+                    shareable.excludeMuted = false
+                    shareable.excludeRead = false
+                    shareable.excludeArchived = false
+                    shareable.excludedChatIds = []
+                    try await store.editChatFolder(folderId: folderId, shareable)
+                    detail = shareable
+                }
                 let created = try await store.createSharedFolderLink(
                     folderId: folderId,
                     name: "",
-                    chatIds: includedChatIds
+                    chatIds: detail.includedChatIds
                 )
                 links.append(created)
                 store.copyToPasteboard(created.link)
+                store.presentToast("Invite link copied", kind: .copied)
             } catch {
-                errorMessage = (error as? TDLibError)?.message ?? error.localizedDescription
+                errorMessage = Self.friendlyMessage((error as? TDLibError)?.message ?? error.localizedDescription)
             }
             isBusy = false
         }
+    }
+
+    private static func friendlyMessage(_ raw: String) -> String {
+        if raw.contains("FILTER_NOT_SUPPORTED") {
+            return "This folder can't be shared. Remove chat types and excluded chats, then try again."
+        }
+        if raw.contains("CHATLISTS_TOO_MUCH") || raw.contains("INVITES_TOO_MUCH") {
+            return "You've reached the limit of shared folders or links."
+        }
+        if raw.contains("CHAT_ADMIN_REQUIRED") || raw.contains("PEER_ID_INVALID") {
+            return "Only public chats, or chats where you can invite people, can be shared."
+        }
+        return raw
     }
 }
 
