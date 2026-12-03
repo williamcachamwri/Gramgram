@@ -19,8 +19,15 @@ public final class PeerAvatarImageCache {
 
     private let cache: NSCache<NSString, NSImage> = {
         let store = NSCache<NSString, NSImage>()
-        store.countLimit = 220
-        store.totalCostLimit = 24 * 1024 * 1024
+        store.countLimit = 1400
+        store.totalCostLimit = 64 * 1024 * 1024
+        return store
+    }()
+
+    private let minithumbCache: NSCache<NSNumber, NSImage> = {
+        let store = NSCache<NSNumber, NSImage>()
+        store.countLimit = 600
+        store.totalCostLimit = 8 * 1024 * 1024
         return store
     }()
 
@@ -45,6 +52,35 @@ public final class PeerAvatarImageCache {
         return cache.object(forKey: makeKey(url: url, bucket: bucket))
     }
 
+    /// `tdesktop` `0.0ms` Frame-0 avatar cache hit: Returns in-RAM `NSImage` immediately, or for compact TDLib
+    /// `photo.small` JPEGs (`<= 96pt`) already on local SSD.
+    public func cachedOrImmediateSmallAvatar(for url: URL, pointSize: CGFloat) -> NSImage? {
+        let bucket = Self.pixelBucket(for: pointSize)
+        let key = makeKey(url: url, bucket: bucket)
+        if let existing = cache.object(forKey: key) {
+            return existing
+        }
+        guard pointSize <= 96 else { return nil }
+        guard let cgImage = Self.decodeDownsampledCGImageSync(at: url, maxPixelSize: bucket) else {
+            return nil
+        }
+        let nsImage = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        let estimatedBytes = cgImage.bytesPerRow * cgImage.height
+        cache.setObject(nsImage, forKey: key, cost: max(estimatedBytes, 1024))
+        return nsImage
+    }
+
+    public func cachedMinithumbnail(peerID: Int64, data: Data) -> NSImage? {
+        if peerID != 0, let hit = minithumbCache.object(forKey: NSNumber(value: peerID)) {
+            return hit
+        }
+        guard let decoded = NSImage(data: data) else { return nil }
+        if peerID != 0 {
+            minithumbCache.setObject(decoded, forKey: NSNumber(value: peerID), cost: max(data.count * 4, 512))
+        }
+        return decoded
+    }
+
     public func loadThumbnail(from url: URL, pointSize: CGFloat) async -> NSImage? {
         let bucket = Self.pixelBucket(for: pointSize)
         let key = makeKey(url: url, bucket: bucket)
@@ -62,8 +98,7 @@ public final class PeerAvatarImageCache {
         return nsImage
     }
 
-    @concurrent
-    private static func decodeDownsampledCGImage(at url: URL, maxPixelSize: Int) async -> CGImage? {
+    nonisolated private static func decodeDownsampledCGImageSync(at url: URL, maxPixelSize: Int) -> CGImage? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let sourceOptions: [CFString: Any] = [
             kCGImageSourceShouldCache: false
@@ -78,6 +113,11 @@ public final class PeerAvatarImageCache {
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary)
+    }
+
+    @concurrent
+    private static func decodeDownsampledCGImage(at url: URL, maxPixelSize: Int) async -> CGImage? {
+        decodeDownsampledCGImageSync(at: url, maxPixelSize: maxPixelSize)
     }
 }
 
@@ -117,7 +157,8 @@ public enum PeerAvatarMonogram {
         return String(trimmed.prefix(1)).uppercased()
     }
 
-    /// Returns `true` when `rawTitle` has no letters or ideographs (e.g. a phone number like `+84 91 5987746` or `9070`).
+    /// Returns `true` when `rawTitle` has no letters or ideographs (e.g. a phone number like `+84 91 5987746`
+    /// or `9070`).
     public static func prefersSilhouetteIcon(for rawTitle: String) -> Bool {
         let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
@@ -144,7 +185,7 @@ public enum PeerAvatarMonogram {
 }
 
 /// Crisp circular Telegram peer avatar rendering downloaded TDLib avatar `URL`s, `minithumbnail` previews,
-/// authentic `peerId % 7` fallback monograms, specialized Saved/Replies/Archive icons, and online badges.
+/// `peerId % 7` fallback monograms, specialized Saved/Replies/Archive icons, and online badges.
 public struct PeerAvatarView: View {
     public let peerID: Int64
     public let title: String
@@ -165,19 +206,6 @@ public struct PeerAvatarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Creates a real TDLib peer avatar view.
-    ///
-    /// - Parameters:
-    ///   - peerID: TDLib user or chat identifier used for authentic `peerId % 7` fallback coloring.
-    ///   - title: Display name used to compute clean monogram initials and accessibility description.
-    ///   - avatarURL: Local file `URL` from TDLib `updateFile` when downloaded, if available.
-    ///   - minithumbnailData: Optional inline JPEG minithumbnail bytes shown while full avatar downloads.
-    ///   - size: Avatar diameter in points (aligned to base-4 grid, e.g. `28`, `36`, `44`, `56`, `72`).
-    ///   - isOnline: Whether to render the live green online status badge at bottom-trailing.
-    ///   - specialKind: Optional specialized Telegram peer treatment (`.savedMessages`, `.replies`, `.archivedChats`, `.deletedAccount`).
-    ///   - overridePalette: Optional explicit `TelegramPeerColor` override.
-    ///   - customSymbolName: Optional explicit SF Symbol override for monogram fallback.
-    ///   - badgeCutoutColor: Background color used for the online dot's crisp cutout ring.
-    ///   - isDecorative: Set `true` (default) when embedded inside an already-labeled row or button.
     public init(
         peerID: Int64 = 0,
         title: String,
@@ -263,7 +291,7 @@ public struct PeerAvatarView: View {
             if loadedURL == avatarURL, let loadedImage {
                 loadedImage
             } else {
-                PeerAvatarImageCache.shared.cachedImage(for: avatarURL, pointSize: size)
+                PeerAvatarImageCache.shared.cachedOrImmediateSmallAvatar(for: avatarURL, pointSize: size)
             }
         } else {
             nil
@@ -283,9 +311,11 @@ public struct PeerAvatarView: View {
                 loadedURL = nil
                 return
             }
-            if let syncHit = PeerAvatarImageCache.shared.cachedImage(for: avatarURL, pointSize: size) {
-                loadedImage = syncHit
-                loadedURL = avatarURL
+            if let syncHit = PeerAvatarImageCache.shared.cachedOrImmediateSmallAvatar(for: avatarURL, pointSize: size) {
+                if loadedURL != avatarURL {
+                    loadedImage = syncHit
+                    loadedURL = avatarURL
+                }
                 return
             }
             if let decoded = await PeerAvatarImageCache.shared.loadThumbnail(from: avatarURL, pointSize: size) {
@@ -313,7 +343,9 @@ public struct PeerAvatarView: View {
                     .interpolation(.high)
                     .antialiased(true)
                     .scaledToFill()
-            } else if let minithumbnailData, let miniImage = NSImage(data: minithumbnailData) {
+            } else if let minithumbnailData,
+                      let miniImage = PeerAvatarImageCache.shared.cachedMinithumbnail(peerID: peerID, data: minithumbnailData)
+            {
                 Image(nsImage: miniImage)
                     .resizable()
                     .interpolation(.high)
