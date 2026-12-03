@@ -1172,29 +1172,46 @@ extension GramgramStore {
 
     internal func applySavedMessagesTagFilter() async {
         guard let dialog = selectedDialog, dialog.kind == .savedMessages else { return }
-        guard let tagEmoji = selectedSavedMessagesTagEmoji else {
+        let tagEmoji = selectedSavedMessagesTagEmoji
+        let topicId = selectedSavedMessagesTopicId
+        guard tagEmoji != nil || topicId != nil else {
             syncActiveChatDerivedMessages()
             return
         }
 
-        if let resp = try? await engine.send([
+        var request: [String: TDJSON] = [
             "@type": "searchChatMessages",
             "chat_id": .int(dialog.id),
             "query": "",
             "from_message_id": 0,
             "offset": 0,
             "limit": 50,
-            "filter": ["@type": "searchMessagesFilterEmpty"],
-            "saved_messages_tag": [
+            "filter": ["@type": "searchMessagesFilterEmpty"]
+        ]
+        if let tagEmoji {
+            request["saved_messages_tag"] = [
                 "@type": "reactionTypeEmoji",
                 "emoji": .string(tagEmoji)
             ]
-        ]) {
+        }
+        if let topicId {
+            request["topic_id"] = [
+                "@type": "messageTopicSavedMessages",
+                "saved_messages_topic_id": .int(topicId)
+            ]
+        }
+
+        if let resp = try? await engine.send(request) {
+            guard selectedTagOrTopicStillMatches(tag: tagEmoji, topic: topicId) else { return }
             let filtered = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }.sorted(by: Self.isMessageOrderedBefore)
             var clustered = filtered
             recomputeMessageClusters(&clustered)
             activeMessages = clustered
         }
+    }
+
+    private func selectedTagOrTopicStillMatches(tag: String?, topic: Int64?) -> Bool {
+        selectedSavedMessagesTagEmoji == tag && selectedSavedMessagesTopicId == topic
     }
 
     // MARK: - Inline Message Translation, Voice-to-Text & Auto-Delete Timer
