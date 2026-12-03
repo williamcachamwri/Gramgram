@@ -7,7 +7,11 @@ import Foundation
 /// Single source of truth for whether this build can actually carry call audio/video (`tgcalls`/WebRTC).
 /// Signalling through TDLib always works; the media transport is the part `tdesktop` gets from `tgcalls`.
 enum CallMediaEngine {
+    #if canImport(CTgCallsBridge)
+    static let isAvailable = true
+    #else
     static let isAvailable = false
+    #endif
 
     @MainActor
     static func confirmProceeding(with name: String, answering: Bool) -> Bool {
@@ -134,7 +138,7 @@ extension GramgramStore {
         }
     }
 
-    /// Places a 1:1 voice/video call after the same checks `tdesktop` runs: already in a call, privacy,
+    /// Places a direct voice/video call after the same checks `tdesktop` runs: already in a call, privacy,
     /// video support, blocked peer, microphone/camera access.
     public func startCall(userId: Int64, isVideo: Bool = false) async throws {
         if activeCall != nil {
