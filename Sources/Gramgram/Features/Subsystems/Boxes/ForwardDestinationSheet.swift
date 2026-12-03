@@ -14,6 +14,8 @@ public struct ForwardDestinationSheet: View {
     @State private var searchText: String = ""
     @State private var selectedTargetChatIds: Set<Int64> = []
     @State private var optionalComment: String = ""
+    @State private var customCaptionOverride: String = ""
+    @State private var isEditingCustomCaption: Bool = false
     @State private var hideSenderName: Bool = false
     @State private var removeCaptions: Bool = false
     @State private var isForwarding: Bool = false
@@ -59,7 +61,13 @@ public struct ForwardDestinationSheet: View {
 
             SubsystemSearchPill(prompt: "Search", text: $searchText)
                 .padding(.horizontal, GramgramSpacing.lg)
-                .padding(.bottom, GramgramSpacing.sm)
+                .padding(.bottom, GramgramSpacing.xs)
+
+            if !selectedTargetChatIds.isEmpty {
+                selectedRecipientsStrip
+                    .padding(.horizontal, GramgramSpacing.lg)
+                    .padding(.bottom, GramgramSpacing.xs)
+            }
 
             Divider().opacity(0.45)
 
@@ -206,25 +214,132 @@ public struct ForwardDestinationSheet: View {
         }
     }
 
+    private var hasCaptionedMedia: Bool {
+        messages.contains { msg in
+            switch msg.content {
+            case .photo(_, let cap), .video(_, let cap), .document(_, let cap), .animation(_, let cap), .audio(_, let cap), .voiceNote(_, let cap):
+                return !cap.text.isEmpty || true
+            default:
+                return false
+            }
+        }
+    }
+
+    private var forwardModeSummaryLabel: String {
+        let countLabel = messages.count == 1 ? "1 message" : "\(messages.count) messages"
+        var details: [String] = [countLabel]
+        if hideSenderName || removeCaptions || isEditingCustomCaption {
+            details.append("Sender hidden")
+        } else {
+            details.append("Shows original sender")
+        }
+        if isEditingCustomCaption && !customCaptionOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            details.append("Custom caption")
+        } else if removeCaptions {
+            details.append("Captions hidden")
+        }
+        return details.joined(separator: " · ")
+    }
+
+    private var selectedRecipientsStrip: some View {
+        let picked = store.dialogs.filter { selectedTargetChatIds.contains($0.id) }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(picked) { dialog in
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            _ = selectedTargetChatIds.remove(dialog.id)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            PeerAvatarView(
+                                dialog: dialog,
+                                avatarURL: store.fileURL(for: dialog.avatarFileId),
+                                size: 18
+                            )
+                            Text(dialog.title)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                                .lineLimit(1)
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                        }
+                        .padding(.leading, 5)
+                        .padding(.trailing, 7)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            Capsule()
+                                .fill(SubsystemTahoeStyle.messagesBlue.opacity(0.13))
+                        )
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     private var optionsAndCommentSection: some View {
         VStack(alignment: .leading, spacing: GramgramSpacing.sm) {
-            HStack(spacing: GramgramSpacing.lg) {
+            // `1:1 tdesktop` `ForwardOptionsBox` summary & independent toggles
+            HStack(spacing: 6) {
+                Image(systemName: (hideSenderName || removeCaptions || isEditingCustomCaption) ? "eye.slash.fill" : "arrowshape.turn.up.right.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                Text(forwardModeSummaryLabel)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                    .lineLimit(1)
+                Spacer()
+            }
+
+            HStack(spacing: GramgramSpacing.md) {
                 Toggle("Hide Sender Name", isOn: $hideSenderName)
                     .font(GramgramTypography.controlLabel)
                     .tint(SubsystemTahoeStyle.messagesBlue)
 
-                Toggle("Remove Captions", isOn: $removeCaptions)
-                    .font(GramgramTypography.controlLabel)
-                    .tint(SubsystemTahoeStyle.messagesBlue)
-                    .disabled(!hideSenderName)
-            }
-            .onChange(of: hideSenderName) { _, newValue in
-                if !newValue {
-                    removeCaptions = false
+                if hasCaptionedMedia {
+                    Toggle("Hide Captions", isOn: $removeCaptions)
+                        .font(GramgramTypography.controlLabel)
+                        .tint(SubsystemTahoeStyle.messagesBlue)
+                        .onChange(of: removeCaptions) { _, enabled in
+                            if enabled {
+                                hideSenderName = true
+                                isEditingCustomCaption = false
+                            }
+                        }
+
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            isEditingCustomCaption.toggle()
+                            if isEditingCustomCaption {
+                                hideSenderName = true
+                                removeCaptions = false
+                                if customCaptionOverride.isEmpty {
+                                    customCaptionOverride = messages.first(where: { !$0.text.isEmpty })?.text ?? ""
+                                }
+                            }
+                        }
+                    } label: {
+                        Label(
+                            isEditingCustomCaption ? "Keep Caption" : "Edit Caption",
+                            systemImage: "character.cursor.ibeam"
+                        )
+                        .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
                 }
             }
 
-            TextField("Add a comment…", text: $optionalComment)
+            if isEditingCustomCaption && hasCaptionedMedia {
+                TextField("Custom media caption…", text: $customCaptionOverride)
+                    .textFieldStyle(.roundedBorder)
+                    .font(GramgramTypography.bodyMessage)
+            }
+
+            TextField("Add a message above forwarded items…", text: $optionalComment)
                 .textFieldStyle(.roundedBorder)
                 .font(GramgramTypography.bodyMessage)
 
@@ -240,8 +355,11 @@ public struct ForwardDestinationSheet: View {
         guard canForward else { return }
         let groupedByOrigin = Dictionary(grouping: messages, by: \.chatId)
         let targets = Array(selectedTargetChatIds)
-        let sendCopy = hideSenderName
-        let stripCaption = hideSenderName && removeCaptions
+        let cleanCustomCap = isEditingCustomCaption
+            ? customCaptionOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+            : nil
+        let sendCopy = hideSenderName || removeCaptions || (cleanCustomCap != nil)
+        let stripCaption = removeCaptions || (cleanCustomCap != nil)
         let comment = optionalComment.trimmingCharacters(in: .whitespacesAndNewlines)
 
         errorMessage = nil
@@ -258,6 +376,7 @@ public struct ForwardDestinationSheet: View {
                             messageIds: ids,
                             sendCopy: sendCopy,
                             removeCaption: stripCaption,
+                            customCaption: cleanCustomCap,
                             comment: didSendComment ? nil : (comment.isEmpty ? nil : comment)
                         )
                         didSendComment = true
