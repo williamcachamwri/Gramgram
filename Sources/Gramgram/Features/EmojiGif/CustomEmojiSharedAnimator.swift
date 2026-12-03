@@ -249,3 +249,23 @@ public final class CustomEmojiSharedAnimator {
             subscribersByKey[key] = boxes
 
             guard let ring = ringsByKey[key], ring.frames.count > 1 else { continue }
+            let idx = Int(now / ring.frameDuration) % ring.frames.count
+            let cgFrame = ring.frames[idx]
+
+            for box in boxes {
+                guard let host = box.host, host.window != nil, !host.isPaused else { continue }
+                anyAlive = true
+                host.applySpriteFrame(cgFrame)
+            }
+        }
+
+        CATransaction.commit()
+
+        for dead in deadKeys {
+            subscribersByKey.removeValue(forKey: dead)
+        }
+        if !anyAlive {
+            tickTimer?.invalidate()
+            tickTimer = nil
+        }
+    }
