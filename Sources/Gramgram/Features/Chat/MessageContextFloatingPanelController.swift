@@ -302,3 +302,19 @@ public final class MessageContextFloatingPanelController {
             )
         }
     }
+
+    private func removeMonitors() {
+        if let local = localEventMonitor {
+            NSEvent.removeMonitor(local)
+            localEventMonitor = nil
+        }
+        if let global = globalEventMonitor {
+            NSEvent.removeMonitor(global)
+            globalEventMonitor = nil
+        }
+        for tok in notificationTokens {
+            NotificationCenter.default.removeObserver(tok)
+        }
+        notificationTokens.removeAll()
+    }
+}
