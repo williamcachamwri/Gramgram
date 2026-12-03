@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Clean native macOS popover allowing custom `api_id` / `api_hash` (`my.telegram.org`)
-/// and SOCKS5 / MTProto / HTTP proxy configuration prior to or during login.
+/// Clean native macOS popover allowing custom `api_id` / `api_hash` (`my.telegram.org`) and SOCKS5 / / to
+/// MTProto HTTP proxy configuration prior or during login.
 public struct AuthConnectionPopoverView: View {
     public let connectionState: TDLibConnectionState
     public let currentCredentials: TelegramAPICredentials
