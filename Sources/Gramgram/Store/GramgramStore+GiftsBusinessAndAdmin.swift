@@ -893,6 +893,119 @@ extension GramgramStore {
 
     // MARK: Inline Message Translation, Voice-to-Text & Auto-Delete Timer (#8)
 
+    /// Batch-translates the visible/recent foreign-language messages in `chatId` (`Translate Entire Chat` bar).
+    public func translateRecentMessagesInChat(_ chatId: Int64) async {
+        let candidates = (messagesByChatId[chatId] ?? [])
+            .suffix(24)
+            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && translatedTextByMessageId[$0.id] == nil }
+        for msg in candidates {
+            guard autoTranslateEnabledChatIds.contains(chatId) else { break }
+            await translateMessage(msg)
+        }
+    }
+
+    /// Triggers a full-stage 120fps celebration burst and notifies TDLib `clickAnimatedEmojiMessage` (`1:1 tdesktop` `EmojiInteractions`).
+    public func triggerAnimatedEmojiOrEffectClick(chatId: Int64, messageId: Int64, emoji: String, sendTDLibClick: Bool = true) {
+        let cleanEmoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayEmoji = cleanEmoji.isEmpty ? "✨" : cleanEmoji
+        activeCelebrationEffectBurst = (id: UUID(), emoji: displayEmoji, date: Date())
+        if sendTDLibClick && messageId > 0 {
+            Task {
+                _ = try? await engine.send([
+                    "@type": "clickAnimatedEmojiMessage",
+                    "chat_id": .int(chatId),
+                    "message_id": .int(messageId)
+                ])
+            }
+        }
+    }
+
+    public static func builtInEffectEmoji(for effectId: Int64?) -> String? {
+        guard let effectId, effectId != 0 else { return nil }
+        switch effectId {
+        case 5107584321108051014: return "👍"
+        case 5104858069142078462: return "👎"
+        case 5159385139981059251: return "❤️"
+        case 5104841245755180586: return "🔥"
+        case 5046509860389126442: return "🎉"
+        case 5046589136895476101: return "💩"
+        case 5044134455711629726: return "🥰"
+        default: return "✨"
+        }
+    }
+
+    /// `1:1 tdesktop` `Media::Player::Widget::playNext`: when a Voice Note or Round Video Note finishes playing,
+    /// automatically scrolls to and starts the next sequential Voice Note or Round Video Note below it in `chatId`!
+    public func playNextSequentialVoiceOrVideoNote(afterMessageId currentMessageId: Int64, in chatId: Int64) {
+        guard chatId != 0, let list = messagesByChatId[chatId],
+              let idx = list.firstIndex(where: { $0.id == currentMessageId }),
+              idx + 1 < list.count
+        else { return }
+
+        for nextIdx in (idx + 1)..<list.count {
+            let candidate = list[nextIdx]
+            switch candidate.content {
+            case .voiceNote(let vn, _):
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if self.selectedChatId == chatId {
+                        self.highlightedMessageId = candidate.id
+                        self.jumpScrollTrigger &+= 1
+                        Task { @MainActor [weak self] in
+                            try? await Task.sleep(for: .milliseconds(900))
+                            if self?.highlightedMessageId == candidate.id {
+                                self?.highlightedMessageId = nil
+                            }
+                        }
+                    }
+                    let url: URL? = if let existing = self.fileURL(for: vn.fileId) {
+                        existing
+                    } else {
+                        await self.downloadFileAsync(fileId: vn.fileId, priority: 32)
+                    }
+                    guard let url else { return }
+                    AudioPlaybackController.shared.togglePlayback(
+                        itemID: "voice-\(candidate.id)-\(vn.fileId)",
+                        fileURL: url,
+                        fallbackDuration: TimeInterval(vn.durationSeconds),
+                        title: "Voice Message",
+                        artist: candidate.senderName,
+                        chatId: candidate.chatId,
+                        messageId: candidate.id
+                    )
+                }
+                return
+
+            case .videoNote(let vNote):
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if self.selectedChatId == chatId {
+                        self.highlightedMessageId = candidate.id
+                        self.jumpScrollTrigger &+= 1
+                        Task { @MainActor [weak self] in
+                            try? await Task.sleep(for: .milliseconds(900))
+                            if self?.highlightedMessageId == candidate.id {
+                                self?.highlightedMessageId = nil
+                            }
+                        }
+                    }
+                    if self.fileURL(for: vNote.fileId) == nil {
+                        _ = await self.downloadFileAsync(fileId: vNote.fileId, priority: 32)
+                    }
+                    NotificationCenter.default.post(
+                        name: Notification.Name("GramgramAutoPlayVideoNote"),
+                        object: nil,
+                        userInfo: ["messageId": candidate.id]
+                    )
+                }
+                return
+
+            default:
+                continue
+            }
+        }
+    }
+
     public func clearTranslationsForChat(_ chatId: Int64) {
         let ids = (messagesByChatId[chatId] ?? []).map(\.id)
         for mid in ids {

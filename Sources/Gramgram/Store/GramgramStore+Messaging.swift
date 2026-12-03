@@ -1393,6 +1393,17 @@ extension GramgramStore {
                 )
             }
         } else if let replyMsgId, replyMsgId != 0 {
+            let isExternalReply = (replyChatId != 0 && replyChatId != chatId) || (replyObj["origin"] != .null)
+            let externalChatName: String? = if replyChatId != 0 && replyChatId != chatId {
+                dialogsById[replyChatId]?.title
+            } else if replyObj["origin"].typeName == "messageOriginChannel" {
+                replyObj["origin"]["chat_id"].int64Value.flatMap { dialogsById[$0]?.title }
+            } else if replyObj["origin"].typeName == "messageOriginChat" {
+                replyObj["origin"]["sender_chat_id"].int64Value.flatMap { dialogsById[$0]?.title }
+            } else {
+                nil
+            }
+            let quoteParsed = TDLibMapper.parseFormattedText(replyObj["quote"]["text"])
             let cachedOrBatchTarget: ChatMessage? = if replyChatId == chatId, let bTarget = batchLookup?[replyMsgId] {
                 bTarget
             } else {
@@ -1409,16 +1420,32 @@ extension GramgramStore {
                     senderName: target.senderName,
                     excerpt: Self.replyExcerptText(for: target),
                     quoteText: replyQuoteText,
+                    quoteEntities: quoteParsed.entities,
+                    externalSourceChatTitle: isExternalReply ? (externalChatName ?? "External Chat") : nil,
                     mediaBadge: target.content.sidebarMediaBadge,
                     thumbnailFileId: thumbId
                 )
             } else {
+                let originSender: String? = switch replyObj["origin"].typeName {
+                case "messageOriginUser":
+                    replyObj["origin"]["sender_user_id"].int64Value.flatMap { usersById[$0]?.fullName }
+                case "messageOriginHiddenUser":
+                    replyObj["origin"]["sender_name"].stringValue
+                case "messageOriginChannel":
+                    externalChatName
+                case "messageOriginChat":
+                    externalChatName
+                default:
+                    nil
+                }
                 replyPreview = ReplyPreview(
                     chatId: replyChatId,
                     messageId: replyMsgId,
-                    senderName: (replyQuoteText?.isEmpty == false) ? "Reply" : "Loading…",
+                    senderName: originSender ?? ((replyQuoteText?.isEmpty == false) ? "Reply" : "Loading…"),
                     excerpt: (replyQuoteText?.isEmpty == false) ? replyQuoteText! : "Message",
-                    quoteText: replyQuoteText
+                    quoteText: replyQuoteText,
+                    quoteEntities: quoteParsed.entities,
+                    externalSourceChatTitle: isExternalReply ? externalChatName : nil
                 )
                 if msgId > 0 && replyMsgId > 0 {
                     scheduleMessageReplyHydration(
@@ -1623,8 +1650,14 @@ extension GramgramStore {
             authorSignature: rawAuthorSignature,
             senderTag: rawSenderTag
         )
+        let rawEffectId = json["effect_id"].int64Value ?? Int64(json["effect_id"].stringValue ?? "")
+        let parsedEffectId = (rawEffectId ?? 0) != 0 ? rawEffectId : nil
+        let lpOpts = json["content"]["link_preview_options"]
+        let showAboveText = lpOpts["show_above_text"].boolValue ?? false
+        let forceSmallMedia = lpOpts["force_small_media"].boolValue ?? false
+        let forceLargeMedia = lpOpts["force_large_media"].boolValue ?? false
 
-        return ChatMessage(
+        var builtMsg = ChatMessage(
             id: msgId,
             chatId: chatId,
             senderUserId: senderUserId,
@@ -1667,6 +1700,11 @@ extension GramgramStore {
             isExpiredSelfDestruct: isExpiredEphemeral ? true : nil,
             formattedTimeShort: FastTimeFormatter.shortTime(unixSeconds: dateUnix)
         )
+        builtMsg.effectId = parsedEffectId
+        if showAboveText { builtMsg.showLinkPreviewAboveText = true }
+        if forceSmallMedia { builtMsg.forceSmallLinkPreviewMedia = true }
+        if forceLargeMedia { builtMsg.forceLargeLinkPreviewMedia = true }
+        return builtMsg
     }
 
     internal func harvestFilesRecursively(from node: TDJSON) {
@@ -1934,31 +1972,108 @@ extension GramgramStore {
         Self.parseOutboundFormattedTextJSON(rawText)
     }
 
+    internal static func serializeTextEntitySpan(_ span: TextEntitySpan) -> TDJSON? {
+        guard span.length > 0 else { return nil }
+        let typeObj: TDJSON? = switch span.kind {
+        case .bold: ["@type": "textEntityTypeBold"]
+        case .italic: ["@type": "textEntityTypeItalic"]
+        case .underline: ["@type": "textEntityTypeUnderline"]
+        case .strikethrough: ["@type": "textEntityTypeStrikethrough"]
+        case .spoiler: ["@type": "textEntityTypeSpoiler"]
+        case .code: ["@type": "textEntityTypeCode"]
+        case .pre: ["@type": "textEntityTypePre"]
+        case .preCode(let lang): ["@type": "textEntityTypePreCode", "language": .string(lang)]
+        case .textUrl(let url): ["@type": "textEntityTypeTextUrl", "url": .string(url)]
+        case .url: ["@type": "textEntityTypeUrl"]
+        case .emailAddress: ["@type": "textEntityTypeEmailAddress"]
+        case .phoneNumber: ["@type": "textEntityTypePhoneNumber"]
+        case .mention: ["@type": "textEntityTypeMention"]
+        case .mentionName(let uid): ["@type": "textEntityTypeMentionName", "user_id": .int(uid)]
+        case .hashtag: ["@type": "textEntityTypeHashtag"]
+        case .cashtag: ["@type": "textEntityTypeCashtag"]
+        case .botCommand: ["@type": "textEntityTypeBotCommand"]
+        case .blockquote: ["@type": "textEntityTypeBlockQuote"]
+        case .expandableBlockquote: ["@type": "textEntityTypeExpandableBlockQuote"]
+        case .customEmoji(let eid): ["@type": "textEntityTypeCustomEmoji", "custom_emoji_id": .string(String(eid))]
+        }
+        guard let typeObj else { return nil }
+        return [
+            "@type": "textEntity",
+            "offset": .int(Int64(max(0, span.offset))),
+            "length": .int(Int64(span.length)),
+            "type": typeObj
+        ]
+    }
+
+    internal static func extractQuoteEntities(
+        from source: FormattedTextContent,
+        quoteText: String
+    ) -> (utf16Offset: Int, entities: [TextEntitySpan]) {
+        guard !quoteText.isEmpty, let range = source.text.range(of: quoteText) else {
+            return (0, [])
+        }
+        let qStart = source.text.utf16.distance(from: source.text.utf16.startIndex, to: range.lowerBound)
+        let qLen = quoteText.utf16.count
+        let qEnd = qStart + qLen
+        var sliced: [TextEntitySpan] = []
+        for sp in source.entities {
+            let sStart = sp.offset
+            let sEnd = sp.offset + sp.length
+            let interStart = max(qStart, sStart)
+            let interEnd = min(qEnd, sEnd)
+            if interEnd > interStart {
+                switch sp.kind {
+                case .bold, .italic, .underline, .strikethrough, .spoiler, .code, .customEmoji:
+                    sliced.append(TextEntitySpan(offset: interStart - qStart, length: interEnd - interStart, kind: sp.kind))
+                default:
+                    break
+                }
+            }
+        }
+        return (qStart, sliced)
+    }
+
     internal func buildReplyToSpec(
         chatId: Int64,
         replyToMessageId: Int64?,
-        quoteText: String? = nil
+        quoteText: String? = nil,
+        replySnapshot: ReplyPreview? = nil
     ) -> TDJSON {
-        guard let replyToMessageId, replyToMessageId != 0 else { return .null }
-        let effectiveQuote = (quoteText ?? (chatId == selectedChatId ? activeReplyTarget?.quoteText : nil))?
+        let activeSnap = replySnapshot ?? ((chatId == selectedChatId) ? activeReplyTarget : nil)
+        guard let replyToMessageId = replyToMessageId ?? activeSnap?.messageId, replyToMessageId != 0 else {
+            return .null
+        }
+        let sourceChatId = activeSnap?.chatId ?? chatId
+        let effectiveQuote = (quoteText ?? activeSnap?.quoteText)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var quoteNode: TDJSON = .null
         if !effectiveQuote.isEmpty {
             var utf16Offset = 0
-            if let sourceText = messagesByChatId[chatId]?.first(where: { $0.id == replyToMessageId })?.text,
-               let range = sourceText.range(of: effectiveQuote)
-            {
-                utf16Offset = sourceText.utf16.distance(from: sourceText.utf16.startIndex, to: range.lowerBound)
+            var resolvedEntities: [TextEntitySpan] = activeSnap?.quoteEntities ?? []
+            if let sourceMsg = messagesByChatId[sourceChatId]?.first(where: { $0.id == replyToMessageId }) {
+                let extracted = Self.extractQuoteEntities(from: sourceMsg.formattedText, quoteText: effectiveQuote)
+                utf16Offset = extracted.utf16Offset
+                if resolvedEntities.isEmpty {
+                    resolvedEntities = extracted.entities
+                }
             }
+            let entityNodes = resolvedEntities.compactMap(Self.serializeTextEntitySpan)
             quoteNode = [
                 "@type": "inputTextQuote",
                 "text": [
                     "@type": "formattedText",
                     "text": .string(effectiveQuote),
-                    "entities": .array([])
+                    "entities": .array(entityNodes)
                 ],
-                "rich_texts": .array([]),
                 "position": .int(Int64(max(0, utf16Offset)))
+            ]
+        }
+        if sourceChatId != 0 && sourceChatId != chatId {
+            return [
+                "@type": "inputMessageReplyToExternalMessage",
+                "chat_id": .int(sourceChatId),
+                "message_id": .int(replyToMessageId),
+                "quote": quoteNode
             ]
         }
         return [
@@ -1968,6 +2083,102 @@ extension GramgramStore {
             "checklist_task_id": 0,
             "poll_option_id": ""
         ]
+    }
+
+    internal func buildLinkPreviewOptionsJSON(from state: ComposerLinkPreviewState?) -> TDJSON {
+        guard let state else { return .null }
+        return [
+            "@type": "linkPreviewOptions",
+            "is_disabled": .bool(state.isDisabled),
+            "url": .string(state.isDisabled ? "" : state.selectedURL),
+            "force_small_media": .bool(state.mediaSizeMode == .small),
+            "force_large_media": .bool(state.mediaSizeMode == .large),
+            "show_above_text": .bool(state.showAboveText)
+        ]
+    }
+
+    /// Detects URLs in composer draft text and fetches live TDLib `getLinkPreview` / `getWebPagePreview` metadata.
+    public func refreshComposerLinkPreview(for text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        else {
+            if composerLinkPreview != nil { composerLinkPreview = nil }
+            return
+        }
+        let nsRange = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
+        var urls: [String] = []
+        detector.enumerateMatches(in: trimmed, options: [], range: nsRange) { match, _, _ in
+            guard let url = match?.url,
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https"
+            else { return }
+            let str = url.absoluteString
+            if !urls.contains(str) {
+                urls.append(str)
+            }
+        }
+        guard !urls.isEmpty else {
+            if composerLinkPreview != nil { composerLinkPreview = nil }
+            return
+        }
+
+        let prev = composerLinkPreview
+        let chosenURL = (prev != nil && urls.contains(prev!.selectedURL)) ? prev!.selectedURL : urls[0]
+        if let prev, prev.selectedURL == chosenURL, prev.detectedURLs == urls, (prev.webPage != nil || prev.isDisabled) {
+            return
+        }
+
+        composerLinkPreview = ComposerLinkPreviewState(
+            detectedURLs: urls,
+            selectedURL: chosenURL,
+            webPage: (prev?.selectedURL == chosenURL) ? prev?.webPage : nil,
+            showAboveText: prev?.showAboveText ?? false,
+            mediaSizeMode: prev?.mediaSizeMode ?? .automatic,
+            isDisabled: prev?.isDisabled ?? false,
+            isLoading: true
+        )
+
+        var parsedPage: WebPagePreview?
+        if let resp = try? await engine.send([
+            "@type": "getLinkPreview",
+            "text": [
+                "@type": "formattedText",
+                "text": .string(chosenURL),
+                "entities": .array([])
+            ],
+            "link_preview_options": [
+                "@type": "linkPreviewOptions",
+                "is_disabled": false,
+                "url": .string(chosenURL),
+                "force_small_media": false,
+                "force_large_media": false,
+                "show_above_text": false
+            ]
+        ]) {
+            harvestFilesRecursively(from: resp)
+            parsedPage = TDLibMapper.parseWebPage(resp)
+        } else if let legacyResp = try? await engine.send([
+            "@type": "getWebPagePreview",
+            "text": [
+                "@type": "formattedText",
+                "text": .string(chosenURL),
+                "entities": .array([])
+            ],
+            "link_preview_options": .null
+        ]) {
+            harvestFilesRecursively(from: legacyResp)
+            parsedPage = TDLibMapper.parseWebPage(legacyResp)
+        }
+
+        if let thumbId = (parsedPage?.photo?.bubbleDisplayVariant ?? parsedPage?.photo?.previewVariant)?.fileId {
+            downloadFile(fileId: thumbId, priority: 26)
+        }
+
+        guard var latest = composerLinkPreview, latest.selectedURL == chosenURL else { return }
+        latest.webPage = parsedPage
+        latest.isLoading = false
+        composerLinkPreview = latest
     }
 
     /// Sends a real text message via TDLib (`sendMessage` + `inputMessageText`) with `<1ms` optimistic bubble insertion
@@ -1980,10 +2191,12 @@ extension GramgramStore {
         let replySnap = (targetChatId == selectedChatId && (replyToMessageId == nil || replyToMessageId == activeReplyTarget?.messageId))
             ? activeReplyTarget
             : nil
+        let linkSnap = (targetChatId == selectedChatId) ? composerLinkPreview : nil
         let effectiveReplyId = replyToMessageId ?? replySnap?.messageId
         let effectiveQuote = replySnap?.quoteText
-        if targetChatId == selectedChatId && replySnap != nil {
-            activeReplyTarget = nil
+        if targetChatId == selectedChatId {
+            if replySnap != nil { activeReplyTarget = nil }
+            if linkSnap != nil { composerLinkPreview = nil }
         }
 
         if dialogsById[targetChatId]?.kind == .secretChat {
@@ -2027,6 +2240,8 @@ extension GramgramStore {
             targetChatId: targetChatId,
             replyToMessageId: effectiveReplyId,
             replyQuoteText: effectiveQuote,
+            replySnapshot: replySnap,
+            linkPreviewState: linkSnap,
             tempId: tempId
         )
     }
@@ -2036,21 +2251,28 @@ extension GramgramStore {
         targetChatId: Int64,
         replyToMessageId: Int64?,
         replyQuoteText: String? = nil,
+        replySnapshot: ReplyPreview? = nil,
+        linkPreviewState: ComposerLinkPreviewState? = nil,
         tempId: Int64
     ) async {
         let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
             ? selectedForumTopicId
             : nil
         let formattedNode = Self.parseOutboundFormattedTextJSON(trimmed)
+        var textContentDict: [String: TDJSON] = [
+            "@type": "inputMessageText",
+            "text": formattedNode,
+            "clear_draft": true
+        ]
+        let lpNode = buildLinkPreviewOptionsJSON(from: linkPreviewState)
+        if lpNode != .null {
+            textContentDict["link_preview_options"] = lpNode
+        }
 
         var req: [String: TDJSON] = [
             "@type": "sendMessage",
             "chat_id": .int(targetChatId),
-            "input_message_content": [
-                "@type": "inputMessageText",
-                "text": formattedNode,
-                "clear_draft": true
-            ]
+            "input_message_content": .object(textContentDict)
         ]
         if let activeTopicId {
             req["topic_id"] = [
@@ -2061,7 +2283,8 @@ extension GramgramStore {
         let replySpec = buildReplyToSpec(
             chatId: targetChatId,
             replyToMessageId: replyToMessageId,
-            quoteText: replyQuoteText
+            quoteText: replyQuoteText,
+            replySnapshot: replySnapshot
         )
         if replySpec != .null {
             req["reply_to"] = replySpec
@@ -2121,10 +2344,12 @@ extension GramgramStore {
             ? selectedForumTopicId
             : nil
         let replySnap = (targetChatId == selectedChatId) ? activeReplyTarget : nil
+        let linkSnap = (targetChatId == selectedChatId) ? composerLinkPreview : nil
         let effectiveReplyId = replyToMessageId ?? replySnap?.messageId
         let effectiveQuote = replyQuoteText ?? replySnap?.quoteText
         if targetChatId == selectedChatId {
             activeReplyTarget = nil
+            composerLinkPreview = nil
         }
 
         let parsedFormatted = Self.parseOutboundFormattedTextJSON(trimmed)
@@ -2189,19 +2414,24 @@ extension GramgramStore {
             optionsObj["effect_id"] = .string(String(effectId))
         }
 
+        var inputTextDict: [String: TDJSON] = [
+            "@type": "inputMessageText",
+            "text": [
+                "@type": "formattedText",
+                "text": .string(finalTextString),
+                "entities": .array(entities)
+            ],
+            "clear_draft": true
+        ]
+        let lpNode = buildLinkPreviewOptionsJSON(from: linkSnap)
+        if lpNode != .null {
+            inputTextDict["link_preview_options"] = lpNode
+        }
         var req: [String: TDJSON] = [
             "@type": "sendMessage",
             "chat_id": .int(targetChatId),
             "options": .object(optionsObj),
-            "input_message_content": [
-                "@type": "inputMessageText",
-                "text": [
-                    "@type": "formattedText",
-                    "text": .string(finalTextString),
-                    "entities": .array(entities)
-                ],
-                "clear_draft": true
-            ]
+            "input_message_content": .object(inputTextDict)
         ]
         if let activeTopicId {
             req["topic_id"] = [
@@ -2212,7 +2442,8 @@ extension GramgramStore {
         let replySpec = buildReplyToSpec(
             chatId: targetChatId,
             replyToMessageId: effectiveReplyId,
-            quoteText: effectiveQuote
+            quoteText: effectiveQuote,
+            replySnapshot: replySnap
         )
         if replySpec != .null {
             req["reply_to"] = replySpec
@@ -2445,7 +2676,8 @@ extension GramgramStore {
         for item in items {
             var stagedURL = try Self.stageUploadFile(item.url)
             if !item.sendAsDocument {
-                stagedURL = (try? Self.transcodePhotoIfExceedingTelegramLimit(stagedURL, maxDimension: 2560, maxBytes: 9_400_000)) ?? stagedURL
+                let targetMaxDim = item.sendInHighResolution ? 2560 : 1280
+                stagedURL = (try? Self.transcodePhotoIfExceedingTelegramLimit(stagedURL, maxDimension: targetMaxDim, maxBytes: 9_400_000)) ?? stagedURL
             }
             let stagedPath = stagedURL.path(percentEncoded: false)
             guard stagedPath.isEmpty == false, FileManager.default.isReadableFile(atPath: stagedPath) else {
@@ -2576,7 +2808,8 @@ extension GramgramStore {
         }
 
         let hasAnySelfDestruct = stagedEntries.contains { $0.item.selfDestructSeconds != nil }
-        let canSendAsAlbum = !isSecretChat && stagedEntries.count >= 2 && stagedEntries.count <= 10 && !hasAnySelfDestruct && resolvedEffectId == nil
+        let wantsAlbum = items.first?.groupAsAlbum ?? true
+        let canSendAsAlbum = wantsAlbum && !isSecretChat && stagedEntries.count >= 2 && stagedEntries.count <= 10 && !hasAnySelfDestruct && resolvedEffectId == nil
 
         if canSendAsAlbum {
             let albumContents: [TDJSON] = stagedEntries.enumerated().map { idx, entry in
@@ -2922,6 +3155,78 @@ extension GramgramStore {
         }
     }
 
+    /// Sends a circular Round Video Note (`inputMessageVideoNote`) recorded from the Mac camera.
+    public func sendVideoNote(url: URL, duration: Int, length: Int = 384, chatId: Int64? = nil) async {
+        guard let targetChatId = chatId ?? selectedChatId else { return }
+        guard let stagedURL = try? Self.stageUploadFile(url) else {
+            presentToast("Unable to read recorded video note", kind: .error)
+            return
+        }
+        let replySnap = (targetChatId == selectedChatId) ? activeReplyTarget : nil
+        let replyId = replySnap?.messageId
+        if targetChatId == selectedChatId {
+            activeReplyTarget = nil
+        }
+
+        var req: [String: TDJSON] = [
+            "@type": "sendMessage",
+            "chat_id": .int(targetChatId),
+            "input_message_content": [
+                "@type": "inputMessageVideoNote",
+                "video_note": [
+                    "@type": "inputFileLocal",
+                    "path": .string(stagedURL.path(percentEncoded: false))
+                ],
+                "duration": .int(Int64(max(duration, 1))),
+                "length": .int(Int64(max(length, 240)))
+            ]
+        ]
+        if targetChatId == selectedChatId, dialogsById[targetChatId]?.isForum == true, let tid = selectedForumTopicId {
+            req["topic_id"] = ["@type": "messageTopicForum", "forum_topic_id": .int(tid)]
+        }
+        let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId, replySnapshot: replySnap)
+        if replySpec != .null {
+            req["reply_to"] = replySpec
+        }
+
+        do {
+            let sent = try await engine.send(req)
+            if let parsed = parseMessage(sent) {
+                if targetChatId == selectedChatId {
+                    recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
+                }
+                upsertMessage(parsed)
+                if targetChatId == selectedChatId {
+                    outgoingSendScrollTrigger &+= 1
+                }
+            }
+        } catch {
+            lastErrorMessage = error.message
+        }
+    }
+
+    /// Broadcasts `chatActionRecordingVideoNote` while recording a round video message.
+    public func sendVideoNoteRecordingAction(in chatId: Int64? = nil) {
+        guard let target = chatId ?? selectedChatId else { return }
+        Task {
+            guard dialogsById[target]?.kind != .channel,
+                  dialogsById[target]?.kind != .savedMessages
+            else { return }
+            let topicSpec: TDJSON = if dialogsById[target]?.isForum == true, let tid = selectedForumTopicId {
+                ["@type": "messageTopicForum", "forum_topic_id": .int(tid)]
+            } else {
+                .null
+            }
+            await engine.sendFireAndForget([
+                "@type": "sendChatAction",
+                "chat_id": .int(target),
+                "topic_id": topicSpec,
+                "business_connection_id": "",
+                "action": ["@type": "chatActionRecordingVideoNote"]
+            ])
+        }
+    }
+
     /// Sends a quick reply directly to `chatId` (used by `MenuBarExtra`) and marks the conversation read.
     public func sendQuickReply(_ text: String, to chatId: Int64) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2940,7 +3245,36 @@ extension GramgramStore {
         }
     }
 
-    /// Persists the conversation's draft message in TDLib (`setChatDraftMessage`).
+    /// Records or clears the persisted reading anchor for `chatId` (`1:1 tdesktop` `_scrollTopState` — survives app restarts & `>10,000` unread slices).
+    public func updatePersistedReadingPosition(chatId: Int64, distFromBottom: CGFloat, docHeight: CGFloat) {
+        guard chatId != 0 else { return }
+        if distFromBottom <= 200 {
+            if readingAnchorsByChatId.removeValue(forKey: chatId) != nil {
+                scheduleDiskCacheSave()
+            }
+            return
+        }
+        let msgs = messagesByChatId[chatId] ?? []
+        var resolvedAnchorId: Int64 = 0
+        if !msgs.isEmpty, docHeight > 1 {
+            let fractionFromBottom = min(max(Double(distFromBottom / docHeight), 0.0), 1.0)
+            let reverseIdx = min(msgs.count - 1, max(0, Int(round(fractionFromBottom * Double(msgs.count - 1)))))
+            let targetIdx = max(0, (msgs.count - 1) - reverseIdx)
+            resolvedAnchorId = msgs[targetIdx].id
+        }
+        let nextAnchor = PersistedChatReadingAnchor(
+            anchorMessageId: resolvedAnchorId,
+            distFromBottom: Double(distFromBottom),
+            updatedAt: .now
+        )
+        let prev = readingAnchorsByChatId[chatId]
+        if prev?.anchorMessageId != nextAnchor.anchorMessageId || abs((prev?.distFromBottom ?? 0) - nextAnchor.distFromBottom) > 48 {
+            readingAnchorsByChatId[chatId] = nextAnchor
+            scheduleDiskCacheSave()
+        }
+    }
+
+    /// Persists the conversation's rich draft message in TDLib (`setChatDraftMessage` with entities, reply quote & `link_preview_options`).
     public func saveDraft(for chatId: Int64, text: String, replyToMessageId: Int64? = nil) {
         guard authState.isReady else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2948,19 +3282,23 @@ extension GramgramStore {
         if trimmed.isEmpty && replyToMessageId == nil {
             draftPayload = .null
         } else {
+            let formattedNode = Self.parseOutboundFormattedTextJSON(text)
+            var inputMsgDict: [String: TDJSON] = [
+                "@type": "inputMessageText",
+                "text": formattedNode,
+                "clear_draft": false
+            ]
+            if chatId == selectedChatId, let lp = composerLinkPreview {
+                let lpNode = buildLinkPreviewOptionsJSON(from: lp)
+                if lpNode != .null {
+                    inputMsgDict["link_preview_options"] = lpNode
+                }
+            }
             draftPayload = [
                 "@type": "draftMessage",
                 "reply_to": buildReplyToSpec(chatId: chatId, replyToMessageId: replyToMessageId),
                 "date": .int(Int64(Date.now.timeIntervalSince1970)),
-                "input_message_text": [
-                    "@type": "inputMessageText",
-                    "text": [
-                        "@type": "formattedText",
-                        "text": .string(text),
-                        "entities": .array([])
-                    ],
-                    "clear_draft": false
-                ]
+                "input_message_text": .object(inputMsgDict)
             ]
         }
 
@@ -3144,22 +3482,47 @@ extension GramgramStore {
         }
     }
 
-    /// Begins replying to `message` inside the composer (optionally quoting a selected text substring via TDLib `inputTextQuote`).
-    public func beginReply(to message: ChatMessage, quoteText: String? = nil) {
+    /// Begins replying to `message` inside the composer, supporting exact substring quoting (`inputTextQuote` with entities)
+    /// and cross-chat external replies (`inputMessageReplyToExternalMessage` when `targetChatId != message.chatId`).
+    public func beginReply(
+        to message: ChatMessage,
+        quoteText: String? = nil,
+        targetChatId: Int64? = nil
+    ) {
         editingMessageId = nil
         let thumbId = Self.primaryReplyThumbnailFileId(for: message.content)
         if let thumbId, thumbId != 0 {
             downloadFile(fileId: thumbId, priority: 22)
         }
-        activeReplyTarget = ReplyPreview(
+        let cleanQuote = quoteText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let extractedEntities: [TextEntitySpan]? = if !cleanQuote.isEmpty {
+            Self.extractQuoteEntities(from: message.formattedText, quoteText: cleanQuote).entities
+        } else {
+            nil
+        }
+        let destChatId = targetChatId ?? selectedChatId ?? message.chatId
+        let isExternal = (destChatId != message.chatId)
+        let sourceTitle = isExternal ? (dialogsById[message.chatId]?.title ?? "Chat") : nil
+
+        let preview = ReplyPreview(
             chatId: message.chatId,
             messageId: message.id,
             senderName: message.senderName,
             excerpt: Self.replyExcerptText(for: message),
-            quoteText: quoteText,
+            quoteText: cleanQuote.isEmpty ? nil : cleanQuote,
+            quoteEntities: extractedEntities,
+            externalSourceChatTitle: sourceTitle,
             mediaBadge: message.content.sidebarMediaBadge,
             thumbnailFileId: thumbId
         )
+        if isExternal && selectedChatId != destChatId {
+            selectedChatId = destChatId
+            // Re-apply after `selectedChatId.didSet` draft restoration so external reply stays armed in the destination chat!
+            Task { @MainActor [weak self] in
+                self?.activeReplyTarget = preview
+            }
+        }
+        activeReplyTarget = preview
     }
 
     /// Begins editing `message` (or the user's most recent editable message in the active chat).
@@ -4744,36 +5107,85 @@ extension GramgramStore {
         }
     }
 
-    /// Queries fast local cache usage (`getStorageStatisticsFast`).
+    /// Queries fast & per-category local cache usage (`getStorageStatisticsFast` + `getStorageStatistics`).
     public func refreshStorageStatistics() async {
-        guard let resp = try? await engine.send(["@type": "getStorageStatisticsFast"]) else { return }
+        let fastResp = try? await engine.send(["@type": "getStorageStatisticsFast"])
+        var filesByteSize = fastResp?["files_size"].int64Value ?? storageStatistics.filesByteSize
+        var fileCount = fastResp?["file_count"].intValue ?? storageStatistics.fileCount
+        let dbSize = fastResp?["database_size"].int64Value ?? storageStatistics.databaseByteSize
+        let logSize = fastResp?["log_size"].int64Value ?? storageStatistics.logByteSize
+
+        var catBytes: [StorageCategoryKind: Int64] = [:]
+        var catCounts: [StorageCategoryKind: Int] = [:]
+
+        if let fullResp = try? await engine.send([
+            "@type": "getStorageStatistics",
+            "chat_limit": 20
+        ]) {
+            if let detailedSize = fullResp["size"].int64Value {
+                filesByteSize = detailedSize
+            }
+            if let detailedCount = fullResp["count"].intValue {
+                fileCount = detailedCount
+            }
+            for chatEntry in fullResp["by_chat"].arrayValue ?? [] {
+                for typeEntry in chatEntry["by_file_type"].arrayValue ?? [] {
+                    let ftName = typeEntry["file_type"]["@type"].stringValue ?? "fileTypeUnknown"
+                    let kind = StorageCategoryKind.classify(tdFileTypeName: ftName)
+                    let bytes = typeEntry["size"].int64Value ?? 0
+                    let count = typeEntry["count"].intValue ?? 0
+                    catBytes[kind, default: 0] += bytes
+                    catCounts[kind, default: 0] += count
+                }
+            }
+        }
+
         storageStatistics = StorageStatisticsSummary(
-            filesByteSize: resp["files_size"].int64Value ?? 0,
-            fileCount: resp["file_count"].intValue ?? 0,
-            databaseByteSize: resp["database_size"].int64Value ?? 0,
-            logByteSize: resp["log_size"].int64Value ?? 0
+            filesByteSize: max(0, filesByteSize),
+            fileCount: max(0, fileCount),
+            databaseByteSize: max(0, dbSize),
+            logByteSize: max(0, logSize),
+            categoryBytes: catBytes,
+            categoryCounts: catCounts
         )
     }
 
-    /// Purges disposable cached media files (`optimizeStorage`) and refreshes statistics.
-    public func optimizeStorage() async {
+    /// Purges disposable cached media files (`optimizeStorage`), reconciles all in-memory file slots/LRU bitmaps,
+    /// and immediately re-streams visible Retina photos (`1:1 tdesktop` `settings_local_storage.cpp`).
+    @discardableResult
+    public func optimizeStorage(categories: Set<StorageCategoryKind>? = nil) async -> Int64 {
+        let allSelected = categories == nil || categories?.count == StorageCategoryKind.allCases.count
+        let tdFileTypes: [TDJSON] = if allSelected {
+            []
+        } else {
+            (categories ?? []).flatMap(\.tdFileTypeNames).map { ["@type": .string($0)] }
+        }
+        let previousBytes = storageStatistics.filesByteSize
         do {
-            _ = try await engine.send([
+            let deletedResp = try await engine.send([
                 "@type": "optimizeStorage",
                 "size": -1,
                 "ttl": 0,
                 "count": -1,
                 "immunity_delay": 0,
-                "file_types": .array([]),
+                "file_types": .array(tdFileTypes),
                 "chat_ids": .array([]),
                 "exclude_chat_ids": .array([]),
-                "return_deleted_file_statistics": false,
+                "return_deleted_file_statistics": true,
                 "chat_limit": 0
             ])
+            reconcileFileCachesAfterStorageClear()
             await refreshStorageStatistics()
-            showTransientStatus("Cleared cached Telegram media")
+            let freedBytes = max(
+                deletedResp["size"].int64Value ?? 0,
+                max(0, previousBytes - storageStatistics.filesByteSize)
+            )
+            let formattedFreed = ByteCountFormatter.string(fromByteCount: freedBytes, countStyle: .file)
+            showTransientStatus(freedBytes > 0 ? "Freed \(formattedFreed) of cached media" : "Local media cache is clean")
+            return freedBytes
         } catch {
             lastErrorMessage = error.message
+            return 0
         }
     }
 

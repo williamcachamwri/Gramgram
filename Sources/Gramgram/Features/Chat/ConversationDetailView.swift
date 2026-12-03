@@ -136,22 +136,30 @@ public struct ConversationDetailView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard !urls.isEmpty, store.selectedChatId != nil else { return false }
-            let imageOrVideoExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "webp", "mp4", "mov"]
-            if NSEvent.modifierFlags.contains(.option),
-               let chatId = store.selectedChatId,
-               urls.contains(where: { imageOrVideoExtensions.contains($0.pathExtension.lowercased()) }) {
-                let staged = urls.map { (try? GramgramStore.stageUploadFile($0)) ?? $0 }
-                router.presentMediaEditor(
-                    chatId: chatId,
-                    urls: staged,
-                    initialCaption: store.composerText
+            guard !urls.isEmpty, let chatId = store.selectedChatId else { return false }
+            let validURLs = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            guard !validURLs.isEmpty else { return false }
+            let perms = store.effectivePermissions(for: chatId)
+            guard perms.canSendPhotos || perms.canSendVideos || perms.canSendDocuments else {
+                store.presentNativeAlert(
+                    title: "Media Restricted",
+                    message: "Sending files or photos is restricted in this conversation."
                 )
-            } else {
-                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                    store.sendDroppedFiles(urls)
-                }
+                return false
             }
+            // `1:1 tdesktop` `ShowSendFilesBox`: dropping images/videos/files opens the Pre-Send Preview Card
+            // so the user can toggle Album grouping, HD / Uncompressed Document, Spoiler, or add a caption in 1 step!
+            let staged = validURLs.map { (try? GramgramStore.stageUploadFile($0)) ?? $0 }
+            let initialCap = store.composerText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !initialCap.isEmpty {
+                store.composerText = ""
+            }
+            router.presentMediaEditor(
+                chatId: chatId,
+                urls: staged,
+                initialCaption: initialCap,
+                replyToMessageId: store.activeReplyTarget?.messageId
+            )
             return true
         } isTargeted: { targeted in
             withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
@@ -238,6 +246,7 @@ public struct ConversationDetailView: View {
                 )
 
                 StageRightClickMonitorRepresentable(
+                    store: store,
                     registry: rightClickRegistry,
                     isSelectionMode: store.isSelectingMessages,
                     onRightClickCluster: { targetMessages, stagePoint in
@@ -286,6 +295,21 @@ public struct ConversationDetailView: View {
                             }
                         }
                     }
+            }
+            .overlay {
+                if let burst = store.activeCelebrationEffectBurst, !reduceMotion {
+                    CelebrationEmojiEffectsOverlayView(
+                        burstID: burst.id,
+                        emoji: burst.emoji,
+                        startDate: burst.date,
+                        onComplete: {
+                            if store.activeCelebrationEffectBurst?.id == burst.id {
+                                store.activeCelebrationEffectBurst = nil
+                            }
+                        }
+                    )
+                    .zIndex(480)
+                }
             }
             .overlay {
                 if let overlayTarget = activeContextOverlayTarget {
@@ -923,6 +947,12 @@ public struct ConversationDetailView: View {
                 if let pinned {
                     floatingPinnedMessageBar(pinned)
                 }
+
+                TranslateConversationTopBarView(
+                    store: store,
+                    chatId: dialog.id,
+                    messages: store.activeMessages
+                )
 
                 if store.isInChatSearchVisible {
                     floatingInChatSearchBar(for: dialog)

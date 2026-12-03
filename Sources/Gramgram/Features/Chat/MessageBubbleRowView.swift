@@ -311,6 +311,22 @@ public struct MessageBubbleRowView: View, Equatable {
                 serviceEventRow(text: eventText)
             } else {
                 messageClusterRow
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .named("conversation-stage"))
+                    } action: { stageFrame in
+                        guard let registry = rightClickRegistry else { return }
+                        let cid = primaryMessage.id
+                        let mids = messages.map(\.id)
+                        registry.updateClusterSpan(
+                            id: cid,
+                            minY: stageFrame.minY,
+                            maxY: stageFrame.maxY,
+                            messageIds: mids
+                        )
+                    }
+                    .onDisappear {
+                        rightClickRegistry?.removeClusterSpan(id: primaryMessage.id)
+                    }
             }
         }
     }
@@ -1580,8 +1596,8 @@ public struct MessageBubbleRowView: View, Equatable {
                     }
                 )
 
-            case .animatedEmoji(let sticker, _):
-                StickerBubbleView(
+            case .animatedEmoji(let sticker, let rawEmoji):
+                var emojiView = StickerBubbleView(
                     store: store,
                     sticker: sticker,
                     isAnimatedEmojiOverride: true,
@@ -1592,6 +1608,16 @@ public struct MessageBubbleRowView: View, Equatable {
                         }
                     }
                 )
+                let _ = {
+                    emojiView.onClickAnimatedEmoji = {
+                        store.triggerAnimatedEmojiOrEffectClick(
+                            chatId: message.chatId,
+                            messageId: message.id,
+                            emoji: rawEmoji.isEmpty ? sticker.emoji : rawEmoji
+                        )
+                    }
+                }()
+                emojiView
 
             case .videoNote(let videoNote):
                 RoundVideoNoteView(
@@ -1955,15 +1981,23 @@ public struct MessageBubbleRowView: View, Equatable {
 
                     VStack(alignment: .leading, spacing: 1.5) {
                         HStack(spacing: 4) {
-                            Text(reply.senderName)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(titleColor)
-                                .lineLimit(1)
+                            Text(
+                                reply.externalSourceChatTitle != nil
+                                    ? "\(reply.senderName) · \(reply.externalSourceChatTitle!)"
+                                    : reply.senderName
+                            )
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(titleColor)
+                            .lineLimit(1)
 
                             if reply.isStoryReply {
                                 Image(systemName: "circle.dashed")
                                     .font(.system(size: 9.5, weight: .bold))
                                     .foregroundStyle(titleColor.opacity(0.88))
+                            } else if reply.externalSourceChatTitle != nil {
+                                Image(systemName: "arrow.up.forward.square")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(titleColor.opacity(0.86))
                             } else if reply.quoteText != nil {
                                 Image(systemName: "quote.opening")
                                     .font(.system(size: 8.5, weight: .bold))
@@ -1971,10 +2005,21 @@ public struct MessageBubbleRowView: View, Equatable {
                             }
                         }
 
-                        Text(reply.quoteText ?? reply.excerpt)
-                            .font(.system(size: 12))
-                            .foregroundStyle(excerptColor)
-                            .lineLimit(reply.quoteText != nil ? 2 : 1)
+                        if let qText = reply.quoteText, let qEntities = reply.quoteEntities, !qEntities.isEmpty {
+                            FormattedTextView(
+                                content: FormattedTextContent(text: qText, entities: qEntities),
+                                isOutgoingBubble: isOutgoing,
+                                baseFontSize: 12,
+                                lineSpacing: 1,
+                                enablesTextSelection: false
+                            )
+                            .lineLimit(2)
+                        } else {
+                            Text(reply.quoteText ?? reply.excerpt)
+                                .font(.system(size: 12))
+                                .foregroundStyle(excerptColor)
+                                .lineLimit(reply.quoteText != nil ? 2 : 1)
+                        }
                     }
                 }
                 .padding(.horizontal, 8)
@@ -2005,15 +2050,25 @@ public struct MessageBubbleRowView: View, Equatable {
             if let webPage {
                 MaxWidthIntrinsicLayout(maxWidth: 340) {
                     VStack(alignment: .leading, spacing: 6) {
+                        if message.showLinkPreviewAboveText {
+                            webPagePreviewCard(
+                                webPage,
+                                message: message,
+                                isOutgoing: message.isOutgoing,
+                                secondaryFg: secondaryFg
+                            )
+                        }
                         if !formatted.text.isEmpty {
                             formattedMessageText(formatted, message: message, isOutgoing: message.isOutgoing)
                         }
-                        webPagePreviewCard(
-                            webPage,
-                            message: message,
-                            isOutgoing: message.isOutgoing,
-                            secondaryFg: secondaryFg
-                        )
+                        if !message.showLinkPreviewAboveText {
+                            webPagePreviewCard(
+                                webPage,
+                                message: message,
+                                isOutgoing: message.isOutgoing,
+                                secondaryFg: secondaryFg
+                            )
+                        }
                     }
                 }
             } else if !formatted.text.isEmpty {
@@ -2453,7 +2508,13 @@ public struct MessageBubbleRowView: View, Equatable {
         }
         let hasInstantViewCandidate = preview.instantViewVersion > 0
             || (!preview.summary.isEmpty && preview.summary.count > 90 && !preview.url.contains("/call/"))
-        let showLargeBanner = preview.photo != nil && preview.hasLargeMedia
+        let showLargeBanner: Bool = if message.forceSmallLinkPreviewMedia {
+            false
+        } else if message.forceLargeLinkPreviewMedia {
+            preview.photo != nil
+        } else {
+            preview.photo != nil && preview.hasLargeMedia
+        }
 
         return VStack(alignment: .leading, spacing: 7) {
             if showLargeBanner, let photo = preview.photo {
@@ -2684,6 +2745,22 @@ public struct MessageBubbleRowView: View, Equatable {
 
     private func inlineBubbleMetadata(for message: ChatMessage, secondaryFg: Color) -> some View {
         HStack(spacing: 4) {
+            if let effEmoji = GramgramStore.builtInEffectEmoji(for: message.effectId) {
+                Button {
+                    store.triggerAnimatedEmojiOrEffectClick(
+                        chatId: message.chatId,
+                        messageId: message.id,
+                        emoji: effEmoji,
+                        sendTDLibClick: false
+                    )
+                } label: {
+                    Text(effEmoji)
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .help("Replay Message Effect")
+            }
+
             if message.isPinned {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 9))
