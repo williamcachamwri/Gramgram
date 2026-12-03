@@ -78,7 +78,7 @@ Clicking your avatar opens **My Profile**; clicking any member's avatar inside a
 Layered Liquid Glass app icon (`Icon/AppIcon.icon`), version diagnostics, open-source acknowledgments, and built-in **Sparkle 2** automatic updates (`Gramgram → Check for Updates…`).
 
 <div align="center">
-  <img src="Docs/media/about-gramgram.png" alt="About Gramgram v0.1.0" width="520" />
+  <img src="Docs/media/about-gramgram-v0.1.0.png" alt="About Gramgram v0.1.0" width="520" />
 </div>
 
 ---
