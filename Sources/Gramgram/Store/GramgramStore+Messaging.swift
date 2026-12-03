@@ -2777,6 +2777,19 @@ extension GramgramStore {
                 }
             }
         }
+
+        return PreparedVideoUploadSpec(
+            videoURL: workingURL,
+            videoPath: workingURL.path(percentEncoded: false),
+            width: max(outW, 320),
+            height: max(outH, 240),
+            durationSeconds: durationSec,
+            thumbnailPath: thumbPath,
+            thumbWidth: max(thumbW, 90),
+            thumbHeight: max(thumbH, 90)
+        )
+    }
+
     private static func builtInEffectId(for emoji: String?) -> Int64? {
         guard let clean = emoji?.trimmingCharacters(in: .whitespacesAndNewlines), clean.isEmpty == false else {
             return nil
@@ -2833,10 +2846,12 @@ extension GramgramStore {
         }
         let isPrivateDirectChat = (chatKind == .direct)
 
-        var stagedEntries: [(item: PreparedMediaSendItem, stagedURL: URL, stagedPath: String)] = []
+        var stagedEntries: [(item: PreparedMediaSendItem, stagedURL: URL, stagedPath: String, videoSpec: PreparedVideoUploadSpec?)] = []
         stagedEntries.reserveCapacity(items.count)
         for item in items {
             var stagedURL = try Self.stageUploadFile(item.url)
+            var videoSpec: PreparedVideoUploadSpec?
+            let rawExt = stagedURL.pathExtension.lowercased()
             if !item.sendAsDocument {
                 let targetMaxDim = item.sendInHighResolution ? 2560 : 1280
                 stagedURL = (try? Self.transcodePhotoIfExceedingTelegramLimit(stagedURL, maxDimension: targetMaxDim, maxBytes: 9_400_000)) ?? stagedURL
