@@ -980,7 +980,12 @@ extension GramgramStore {
         let cacheKey = "\(post.chatId):\(post.id)"
         activeCommentsReplyTarget = nil
         activeCommentsChannelPost = post
-        if let warmCached = cachedThreadCommentsByKey[cacheKey] {
+        if var warmCached = cachedThreadCommentsByKey[cacheKey] {
+            sanitizeAndResolveCommentReplies(
+                &warmCached,
+                rootPost: post,
+                discussionThreadId: messageThreadTargets[cacheKey]?.threadId
+            )
             activeCommentsThreadMessages = warmCached
             activeCommentsMessagesVersion &+= 1
             isCommentsThreadLoading = false
@@ -1038,17 +1043,14 @@ extension GramgramStore {
 
         var discussionChatId: Int64? = messageThreadTargets[cacheKey]?.discussionChatId
         var discussionThreadId: Int64? = messageThreadTargets[cacheKey]?.threadId
-        var seededMessages: [ChatMessage] = []
 
-        if let threadInfo {
-            if let discChatId = threadInfo["chat_id"].int64Value,
-               let discThreadId = threadInfo["message_thread_id"].int64Value,
-               discChatId != 0, discThreadId != 0 {
-                discussionChatId = discChatId
-                discussionThreadId = discThreadId
-                messageThreadTargets[cacheKey] = (discChatId, discThreadId)
-            }
-            seededMessages = (threadInfo["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        if let threadInfo,
+           let discChatId = threadInfo["chat_id"].int64Value,
+           let discThreadId = threadInfo["message_thread_id"].int64Value,
+           discChatId != 0, discThreadId != 0 {
+            discussionChatId = discChatId
+            discussionThreadId = discThreadId
+            messageThreadTargets[cacheKey] = (discChatId, discThreadId)
         }
 
         if let discChatId = discussionChatId, let discThreadId = discussionThreadId {
@@ -1065,17 +1067,26 @@ extension GramgramStore {
         }
 
         var collectedById: [Int64: ChatMessage] = [:]
-        for item in seededMessages where item.id != discussionThreadId && item.id != post.id {
-            collectedById[item.id] = item
+        if let threadInfo {
+            for raw in (threadInfo["messages"].arrayValue ?? []).reversed() {
+                harvestFilesRecursively(from: raw)
+                if let item = parseMessage(raw, batchLookup: collectedById),
+                   item.id != discussionThreadId && item.id != post.id {
+                    collectedById[item.id] = item
+                }
+            }
         }
 
         var rawBatchCount = 0
         if let historyResp {
             let rawItems = historyResp["messages"].arrayValue ?? []
             rawBatchCount = rawItems.count
-            for item in rawItems.compactMap({ parseMessage($0) })
-            where item.id != discussionThreadId && item.id != post.id {
-                collectedById[item.id] = item
+            for raw in rawItems.reversed() {
+                harvestFilesRecursively(from: raw)
+                if let item = parseMessage(raw, batchLookup: collectedById),
+                   item.id != discussionThreadId && item.id != post.id {
+                    collectedById[item.id] = item
+                }
             }
         }
 
@@ -1092,9 +1103,12 @@ extension GramgramStore {
            ]) {
             let rawItems = discResp["messages"].arrayValue ?? []
             rawBatchCount = max(rawBatchCount, rawItems.count)
-            for item in rawItems.compactMap({ parseMessage($0) })
-            where item.id != discThreadId && item.id != post.id {
-                collectedById[item.id] = item
+            for raw in rawItems.reversed() {
+                harvestFilesRecursively(from: raw)
+                if let item = parseMessage(raw, batchLookup: collectedById),
+                   item.id != discThreadId && item.id != post.id {
+                    collectedById[item.id] = item
+                }
             }
         }
 
@@ -1111,12 +1125,15 @@ extension GramgramStore {
 
         var comments = Array(collectedById.values)
         comments.sort(by: Self.isMessageOrderedBefore)
+        sanitizeAndResolveCommentReplies(&comments, rootPost: post, discussionThreadId: discussionThreadId)
         recomputeMessageClusters(&comments)
         cachedThreadCommentsByKey[cacheKey] = comments
         activeCommentsThreadMessages = comments
         activeCommentsMessagesVersion &+= 1
         isCommentsThreadLoading = false
         canLoadOlderCommentsThread = rawBatchCount >= 35
+
+        await hydrateMissingCommentAuthors(for: post, discussionThreadId: discussionThreadId)
     }
 
     /// Paginates older comments upward inside the active channel discussion thread.
@@ -1133,12 +1150,11 @@ extension GramgramStore {
 
         let cacheKey = "\(post.chatId):\(post.id)"
         let targetInfo = messageThreadTargets[cacheKey]
-        let queryChatId = targetInfo != nil ? post.chatId : post.chatId
         let discThreadId = targetInfo?.threadId
 
         guard let resp = try? await engine.send([
             "@type": "getMessageThreadHistory",
-            "chat_id": .int(queryChatId),
+            "chat_id": .int(post.chatId),
             "message_id": .int(post.id),
             "from_message_id": .int(oldestPositiveId),
             "offset": 0,
@@ -1164,10 +1180,13 @@ extension GramgramStore {
             uniqueKeysWithValues: activeCommentsThreadMessages.map { ($0.id, $0) }
         )
         var addedAny = false
-        for item in rawArr.compactMap({ parseMessage($0) })
-        where item.id != discThreadId && item.id != post.id && mergedById[item.id] == nil {
-            mergedById[item.id] = item
-            addedAny = true
+        for raw in rawArr.reversed() {
+            harvestFilesRecursively(from: raw)
+            if let item = parseMessage(raw, batchLookup: mergedById),
+               item.id != discThreadId && item.id != post.id && mergedById[item.id] == nil {
+                mergedById[item.id] = item
+                addedAny = true
+            }
         }
 
         if !addedAny {
@@ -1177,11 +1196,146 @@ extension GramgramStore {
 
         var updated = Array(mergedById.values)
         updated.sort(by: Self.isMessageOrderedBefore)
+        sanitizeAndResolveCommentReplies(&updated, rootPost: post, discussionThreadId: discThreadId)
         recomputeMessageClusters(&updated)
         cachedThreadCommentsByKey[cacheKey] = updated
         activeCommentsThreadMessages = updated
         activeCommentsMessagesVersion &+= 1
         canLoadOlderCommentsThread = rawArr.count >= 25
+
+        await hydrateMissingCommentAuthors(for: post, discussionThreadId: discThreadId)
+    }
+
+    /// Strips redundant root-thread reply headers on top-level comments and resolves nested comment replies in O(1).
+    internal func sanitizeAndResolveCommentReplies(
+        _ comments: inout [ChatMessage],
+        rootPost: ChatMessage,
+        discussionThreadId: Int64?
+    ) {
+        let byId = Dictionary(uniqueKeysWithValues: comments.map { ($0.id, $0) })
+        let channelTitle = dialogsById[rootPost.chatId]?.title ?? rootPost.senderName
+
+        for idx in comments.indices {
+            let msg = comments[idx]
+            if let avatarId = msg.senderAvatarFileId, avatarId != 0, localFileURLs[avatarId] == nil {
+                downloadFile(fileId: avatarId, priority: 12)
+            }
+
+            guard let replyId = msg.replyToMessageId, replyId != 0 else { continue }
+            let hasExplicitQuote = !(msg.replyPreview?.quoteText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            let isRootReply = (replyId == rootPost.id) || (discussionThreadId != nil && replyId == discussionThreadId)
+
+            if isRootReply {
+                if !hasExplicitQuote {
+                    comments[idx].replyPreview = nil
+                } else {
+                    let thumbId = Self.primaryReplyThumbnailFileId(for: rootPost.content)
+                    comments[idx].replyPreview = ReplyPreview(
+                        chatId: rootPost.chatId,
+                        messageId: rootPost.id,
+                        senderName: channelTitle,
+                        excerpt: Self.replyExcerptText(for: rootPost),
+                        quoteText: msg.replyPreview?.quoteText,
+                        quoteEntities: msg.replyPreview?.quoteEntities,
+                        mediaBadge: rootPost.content.sidebarMediaBadge,
+                        thumbnailFileId: thumbId
+                    )
+                }
+            } else if let parent = byId[replyId] {
+                let thumbId = Self.primaryReplyThumbnailFileId(for: parent.content)
+                comments[idx].replyPreview = ReplyPreview(
+                    chatId: parent.chatId,
+                    messageId: parent.id,
+                    senderName: parent.senderName,
+                    excerpt: Self.replyExcerptText(for: parent),
+                    quoteText: msg.replyPreview?.quoteText,
+                    quoteEntities: msg.replyPreview?.quoteEntities,
+                    mediaBadge: parent.content.sidebarMediaBadge,
+                    thumbnailFileId: thumbId
+                )
+            } else if msg.replyPreview?.senderName == "Loading…", msg.id > 0, replyId > 0 {
+                scheduleMessageReplyHydration(
+                    inChatId: msg.chatId,
+                    messageId: msg.id,
+                    targetChatId: msg.replyPreview?.chatId ?? msg.chatId,
+                    targetMessageId: replyId,
+                    quoteText: msg.replyPreview?.quoteText
+                )
+            }
+        }
+    }
+
+    /// Hydrates any unloaded comment authors (`getUser` / `getChat`) so names and avatars never stay on placeholder values.
+    internal func hydrateMissingCommentAuthors(for post: ChatMessage, discussionThreadId: Int64?) async {
+        let current = activeCommentsThreadMessages
+        var missingUserIds = Set<Int64>()
+        var missingChatIds = Set<Int64>()
+
+        for msg in current {
+            if let uid = msg.senderUserId, uid != 0, (usersById[uid] == nil || msg.senderName == "Telegram") {
+                missingUserIds.insert(uid)
+            }
+            if let cid = msg.senderChatId, cid != 0, (dialogsById[cid] == nil || msg.senderName == "Telegram") {
+                missingChatIds.insert(cid)
+            }
+        }
+
+        guard !missingUserIds.isEmpty || !missingChatIds.isEmpty else { return }
+
+        for uid in missingUserIds {
+            if let uJson = try? await engine.send(["@type": "getUser", "user_id": .int(uid)]),
+               let profile = TDLibMapper.parseUser(uJson) {
+                usersById[profile.id] = profile
+                if let avId = profile.avatarFileId, avId != 0 {
+                    downloadFile(fileId: avId, priority: 14)
+                }
+            }
+        }
+        for cid in missingChatIds {
+            if let cJson = try? await engine.send(["@type": "getChat", "chat_id": .int(cid)]) {
+                ingestChatWithoutRebuild(cJson)
+                if let avId = dialogsById[cid]?.avatarFileId, avId != 0 {
+                    downloadFile(fileId: avId, priority: 14)
+                }
+            }
+        }
+
+        guard activeCommentsChannelPost?.id == post.id,
+              activeCommentsChannelPost?.chatId == post.chatId
+        else {
+            return
+        }
+
+        var list = activeCommentsThreadMessages
+        var didMutate = false
+        for idx in list.indices {
+            if let uid = list[idx].senderUserId, let user = usersById[uid] {
+                if list[idx].senderName != user.fullName || list[idx].senderAvatarFileId != user.avatarFileId {
+                    list[idx].senderName = user.fullName
+                    list[idx].senderAvatarFileId = user.avatarFileId
+                    list[idx].senderEmojiStatusId = user.emojiStatusCustomEmojiId
+                    list[idx].senderIsPremium = user.isPremium
+                    didMutate = true
+                }
+            } else if let cid = list[idx].senderChatId, let chat = dialogsById[cid] {
+                if list[idx].senderName != chat.title || list[idx].senderAvatarFileId != chat.avatarFileId {
+                    list[idx].senderName = chat.title
+                    list[idx].senderAvatarFileId = chat.avatarFileId
+                    list[idx].senderEmojiStatusId = chat.emojiStatusCustomEmojiId
+                    list[idx].senderIsPremium = chat.isPremium
+                    didMutate = true
+                }
+            }
+        }
+
+        if didMutate {
+            sanitizeAndResolveCommentReplies(&list, rootPost: post, discussionThreadId: discussionThreadId)
+            recomputeMessageClusters(&list)
+            let cacheKey = "\(post.chatId):\(post.id)"
+            cachedThreadCommentsByKey[cacheKey] = list
+            activeCommentsThreadMessages = list
+            activeCommentsMessagesVersion &+= 1
+        }
     }
 
     /// Inserts an optimistic comment bubble on Frame 0 with 120Hz throw + `SentMessage.caf` swoosh, then sends to TDLib.
@@ -1286,13 +1440,16 @@ extension GramgramStore {
 
                 if var localSent = self.parseMessage(sentJson) {
                     localSent.stableClientId = tempId
-                    if localSent.replyPreview == nil, let explicitReply {
+                    if explicitReply == nil {
+                        localSent.replyPreview = nil
+                    } else if localSent.replyPreview == nil || localSent.replyPreview?.senderName == "Loading…" {
                         localSent.replyPreview = explicitReply
                     }
                     var list = self.activeCommentsThreadMessages
                     if let optIdx = list.firstIndex(where: { $0.id == tempId }) {
                         list[optIdx] = localSent
                         list.sort(by: Self.isMessageOrderedBefore)
+                        self.sanitizeAndResolveCommentReplies(&list, rootPost: post, discussionThreadId: targetThreadRootId)
                         self.recomputeMessageClusters(&list)
                         self.activeCommentsThreadMessages = list
                         self.cachedThreadCommentsByKey[cacheKey] = list
@@ -1327,6 +1484,7 @@ extension GramgramStore {
             || activeCommentsThreadMessages.contains(where: { $0.id == message.replyToMessageId })
         guard belongsToThread, message.id != threadTarget.threadId else { return }
 
+        harvestFilesRecursively(from: rawMessageJson)
         var incoming = message
         var list = activeCommentsThreadMessages
         if incoming.isOutgoing {
@@ -1335,9 +1493,7 @@ extension GramgramStore {
             }) {
                 let prev = list[optIdx]
                 incoming.stableClientId = prev.stableClientId ?? prev.id
-                if incoming.replyPreview == nil {
-                    incoming.replyPreview = prev.replyPreview
-                }
+                incoming.replyPreview = prev.replyPreview
                 list.remove(at: optIdx)
             }
         } else if list.contains(where: { $0.id == incoming.id }) == false {
@@ -1354,12 +1510,21 @@ extension GramgramStore {
         list.removeAll { $0.id == incoming.id }
         list.append(incoming)
         list.sort(by: Self.isMessageOrderedBefore)
+        if let rootPost = activeCommentsChannelPost {
+            sanitizeAndResolveCommentReplies(&list, rootPost: rootPost, discussionThreadId: threadTarget.threadId)
+        }
         recomputeMessageClusters(&list)
 
         let cacheKey = "\(threadTarget.channelChatId):\(threadTarget.channelPostId)"
         activeCommentsThreadMessages = list
         cachedThreadCommentsByKey[cacheKey] = list
         activeCommentsMessagesVersion &+= 1
+
+        if incoming.senderName == "Telegram", let rootPost = activeCommentsChannelPost {
+            Task { [weak self] in
+                await self?.hydrateMissingCommentAuthors(for: rootPost, discussionThreadId: threadTarget.threadId)
+            }
+        }
 
         if !incoming.isOutgoing,
            var channelList = messagesByChatId[threadTarget.channelChatId],
@@ -1390,14 +1555,15 @@ extension GramgramStore {
         var confirmed = message
         let matched = list[matchIdx]
         confirmed.stableClientId = matched.stableClientId ?? matched.id
-        if confirmed.replyPreview == nil {
-            confirmed.replyPreview = matched.replyPreview
-        }
+        confirmed.replyPreview = matched.replyPreview
         list.removeAll {
             $0.id == oldId || $0.id == confirmed.id || $0.id == matched.id
         }
         list.append(confirmed)
         list.sort(by: Self.isMessageOrderedBefore)
+        if let rootPost = activeCommentsChannelPost {
+            sanitizeAndResolveCommentReplies(&list, rootPost: rootPost, discussionThreadId: threadTarget.threadId)
+        }
         recomputeMessageClusters(&list)
 
         let cacheKey = "\(threadTarget.channelChatId):\(threadTarget.channelPostId)"
