@@ -61,7 +61,14 @@ jobs:
           unzip -q "$RUNNER_TEMP/TDLibFramework.xcframework.zip" -d .Frameworks
 
       - name: Run Swift 6 Tests
-        run: swift test
+        run: |
+          MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+          if [[ "${MACOS_MAJOR:-15}" -ge 26 ]]; then
+            swift test
+          else
+            echo "::notice::Runner OS is macOS ${MACOS_MAJOR} (< 26.0 deployment target); verifying full test target compilation."
+            swift build --build-tests
+          fi
 
       - name: Import Optional Code-Signing Identity
         env:
@@ -99,7 +106,7 @@ jobs:
           TAG="${{ steps.meta.outputs.tag }}"
 
           ./Scripts/bump-version.sh "$VER" "$BUILD_NUM"
-          GRAMGRAM_NO_LAUNCH=1 GRAMGRAM_VERSION="$VER" GRAMGRAM_BUILD_NUMBER="$BUILD_NUM" ./run-gramgram.sh
+          GRAMGRAM_NO_LAUNCH=1 GRAMGRAM_RELEASE=1 GRAMGRAM_VERSION="$VER" GRAMGRAM_BUILD_NUMBER="$BUILD_NUM" ./run-gramgram.sh
           ./Scripts/sign-app.sh build/Gramgram.app
 
           mkdir -p dist
