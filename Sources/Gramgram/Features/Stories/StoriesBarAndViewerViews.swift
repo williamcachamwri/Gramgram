@@ -1513,9 +1513,8 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
                 lastAppliedPaused = isPaused
                 if isPaused {
                     player?.pause()
-                }
-            } else {
-                if player?.timeControlStatus != .playing {
+                    onBufferingChanged(false)
+                } else {
                     player?.play()
                 }
             }
