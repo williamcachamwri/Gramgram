@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Renders a Telegram photo attachment with Apple iMessage `18pt` continuous proportions (or selective top-only
-/// rounding when flush above a caption card): reads warm bitmaps synchronously in O(1) from `MinithumbnailImageDecoder`'s
-/// `64 MB` `NSCache` on Frame 0 with zero `FileManager` syscalls in `body`.
+/// Renders a Telegram photo attachment with Apple iMessage `18pt` continuous proportions (or selective a 0
+/// top-only rounding when flush above caption card): reads warm bitmaps synchronously in O(1) from `MinithumbnailImageDecod.
 public struct ProgressivePhotoMediaView: View {
     public let itemID: String
     public let fileID: Int32?
@@ -341,7 +340,7 @@ public struct ProgressivePhotoMediaView: View {
                 }
             }
 
-            // Always ensure high-res download is requested when `hiResURL` is not yet ready!
+            // Always ensure high-res download is requested when `hiResURL` is not yet ready.
             if hiResURL == nil {
                 if pinnedFullImage != nil {
                     pinnedFullImage = nil
@@ -363,7 +362,7 @@ public struct ProgressivePhotoMediaView: View {
                 }
             }
 
-            // Stage 2: Decode full Retina 1280px bubble image (`primarySlot`) — upgrades smoothly over Stage 1!
+            // Stage 2: Decode full Retina 1280px bubble image (`primarySlot`) — upgrades smoothly over Stage 1.
             if let hiResURL {
                 if hasSpoiler && !isSpoilerRevealed && pinnedSpoilerImage == nil {
                     if let warm = MinithumbnailImageDecoder.cachedBlurredImage(at: hiResURL, radius: 21) {
@@ -387,7 +386,7 @@ public struct ProgressivePhotoMediaView: View {
                             }
                         }
                     } else if !Task.isCancelled {
-                        // Local file was purged on disk (e.g. Clear Cache) -> immediately invalidate & re-stream!
+                        // Local file was purged on disk (e.g. Clear Cache) -> immediately invalidate & re-stream.
                         pinnedFullImage = nil
                         pinnedFullPath = nil
                         if let onMissingLocalFile {
@@ -395,32 +394,6 @@ public struct ProgressivePhotoMediaView: View {
                         } else {
                             onRequestDownload?()
                         }
-                    }
-                }
-            }
-        }
-        .contextMenu {
-            Button("Open in Media Viewer", systemImage: "arrow.up.left.and.arrow.down.right") {
-                openInLightbox()
-            }
-            if let url = activeURL {
-                Button("Quick Look", systemImage: "eye") {
-                    MediaQuickLookCoordinator.shared.presentQuickLook(for: [url])
-                }
-                Button("Copy Image", systemImage: "doc.on.doc") {
-                    if let img = MinithumbnailImageDecoder.cachedImage(at: url, maxPixelSize: targetPixels)
-                        ?? MinithumbnailImageDecoder.loadStaticImage(at: url)
-                    {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.writeObjects([img])
-                    }
-                }
-                Button("Save to Downloads", systemImage: "arrow.down.circle") {
-                    saveDirectlyToDownloads(url: url)
-                }
-                Button("Show in Finder", systemImage: "folder") {
-                    if FileManager.default.fileExists(atPath: url.path) {
-                        NSWorkspace.shared.activateFileViewerSelecting([url])
                     }
                 }
             }
