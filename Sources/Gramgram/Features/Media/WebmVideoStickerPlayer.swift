@@ -72,6 +72,27 @@ public enum WebmStickerDecoder {
         return resolvedURLCache.object(forKey: webmURL.path as NSString) as URL?
     }
 
+    /// Decodes compact RGBA `.webm` VP9+Alpha frames directly in RAM with **zero disk GIF encoding**
+    /// (`1:1 tdesktop` `Data::CustomEmojiManager` sprite ring for 120fps Premium Custom Emojis).
+    @concurrent
+    public static func decodeSpriteFramesInMemoryAsync(
+        webmURL: URL,
+        maxDimension: Int = 56,
+        maxFrames: Int = 36
+    ) async -> (frames: [CGImage], frameDelay: Double)? {
+        guard !Task.isCancelled, FileManager.default.fileExists(atPath: webmURL.path) else {
+            return nil
+        }
+        guard let decoded = decodeViaVideoToolbox(
+            webmURL: webmURL,
+            maxDimension: maxDimension,
+            maxFrames: maxFrames
+        ), !decoded.frames.isEmpty else {
+            return nil
+        }
+        return (decoded.frames, max(0.025, min(decoded.frameDelay, 0.10)))
+    }
+
     @concurrent
     public static func resolvePlayableAnimatedAssetAsync(webmURL: URL) async -> WebmDecodedClipResult? {
         if let warm = resolvedURLCache.object(forKey: webmURL.path as NSString) as URL? {
