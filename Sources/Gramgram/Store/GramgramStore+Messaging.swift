@@ -1101,7 +1101,14 @@ extension GramgramStore {
                 }
             }
 
-            if contiguousLoadedCount >= 40 || (hop > 1 && added == 0 && batch.count <= 1) {
+            if let anchorId = savedAnchor?.anchorMessageId, anchorId > 0,
+               messagesByChatId[chatId]?.contains(where: { $0.id == anchorId }) == true,
+               contiguousLoadedCount >= 40
+            {
+                break
+            }
+
+            if contiguousLoadedCount >= targetContiguousCount || (hop > 1 && added == 0 && batch.count <= 1) {
                 break
             }
             guard let batchOldestId = batch.lazy.filter({ $0.id > 0 }).map(\.id).min(),
