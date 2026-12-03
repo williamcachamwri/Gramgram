@@ -1576,12 +1576,21 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
         context.coordinator.onBufferingChanged = onBufferingChanged
         context.coordinator.onProgress = onProgress
         context.coordinator.onEnded = onEnded
-        context.coordinator.configure(view: nsView, url: url, isPaused: isPaused, isMuted: isMuted)
+        context.coordinator.configure(
+            view: nsView,
+            storyKey: storyKey,
+            completedFileURL: completedFileURL,
+            streamFileId: streamFileId,
+            expectedByteSize: expectedByteSize,
+            mimeType: mimeType,
+            isPaused: isPaused,
+            isMuted: isMuted
+        )
     }
 
-    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
+    static func dismantleNSView(_ nsView: StoryAVLayerHostView, coordinator: Coordinator) {
         coordinator.teardown()
-        nsView.player = nil
+        nsView.playerLayer.player = nil
     }
 }
 
