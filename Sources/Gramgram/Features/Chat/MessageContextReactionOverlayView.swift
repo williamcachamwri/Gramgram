@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Snapshot of a right-clicked (or double-clicked) message cluster and its anchor point
-/// inside ConversationDetailView's `"conversation-stage"` coordinate space AND global AppKit screen space.
+/// Snapshot of a right-clicked (or double-clicked) message cluster and its anchor point inside coordinate
+/// ConversationDetailView's `"conversation-stage"` space AND global AppKit screen space.
 public struct MessageContextOverlayTarget: Identifiable, Equatable {
     public let id: Int64
     public let messages: [ChatMessage]
@@ -27,12 +27,7 @@ public struct MessageContextOverlayTarget: Identifiable, Equatable {
     }
 }
 
-/// Custom Apple Messages + Telegram Desktop floating Liquid Glass right-click overlay:
-/// - **Top**: `MessageReactionPickerOverlayView` targeting `interactionMessage` (supporting both allowed Unicode
-///   reactions AND Custom/VIP Emoji Reactions via `store.fetchAvailableReactions` + `store.toggleCustomEmojiReaction`),
-///   morphing smoothly into the 8-column `ExpandedReactionEmojiGridView` when `⌄` is clicked.
-/// - **Bottom**: `224pt` floating Liquid Glass action menu card (`cornerRadius: 14`) with `Reply`,
-///   `View in Topic`, `Edit`, `Pin`, `Copy Text`, `Copy Message Link`, `Forward`, `Select`, and `Delete`.
+/// Custom Apple Messages + Telegram Desktop floating Liquid Glass right-click overlay.
 public struct MessageContextReactionOverlayView: View {
     public let target: MessageContextOverlayTarget
     @Bindable public var store: GramgramStore
@@ -52,6 +47,7 @@ public struct MessageContextReactionOverlayView: View {
     @State private var capturedSelectedQuote: String?
     @State private var hoveredActionID: String?
     @State private var hasAppeared = false
+    @State private var measuredStackHeight: CGFloat = 0
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -82,8 +78,8 @@ public struct MessageContextReactionOverlayView: View {
         target.messages[target.messages.count - 1]
     }
 
-    /// Root captioned/interactive message in multi-photo albums (`messages[0]`), where TDLib attaches
-    /// reactions, comment threads, and views (`#103` Item 1).
+    /// Root captioned/interactive message in multi-photo albums (`messages[0]`), where TDLib attaches comment
+    /// reactions, threads, and views (`#103` Item 1).
     private var interactionMessage: ChatMessage {
         target.messages.first(where: {
             !$0.reactions.isEmpty || $0.replyCommentCount > 0 || $0.canGetMessageThread
@@ -152,11 +148,6 @@ public struct MessageContextReactionOverlayView: View {
         Group {
             if presentsInFloatingPanel {
                 menuStackCore
-                    .scaleEffect(
-                        hasAppeared ? 1.0 : 0.92,
-                        anchor: isOutgoing ? .topTrailing : .topLeading
-                    )
-                    .opacity(hasAppeared ? 1.0 : 0.0)
                     .padding(24)
                     .fixedSize()
                     .onGeometryChange(for: CGSize.self) { proxy in
@@ -181,6 +172,13 @@ public struct MessageContextReactionOverlayView: View {
                             }
 
                         menuStackCore
+                            .onGeometryChange(for: CGFloat.self) { proxy in
+                                proxy.size.height
+                            } action: { h in
+                                if h > 40 && abs(measuredStackHeight - h) > 1 {
+                                    measuredStackHeight = h
+                                }
+                            }
                             .frame(width: layout.width, alignment: isOutgoing ? .trailing : .leading)
                             .scaleEffect(
                                 hasAppeared ? 1.0 : 0.90,
@@ -242,10 +240,12 @@ public struct MessageContextReactionOverlayView: View {
 
     private func computeOverlayPlacement(in stageSize: CGSize) -> (origin: CGPoint, width: CGFloat) {
         let containerWidth: CGFloat = isReactionGridExpanded ? 316 : 292
-        let estimatedMenuHeight: CGFloat = isReactionGridExpanded ? 364 : estimatedCollapsedHeight
+        let effectiveHeight: CGFloat = isReactionGridExpanded
+            ? max(364, measuredStackHeight)
+            : (measuredStackHeight > 40 ? measuredStackHeight : estimatedCollapsedHeight)
         let sideMargin: CGFloat = 14
-        let topMargin: CGFloat = 62
-        let bottomMargin: CGFloat = 18
+        let topMargin: CGFloat = 56
+        let bottomMargin: CGFloat = 14
 
         let rawX: CGFloat = isOutgoing
             ? (target.anchorPoint.x - containerWidth + 24)
@@ -254,7 +254,7 @@ public struct MessageContextReactionOverlayView: View {
         let rawY: CGFloat = target.anchorPoint.y - 46
 
         let maxX = max(sideMargin, stageSize.width - containerWidth - sideMargin)
-        let maxY = max(topMargin, stageSize.height - estimatedMenuHeight - bottomMargin)
+        let maxY = max(topMargin, stageSize.height - effectiveHeight - bottomMargin)
 
         let clampedX = min(max(rawX, sideMargin), maxX)
         let clampedY = min(max(rawY, topMargin), maxY)
@@ -266,14 +266,16 @@ public struct MessageContextReactionOverlayView: View {
             return 46 + 8 + 138
         }
         var rowCount = 5 // Reply, Pin, Copy Link, Select, Delete
+        if !interactionActors.isEmpty { rowCount += 1 }
         if showsViewInTopicRow { rowCount += 1 }
         if interactionMessage.canBeEdited && target.messages.count == 1 { rowCount += 1 }
-        if !combinedCopyText.isEmpty { rowCount += 1 }
+        if !combinedCopyText.isEmpty { rowCount += 3 }
         if primaryMessage.canBeForwarded { rowCount += 1 }
         if case .animation = primaryMessage.content { rowCount += 1 }
         if case .sticker(let st) = primaryMessage.content, st.setId != 0 { rowCount += 1 }
         if case .photo = primaryMessage.content, primaryLocalMediaURL != nil { rowCount += 2 }
-        if primaryLocalMediaURL != nil { rowCount += 1 }
+        if primaryLocalMediaURL != nil { rowCount += 3 }
+        if case .document = primaryMessage.content { rowCount += 1 }
         return 46 + 8 + CGFloat(rowCount) * 31 + 22
     }
 
@@ -369,10 +371,9 @@ public struct MessageContextReactionOverlayView: View {
 
         if showsViewInTopicRow, let topicId = primaryMessage.forumTopicId {
             contextActionRow(id: "topic", title: "View in Topic", systemImage: "bubble.left.and.text.bubble.right") {
+                let targetMsgId = primaryMessage.id
                 onDismiss()
-                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                    store.selectForumTopic(topicId)
-                }
+                store.selectForumTopic(topicId, focusMessageId: targetMsgId)
             }
         }
 
@@ -824,8 +825,8 @@ public struct MessageContextReactionOverlayView: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(
                             isDestructive
-                                ? GramgramPalette.destructive.opacity(colorScheme == .dark ? 0.18 : 0.12)
-                                : (colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.06))
+                                ? GramgramPalette.destructive.opacity(colorScheme == .dark ? 0.20 : 0.13)
+                                : (colorScheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.075))
                         )
                 }
             }
@@ -842,7 +843,8 @@ public struct MessageContextReactionOverlayView: View {
     }
 }
 
-/// Catches secondary (right) clicks on the backdrop so right-clicking outside dismisses the active context overlay cleanly.
+/// Catches secondary (right) clicks on the backdrop so right-clicking outside dismisses the active context
+/// overlay cleanly.
 private struct BackdropRightClickDismissCatcher: NSViewRepresentable {
     let onRightClick: () -> Void
 
