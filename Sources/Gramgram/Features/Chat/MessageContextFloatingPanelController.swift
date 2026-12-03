@@ -139,3 +139,21 @@ public final class MessageContextFloatingPanelController {
         floatingPanel.makeKeyAndOrderFront(nil)
         installMonitors()
     }
+
+    public func dismiss(notifyCaller: Bool = true) {
+        removeMonitors()
+        let savedParent = parentWindow
+        if let activePanel = panel {
+            panel = nil
+            if let parent = activePanel.parent {
+                parent.removeChildWindow(activePanel)
+            }
+            activePanel.orderOut(nil)
+            activePanel.contentView = nil
+            if NSApp.isActive, let savedParent, savedParent.isVisible {
+                savedParent.makeKey()
+            }
+        }
+        currentTarget = nil
+        parentWindow = nil
+        lastAppliedContentSize = .zero
