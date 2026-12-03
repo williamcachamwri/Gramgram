@@ -186,7 +186,10 @@ public struct MessageContextReactionOverlayView: View {
                                 hasAppeared ? 1.0 : 0.90,
                                 anchor: isOutgoing ? .topTrailing : .topLeading
                             )
+                            .opacity(hasAppeared ? 1.0 : 0.0)
+                            .offset(x: layout.origin.x, y: layout.origin.y)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .frame(width: layout.width, alignment: isOutgoing ? .trailing : .leading)
                 .scaleEffect(
