@@ -157,3 +157,21 @@ public final class MessageContextFloatingPanelController {
         currentTarget = nil
         parentWindow = nil
         lastAppliedContentSize = .zero
+        let cb = onDismissCallback
+        onDismissCallback = nil
+        if notifyCaller {
+            cb?()
+        }
+    }
+
+    private func repositionPanel(forContentSize rawSize: CGSize) {
+        guard let panel, let target = currentTarget else { return }
+        let contentW = max(240, ceil(rawSize.width))
+        let contentH = max(120, ceil(rawSize.height))
+        if abs(contentW - lastAppliedContentSize.width) < 0.5,
+           abs(contentH - lastAppliedContentSize.height) < 0.5
+        {
+            return
+        }
+        lastAppliedContentSize = CGSize(width: contentW, height: contentH)
+
