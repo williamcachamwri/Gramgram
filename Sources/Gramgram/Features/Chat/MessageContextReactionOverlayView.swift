@@ -37,6 +37,9 @@ public struct MessageContextReactionOverlayView: View {
     @State private var isReactionGridExpanded = false
     @State private var isConfirmingDeleteSubmenu = false
     @State private var isShowingActorsSubmenu = false
+    @State private var selectedActorReactionFilter: String = "__all__"
+    @State private var isShowingQuotePickerSubmenu = false
+    @State private var isShowingExternalReplySubmenu = false
     @State private var interactionActors: [MessageInteractionActorItem] = []
     @State private var isLoadingActors = false
     @State private var capturedSelectedQuote: String?
@@ -247,18 +250,50 @@ public struct MessageContextReactionOverlayView: View {
     // MARK: - Bottom Floating Apple Messages Liquid Glass Action Card (`width: 224pt`, `cornerRadius: 14`)
 
     private var actionMenuCard: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let usesWideSubmenu = isShowingActorsSubmenu || isShowingQuotePickerSubmenu || isShowingExternalReplySubmenu
+        return VStack(alignment: .leading, spacing: 2) {
             if isConfirmingDeleteSubmenu {
                 deleteConfirmationRows
             } else if isShowingActorsSubmenu {
                 interactionActorsSubmenuRows
+            } else if isShowingQuotePickerSubmenu {
+                InlineQuoteSelectionSubmenuView(
+                    message: interactionMessage,
+                    onBack: {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            isShowingQuotePickerSubmenu = false
+                        }
+                    },
+                    onConfirmQuote: { pickedQuote in
+                        let msg = interactionMessage
+                        onDismiss()
+                        store.beginReply(to: msg, quoteText: pickedQuote)
+                    }
+                )
+            } else if isShowingExternalReplySubmenu {
+                InlineExternalReplyChatPickerSubmenuView(
+                    store: store,
+                    message: interactionMessage,
+                    quoteText: capturedSelectedQuote,
+                    onBack: {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            isShowingExternalReplySubmenu = false
+                        }
+                    },
+                    onPickedChat: { destChatId in
+                        let msg = interactionMessage
+                        let quote = capturedSelectedQuote
+                        onDismiss()
+                        store.beginReply(to: msg, quoteText: quote, targetChatId: destChatId)
+                    }
+                )
             } else {
                 standardActionRows
             }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 6)
-        .frame(width: isShowingActorsSubmenu ? 248 : 224)
+        .frame(width: usesWideSubmenu ? 276 : 224)
         .messagesFloatingSidebarGlass(cornerRadius: 14, showsElevationShadow: true)
     }
 
@@ -299,10 +334,28 @@ public struct MessageContextReactionOverlayView: View {
             }
 
             if let quote = capturedSelectedQuote, !quote.isEmpty {
-                contextActionRow(id: "quote-reply", title: "Quote & Reply", systemImage: "quote.opening") {
+                contextActionRow(id: "quote-reply", title: "Quote Selected", systemImage: "quote.opening") {
                     let msg = interactionMessage
                     onDismiss()
                     store.beginReply(to: msg, quoteText: quote)
+                }
+            } else if !combinedCopyText.isEmpty {
+                contextActionRow(id: "quote-picker", title: "Quote & Reply…", systemImage: "quote.opening") {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                        isShowingQuotePickerSubmenu = true
+                    }
+                }
+            }
+        }
+
+        if interactionMessage.canBeForwarded {
+            contextActionRow(
+                id: "reply-another-chat",
+                title: "Reply in Another Chat…",
+                systemImage: "arrowshape.turn.up.left.2"
+            ) {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                    isShowingExternalReplySubmenu = true
                 }
             }
         }
@@ -515,6 +568,47 @@ public struct MessageContextReactionOverlayView: View {
         }
     }
 
+    private var actorFilterTabs: [(key: String, label: String, count: Int)] {
+        var tabs: [(String, String, Int)] = [("__all__", "All", interactionActors.count)]
+        let seenOnly = interactionActors.filter { $0.reactionEmoji == nil && ($0.customEmojiId ?? 0) == 0 }
+        if !seenOnly.isEmpty && seenOnly.count < interactionActors.count {
+            tabs.append(("__seen__", "👁 Seen", seenOnly.count))
+        }
+        var countsByEmoji: [String: Int] = [:]
+        var orderedKeys: [String] = []
+        for actor in interactionActors {
+            if let emoji = actor.reactionEmoji, !emoji.isEmpty {
+                if countsByEmoji[emoji] == nil { orderedKeys.append(emoji) }
+                countsByEmoji[emoji, default: 0] += 1
+            } else if let cid = actor.customEmojiId, cid != 0 {
+                let k = "ce:\(cid)"
+                if countsByEmoji[k] == nil { orderedKeys.append(k) }
+                countsByEmoji[k, default: 0] += 1
+            }
+        }
+        for key in orderedKeys {
+            let label = key.hasPrefix("ce:") ? "⭐" : key
+            tabs.append((key, label, countsByEmoji[key] ?? 0))
+        }
+        return tabs
+    }
+
+    private var filteredInteractionActors: [MessageInteractionActorItem] {
+        switch selectedActorReactionFilter {
+        case "__all__":
+            return interactionActors
+        case "__seen__":
+            return interactionActors.filter { $0.reactionEmoji == nil && ($0.customEmojiId ?? 0) == 0 }
+        default:
+            if selectedActorReactionFilter.hasPrefix("ce:"),
+               let cid = Int64(selectedActorReactionFilter.dropFirst(3))
+            {
+                return interactionActors.filter { $0.customEmojiId == cid }
+            }
+            return interactionActors.filter { $0.reactionEmoji == selectedActorReactionFilter }
+        }
+    }
+
     @ViewBuilder
     private var interactionActorsSubmenuRows: some View {
         contextActionRow(
@@ -524,6 +618,41 @@ public struct MessageContextReactionOverlayView: View {
         ) {
             withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
                 isShowingActorsSubmenu = false
+                selectedActorReactionFilter = "__all__"
+            }
+        }
+
+        if actorFilterTabs.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(actorFilterTabs, id: \.key) { tab in
+                        let active = (selectedActorReactionFilter == tab.key)
+                        Button {
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                selectedActorReactionFilter = tab.key
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(tab.label)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Text("\(tab.count)")
+                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                    .opacity(0.82)
+                            }
+                            .foregroundStyle(active ? .white : GramgramPalette.primaryLabel)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                Capsule()
+                                    .fill(active ? GramgramPalette.iMessageBlue : Color.primary.opacity(0.08))
+                            )
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
             }
         }
 
@@ -531,7 +660,7 @@ public struct MessageContextReactionOverlayView: View {
 
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(interactionActors) { actor in
+                ForEach(filteredInteractionActors) { actor in
                     Button {
                         onDismiss()
                         if actor.isUser {

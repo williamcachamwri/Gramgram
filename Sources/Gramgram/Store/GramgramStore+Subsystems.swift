@@ -279,13 +279,14 @@ extension GramgramStore {
 
     // MARK: - 3. Forwarding & Polls
 
-    /// Forwards messages (`forwardMessages`) to `toChatId`, with optional comment and copy/caption controls.
+    /// Forwards messages (`forwardMessages`) to `toChatId`, with optional comment, copy/caption controls, and custom caption override.
     public func forwardMessages(
         fromChatId: Int64,
         toChatId: Int64,
         messageIds: [Int64],
         sendCopy: Bool = false,
         removeCaption: Bool = false,
+        customCaption: String? = nil,
         comment: String? = nil
     ) async throws {
         guard messageIds.isEmpty == false else { return }
@@ -301,8 +302,12 @@ extension GramgramStore {
             "send_copy": .bool(sendCopy),
             "remove_caption": .bool(removeCaption)
         ])
-        for msg in (resp["messages"].arrayValue ?? []).compactMap({ parseMessage($0) }) {
+        let forwardedList = (resp["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        for msg in forwardedList {
             upsertMessage(msg)
+        }
+        if let customCaption, !customCaption.isEmpty, let firstForwarded = forwardedList.first {
+            await editMessage(chatId: toChatId, messageId: firstForwarded.id, newText: customCaption)
         }
         forwardingMessages = []
         isForwardSheetPresented = false
