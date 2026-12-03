@@ -3,12 +3,8 @@ import Foundation
 import os
 import UniformTypeIdentifiers
 
-/// 1:1 `tdesktop` (`Media::Streaming::Reader` in `media_streaming_reader.cpp`) byte-range progressive
-/// media stream loader for `AVPlayer` over custom URL scheme `tgstream://file/<fileId>`.
-///
-/// - Serves already-downloaded contiguous prefix bytes **synchronously on `loaderQueue`** with `0` RPC round-trips.
-/// - Coalesces in-flight `getFileDownloadedPrefixSize` & `downloadFile(offset:limit:priority:32)` calls per `fileId`
-///   so `AVPlayer` gets smooth, uninterrupted 2 MB rolling read-ahead windows with locked CoreAudio/Video A/V sync.
+/// `tdesktop` (`Media::Streaming::Reader` in `media_streaming_reader.cpp`) byte-range progressive media
+/// stream loader for `AVPlayer` over custom URL scheme `tgstream://file/<fileId>`.
 public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     public static let shared = TDLibMediaStreamLoader()
     public static let customScheme = "tgstream"
@@ -27,8 +23,8 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
     private let stateLock = OSAllocatedUnfairLock(uncheckedState: LockState())
     private var pendingRequestsByFileId: [Int32: [AVAssetResourceLoadingRequest]] = [:]
     private var inFlightInfoFetchIds: Set<Int32> = []
-    private var inFlightPrefixQueryKeys: Set<String> = []
-    private var lastDownloadTriggerByFileId: [Int32: (offset: Int64, limit: Int64, at: CFAbsoluteTime)] = [:]
+    private var inFlightPartReadIds: Set<ObjectIdentifier> = []
+    private var activeDownloadCursorByFileId: [Int32: (offset: Int64, limit: Int64, at: CFAbsoluteTime)] = [:]
     private var pollTimer: DispatchSourceTimer?
 
     private override init() {
@@ -73,7 +69,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         let asset = AVURLAsset(url: url)
         asset.resourceLoader.setDelegate(self, queue: loaderQueue)
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = max(1.0, forwardBufferSeconds)
+        item.preferredForwardBufferDuration = max(0.35, forwardBufferSeconds)
         item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
         return item
     }
@@ -159,28 +155,47 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         stopPollTimerIfIdle()
     }
 
+    private func hasPendingSmallMetadataProbe(for fileId: Int32, excluding candidate: AVAssetResourceLoadingRequest) -> Bool {
+        guard let list = pendingRequestsByFileId[fileId] else { return false }
+        for other in list where other !== candidate && !other.isFinished && !other.isCancelled {
+            guard let dReq = other.dataRequest else { continue }
+            if !dReq.requestsAllDataToEndOfResource && dReq.requestedLength <= 262_144 {
+                return true
+            }
+        }
+        return false
+    }
+
     private func triggerRangeDownloadIfNeeded(
         engineRef: TDLibEngine,
         fileId: Int32,
         offset: Int64,
         limit: Int64,
-        force: Bool
+        isSmallProbe: Bool,
+        isCurrentlyActiveInTDLib: Bool
     ) {
         let now = CFAbsoluteTimeGetCurrent()
-        if !force, let prev = lastDownloadTriggerByFileId[fileId] {
-            let coveredEnd = prev.offset + prev.limit
-            if offset >= prev.offset && offset + 262_144 < coveredEnd && (now - prev.at) < 0.85 {
-                return
+        if let prev = activeDownloadCursorByFileId[fileId] {
+            if prev.limit == 0 {
+                // Continuous linear stream (`limit == 0`)
+                if !isSmallProbe && offset >= prev.offset && (isCurrentlyActiveInTDLib || (now - prev.at) < 2.0) {
+                    return
+                }
+            } else {
+                let coveredEnd = prev.offset + prev.limit
+                if offset >= prev.offset && offset + 65_536 <= coveredEnd && (now - prev.at) < 1.2 {
+                    return
+                }
             }
         }
-        lastDownloadTriggerByFileId[fileId] = (offset, limit, now)
+        activeDownloadCursorByFileId[fileId] = (offset, limit, now)
         Task {
             _ = try? await engineRef.send([
                 "@type": "downloadFile",
                 "file_id": .int(Int64(fileId)),
                 "priority": 32,
                 "offset": .int(max(0, offset)),
-                "limit": .int(max(Self.minChunkRequestBytes, limit)),
+                "limit": .int(max(0, limit)),
                 "synchronous": false
             ])
         }
@@ -192,6 +207,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         fileId: Int32,
         forceTriggerDownload: Bool
     ) -> Bool {
+        let _ = forceTriggerDownload
         guard !loadingRequest.isFinished && !loadingRequest.isCancelled else { return true }
         let url = loadingRequest.request.url
         let queryItems = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
@@ -234,7 +250,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
             return false
         }
 
-        var startOffset = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
+        let startOffset = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
         let totalEndOffset: Int64
         if dataReq.requestsAllDataToEndOfResource,
            let knownTotal = loadingRequest.contentInformationRequest?.contentLength ?? snapshot?.expectedSize,
@@ -244,15 +260,15 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         } else {
             totalEndOffset = dataReq.requestedOffset + Int64(dataReq.requestedLength)
         }
-        var neededBytes = max(0, totalEndOffset - startOffset)
+        let neededBytes = max(0, totalEndOffset - startOffset)
         if neededBytes == 0 {
             loadingRequest.finishLoading()
             return true
         }
 
-        // Fast-path A: complete local file already on disk — feed synchronously on `loaderQueue`!
+        // Fast-path A: complete local file on disk (`isDownloadingCompleted == true`) — feed synchronously in 0.05ms.
         if snapshot?.isDownloadingCompleted == true,
-           let fullURL = snapshot?.localURL ?? snapshot?.partialLocalURL,
+           let fullURL = snapshot?.localURL,
            let fed = Self.feedBytes(from: fullURL, offset: startOffset, maxBytes: Int(min(neededBytes, 2_097_152)), into: dataReq)
         {
             if startOffset + Int64(fed) >= totalEndOffset {
@@ -262,103 +278,82 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
             return false
         }
 
-        // Fast-path B: `snapshot.downloadedPrefixSize` already covers `startOffset` from offset 0 — feed synchronously with ZERO async RPC!
-        if let snap = snapshot,
-           let partialURL = snap.partialLocalURL,
-           startOffset < snap.downloadedPrefixSize
-        {
-            let readyInPrefix = snap.downloadedPrefixSize - startOffset
-            let toFeed = Int(min(min(readyInPrefix, neededBytes), 1_048_576))
-            if toFeed > 0,
-               let fed = Self.feedBytes(from: partialURL, offset: startOffset, maxBytes: toFeed, into: dataReq)
-            {
-                startOffset += Int64(fed)
-                neededBytes = max(0, totalEndOffset - startOffset)
-                if neededBytes == 0 {
-                    loadingRequest.finishLoading()
-                    return true
-                }
-                // Keep 2 MB read-ahead rolling ahead of the read cursor
-                if let engineRef, snap.downloadedPrefixSize - startOffset < 524_288 {
-                    triggerRangeDownloadIfNeeded(
-                        engineRef: engineRef,
-                        fileId: fileId,
-                        offset: snap.downloadedPrefixSize,
-                        limit: Self.preloadAheadBytes * 2,
-                        force: false
-                    )
-                }
-            }
+        // Progressive Streaming Path (`tdesktop` `Media::Streaming::LoaderTd`): While `is_downloading_completed == false`.
+        guard let engineRef else { return false }
+
+        let isSmallProbe = !dataReq.requestsAllDataToEndOfResource && dataReq.requestedLength <= 262_144
+        let deferDownloadToSmallProbe = !isSmallProbe && hasPendingSmallMetadataProbe(for: fileId, excluding: loadingRequest)
+
+        if !deferDownloadToSmallProbe {
+            let desiredLimit: Int64 = isSmallProbe ? max(262_144, neededBytes) : 0
+            triggerRangeDownloadIfNeeded(
+                engineRef: engineRef,
+                fileId: fileId,
+                offset: startOffset,
+                limit: desiredLimit,
+                isSmallProbe: isSmallProbe,
+                isCurrentlyActiveInTDLib: snapshot?.isDownloadingActive == true
+            )
         }
 
-        // General byte-range path (e.g. `moov` atom at file tail or seek offset beyond `downloadedPrefixSize`):
-        guard let engineRef else { return false }
-        let chunkWindow = max(min(neededBytes + Self.preloadAheadBytes, 4_194_304), Self.minChunkRequestBytes)
-        triggerRangeDownloadIfNeeded(
-            engineRef: engineRef,
-            fileId: fileId,
-            offset: startOffset,
-            limit: chunkWindow,
-            force: forceTriggerDownload
-        )
+        let reqIdentity = ObjectIdentifier(loadingRequest)
+        guard !inFlightPartReadIds.contains(reqIdentity) else { return false }
+        inFlightPartReadIds.insert(reqIdentity)
 
-        let queryStartOffset = startOffset
-        let prefixQueryKey = "\(fileId):\(queryStartOffset / 65_536)"
-        guard !inFlightPrefixQueryKeys.contains(prefixQueryKey) else { return false }
-        inFlightPrefixQueryKeys.insert(prefixQueryKey)
+        let queryOffset = startOffset
+        let maxSliceToRead = Int64(min(neededBytes, 524_288))
 
         Task { [weak self] in
             guard let self else { return }
             let prefixResp = try? await engineRef.send([
                 "@type": "getFileDownloadedPrefixSize",
                 "file_id": .int(Int64(fileId)),
-                "offset": .int(queryStartOffset)
+                "offset": .int(queryOffset)
             ])
-            let contiguousReady = prefixResp?["count"].int64Value ?? 0
-            var fetchedLocalURL = self.stateLock.withLock { $0.fileSnapshots[fileId]?.partialLocalURL }
-            if fetchedLocalURL == nil,
-               let fileJson = try? await engineRef.send(["@type": "getFile", "file_id": .int(Int64(fileId))]),
-               let parsed = TDLibMapper.parseFile(fileJson)
-            {
-                self.stateLock.withLock { $0.fileSnapshots[fileId] = parsed }
-                fetchedLocalURL = parsed.partialLocalURL
+            let readyCount = prefixResp?["count"].int64Value ?? 0
+            var fetchedChunk: Data?
+            if readyCount > 0 {
+                let readCount = max(1, min(readyCount, maxSliceToRead))
+                if let partResp = try? await engineRef.send([
+                    "@type": "readFilePart",
+                    "file_id": .int(Int64(fileId)),
+                    "offset": .int(queryOffset),
+                    "count": .int(readCount)
+                ]),
+                let b64 = partResp["data"].stringValue,
+                !b64.isEmpty
+                {
+                    fetchedChunk = Data(base64Encoded: b64)
+                }
             }
-            let resolvedLocalURL = fetchedLocalURL
+            let chunkToDeliver = fetchedChunk
 
             self.loaderQueue.async { [weak self] in
                 guard let self else { return }
-                self.inFlightPrefixQueryKeys.remove(prefixQueryKey)
+                self.inFlightPartReadIds.remove(reqIdentity)
                 guard !loadingRequest.isFinished && !loadingRequest.isCancelled else { return }
 
-                if contiguousReady > 0, let resolvedLocalURL {
+                if let chunk = chunkToDeliver, !chunk.isEmpty {
                     let curOff = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
-                    let consumedSinceQuery = max(0, curOff - queryStartOffset)
-                    let safeAvailable = max(0, contiguousReady - consumedSinceQuery)
-                    let remNeed = max(0, totalEndOffset - curOff)
-                    let toRead = Int(min(min(safeAvailable, remNeed), 1_048_576))
-                    if toRead > 0,
-                       let fed = Self.feedBytes(from: resolvedLocalURL, offset: curOff, maxBytes: toRead, into: dataReq)
-                    {
-                        if curOff + Int64(fed) >= totalEndOffset {
+                    if curOff == queryOffset {
+                        let remNeed = Int(max(0, totalEndOffset - curOff))
+                        let slice = chunk.count > remNeed ? chunk.prefix(remNeed) : chunk[...]
+                        if !slice.isEmpty {
+                            dataReq.respond(with: Data(slice))
+                        }
+                        if curOff + Int64(slice.count) >= totalEndOffset {
                             loadingRequest.finishLoading()
-                        } else if safeAvailable - Int64(fed) < 262_144 {
-                            self.triggerRangeDownloadIfNeeded(
-                                engineRef: engineRef,
-                                fileId: fileId,
-                                offset: curOff + Int64(fed),
-                                limit: Self.preloadAheadBytes * 2,
-                                force: false
-                            )
+                            // Immediately resume linear stream from offset 0 once a tail `moov` probe completes.
+                            if isSmallProbe {
+                                self.servicePendingRequests(for: fileId)
+                            }
+                            return
+                        }
+                        // More contiguous bytes may already be ready right behind this 512 KB chunk: pump immediately.
+                        if readyCount > Int64(slice.count) {
+                            _ = self.serviceSingleRequest(loadingRequest, fileId: fileId, forceTriggerDownload: false)
                         }
                     }
-                } else {
-                    self.triggerRangeDownloadIfNeeded(
-                        engineRef: engineRef,
-                        fileId: fileId,
-                        offset: queryStartOffset,
-                        limit: chunkWindow,
-                        force: false
-                    )
                 }
             }
         }
