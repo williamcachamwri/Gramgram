@@ -2,10 +2,10 @@ import AppKit
 import MapKit
 import SwiftUI
 
-// MARK: - 1. Apple iMessage Location & Venue Bubble (`messageLocation` / `messageVenue`)
+// MARK: - Apple iMessage Location & Venue Bubble (`messageLocation` / `messageVenue`)
 
-/// Authentic Apple Messages Location & Venue map card backed by `MKMapSnapshotter` off `@MainActor`
-/// with an `NSCache` for 120fps scrolling, red pin overlay, live-location badge, and one-click Open in Apple Maps.
+/// Apple Messages Location & Venue map card backed by `MKMapSnapshotter` off `@MainActor` with an for red
+/// `NSCache` 120fps scrolling, pin overlay, live-location badge, and one-click Open in Apple Maps.
 public struct LocationAttachmentView: View {
     public let latitude: Double
     public let longitude: Double
@@ -90,7 +90,7 @@ public struct LocationAttachmentView: View {
                         }
                 }
 
-                // Authentic Apple Maps red pin at coordinate center
+                // Apple Maps red pin at coordinate center
                 ZStack {
                     if livePeriod > 0 {
                         Circle()
@@ -244,7 +244,7 @@ private enum MapSnapshotCache {
     }
 }
 
-// MARK: - 2. Apple iMessage Contact Card (`messageContact`)
+// MARK: - Apple iMessage Contact Card (`messageContact`)
 
 /// Shared contact vCard row (`messageContact`) styled like an Apple Messages Contact Card.
 public struct ContactCardAttachmentView: View {
@@ -330,7 +330,7 @@ public struct ContactCardAttachmentView: View {
     }
 }
 
-// MARK: - 3. Telegram Animated Dice / Slot / Sport Card (`messageDice`)
+// MARK: - Telegram Animated Dice / Slot / Sport Card (`messageDice`)
 
 /// Frameless / tactile Telegram `messageDice` (`🎲`, `🎯`, `🏀`, `⚽`, `🎳`, `🎰`) result view.
 public struct DiceAttachmentView: View {
@@ -384,7 +384,7 @@ public struct DiceAttachmentView: View {
     }
 }
 
-// MARK: - 4. Shared Telegram Story Card (`messageStory`)
+// MARK: - Shared Telegram Story Card (`messageStory`)
 
 /// Compact iMessage-style card for forwarded/replied Telegram Stories (`messageStory`).
 public struct SharedStoryAttachmentView: View {
@@ -476,7 +476,7 @@ public struct SharedStoryAttachmentView: View {
     }
 }
 
-// MARK: - 5. Paid Media / Stars Invoice & Game Card (`messagePaidMedia`, `messageInvoice`, `messageGame`)
+// MARK: - Paid Media / Stars Invoice & Game Card (`messagePaidMedia`, `messageInvoice`, `messageGame`)
 
 /// Renders Telegram Stars Paid Media / Invoices and HTML5 Bot Games cleanly inside iMessage bubbles.
 public struct GameOrInvoiceAttachmentView: View {
