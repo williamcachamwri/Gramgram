@@ -193,3 +193,21 @@ public final class MessageContextFloatingPanelController {
         // In AppKit screen coordinates (`Y` grows upward), place the reaction pill just above `anchor.y`
         // and let the menu card hang freely downward — even below `parentWindow.frame.minY` — clamped only to `visibleFrame`.
         let desiredTopY = anchor.y + 46 + inset
+        let desiredOriginY = desiredTopY - contentH
+
+        let minScreenX = visible.minX + screenMargin - inset
+        let maxScreenX = max(minScreenX, visible.maxX - screenMargin + inset - contentW)
+        let clampedX = min(max(desiredOriginX, minScreenX), maxScreenX)
+
+        let minScreenY = visible.minY + screenMargin - inset
+        let maxScreenY = max(minScreenY, visible.maxY - screenMargin + inset - contentH)
+        let clampedY = min(max(desiredOriginY, minScreenY), maxScreenY)
+
+        let nextFrame = NSRect(
+            x: round(clampedX),
+            y: round(clampedY),
+            width: contentW,
+            height: contentH
+        )
+        panel.setFrame(nextFrame, display: true)
+    }
