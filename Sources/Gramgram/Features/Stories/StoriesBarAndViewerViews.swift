@@ -1441,8 +1441,10 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
                 item.audioTimePitchAlgorithm = .spectral
 
                 let newPlayer = AVPlayer(playerItem: item)
+                newPlayer.automaticallyWaitsToMinimizeStalling = true
                 newPlayer.isMuted = isMuted
-                view.player = newPlayer
+                newPlayer.volume = 1.0
+                view.playerLayer.player = newPlayer
                 self.player = newPlayer
 
                 let interval = CMTime(seconds: 1.0 / 60.0, preferredTimescale: 600)
