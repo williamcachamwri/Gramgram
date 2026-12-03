@@ -585,6 +585,22 @@ public struct RoundVideoRecorderBarView: View {
             }
         }
         .task {
+            recorder.onAutoFinishAtMaxDuration = { artifact in
+                guard !isSubmittingSend else { return }
+                isSubmittingSend = true
+                actionBroadcastTask?.cancel()
+                Task {
+                    await store.sendVideoNote(
+                        url: artifact.mp4URL,
+                        thumbnailURL: artifact.thumbnailURL,
+                        duration: artifact.duration,
+                        length: artifact.sideLength,
+                        chatId: chatId
+                    )
+                    isSubmittingSend = false
+                    onFinish()
+                }
+            }
             await recorder.startCapture()
             actionBroadcastTask = Task {
                 while !Task.isCancelled && recorder.isRecording {
@@ -595,7 +611,7 @@ public struct RoundVideoRecorderBarView: View {
         }
         .onDisappear {
             actionBroadcastTask?.cancel()
-            if recorder.isRecording {
+            if recorder.isRecording && !isSubmittingSend {
                 recorder.cancelCapture()
             }
         }
