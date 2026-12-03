@@ -79,21 +79,20 @@ extension GramgramStore {
         return nil
     }
 
-    /// Coalesces uncached non-zero custom emoji IDs into `getCustomEmojiStickers` batches of up to 100,
-    /// stores `StickerItem` in `customEmojiStickers`, registers `customEmojiFileIds`, and pre-downloads thumbnails & stickers.
+    /// Coalesces uncached non-zero custom emoji IDs into `getCustomEmojiStickers` batches of up to 200,
+    /// stores `StickerItem` in `customEmojiStickers`, registers `customEmojiFileIds`, and pre-downloads BOTH thumbnails & animated stickers.
     public func ensureCustomEmojisLoaded(_ ids: [Int64]) {
         guard authState.isReady || hasAuthorizedSession else { return }
         var addedAny = false
         for id in ids where id != 0 {
             if let existing = customEmojiStickers[id] {
-                if let thumbId = existing.thumbnailFileId, localFileURLs[thumbId] == nil {
+                if let thumbId = existing.thumbnailFileId, thumbId != 0, localFileURLs[thumbId] == nil {
                     customEmojiFileIds.insert(thumbId)
                     downloadFile(fileId: thumbId, priority: 30)
                 }
-                if (existing.format == .webp || existing.thumbnailFileId == nil),
-                   localFileURLs[existing.fileId] == nil {
+                if existing.fileId != 0, localFileURLs[existing.fileId] == nil {
                     customEmojiFileIds.insert(existing.fileId)
-                    downloadFile(fileId: existing.fileId, priority: 24)
+                    downloadFile(fileId: existing.fileId, priority: 28)
                 }
                 continue
             }
@@ -106,7 +105,7 @@ extension GramgramStore {
 
         guard addedAny, customEmojiCoalesceTask == nil else { return }
         customEmojiCoalesceTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(24))
+            try? await Task.sleep(for: .milliseconds(12))
             guard Task.isCancelled == false, let self else { return }
             self.customEmojiCoalesceTask = nil
             await self.flushPendingCustomEmojiRequests()
@@ -120,7 +119,7 @@ extension GramgramStore {
 
         var offset = 0
         while offset < allPending.count {
-            let end = min(offset + 100, allPending.count)
+            let end = min(offset + 200, allPending.count)
             let chunk = Array(allPending[offset..<end])
             offset = end
             inFlightCustomEmojiIds.formUnion(chunk)
@@ -132,7 +131,7 @@ extension GramgramStore {
             ]) {
                 harvestFilesRecursively(from: resp)
                 let rawStickers = resp["stickers"].arrayValue ?? []
-                var didResolveAnyURL = false
+                var didIngestAny = false
 
                 for (idx, rawSticker) in rawStickers.enumerated() {
                     guard let parsed = TDLibMapper.parseSticker(rawSticker, isAnimatedEmoji: true) else { continue }
@@ -147,7 +146,8 @@ extension GramgramStore {
                     guard resolvedId != 0 else { continue }
 
                     customEmojiStickers[resolvedId] = parsed
-                    if let thumbId = parsed.thumbnailFileId {
+                    didIngestAny = true
+                    if let thumbId = parsed.thumbnailFileId, thumbId != 0 {
                         customEmojiFileIds.insert(thumbId)
                         if localFileURLs[thumbId] != nil {
                             didResolveAnyURL = true
