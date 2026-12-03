@@ -269,7 +269,7 @@ public enum TDLibMapper {
         )
     }
 
-    /// Unpacks TDLib's 5-bit packed waveform byte stream into normalized `0.08 ... 1.0` bars.
+    /// Unpacks TDLib's 5-bit packed waveform byte stream into normalized `0.08 . 1.0` bars.
     public static func decodeWaveformBars(base64String: String?, targetCount: Int = 36) -> [Double] {
         guard let base64String,
               let data = Data(base64Encoded: base64String),
@@ -309,7 +309,8 @@ public enum TDLibMapper {
         return resampled
     }
 
-    /// Packs normalized `0.0 ... 1.0` waveform samples into TDLib's 5-bit base64 `bytes` format for `inputMessageVoiceNote`.
+    /// Packs normalized `0.0 . 1.0` waveform samples into TDLib's 5-bit base64 `bytes` format for
+    /// `inputMessageVoiceNote`.
     public static func encodeWaveformBase64(_ samples: [Double]) -> String {
         let clamped = (samples.isEmpty ? Array(repeating: 0.3, count: 48) : samples).prefix(64).map {
             UInt8(min(max(Int(($0 * 31.0).rounded()), 0), 31))
@@ -1085,7 +1086,8 @@ public enum TDLibMapper {
         return profile
     }
 
-    /// Maps TDLib `ActiveStoryState` (`user.active_story_state` / `supergroup.active_story_state`) 1:1 to `ActiveStoryRingState` (`data_session.cpp:817, 1231`).
+    /// Maps TDLib `ActiveStoryState` (`user.active_story_state` / `supergroup.active_story_state`) to 1231`).
+    /// `ActiveStoryRingState` (`data_session.cpp:817,
     public static func parseActiveStoryState(_ node: TDJSON, isCloseFriend: Bool = false) -> ActiveStoryRingState {
         guard node != .null else { return .none }
         switch node.typeName {
