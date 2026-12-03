@@ -150,19 +150,13 @@ public struct CustomEmojiInlineIconView: View {
         let isPausedNow = !allowsAnimation || store.isUserLiveScrolling
 
         Group {
-            if canAnimateNow, let sticker, sticker.format == .tgs, let tgsURL = mainURL {
-                TgsAnimatedStickerView(
-                    tgsFileURL: tgsURL,
-                    fallbackThumbnailURL: thumbURL,
-                    minithumbnailData: sticker.minithumbnail?.jpegData,
-                    emoji: sticker.emoji
-                )
-            } else if canAnimateNow, let sticker, sticker.format == .webm, (mainURL != nil || thumbURL != nil) {
-                WebmVideoStickerPlayerView(
-                    webmFileURL: mainURL,
-                    fallbackThumbnailURL: thumbURL,
-                    minithumbnailData: sticker.minithumbnail?.jpegData,
-                    emoji: sticker.emoji
+            if let sticker, (sticker.format == .tgs || sticker.format == .webm), let animURL = mainURL {
+                CustomEmojiSpriteRepresentable(
+                    fileURL: animURL,
+                    format: sticker.format,
+                    pixelBucket: spriteBucket,
+                    fallbackCGImage: warmFallbackCG,
+                    isPaused: isPausedNow
                 )
             } else if let warmStatic {
                 Image(nsImage: warmStatic)
@@ -186,7 +180,7 @@ public struct CustomEmojiInlineIconView: View {
         .allowsHitTesting(false)
         .task(id: "\(customEmojiId)-\(sticker?.fileId ?? 0)-\(store.customEmojiRenderVersion)") {
             guard customEmojiId != 0 else { return }
-            if sticker == nil || thumbURL == nil {
+            if sticker == nil || thumbURL == nil || (allowsAnimation && mainURL == nil) {
                 store.ensureCustomEmojisLoaded([customEmojiId])
             }
             if allowsAnimation, mainURL == nil, let sticker, sticker.fileId != 0 {
