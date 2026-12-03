@@ -302,7 +302,20 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
                 return false
             }
 
-            onRightClickCluster?(cluster, stagePoint)
+            var preselectedQuote: String?
+            if let textView = win.firstResponder as? NSTextView {
+                let selRange = textView.selectedRange()
+                if selRange.length > 0, let swiftRange = Range(selRange, in: textView.string) {
+                    let candidate = String(textView.string[swiftRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let fullClusterText = cluster.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n")
+                    if !candidate.isEmpty && fullClusterText.contains(candidate) {
+                        preselectedQuote = String(candidate.prefix(1024))
+                    }
+                }
+            }
+
+            let screenPoint = win.convertPoint(toScreen: locationInWindow)
+            onRightClickCluster?(cluster, stagePoint, screenPoint, win, preselectedQuote)
             return true
         }
     }
