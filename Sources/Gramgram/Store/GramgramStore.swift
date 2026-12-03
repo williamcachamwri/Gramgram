@@ -274,6 +274,9 @@ public final class GramgramStore {
     public var managePeerChatTarget: ManagePeerChatTarget?
     public var activeCommentsChannelPost: ChatMessage?
     public var pollVotersTarget: PollVotersTarget?
+    public var pendingFolderInvite: FolderInvitePreview?
+    public internal(set) var sendAsOptionsByChatId: [Int64: [SendAsOption]] = [:]
+    public internal(set) var selectedSendAsKeyByChatId: [Int64: String] = [:]
     /// Channels in "Silent Broadcast" mode: every post is delivered without notification.
     public internal(set) var silentSendChatIds: Set<Int64> = [] {
         didSet {
@@ -1087,6 +1090,11 @@ public final class GramgramStore {
                             await self.loadChatsExhaustively(for: self.selectedChatList)
                         }
                     }
+                }
+
+            case "updateChatMessageSender":
+                if let chatId = update["chat_id"].int64Value {
+                    applyChatMessageSender(update["message_sender_id"], chatId: chatId)
                 }
 
             case "updateChatActionBar":
