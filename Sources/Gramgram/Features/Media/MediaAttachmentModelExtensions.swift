@@ -2,11 +2,7 @@ import Foundation
 import SwiftUI
 
 // MARK: - Zero-Parent-Thrash Per-File `FileTransferSlot` Convenience Initializers for `@desktop-shell`
-//
-// Every `init(store:...)` initializer retrieves `store.fileSlot(for:)` from `@ObservationIgnored` O(1) storage
-// WITHOUT reading `slot.localURL` or `slot.state` during `init`. Those properties are read strictly inside each
-// media leaf view's `body`, guaranteeing 0% observation fan-out on `MessageBubbleRowView` and 100% live updates
-// even inside `Equatable` message rows!
+// Every `init(store:.)` initializer retrieves `store.fileSlot(for:)` from `@ObservationIgnored` O(1)
 
 extension NativeLoopingGifView {
     /// Creates a looping GIF/MP4 player from a TDLib `AnimationAttachment` and optional `TDFileTransferState`.
@@ -36,7 +32,8 @@ extension NativeLoopingGifView {
         )
     }
 
-    /// Creates a live looping GIF/MP4 bubble view bound to per-file `FileTransferSlot` with intrinsic `320pt` / `18pt` iMessage sizing.
+    /// Creates a live looping GIF/MP4 bubble view bound to per-file `FileTransferSlot` with intrinsic `320pt`
+    /// / `18pt` iMessage sizing.
     public init(
         store: GramgramStore,
         animation: AnimationAttachment,
@@ -127,7 +124,8 @@ extension ProgressivePhotoMediaView {
         )
     }
 
-    /// Creates a progressive photo bubble view bound to leaf-observed `FileTransferSlot` with optional selective corner rounding.
+    /// Creates a progressive photo bubble view bound to leaf-observed `FileTransferSlot` with optional corner
+    /// selective rounding.
     public init(
         store: GramgramStore,
         message: ChatMessage,
@@ -197,7 +195,8 @@ extension ProgressivePhotoMediaView {
 }
 
 extension PhotoAlbumGridView {
-    /// Creates a grouped Telegram album mosaic (`TDesktopGroupedMediaLayouter`) directly from `GramgramStore` and grouped `ChatMessage` items.
+    /// Creates a grouped Telegram album mosaic (`TDesktopGroupedMediaLayouter`) directly from `GramgramStore`
+    /// and grouped `ChatMessage` items.
     public init(
         store: GramgramStore,
         messages: [ChatMessage],
@@ -331,7 +330,8 @@ extension StickerBubbleView {
         )
     }
 
-    /// Creates a frameless sticker or oversized animated emoji view bound to leaf-observed `FileTransferSlot` and `store.presentStickerSetPreview`.
+    /// Creates a frameless sticker or oversized animated emoji view bound to leaf-observed `FileTransferSlot`
+    /// and `store.presentStickerSetPreview`.
     public init(
         store: GramgramStore,
         sticker: StickerItem,
@@ -611,7 +611,8 @@ extension RoundVideoNoteView {
 }
 
 extension DocumentAttachmentView {
-    /// Creates a file document row with determinate download progress and Quick Look bound to leaf-observed `FileTransferSlot`.
+    /// Creates a file document row with determinate download progress and Quick Look bound to leaf-observed
+    /// `FileTransferSlot`.
     public init(
         store: GramgramStore,
         document: DocumentAttachment,
@@ -757,8 +758,8 @@ extension MediaLightboxController {
         }
     }
 
-    /// Presents a `ChatMessage` (photo, animation, or video) inside `MediaLightboxWindowView` with full-conversation
-    /// `←` / `→` gallery navigation (`P0.4`: pre-populates surrounding chat media immediately + hydrates TDLib history).
+    /// Presents a `ChatMessage` (photo, animation, or video) inside `MediaLightboxWindowView` with `←` / `→` +
+    /// full-conversation gallery navigation (`P0.4`: pre-populates surrounding chat media immediately hydrates TDLib history).
     public func present(message: ChatMessage, store: GramgramStore, openStandaloneWindow: Bool = true) {
         let targetID = "msg-\(message.id)"
 
@@ -775,7 +776,7 @@ extension MediaLightboxController {
             return
         }
 
-        // Ephemeral / animation messages open solo; regular photos & videos open full-chat gallery (`←` / `→`)!
+        // Ephemeral / animation messages open solo; regular photos & videos open full-chat gallery (`←` / `→`).
         let isAnimation: Bool = if case .animation = message.content { true } else { false }
         if message.selfDestructSeconds != nil || isAnimation {
             if let single = Self.makeLightboxItem(from: message, store: store) {
