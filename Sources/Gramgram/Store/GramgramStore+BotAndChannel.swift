@@ -1339,7 +1339,7 @@ extension GramgramStore {
     }
 
     /// Inserts an optimistic comment bubble on Frame 0 with 120Hz throw + `SentMessage.caf` swoosh, then sends to TDLib.
-    public func sendCommentReplyOptimistic(text: String) {
+    public func sendCommentReplyOptimistic(text: String, silently: Bool = false) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let post = activeCommentsChannelPost else { return }
 
@@ -1430,6 +1430,12 @@ extension GramgramStore {
                         "@type": "inputMessageReplyToMessage",
                         "chat_id": .int(targetDiscussionChatId),
                         "message_id": .int(replyToMsgId)
+                    ],
+                    "options": [
+                        "@type": "messageSendOptions",
+                        "disable_notification": .bool(silently),
+                        "from_background": false,
+                        "update_order_of_installed_sticker_sets": false
                     ],
                     "input_message_content": [
                         "@type": "inputMessageText",
@@ -2224,5 +2230,40 @@ extension GramgramStore {
         } catch {
             presentToast(error.message, kind: .error)
         }
+    }
+}
+
+// MARK: - Silent Broadcast (`tdesktop` channel bell) & One-Shot Silent Send
+
+extension GramgramStore {
+    internal var silentSendDefaultsKey: String {
+        accountSlot <= 0 ? "gramgram.silentSendChatIds" : "gramgram.silentSendChatIds.slot.\(accountSlot)"
+    }
+
+    internal func loadSilentSendPreference() {
+        let stored = (UserDefaults.standard.array(forKey: silentSendDefaultsKey) as? [Int64]) ?? []
+        guard !stored.isEmpty else { return }
+        silentSendChatIds = Set(stored)
+    }
+
+    public func isSilentBroadcastEnabled(for chatId: Int64) -> Bool {
+        silentSendChatIds.contains(chatId)
+    }
+
+    /// Toggles Silent Broadcast for a channel the user can post in.
+    public func toggleSilentBroadcast(for chatId: Int64) {
+        guard dialogsById[chatId]?.kind == .channel else { return }
+        if silentSendChatIds.contains(chatId) {
+            silentSendChatIds.remove(chatId)
+            showTransientStatus("Posts will notify subscribers")
+        } else {
+            silentSendChatIds.insert(chatId)
+            showTransientStatus("Posts will be sent silently")
+        }
+    }
+
+    /// Arms (or clears) a single silent delivery that also covers stickers, GIFs, voice, media and forwards.
+    public func armSilentSendOnce(chatId: Int64?) {
+        Task { await engine.setSilentOnce(chatId: chatId) }
     }
 }
