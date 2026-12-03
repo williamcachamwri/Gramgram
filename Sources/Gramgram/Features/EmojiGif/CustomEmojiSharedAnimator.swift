@@ -142,3 +142,21 @@ public final class CustomEmojiSharedAnimator {
             return
         }
         while lruKeys.count >= maxCachedRings {
+            let evicted = lruKeys.removeFirst()
+            ringsByKey.removeValue(forKey: evicted)
+        }
+        ringsByKey[key] = ring
+        lruKeys.append(key)
+    }
+
+    private func ensureDecoded(key: String, fileURL: URL, format: StickerFormatKind, pixelBucket: Int) {
+        guard ringsByKey[key] == nil, !inFlightKeys.contains(key) else { return }
+        inFlightKeys.insert(key)
+        pendingDecodeJobs.append(
+            PendingDecodeJob(key: key, fileURL: fileURL, format: format, pixelBucket: pixelBucket)
+        )
+        pumpDecodeQueueIfNeeded()
+    }
+
+    private func pumpDecodeQueueIfNeeded() {
+        while activeDecodeCount < maxConcurrentDecodes, !pendingDecodeJobs.isEmpty {
