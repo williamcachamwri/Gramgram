@@ -640,14 +640,6 @@ public struct MessageBubbleRowView: View, Equatable {
             inter: inter,
             expandsToUnifiedMarkupWidth: hasAttachedMarkupRows
         )
-        .modifier(
-            SmoothBubbleJumpIlluminationModifier(
-                intensity: jumpHighlightIntensity,
-                isOutgoing: isOutgoing,
-                isFrameless: isFramelessPayload,
-                colorScheme: colorScheme
-            )
-        )
         .overlay(alignment: isOutgoing ? .topLeading : .topTrailing) {
             if usesCornerTapbackOverlay {
                 cornerTapbackOverlay(for: inter)
@@ -2905,7 +2897,7 @@ public struct MessageBubbleRowView: View, Equatable {
                 fallbackSymbol: reaction.emoji.isEmpty ? "star.fill" : nil
             )
         } else {
-            Text(reaction.emoji.isEmpty ? "⭐" : reaction.emoji)
+            Text(reaction.emoji.isEmpty ? "⭐" : TelegramReactionCatalog.colorPresentationEmoji(reaction.emoji))
                 .font(.system(size: size))
         }
     }
