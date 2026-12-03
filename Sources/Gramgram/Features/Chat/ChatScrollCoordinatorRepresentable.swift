@@ -272,6 +272,41 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             NotificationCenter.default.removeObserver(self)
         }
 
+        private func persistCurrentScrollOffsetImmediately() {
+            guard !suppressPersistenceUntilSettled,
+                  pendingSavedRestoreDistFromBottom == nil
+            else { return }
+            let key = Self.chatKey(chatId: lastChatId, topicId: lastTopicId)
+            var currentDist = lockedDistFromBottom
+            var currentDocH = max(1, lastObservedDocHeight)
+            if let sv = scrollView, let doc = sv.documentView {
+                let g = computeGeometry(sv: sv, doc: doc)
+                if g.docHeight > g.clipHeight + 20 {
+                    currentDist = g.distFromBottom
+                    currentDocH = g.docHeight
+                }
+            }
+            if currentDist > 200 {
+                Self.savedDistFromBottomByChatKey[key] = currentDist
+                if lastTopicId == nil {
+                    parent.store.updatePersistedReadingPosition(
+                        chatId: lastChatId,
+                        distFromBottom: currentDist,
+                        docHeight: currentDocH
+                    )
+                }
+            } else if currentDocH > 200 {
+                Self.savedDistFromBottomByChatKey.removeValue(forKey: key)
+                if lastTopicId == nil {
+                    parent.store.updatePersistedReadingPosition(
+                        chatId: lastChatId,
+                        distFromBottom: 0,
+                        docHeight: currentDocH
+                    )
+                }
+            }
+        }
+
         // MARK: - Unified Inset-Aware Scroll Geometry
 
         private func computeGeometry(sv: NSScrollView, doc: NSView) -> (
