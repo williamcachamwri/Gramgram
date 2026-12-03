@@ -271,7 +271,7 @@ public struct AboutGramgramView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var versionLine: String {
-        let shortVer = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+        let shortVer = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
         let buildNum = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "Version \(shortVer) (\(buildNum)) · TDLib 1.8.71 Universal"
     }
@@ -378,15 +378,33 @@ public struct AboutGramgramView: View {
 
                     Spacer(minLength: 16)
 
-                    GlassEffectContainer(spacing: 10) {
-                        HStack(spacing: 10) {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Button {
+                                SparkleUpdaterController.shared.checkForUpdates()
+                            } label: {
+                                Text("Check for Updates")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                    .padding(.horizontal, 11)
+                                    .frame(height: 26)
+                                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .adaptiveFunctionalGlass(
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous),
+                                interactive: true,
+                                reduceTransparency: reduceTransparency,
+                                highContrast: false
+                            )
+
                             Button {
                                 isAcknowledgmentsPresented.toggle()
                             } label: {
                                 Text("Acknowledgments")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(GramgramPalette.primaryLabel)
-                                    .padding(.horizontal, 14)
+                                    .padding(.horizontal, 11)
                                     .frame(height: 26)
                                     .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                             }
@@ -400,26 +418,6 @@ public struct AboutGramgramView: View {
                             .popover(isPresented: $isAcknowledgmentsPresented, arrowEdge: .bottom) {
                                 acknowledgmentsPopoverContent
                             }
-
-                            Button {
-                                if let url = URL(string: "https://core.telegram.org/tdlib") {
-                                    NSWorkspace.shared.open(url)
-                                }
-                            } label: {
-                                Text("TDLib Engine")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(GramgramPalette.primaryLabel)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 26)
-                                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            }
-                            .buttonStyle(TactilePressButtonStyle())
-                            .adaptiveFunctionalGlass(
-                                in: RoundedRectangle(cornerRadius: 7, style: .continuous),
-                                interactive: true,
-                                reduceTransparency: reduceTransparency,
-                                highContrast: false
-                            )
                         }
                     }
                 }
@@ -458,6 +456,12 @@ public struct AboutGramgramView: View {
                 name: "lottie-ios",
                 license: "Apache License 2.0",
                 role: "Hardware-accelerated vector TGS sticker rendering."
+            )
+            Divider().opacity(0.35)
+            acknowledgmentRow(
+                name: "Sparkle 2",
+                license: "MIT License",
+                role: "EdDSA-signed automatic macOS software updates."
             )
         }
         .padding(14)
