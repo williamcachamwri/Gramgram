@@ -195,7 +195,7 @@ public struct DocumentAttachmentView: View {
                     .foregroundStyle(secondaryFg)
                     .lineLimit(1)
             }
-            .padding(.trailing, (isHovered && isDownloadedOnDisk) ? 52 : 2)
+            .padding(.trailing, 2)
             .frame(maxWidth: fillsAvailableWidth ? .infinity : nil, alignment: .leading)
         }
         .overlay(alignment: .trailing) {
