@@ -160,3 +160,21 @@ public final class CustomEmojiSharedAnimator {
 
     private func pumpDecodeQueueIfNeeded() {
         while activeDecodeCount < maxConcurrentDecodes, !pendingDecodeJobs.isEmpty {
+            let job = pendingDecodeJobs.removeFirst()
+            // Skip if no subscriber still cares about this custom emoji in a fast-moving large chat
+            let stillWanted = subscribersByKey[job.key]?.contains(where: { $0.host?.window != nil }) ?? false
+            if !stillWanted {
+                inFlightKeys.remove(job.key)
+                continue
+            }
+            activeDecodeCount += 1
+
+            Task(priority: .utility) { [weak self] in
+                let decoded: CustomEmojiSpriteRing? = switch job.format {
+                case .webm:
+                    await Self.decodeWebmRingOffMain(url: job.fileURL, pixelSize: job.pixelBucket)
+                case .tgs:
+                    await Self.bakeTgsRingOffMain(url: job.fileURL, pixelSize: job.pixelBucket)
+                case .webp:
+                    await Self.decodeStaticWebpRingOffMain(url: job.fileURL, pixelSize: job.pixelBucket)
+                }
