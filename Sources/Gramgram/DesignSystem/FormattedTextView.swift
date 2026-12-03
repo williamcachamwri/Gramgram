@@ -328,7 +328,7 @@ private final class FormattedTextPlanCache {
 
     private let cache: NSCache<NSString, CachedRenderPlanBox> = {
         let store = NSCache<NSString, CachedRenderPlanBox>()
-        store.countLimit = 320
+        store.countLimit = 2048
         return store
     }()
 
