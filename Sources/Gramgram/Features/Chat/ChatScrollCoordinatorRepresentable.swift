@@ -365,6 +365,7 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 if next.highlightedMessageId != nil {
                     cancelScrollAnimation()
                     pendingPrependAnchor = nil
+                    pendingSavedRestoreDistFromBottom = nil
                     keepPinnedDuringInitialHydration = false
                     allowMidChatJumpUntil = CFAbsoluteTimeGetCurrent() + 0.55
                 }
