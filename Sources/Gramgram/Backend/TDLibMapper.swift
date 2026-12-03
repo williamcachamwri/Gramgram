@@ -83,7 +83,10 @@ public enum TDLibMapper {
     public static func parseFormattedText(_ json: TDJSON) -> FormattedTextContent {
         guard json != .null else { return .empty }
         let text = json["text"].stringValue ?? ""
-        let rawEntities = json["entities"].arrayValue ?? []
+        if text.isEmpty { return .empty }
+        guard let rawEntities = json["entities"].arrayValue, rawEntities.isEmpty == false else {
+            return FormattedTextContent(text: text, entities: [])
+        }
         var spans: [TextEntitySpan] = []
         spans.reserveCapacity(rawEntities.count)
 
