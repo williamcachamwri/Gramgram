@@ -21,6 +21,8 @@ echo "==> Building native arm64 Gramgram (fast incremental build reusing prebuil
 # Pass GRAMGRAM_UNIVERSAL=1 only when explicitly packaging a dual-arch distribution binary
 if [[ "${GRAMGRAM_UNIVERSAL:-0}" == "1" ]]; then
   SWIFT_BUILD_FLAGS=(-c release --arch arm64 --arch x86_64 -Xcc -O3)
+elif [[ "${GRAMGRAM_RELEASE:-0}" == "1" ]]; then
+  SWIFT_BUILD_FLAGS=(-c release --arch arm64 -Xcc -O3)
 else
   SWIFT_BUILD_FLAGS=(--arch arm64)
 fi
