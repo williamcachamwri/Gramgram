@@ -19,8 +19,8 @@ public enum AuthState: Equatable, Sendable {
         return false
     }
 
-    /// Indicates whether the user needs to complete an interactive login step.
-    /// Note: `.connecting` and `.waitTdlibParameters` are transient startup states, NOT interactive login prompts.
+    /// Indicates whether the user needs to complete an interactive login step. `.connecting` and are transient
+    /// `.waitTdlibParameters` startup states, NOT interactive login prompts.
     public var requiresInteractiveLogin: Bool {
         switch self {
         case .waitPhoneNumber, .waitOtherDeviceConfirmation, .waitCode, .waitRegistration, .waitPassword:
@@ -30,12 +30,13 @@ public enum AuthState: Equatable, Sendable {
         }
     }
 
-    /// Alias used by root scene switching to distinguish an unauthenticated login challenge from startup `.connecting` / `.waitTdlibParameters`.
+    /// Alias used by root scene switching to distinguish an unauthenticated login challenge from startup /
+    /// `.connecting` `.waitTdlibParameters`.
     public var isExplicitlyAwaitingLogin: Bool {
         requiresInteractiveLogin
     }
 
-    /// Active `tg://login?token=...` QR login URL when QR authentication is active.
+    /// Active `tg://login?token=.` QR login URL when QR authentication is active.
     public var activeQrCodeLink: String? {
         switch self {
         case .waitOtherDeviceConfirmation(let link):
