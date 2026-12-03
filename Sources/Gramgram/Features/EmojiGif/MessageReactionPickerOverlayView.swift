@@ -107,9 +107,8 @@ public enum TelegramReactionCatalog {
         "😡", "😢", "😂", "🥳", "🥺", "🫠", "🙌", "✨"
     ]
 
-    /// Converts TDLib's bare text-default Unicode reaction strings (such as `"❤"` `U+2764` without `U+FE0F`)
-    /// into full Apple Color Emoji presentation (`"❤️"` `U+2764 U+FE0F`) so macOS CoreText renders a vivid red heart
-    /// instead of a white monochrome Dingbats glyph (`1:1 tdesktop` & Apple `Messages.app`).
+    /// Converts TDLib's bare text-default Unicode reaction strings (such as `"❤"` `U+2764` without `U+FE0F`) a
+    /// into full Apple Color Emoji presentation (`"❤️"` `U+2764 U+FE0F`) so macOS CoreText renders vivid red heart instead of a.
     public static func colorPresentationEmoji(_ raw: String) -> String {
         let trimmed = raw
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -132,7 +131,8 @@ public enum TelegramReactionCatalog {
         }
     }
 
-    /// Canonical TDLib `reactionTypeEmoji` wire representation (`ReactionsManager.cpp` strips `U+FE0F` on single-codepoint emojis like `"❤"`).
+    /// Canonical TDLib `reactionTypeEmoji` wire representation (`ReactionsManager.cpp` strips `U+FE0F` on like
+    /// single-codepoint emojis `"❤"`).
     public static func tdlibWireReactionEmoji(_ raw: String) -> String {
         let stripped = raw
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -221,11 +221,10 @@ public enum TelegramReactionCatalog {
     }
 }
 
-// MARK: - 1. Collapsed Floating Quick Reaction Strip (`❤️ 😢 👍 👎 🔥 🥰 👏 [⌄]`)
+// MARK: - Collapsed Floating Quick Reaction Strip (`❤️ 😢 👍 👎 🔥 🥰 👏 [⌄]`)
 
-/// Sleek Apple Messages + Telegram Desktop floating Liquid Glass reaction capsule (`cornerRadius: 22`)
-/// supporting both standard Unicode reactions and Custom/VIP Emoji reactions (`AvailableReactionItem`),
-/// tactile hover magnification (`1.26×`), and a trailing circular `⌄` expand button.
+/// Sleek Apple Messages + Telegram Desktop floating Liquid Glass reaction capsule (`cornerRadius: 22`) and
+/// supporting both standard Unicode reactions Custom/VIP Emoji reactions (`AvailableReactionItem`).
 public struct QuickReactionStripBarView: View {
     public let reactionItems: [AvailableReactionItem]
     public let selectedReactions: Set<String>
@@ -291,44 +290,31 @@ public struct QuickReactionStripBarView: View {
         onSelectCustomEmojiReaction: ((Int64) -> Void)? = nil,
         onExpand: @escaping () -> Void
     ) {
-        if !availableItems.isEmpty {
-            var deduped: [AvailableReactionItem] = []
-            var seen = Set<String>()
-            for rawItem in availableItems {
-                let normalizedItem: AvailableReactionItem
-                let dedupeKey: String
-                if let cid = rawItem.customEmojiId, cid != 0 {
-                    normalizedItem = rawItem
-                    dedupeKey = "ce:\(cid)"
-                } else {
-                    let colored = TelegramReactionCatalog.colorPresentationEmoji(rawItem.emoji)
-                    normalizedItem = AvailableReactionItem(
-                        emoji: colored,
-                        customEmojiId: nil,
-                        needsPremium: rawItem.needsPremium
-                    )
-                    dedupeKey = "em:\(TelegramReactionCatalog.tdlibWireReactionEmoji(colored))"
-                }
-                if seen.insert(dedupeKey).inserted {
-                    deduped.append(normalizedItem)
-                    if deduped.count >= max(1, maxReactionCount) { break }
-                }
+        let isUserPremium = (store?.currentUser?.isPremium == true)
+        // Always prioritize clean default Unicode emojis; only respect a channel's restricted standard Unicode subset when.
+        let allowedStandardEmojis = availableItems
+            .filter { ($0.customEmojiId == nil || $0.customEmojiId == 0) && !$0.emoji.isEmpty && (!$0.needsPremium || isUserPremium) }
+            .map { TelegramReactionCatalog.colorPresentationEmoji($0.emoji) }
+
+        let baseDefaultStrip = TelegramReactionCatalog.defaultQuickStrip
+        let resolvedStrings: [String]
+        if !allowedStandardEmojis.isEmpty && allowedStandardEmojis.count < 28 {
+            // Keep default order where allowed, backfilled by channel's allowed standard Unicode emojis
+            let allowedSet = Set(allowedStandardEmojis)
+            var merged: [String] = baseDefaultStrip.filter { allowedSet.contains($0) }
+            for e in allowedStandardEmojis where !merged.contains(e) {
+                merged.append(e)
             }
-            self.reactionItems = deduped
+            resolvedStrings = Array(merged.prefix(max(1, maxReactionCount)))
         } else {
-            let strings = TelegramReactionCatalog.mergedQuickStrip(
-                availableReactions: [],
-                recentlyUsedEmojis: recentlyUsedEmojis,
-                selectedReactions: selectedReactions,
-                maxCount: maxReactionCount
-            )
-            self.reactionItems = strings.map { AvailableReactionItem(emoji: $0) }
+            resolvedStrings = Array(baseDefaultStrip.prefix(max(1, maxReactionCount)))
         }
+        self.reactionItems = resolvedStrings.map { AvailableReactionItem(emoji: $0) }
         self.selectedReactions = selectedReactions
-        self.selectedCustomEmojiIds = selectedCustomEmojiIds
+        self.selectedCustomEmojiIds = isUserPremium ? selectedCustomEmojiIds : []
         self.store = store
         self.onSelectReaction = onSelectReaction
-        self.onSelectCustomEmojiReaction = onSelectCustomEmojiReaction
+        self.onSelectCustomEmojiReaction = isUserPremium ? onSelectCustomEmojiReaction : nil
         self.onExpand = onExpand
     }
 
@@ -385,15 +371,16 @@ public struct QuickReactionStripBarView: View {
                 }
                 let isHovered = (hoveredID == item.id)
                 let displayEmoji = TelegramReactionCatalog.colorPresentationEmoji(item.emoji)
-
-                Button {
+                let selectAction: () -> Void = {
                     if let cid = item.customEmojiId, cid != 0, let onSelectCustomEmojiReaction {
                         onSelectCustomEmojiReaction(cid)
                     } else {
                         AppleEmojiCatalog.recordEmojiUse(displayEmoji)
                         onSelectReaction(displayEmoji)
                     }
-                } label: {
+                }
+
+                Button(action: selectAction) {
                     Group {
                         if let cid = item.customEmojiId, cid != 0, let store {
                             CustomEmojiInlineIconView(
@@ -410,16 +397,9 @@ public struct QuickReactionStripBarView: View {
                     .scaleEffect(isHovered && !reduceMotion ? 1.26 : 1.0)
                     .frame(width: 32, height: 32)
                     .background {
-                        if isSelected {
+                        if isHovered {
                             Circle()
-                                .fill(GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.28 : 0.18))
-                                .overlay {
-                                    Circle()
-                                        .strokeBorder(GramgramPalette.iMessageBlue.opacity(0.65), lineWidth: 1)
-                                }
-                        } else if isHovered {
-                            Circle()
-                                .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+                                .fill(colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.07))
                         }
                     }
                     .contentShape(Circle())
@@ -438,9 +418,7 @@ public struct QuickReactionStripBarView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
 
-            Button {
-                onExpand()
-            } label: {
+            Button(action: onExpand) {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(GramgramPalette.primaryLabel.opacity(0.86))
@@ -472,10 +450,10 @@ public struct QuickReactionStripBarView: View {
     }
 }
 
-// MARK: - 2. Expanded 8-Column Standard + Custom/VIP Emoji Reaction Picker (Image 3)
+// MARK: - Expanded 8-Column Standard + Custom/VIP Emoji Reaction Picker
 
-/// Full 8-column Apple Messages Liquid Glass reaction & custom-emoji picker triggered when `⌄` is clicked on
-/// `QuickReactionStripBarView`, supporting both standard Unicode reactions and Telegram Premium / Custom Emoji reactions.
+/// Full 8-column Apple Messages Liquid Glass reaction & custom-emoji picker triggered when `⌄` is clicked
+/// on `QuickReactionStripBarView`, supporting both standard Unicode reactions and Telegram Premium / Custom Emoji reactions.
 public struct ExpandedReactionEmojiGridView: View {
     public let availableReactions: [String]
     public let availableReactionItems: [AvailableReactionItem]
@@ -559,8 +537,12 @@ public struct ExpandedReactionEmojiGridView: View {
         )
     }
 
-    /// Collects available Custom / VIP Emoji IDs from `getMessageAvailableReactions`, loaded `customEmojiStickers`, and installed custom emoji packs.
+    /// Collects available Custom / VIP Emoji IDs ONLY when the logged-in user has Telegram Premium == true`).
+    /// (`currentUser?.isPremium Non-Premium accounts strictly display clean default Unicode emojis only (`0` Telegram Premium c.
     private var resolvedCustomEmojiIds: [Int64] {
+        guard let store, store.currentUser?.isPremium == true else {
+            return []
+        }
         var ids: [Int64] = []
         var seen = Set<Int64>()
         for item in availableReactionItems {
@@ -568,16 +550,14 @@ public struct ExpandedReactionEmojiGridView: View {
                 ids.append(cid)
             }
         }
-        if let store {
-            for (cid, _) in store.customEmojiStickers.prefix(32) where cid != 0 && seen.insert(cid).inserted {
-                ids.append(cid)
-            }
-            for pack in store.installedStickerSets.prefix(4) {
-                for sticker in pack.stickers where sticker.isAnimatedEmoji && sticker.stickerId != 0 {
-                    if seen.insert(sticker.stickerId).inserted {
-                        ids.append(sticker.stickerId)
-                        if ids.count >= 48 { break }
-                    }
+        for (cid, _) in store.customEmojiStickers.prefix(32) where cid != 0 && seen.insert(cid).inserted {
+            ids.append(cid)
+        }
+        for pack in store.installedStickerSets.prefix(4) {
+            for sticker in pack.stickers where sticker.isAnimatedEmoji && sticker.stickerId != 0 {
+                if seen.insert(sticker.stickerId).inserted {
+                    ids.append(sticker.stickerId)
+                    if ids.count >= 48 { break }
                 }
             }
         }
@@ -622,7 +602,7 @@ public struct ExpandedReactionEmojiGridView: View {
             }
         }
 
-        // If a Broadcast Channel restricts reactions to a small allowed list (< 28 items), prioritize that exact list!
+        // If a Broadcast Channel restricts reactions to a small allowed list (< 28 items), prioritize that exact list.
         let allowedUnicode = availableReactionItems.filter { $0.customEmojiId == nil && !$0.emoji.isEmpty }.map(\.emoji)
         if !allowedUnicode.isEmpty && availableReactionItems.count < 28 && selectedTab == .allRecent {
             var seen = Set<String>()
@@ -755,7 +735,7 @@ public struct ExpandedReactionEmojiGridView: View {
                         }
                     }
 
-                    if let sets = store?.installedStickerSets.prefix(5), !sets.isEmpty {
+                    if store?.currentUser?.isPremium == true, let sets = store?.installedStickerSets.prefix(5), !sets.isEmpty {
                         ForEach(Array(sets), id: \.id) { pack in
                             let packKey = pack.id.description
                             let isPackSelected = (selectedPackEmojiFilter == packKey)
@@ -806,7 +786,7 @@ public struct ExpandedReactionEmojiGridView: View {
         }
     }
 
-    // MARK: - Search Capsule + Inline Quick-Mood Filter Icons (Image 3)
+    // MARK: - Search Capsule + Inline Quick-Mood Filter Icons
 
     private var searchAndMoodFilterCapsule: some View {
         HStack(spacing: 6) {
@@ -891,16 +871,9 @@ public struct ExpandedReactionEmojiGridView: View {
             .scaleEffect(isHovered && !reduceMotion ? 1.20 : 1.0)
             .frame(width: 32, height: 32)
             .background {
-                if isSelected {
+                if isHovered {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.28 : 0.18))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(GramgramPalette.iMessageBlue.opacity(0.65), lineWidth: 1)
-                        }
-                } else if isHovered {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+                        .fill(colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.07))
                 }
             }
             .contentShape(Rectangle())
@@ -933,16 +906,9 @@ public struct ExpandedReactionEmojiGridView: View {
                 .scaleEffect(isHovered && !reduceMotion ? 1.22 : 1.0)
                 .frame(width: 32, height: 32)
                 .background {
-                    if isSelected {
+                    if isHovered {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(GramgramPalette.iMessageBlue.opacity(colorScheme == .dark ? 0.28 : 0.18))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(GramgramPalette.iMessageBlue.opacity(0.65), lineWidth: 1)
-                            }
-                    } else if isHovered {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+                            .fill(colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.07))
                     }
                 }
                 .contentShape(Rectangle())
@@ -962,11 +928,10 @@ public struct ExpandedReactionEmojiGridView: View {
     }
 }
 
-// MARK: - 3. Unified Morphing `GlassEffectContainer` Reaction Picker Overlay
+// MARK: - Unified Morphing `GlassEffectContainer` Reaction Picker Overlay
 
-/// Composable Liquid Glass container that smoothly morphs `QuickReactionStripBarView` (Image 2) into
-/// `ExpandedReactionEmojiGridView` (Image 3) inside a macOS 26 `GlassEffectContainer` when `⌄` is clicked,
-/// automatically fetching `store.fetchAvailableReactions(chatId:messageId:)` (both Unicode & Custom VIP Emojis!).
+/// Composable Liquid Glass container that smoothly morphs `QuickReactionStripBarView` into inside a macOS
+/// `ExpandedReactionEmojiGridView` 26 `GlassEffectContainer` when `⌄` is clicked.
 public struct MessageReactionPickerOverlayView: View {
     public let store: GramgramStore?
     public let message: ChatMessage?
@@ -1081,9 +1046,13 @@ public struct MessageReactionPickerOverlayView: View {
             guard let store, let message, fetchedAvailableItems.isEmpty else { return }
             let richItems = await store.fetchAvailableReactions(chatId: message.chatId, messageId: message.id)
             guard !Task.isCancelled else { return }
-            if !richItems.isEmpty {
-                fetchedAvailableItems = richItems
-                fetchedAvailableReactions = richItems.compactMap { $0.customEmojiId == nil ? $0.emoji : nil }
+            let isUserPremium = (store.currentUser?.isPremium == true)
+            let filteredItems = isUserPremium
+                ? richItems
+                : richItems.filter { ($0.customEmojiId == nil || $0.customEmojiId == 0) && !$0.needsPremium }
+            if !filteredItems.isEmpty {
+                fetchedAvailableItems = filteredItems
+                fetchedAvailableReactions = filteredItems.compactMap { ($0.customEmojiId == nil || $0.customEmojiId == 0) ? $0.emoji : nil }
             }
         }
     }
