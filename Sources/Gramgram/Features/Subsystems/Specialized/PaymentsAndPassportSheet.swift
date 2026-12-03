@@ -1,9 +1,6 @@
 import SwiftUI
 
 /// Native macOS Tahoe Liquid Glass port of `tdesktop/Telegram/SourceFiles/payments/`, `wallet/`, and `passport/`.
-///
-/// Queries real TDLib Stars balance & transaction ledger (`getStarTransactions`) and encrypted
-/// Telegram Passport identity elements (`getAllPassportElements` / `deletePassportElement`) with zero mockup data.
 public struct PaymentsAndPassportSheet: View {
     public enum Tab: String, CaseIterable, Identifiable, Sendable {
         case starsAndPayments
