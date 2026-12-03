@@ -302,32 +302,27 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
             force: forceTriggerDownload
         )
 
-                if contiguousReady > 0, let localFileURL {
-                    self.loaderQueue.async {
-                        guard !loadingRequest.isFinished && !loadingRequest.isCancelled else { return }
-                        let curOff = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
-                        let consumedSinceQuery = max(0, curOff - startOffset)
-                        let safeAvailable = max(0, contiguousReady - consumedSinceQuery)
-                        let remNeed = max(0, totalEndOffset - curOff)
-                        let toRead = Int(min(min(safeAvailable, remNeed), 1_048_576))
-                        if toRead > 0,
-                           let fed = Self.feedBytes(from: localFileURL, offset: curOff, maxBytes: toRead, into: dataReq)
-                        {
-                            if curOff + Int64(fed) >= totalEndOffset {
-                                loadingRequest.finishLoading()
-                            } else if safeAvailable - Int64(fed) < 131_072 {
-                                let nextOff = curOff + Int64(fed)
-                                Task {
-                                    _ = try? await engineRef.send([
-                                        "@type": "downloadFile",
-                                        "file_id": .int(Int64(fileId)),
-                                        "priority": 32,
-                                        "offset": .int(nextOff),
-                                        "limit": .int(Self.preloadAheadBytes * 2),
-                                        "synchronous": false
-                                    ])
-                                }
-                            }
+        let queryStartOffset = startOffset
+        let prefixQueryKey = "\(fileId):\(queryStartOffset / 65_536)"
+        guard !inFlightPrefixQueryKeys.contains(prefixQueryKey) else { return false }
+        inFlightPrefixQueryKeys.insert(prefixQueryKey)
+
+        Task { [weak self] in
+            guard let self else { return }
+            let prefixResp = try? await engineRef.send([
+                "@type": "getFileDownloadedPrefixSize",
+                "file_id": .int(Int64(fileId)),
+                "offset": .int(queryStartOffset)
+            ])
+            let contiguousReady = prefixResp?["count"].int64Value ?? 0
+            var fetchedLocalURL = self.stateLock.withLock { $0.fileSnapshots[fileId]?.partialLocalURL }
+            if fetchedLocalURL == nil,
+               let fileJson = try? await engineRef.send(["@type": "getFile", "file_id": .int(Int64(fileId))]),
+               let parsed = TDLibMapper.parseFile(fileJson)
+            {
+                self.stateLock.withLock { $0.fileSnapshots[fileId] = parsed }
+                fetchedLocalURL = parsed.partialLocalURL
+            }
                         }
                     }
                 } else {
