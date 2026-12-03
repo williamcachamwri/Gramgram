@@ -2,12 +2,14 @@ import AppKit
 import SwiftUI
 
 /// Snapshot of a right-clicked (or double-clicked) message cluster and its anchor point
-/// inside ConversationDetailView's `"conversation-stage"` coordinate space.
+/// inside ConversationDetailView's `"conversation-stage"` coordinate space AND global AppKit screen space.
 public struct MessageContextOverlayTarget: Identifiable, Equatable {
     public let id: Int64
     public let messages: [ChatMessage]
     public let anchorPoint: CGPoint
+    public let anchorScreenPoint: CGPoint
     public let isForumChat: Bool
+    public let preselectedQuoteText: String?
 
     public init(
         messages: [ChatMessage],
