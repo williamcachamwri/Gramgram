@@ -69,9 +69,9 @@ enum AppleWalletMetrics {
     static let cardWidth: CGFloat = 440
     static let cardHeight: CGFloat = 276 // Exact ISO/IEC 7810 ID-1 credit-card aspect ratio (1.594)
     static let cornerRadius: CGFloat = 20
-    static let stackRevealStep: CGFloat = 66
-    static let tuckedTrayPeekHeight: CGFloat = 54
-    static let tuckedTrayStep: CGFloat = 11
+    static let stackRevealStep: CGFloat = 68
+    static let tuckedTrayPeekHeight: CGFloat = 98
+    static let tuckedTrayStep: CGFloat = 44
 
     /// Progressive boundary resistance from WWDC18 Designing Fluid Interfaces.
     static func rubberband(_ overshoot: CGFloat, dimension: CGFloat, constant: CGFloat = 0.52) -> CGFloat {
@@ -132,17 +132,8 @@ struct AppleWalletPhysicalPassView: View {
         .frame(width: AppleWalletMetrics.cardWidth, height: AppleWalletMetrics.cardHeight)
         .clipShape(shape)
         .overlay {
-            // Overhead specular rim catchlight
             shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        kind == .subscriptions ? Color.white.opacity(0.92) : Color.white.opacity(0.36),
-                        kind == .subscriptions ? Color.black.opacity(0.10) : Color.white.opacity(0.10),
-                        kind == .subscriptions ? Color.black.opacity(0.18) : Color.white.opacity(0.05)
-                    ],
-                    startPoint: UnitPoint(x: 0.25 + tilt.x * 0.2, y: 0),
-                    endPoint: UnitPoint(x: 0.75 - tilt.x * 0.2, y: 1)
-                ),
+                kind == .subscriptions ? Color.black.opacity(0.10) : Color.white.opacity(0.16),
                 lineWidth: 1.0
             )
         }
@@ -195,8 +186,6 @@ struct AppleWalletPhysicalPassView: View {
             AppleCashIridescentMatrixCanvas(tilt: tilt, isAnimated: isFocused && !reduceMotion)
                 .blendMode(.screen)
                 .opacity(0.86)
-
-            specularSheenOverlay(intensity: 0.18)
 
             VStack(alignment: .leading, spacing: 0) {
                 // Top 56pt strip — always visible in stacked Wallet deck
@@ -299,24 +288,12 @@ struct AppleWalletPhysicalPassView: View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(red: 0.96, green: 0.965, blue: 0.975),
-                    Color(red: 0.86, green: 0.875, blue: 0.90),
-                    Color(red: 0.93, green: 0.935, blue: 0.95)
+                    Color(red: 0.955, green: 0.96, blue: 0.97),
+                    Color(red: 0.875, green: 0.885, blue: 0.905),
+                    Color(red: 0.925, green: 0.93, blue: 0.945)
                 ],
-                startPoint: UnitPoint(x: 0.15 + tilt.x * 0.15, y: 0.05),
-                endPoint: UnitPoint(x: 0.85 - tilt.x * 0.15, y: 0.95)
-            )
-
-            // Subtle Apple Card prismatic titanium wash when tilted
-            RadialGradient(
-                colors: [
-                    Color(red: 1.0, green: 0.82, blue: 0.64).opacity(isFocused ? 0.28 : 0.14),
-                    Color(red: 0.68, green: 0.84, blue: 1.0).opacity(isFocused ? 0.26 : 0.12),
-                    Color.clear
-                ],
-                center: UnitPoint(x: 0.52 + tilt.x * 0.26, y: 0.48 + tilt.y * 0.24),
-                startRadius: 12,
-                endRadius: 240
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
 
             VStack(alignment: .leading, spacing: 0) {
@@ -407,8 +384,6 @@ struct AppleWalletPhysicalPassView: View {
 
             PassportGuillocheSecurityCanvas(tilt: tilt)
                 .opacity(0.55)
-
-            specularSheenOverlay(intensity: 0.22)
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center) {
@@ -633,21 +608,6 @@ struct AppleWalletPhysicalPassView: View {
         .buttonStyle(TactilePressButtonStyle())
         .help("Pass Details")
         .accessibilityLabel("Flip pass for details")
-    }
-
-    private func specularSheenOverlay(intensity: Double) -> some View {
-        LinearGradient(
-            colors: [
-                Color.clear,
-                Color.white.opacity(intensity * 0.35),
-                Color.white.opacity(intensity),
-                Color.white.opacity(intensity * 0.25),
-                Color.clear
-            ],
-            startPoint: UnitPoint(x: 0.15 + tilt.x * 0.35, y: 0.0 + tilt.y * 0.25),
-            endPoint: UnitPoint(x: 0.85 + tilt.x * 0.35, y: 1.0 + tilt.y * 0.25)
-        )
-        .allowsHitTesting(false)
     }
 
     private var formattedStarsHeadline: String {
