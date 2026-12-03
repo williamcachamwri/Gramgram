@@ -66,6 +66,10 @@ struct GramgramApp: App {
     @State private var isSidebarVisible = true
     @AppStorage("gramgram.ui.sidebarCompact") private var isSidebarCompact = false
 
+    init() {
+        LottieRuntimeGuard.install()
+    }
+
     private var store: GramgramStore {
         accountManager.activeStore
     }
