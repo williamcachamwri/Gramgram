@@ -575,8 +575,8 @@ public struct ConversationDetailView: View {
                 let initialTargetId = resolveClusterId()
 
                 if store.isJumpTargetFarTeleport || reduceMotion {
-                    // 1:1 C++ `tdesktop` `ListWidget::showAroundPosition` + `AnimatedScroll::Part`:
-                    // Instant zero-animation slice center anchor so `LazyVStack` instantiates `0` offscreen intermediate rows!
+                    // 1:1 C++ `tdesktop` `ListWidget::showAroundPosition`:
+                    // Multi-pass zero-offscreen-row center anchor so LazyVStack lands dead-center on ultra-old slices with 0ms lag!
                     var tx = Transaction()
                     tx.disablesAnimations = true
                     withTransaction(tx) {
