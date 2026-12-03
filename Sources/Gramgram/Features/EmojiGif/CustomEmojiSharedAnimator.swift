@@ -269,3 +269,21 @@ public final class CustomEmojiSharedAnimator {
             tickTimer = nil
         }
     }
+
+    // MARK: - Off-MainActor Sprite Decoders (`.webm`, `.tgs`, `.webp`)
+
+    @concurrent
+    private static func decodeWebmRingOffMain(url: URL, pixelSize: Int) async -> CustomEmojiSpriteRing? {
+        guard let res = await WebmStickerDecoder.decodeSpriteFramesInMemoryAsync(
+            webmURL: url,
+            maxDimension: pixelSize,
+            maxFrames: 36
+        ), !res.frames.isEmpty else {
+            return nil
+        }
+        return CustomEmojiSpriteRing(frames: res.frames, frameDuration: res.frameDelay)
+    }
+
+    @concurrent
+    private static func decodeStaticWebpRingOffMain(url: URL, pixelSize: Int) async -> CustomEmojiSpriteRing? {
+        guard let nsImg = await MinithumbnailImageDecoder.decodeAsync(at: url, maxPixelSize: pixelSize),
