@@ -122,11 +122,12 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("GramgramVideoNotes", isDirectory: true)
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        let url = tempDir.appendingPathComponent("videonote-\(UUID().uuidString).mp4")
-        try? FileManager.default.removeItem(at: url)
+        // `AVCaptureMovieFileOutput` MUST record into a `.mov` QuickTime container first!
+        let movURL = tempDir.appendingPathComponent("videonote-raw-\(UUID().uuidString).mov")
+        try? FileManager.default.removeItem(at: movURL)
 
         self.movieOutput = fileOut
-        self.outputURL = url
+        self.rawMovURL = movURL
 
         let sessionBox = SendableSessionBox(session: captureSession)
         await Task.detached(priority: .userInitiated) {
@@ -136,7 +137,7 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         startedAt = Date()
         elapsedSeconds = 0
         state = .recording(isHandsFreeLocked: false)
-        fileOut.startRecording(to: url, recordingDelegate: self)
+        fileOut.startRecording(to: movURL, recordingDelegate: self)
 
         timerTask?.cancel()
         timerTask = Task { [weak self] in
