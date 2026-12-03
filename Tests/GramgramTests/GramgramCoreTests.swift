@@ -102,4 +102,54 @@ struct GramgramCoreTests {
         #expect(GramgramStore.isMessageOrderedBefore(serverMsg, optimisticMsg))
         #expect(!GramgramStore.isMessageOrderedBefore(optimisticMsg, serverMsg))
     }
+
+    @MainActor
+    @Test("CallMediaController maps TDLib reflector and WebRTC call servers and exposes tgcalls versions")
+    func tgcallsServerMappingAndVersions() throws {
+        let versions = CallMediaController.libraryVersions
+        #expect(!versions.isEmpty)
+        #expect(CallMediaController.maxProtocolLayer >= 92)
+
+        let peerTagBytes = Data((0..<16).map { UInt8($0) })
+        let serversJsonString = """
+        [
+          {
+            "@type": "callServer",
+            "id": "7001",
+            "ip_address": "149.154.167.50",
+            "ipv6_address": "2001:67c:4e8::50",
+            "port": 599,
+            "type": {
+              "@type": "callServerTypeTelegramReflector",
+              "peer_tag": "\(peerTagBytes.base64EncodedString())",
+              "is_tcp": false
+            }
+          },
+          {
+            "@type": "callServer",
+            "id": "7002",
+            "ip_address": "149.154.167.51",
+            "ipv6_address": "",
+            "port": 3478,
+            "type": {
+              "@type": "callServerTypeWebrtc",
+              "username": "u1",
+              "password": "p1",
+              "supports_turn": true,
+              "supports_stun": true
+            }
+          }
+        ]
+        """
+        let arr = try #require(TDJSON.parse(utf8String: serversJsonString)?.arrayValue)
+        let mapped = CallMediaController.buildEndpointsAndRtcServers(from: arr)
+        #expect(mapped.endpoints.count == 1)
+        #expect(mapped.endpoints[0].endpointId == 7001)
+        #expect(mapped.endpoints[0].port == 599)
+        #expect(mapped.endpoints[0].peerTag.count == 16)
+        // 2 reflector TURN (v4 + v6) + 1 WebRTC STUN + 1 WebRTC TURN = 4 servers
+        #expect(mapped.rtcServers.count == 4)
+        #expect(mapped.rtcServers[0].login == "reflector")
+        #expect(mapped.rtcServers[0].password == "000102030405060708090a0b0c0d0e0f")
+    }
 }
