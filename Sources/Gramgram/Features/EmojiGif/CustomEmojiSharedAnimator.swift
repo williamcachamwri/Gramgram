@@ -201,3 +201,33 @@ public final class CustomEmojiSharedAnimator {
             }
         }
     }
+
+    private func hasAnyActivePlayingSubscriber() -> Bool {
+        guard isAppActive else { return false }
+        for (key, boxes) in subscribersByKey {
+            guard let ring = ringsByKey[key], ring.frames.count > 1 else { continue }
+            for box in boxes {
+                if let host = box.host, host.window != nil, !host.isPaused {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func updateTimerState() {
+        if hasAnyActivePlayingSubscriber() {
+            guard tickTimer == nil else { return }
+            let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.stepAllSubscribers()
+                }
+            }
+            timer.tolerance = 0.004
+            RunLoop.main.add(timer, forMode: .common)
+            tickTimer = timer
+        } else {
+            tickTimer?.invalidate()
+            tickTimer = nil
+        }
+    }
