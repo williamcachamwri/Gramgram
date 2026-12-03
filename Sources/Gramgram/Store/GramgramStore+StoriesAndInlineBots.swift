@@ -56,6 +56,8 @@ public struct TelegramStoryItem: Identifiable, Equatable, Sendable {
     public let videoFileId: Int32?
     public let thumbnailFileId: Int32?
     public let videoDurationSeconds: Double
+    public let videoExpectedByteSize: Int64
+    public let videoMimeType: String
     public let viewCount: Int
     public var isLikedByMe: Bool
     public var chosenReactionEmoji: String?
