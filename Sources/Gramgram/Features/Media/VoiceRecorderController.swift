@@ -232,7 +232,7 @@ public final class VoiceRecorderController: NSObject {
         return result
     }
 
-    /// Encodes normalized `[0.0...1.0]` samples into Telegram/TDLib's standard packed 5-bit bitstream (`0...31` per bar).
+    /// Encodes normalized `[0.0.1.0]` samples into Telegram/TDLib's standard packed 5-bit bitstream (`0.31` per bar).
     public static func encodeTelegram5BitWaveform(_ normalizedSamples: [Double]) -> Data {
         guard !normalizedSamples.isEmpty else { return Data() }
         let totalBits = normalizedSamples.count * 5
@@ -253,7 +253,7 @@ public final class VoiceRecorderController: NSObject {
         return Data(bytes)
     }
 
-    /// Decodes TDLib's packed 5-bit `voiceNote.waveform` `Data` into normalized `[0.08...1.0]` bar heights.
+    /// Decodes TDLib's packed 5-bit `voiceNote.waveform` `Data` into normalized `[0.08.1.0]` bar heights.
     public static func decodeTelegram5BitWaveform(_ data: Data?, targetCount: Int = 44) -> [Double] {
         guard let data, !data.isEmpty else {
             return []
