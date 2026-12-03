@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Compact horizontal Liquid Glass Forum Topics pill bar displayed beneath the conversation header
-/// when viewing a Forum Supergroup (`dialog.isForum == true`) without the side column open.
+/// Compact horizontal Liquid Glass Forum Topics pill bar displayed beneath the conversation header when a
+/// viewing Forum Supergroup (`dialog.isForum == true`) without the side column open.
 public struct ForumTopicsFloatingBar: View {
     @Bindable public var store: GramgramStore
     @Binding public var isSideColumnVisible: Bool
@@ -70,6 +70,10 @@ public struct ForumTopicsFloatingBar: View {
                     }
                     .padding(.horizontal, 4)
                     .padding(.vertical, 3)
+                    .animation(
+                        GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion),
+                        value: store.selectedForumTopicId
+                    )
                 }
 
                 if canManageTopics {
@@ -120,9 +124,7 @@ public struct ForumTopicsFloatingBar: View {
         let isSelected = (store.selectedForumTopicId == id)
 
         return Button {
-            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                store.selectForumTopic(id)
-            }
+            store.selectForumTopic(id)
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: symbolName)
@@ -169,7 +171,7 @@ public struct ForumTopicsFloatingBar: View {
     }
 }
 
-/// `tdesktop`-style collapsible vertical Forum Topics side column (`Zalo` supergroup in Image 3).
+/// `tdesktop`-style collapsible vertical Forum Topics side column (`Zalo` supergroup in ).
 public struct ForumTopicsSideColumnView: View {
     @Bindable public var store: GramgramStore
     @Binding public var isVisible: Bool
@@ -298,9 +300,7 @@ public struct ForumTopicsSideColumnView: View {
         )
 
         return Button {
-            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                store.selectForumTopic(id)
-            }
+            store.selectForumTopic(id)
         } label: {
             HStack(spacing: 8) {
                 ZStack {
