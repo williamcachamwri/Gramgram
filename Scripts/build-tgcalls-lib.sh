@@ -12,6 +12,7 @@ cmake -S "$ROOT/Scripts/tgcalls" -B "$WORK/tgcalls-out" -G Ninja \
   -DCMAKE_INSTALL_PREFIX="$WORK/install" \
   -DCMAKE_PREFIX_PATH="$WORK/install" \
   -DTGCALLS_ROOT="$WORK/tgcalls" \
+  -DRNNOISE_ROOT="$WORK/rnnoise" \
   -DBREW_PREFIX="$BREW"
 cmake --build "$WORK/tgcalls-out" -j "$(sysctl -n hw.ncpu)"
 cmake --install "$WORK/tgcalls-out"
