@@ -52,3 +52,33 @@ public final class CustomEmojiSharedAnimator {
     private var lruKeys: [String] = []
     private var inFlightKeys: Set<String> = []
     private var activeDecodeCount: Int = 0
+    private let maxConcurrentDecodes: Int = 2
+    private var pendingDecodeJobs: [PendingDecodeJob] = []
+    private var subscribersByKey: [String: [WeakHostBox]] = [:]
+    private var tickTimer: Timer?
+    private var isAppActive: Bool = true
+
+    private init() {
+        LottieRuntimeGuard.install()
+        let nc = NotificationCenter.default
+        nc.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isAppActive = true
+                self?.updateTimerState()
+            }
+        }
+        nc.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isAppActive = false
+                self?.updateTimerState()
+            }
+        }
+    }
