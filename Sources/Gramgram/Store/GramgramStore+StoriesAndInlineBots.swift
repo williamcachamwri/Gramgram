@@ -526,7 +526,12 @@ extension GramgramStore {
             photoFileId = sizes.last?["photo"]["id"].int32Value
             thumbFileId = sizes.first?["photo"]["id"].int32Value
         case "storyContentVideo":
-            videoFileId = content["video"]["video"]["id"].int32Value
+            let videoFileNode = content["video"]["video"]
+            videoFileId = videoFileNode["id"].int32Value
+            videoExpectedBytes = videoFileNode["expected_size"].int64Value
+                ?? videoFileNode["size"].int64Value
+                ?? 0
+            videoMime = content["video"]["mime_type"].stringValue ?? "video/mp4"
             thumbFileId = content["video"]["thumbnail"]["file"]["id"].int32Value
             videoDuration = content["video"]["duration"].doubleValue
                 ?? Double(content["video"]["duration"].intValue ?? 0)
@@ -544,6 +549,8 @@ extension GramgramStore {
             videoFileId: videoFileId,
             thumbnailFileId: thumbFileId,
             videoDurationSeconds: videoDuration,
+            videoExpectedByteSize: videoExpectedBytes,
+            videoMimeType: videoMime,
             viewCount: viewCount,
             isLikedByMe: chosenReaction,
             chosenReactionEmoji: chosenEmoji,
