@@ -3,9 +3,8 @@ import CoreImage
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Native macOS Tahoe `Contacts.app`-styled My Profile sheet combining Telegram Desktop's My Profile capabilities
-/// (`setName`, `setBio`, `setUsername`, `setProfilePhoto`, `postStory`, QR link sharing) with macOS `Contacts.app`
-/// grouped cards over a pre-baked Gaussian-blurred avatar + dominant avatar color wash (`AvatarAtmosphericBackdropView`).
+/// Native macOS Tahoe `Contacts.app`-styled My Profile sheet combining Telegram Desktop's My Profile QR a
+/// capabilities (`setName`, `setBio`, `setUsername`, `setProfilePhoto`, `postStory`.
 public struct MyProfileContactsSheetView: View {
     @Bindable public var store: GramgramStore
 
@@ -107,7 +106,7 @@ public struct MyProfileContactsSheetView: View {
         }
     }
 
-    // MARK: - Top Floating Liquid Glass Pill Bar (`Contacts.app` 1:1)
+    // MARK: - Top Floating Liquid Glass Pill Bar (`Contacts.app` )
 
     private var floatingTopPillBar: some View {
         GlassEffectContainer(spacing: GramgramSpacing.xs) {
