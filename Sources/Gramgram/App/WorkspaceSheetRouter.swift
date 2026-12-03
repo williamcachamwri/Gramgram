@@ -11,6 +11,7 @@ public final class WorkspaceSheetRouter {
         case createGroupOrChannel(mode: GroupOrChannelCreationMode)
         case chatFolderEditor(folderId: Int32?)
         case createPoll(chatId: Int64)
+        case createChecklist(chatId: Int64)
         case blockAndPrivacy
         case callsHistory
         case channelStatistics(chatId: Int64)
@@ -28,6 +29,8 @@ public final class WorkspaceSheetRouter {
                 "folder-editor-\(folderId.map(String.init) ?? "new")"
             case .createPoll(let chatId):
                 "create-poll-\(chatId)"
+            case .createChecklist(let chatId):
+                "create-checklist-\(chatId)"
             case .blockAndPrivacy:
                 "block-and-privacy"
             case .callsHistory:
@@ -53,6 +56,8 @@ public final class WorkspaceSheetRouter {
                 .chatFolderEditor(editingFolderId: folderId)
             case .createPoll(let chatId):
                 .createPoll(chatId: chatId)
+            case .createChecklist(let chatId):
+                .createChecklist(chatId: chatId)
             case .blockAndPrivacy:
                 .blockAndPrivacy
             case .callsHistory:
