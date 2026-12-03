@@ -973,19 +973,496 @@ extension GramgramStore {
         }
     }
 
+    // MARK: - Inline `tdesktop`-Style Channel Discussion Thread (`openCommentsThread` / Live Sync / 120Hz Send)
+
+    /// Navigates inline into a channel post's linked discussion thread without opening a modal popup.
+    public func openCommentsThread(for post: ChatMessage) {
+        let cacheKey = "\(post.chatId):\(post.id)"
+        activeCommentsReplyTarget = nil
+        activeCommentsChannelPost = post
+        if let warmCached = cachedThreadCommentsByKey[cacheKey] {
+            activeCommentsThreadMessages = warmCached
+            activeCommentsMessagesVersion &+= 1
+            isCommentsThreadLoading = false
+        } else {
+            activeCommentsThreadMessages = []
+            activeCommentsMessagesVersion &+= 1
+            isCommentsThreadLoading = true
+        }
+        canLoadOlderCommentsThread = false
+        isLoadingOlderCommentsThread = false
+
+        Task { [weak self] in
+            await self?.refreshActiveCommentsThread(for: post)
+        }
+    }
+
+    /// Exits the inline channel comments stage and returns to the parent broadcast channel at its exact scroll offset.
+    public func closeCommentsThread() {
+        let previousDiscChatId = activeDiscussionThreadTarget?.discussionChatId
+        activeDiscussionThreadTarget = nil
+        activeCommentsChannelPost = nil
+        activeCommentsReplyTarget = nil
+        isCommentsThreadLoading = false
+        isLoadingOlderCommentsThread = false
+        if let discId = previousDiscChatId, discId != 0, discId != selectedChatId {
+            Task { [weak self] in
+                await self?.engine.sendFireAndForget(["@type": "closeChat", "chat_id": .int(discId)])
+            }
+        }
+    }
+
+    /// Concurrently resolves `getMessageThread` + `getMessageThreadHistory` and subscribes to live discussion updates.
+    internal func refreshActiveCommentsThread(for post: ChatMessage) async {
+        let cacheKey = "\(post.chatId):\(post.id)"
+        async let threadInfoTask = try? engine.send([
+            "@type": "getMessageThread",
+            "chat_id": .int(post.chatId),
+            "message_id": .int(post.id)
+        ])
+        async let historyTask = try? engine.send([
+            "@type": "getMessageThreadHistory",
+            "chat_id": .int(post.chatId),
+            "message_id": .int(post.id),
+            "from_message_id": 0,
+            "offset": 0,
+            "limit": 80
+        ])
+
+        let (threadInfo, historyResp) = await (threadInfoTask, historyTask)
+        guard activeCommentsChannelPost?.id == post.id,
+              activeCommentsChannelPost?.chatId == post.chatId
+        else {
+            return
+        }
+
+        var discussionChatId: Int64? = messageThreadTargets[cacheKey]?.discussionChatId
+        var discussionThreadId: Int64? = messageThreadTargets[cacheKey]?.threadId
+        var seededMessages: [ChatMessage] = []
+
+        if let threadInfo {
+            if let discChatId = threadInfo["chat_id"].int64Value,
+               let discThreadId = threadInfo["message_thread_id"].int64Value,
+               discChatId != 0, discThreadId != 0 {
+                discussionChatId = discChatId
+                discussionThreadId = discThreadId
+                messageThreadTargets[cacheKey] = (discChatId, discThreadId)
+            }
+            seededMessages = (threadInfo["messages"].arrayValue ?? []).compactMap { parseMessage($0) }
+        }
+
+        if let discChatId = discussionChatId, let discThreadId = discussionThreadId {
+            let prevDiscChatId = activeDiscussionThreadTarget?.discussionChatId
+            activeDiscussionThreadTarget = (
+                channelChatId: post.chatId,
+                channelPostId: post.id,
+                discussionChatId: discChatId,
+                threadId: discThreadId
+            )
+            if prevDiscChatId != discChatId {
+                await engine.sendFireAndForget(["@type": "openChat", "chat_id": .int(discChatId)])
+            }
+        }
+
+        var collectedById: [Int64: ChatMessage] = [:]
+        for item in seededMessages where item.id != discussionThreadId && item.id != post.id {
+            collectedById[item.id] = item
+        }
+
+        var rawBatchCount = 0
+        if let historyResp {
+            let rawItems = historyResp["messages"].arrayValue ?? []
+            rawBatchCount = rawItems.count
+            for item in rawItems.compactMap({ parseMessage($0) })
+            where item.id != discussionThreadId && item.id != post.id {
+                collectedById[item.id] = item
+            }
+        }
+
+        if collectedById.isEmpty,
+           let discChatId = discussionChatId,
+           let discThreadId = discussionThreadId,
+           let discResp = try? await engine.send([
+               "@type": "getMessageThreadHistory",
+               "chat_id": .int(discChatId),
+               "message_id": .int(discThreadId),
+               "from_message_id": 0,
+               "offset": 0,
+               "limit": 80
+           ]) {
+            let rawItems = discResp["messages"].arrayValue ?? []
+            rawBatchCount = max(rawBatchCount, rawItems.count)
+            for item in rawItems.compactMap({ parseMessage($0) })
+            where item.id != discThreadId && item.id != post.id {
+                collectedById[item.id] = item
+            }
+        }
+
+        guard activeCommentsChannelPost?.id == post.id,
+              activeCommentsChannelPost?.chatId == post.chatId
+        else {
+            return
+        }
+
+        // Preserve any in-flight optimistic negative-ID comments created while the RPC was running
+        for existing in activeCommentsThreadMessages where existing.id < 0 {
+            collectedById[existing.id] = existing
+        }
+
+        var comments = Array(collectedById.values)
+        comments.sort(by: Self.isMessageOrderedBefore)
+        recomputeMessageClusters(&comments)
+        cachedThreadCommentsByKey[cacheKey] = comments
+        activeCommentsThreadMessages = comments
+        activeCommentsMessagesVersion &+= 1
+        isCommentsThreadLoading = false
+        canLoadOlderCommentsThread = rawBatchCount >= 35
+    }
+
+    /// Paginates older comments upward inside the active channel discussion thread.
+    public func loadOlderCommentsInActiveThread() async {
+        guard !isLoadingOlderCommentsThread,
+              canLoadOlderCommentsThread,
+              let post = activeCommentsChannelPost,
+              let oldestPositiveId = activeCommentsThreadMessages.first(where: { $0.id > 0 })?.id
+        else {
+            return
+        }
+        isLoadingOlderCommentsThread = true
+        defer { isLoadingOlderCommentsThread = false }
+
+        let cacheKey = "\(post.chatId):\(post.id)"
+        let targetInfo = messageThreadTargets[cacheKey]
+        let queryChatId = targetInfo != nil ? post.chatId : post.chatId
+        let discThreadId = targetInfo?.threadId
+
+        guard let resp = try? await engine.send([
+            "@type": "getMessageThreadHistory",
+            "chat_id": .int(queryChatId),
+            "message_id": .int(post.id),
+            "from_message_id": .int(oldestPositiveId),
+            "offset": 0,
+            "limit": 60
+        ]) else {
+            canLoadOlderCommentsThread = false
+            return
+        }
+
+        guard activeCommentsChannelPost?.id == post.id,
+              activeCommentsChannelPost?.chatId == post.chatId
+        else {
+            return
+        }
+
+        let rawArr = resp["messages"].arrayValue ?? []
+        if rawArr.isEmpty {
+            canLoadOlderCommentsThread = false
+            return
+        }
+
+        var mergedById: [Int64: ChatMessage] = Dictionary(
+            uniqueKeysWithValues: activeCommentsThreadMessages.map { ($0.id, $0) }
+        )
+        var addedAny = false
+        for item in rawArr.compactMap({ parseMessage($0) })
+        where item.id != discThreadId && item.id != post.id && mergedById[item.id] == nil {
+            mergedById[item.id] = item
+            addedAny = true
+        }
+
+        if !addedAny {
+            canLoadOlderCommentsThread = false
+            return
+        }
+
+        var updated = Array(mergedById.values)
+        updated.sort(by: Self.isMessageOrderedBefore)
+        recomputeMessageClusters(&updated)
+        cachedThreadCommentsByKey[cacheKey] = updated
+        activeCommentsThreadMessages = updated
+        activeCommentsMessagesVersion &+= 1
+        canLoadOlderCommentsThread = rawArr.count >= 25
+    }
+
+    /// Inserts an optimistic comment bubble on Frame 0 with 120Hz throw + `SentMessage.caf` swoosh, then sends to TDLib.
+    public func sendCommentReplyOptimistic(text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let post = activeCommentsChannelPost else { return }
+
+        let cacheKey = "\(post.chatId):\(post.id)"
+        let cachedTarget = messageThreadTargets[cacheKey]
+        let initialDiscussionChatId = cachedTarget?.discussionChatId ?? post.chatId
+        let explicitReply = activeCommentsReplyTarget
+        activeCommentsReplyTarget = nil
+
+        let parsedFormattedJson = Self.parseOutboundFormattedTextJSON(trimmed)
+        let formattedContent = TDLibMapper.parseFormattedText(parsedFormattedJson)
+
+        let tempId = nextOptimisticMessageId
+        nextOptimisticMessageId &-= 1
+        let now = Date.now
+        let optimistic = ChatMessage(
+            id: tempId,
+            chatId: initialDiscussionChatId,
+            senderUserId: currentUser?.id,
+            senderName: currentUser?.fullName ?? "You",
+            senderAvatarFileId: currentUser?.avatarFileId,
+            senderColorSlot: currentUser?.colorSlot ?? .blue,
+            isOutgoing: true,
+            content: .text(formattedContent, webPage: nil),
+            formattedText: formattedContent,
+            timestamp: now,
+            replyToMessageId: explicitReply?.messageId ?? cachedTarget?.threadId,
+            replyPreview: explicitReply,
+            deliveryStatus: .sending,
+            stableClientId: tempId,
+            formattedTimeShort: FastTimeFormatter.shortTime(for: now)
+        )
+
+        recordOutgoingSendEntrance(renderId: tempId)
+        var nextComments = activeCommentsThreadMessages
+        nextComments.append(optimistic)
+        recomputeMessageClusters(&nextComments)
+        activeCommentsThreadMessages = nextComments
+        cachedThreadCommentsByKey[cacheKey] = nextComments
+        activeCommentsMessagesVersion &+= 1
+        outgoingSendScrollTrigger &+= 1
+
+        if var channelList = messagesByChatId[post.chatId],
+           let pIdx = channelList.lastIndex(where: { $0.id == post.id }) {
+            channelList[pIdx].replyCommentCount += 1
+            messagesByChatId[post.chatId] = channelList
+            if activeCommentsChannelPost?.id == post.id {
+                activeCommentsChannelPost?.replyCommentCount = channelList[pIdx].replyCommentCount
+            }
+            if selectedChatId == post.chatId {
+                syncActiveChatDerivedMessages()
+            }
+        }
+
+        Task { [weak self] in
+            guard let self else { return }
+            var targetDiscussionChatId = cachedTarget?.discussionChatId ?? post.chatId
+            var targetThreadRootId = cachedTarget?.threadId ?? post.id
+
+            if cachedTarget == nil,
+               let threadInfo = try? await self.engine.send([
+                   "@type": "getMessageThread",
+                   "chat_id": .int(post.chatId),
+                   "message_id": .int(post.id)
+               ]),
+               let discChatId = threadInfo["chat_id"].int64Value,
+               let discThreadId = threadInfo["message_thread_id"].int64Value,
+               discChatId != 0, discThreadId != 0 {
+                targetDiscussionChatId = discChatId
+                targetThreadRootId = discThreadId
+                self.messageThreadTargets[cacheKey] = (discChatId, discThreadId)
+                if self.activeCommentsChannelPost?.id == post.id {
+                    self.activeDiscussionThreadTarget = (post.chatId, post.id, discChatId, discThreadId)
+                    await self.engine.sendFireAndForget(["@type": "openChat", "chat_id": .int(discChatId)])
+                }
+            }
+
+            let replyToMsgId = explicitReply?.messageId ?? targetThreadRootId
+            do {
+                let sentJson = try await self.engine.send([
+                    "@type": "sendMessage",
+                    "chat_id": .int(targetDiscussionChatId),
+                    "topic_id": [
+                        "@type": "messageTopicThread",
+                        "message_thread_id": .int(targetThreadRootId)
+                    ],
+                    "reply_to": [
+                        "@type": "inputMessageReplyToMessage",
+                        "chat_id": .int(targetDiscussionChatId),
+                        "message_id": .int(replyToMsgId)
+                    ],
+                    "input_message_content": [
+                        "@type": "inputMessageText",
+                        "text": parsedFormattedJson,
+                        "clear_draft": false
+                    ]
+                ])
+
+                if var localSent = self.parseMessage(sentJson) {
+                    localSent.stableClientId = tempId
+                    if localSent.replyPreview == nil, let explicitReply {
+                        localSent.replyPreview = explicitReply
+                    }
+                    var list = self.activeCommentsThreadMessages
+                    if let optIdx = list.firstIndex(where: { $0.id == tempId }) {
+                        list[optIdx] = localSent
+                        list.sort(by: Self.isMessageOrderedBefore)
+                        self.recomputeMessageClusters(&list)
+                        self.activeCommentsThreadMessages = list
+                        self.cachedThreadCommentsByKey[cacheKey] = list
+                        self.activeCommentsMessagesVersion &+= 1
+                    }
+                }
+            } catch {
+                var list = self.activeCommentsThreadMessages
+                if let optIdx = list.firstIndex(where: { $0.id == tempId }) {
+                    list[optIdx].deliveryStatus = .failed
+                    self.activeCommentsThreadMessages = list
+                    self.cachedThreadCommentsByKey[cacheKey] = list
+                    self.activeCommentsMessagesVersion &+= 1
+                }
+                let errMsg = (error as? TDLibError)?.message ?? error.localizedDescription
+                self.lastErrorMessage = errMsg
+                self.presentToast(errMsg, kind: .error)
+            }
+        }
+    }
+
+    internal func ingestLiveMessageIntoActiveCommentsThread(
+        _ message: ChatMessage,
+        rawMessageJson: TDJSON,
+        threadTarget: (channelChatId: Int64, channelPostId: Int64, discussionChatId: Int64, threadId: Int64)
+    ) {
+        let msgThreadId = rawMessageJson["topic_id"]["message_thread_id"].int64Value
+            ?? rawMessageJson["message_thread_id"].int64Value
+            ?? 0
+        let belongsToThread = (msgThreadId == threadTarget.threadId)
+            || (message.replyToMessageId == threadTarget.threadId)
+            || activeCommentsThreadMessages.contains(where: { $0.id == message.replyToMessageId })
+        guard belongsToThread, message.id != threadTarget.threadId else { return }
+
+        var incoming = message
+        var list = activeCommentsThreadMessages
+        if incoming.isOutgoing {
+            if let optIdx = list.firstIndex(where: {
+                ($0.id < 0 && $0.isOutgoing && $0.text == incoming.text) || $0.id == incoming.id
+            }) {
+                let prev = list[optIdx]
+                incoming.stableClientId = prev.stableClientId ?? prev.id
+                if incoming.replyPreview == nil {
+                    incoming.replyPreview = prev.replyPreview
+                }
+                list.remove(at: optIdx)
+            }
+        } else if list.contains(where: { $0.id == incoming.id }) == false {
+            if abs(incoming.timestamp.timeIntervalSinceNow) < 6.0 {
+                MessageEntranceCoordinator.shared.registerIncomingBatch(
+                    items: [(renderIdentity: incoming.stableRenderIdentity, messageId: incoming.id)],
+                    soundEnabled: soundEffectsEnabled,
+                    isNearBottom: true,
+                    isLiveScrolling: isUserLiveScrolling
+                )
+            }
+        }
+
+        list.removeAll { $0.id == incoming.id }
+        list.append(incoming)
+        list.sort(by: Self.isMessageOrderedBefore)
+        recomputeMessageClusters(&list)
+
+        let cacheKey = "\(threadTarget.channelChatId):\(threadTarget.channelPostId)"
+        activeCommentsThreadMessages = list
+        cachedThreadCommentsByKey[cacheKey] = list
+        activeCommentsMessagesVersion &+= 1
+
+        if !incoming.isOutgoing,
+           var channelList = messagesByChatId[threadTarget.channelChatId],
+           let pIdx = channelList.lastIndex(where: { $0.id == threadTarget.channelPostId }) {
+            let nextCount = max(channelList[pIdx].replyCommentCount + 1, list.count)
+            channelList[pIdx].replyCommentCount = nextCount
+            messagesByChatId[threadTarget.channelChatId] = channelList
+            if activeCommentsChannelPost?.id == threadTarget.channelPostId {
+                activeCommentsChannelPost?.replyCommentCount = nextCount
+            }
+            if selectedChatId == threadTarget.channelChatId {
+                syncActiveChatDerivedMessages()
+            }
+        }
+    }
+
+    internal func ingestConfirmedSendIntoActiveCommentsThread(
+        _ message: ChatMessage,
+        oldId: Int64,
+        threadTarget: (channelChatId: Int64, channelPostId: Int64, discussionChatId: Int64, threadId: Int64)
+    ) {
+        var list = activeCommentsThreadMessages
+        guard let matchIdx = list.firstIndex(where: {
+            $0.id == oldId || ($0.id < 0 && $0.isOutgoing && $0.text == message.text) || $0.id == message.id
+        }) else {
+            return
+        }
+        var confirmed = message
+        let matched = list[matchIdx]
+        confirmed.stableClientId = matched.stableClientId ?? matched.id
+        if confirmed.replyPreview == nil {
+            confirmed.replyPreview = matched.replyPreview
+        }
+        list.removeAll {
+            $0.id == oldId || $0.id == confirmed.id || $0.id == matched.id
+        }
+        list.append(confirmed)
+        list.sort(by: Self.isMessageOrderedBefore)
+        recomputeMessageClusters(&list)
+
+        let cacheKey = "\(threadTarget.channelChatId):\(threadTarget.channelPostId)"
+        activeCommentsThreadMessages = list
+        cachedThreadCommentsByKey[cacheKey] = list
+        activeCommentsMessagesVersion &+= 1
+    }
+
+    internal func mutateActiveCommentsThreadMessageIfPresent(
+        chatId: Int64,
+        messageId: Int64,
+        _ body: (inout ChatMessage) -> Void
+    ) {
+        guard let target = activeDiscussionThreadTarget,
+              target.discussionChatId == chatId,
+              let idx = activeCommentsThreadMessages.lastIndex(where: { $0.id == messageId })
+        else {
+            return
+        }
+        var list = activeCommentsThreadMessages
+        body(&list[idx])
+        activeCommentsThreadMessages = list
+        cachedThreadCommentsByKey["\(target.channelChatId):\(target.channelPostId)"] = list
+        activeCommentsMessagesVersion &+= 1
+    }
+
+    internal func removeActiveCommentsThreadMessagesIfPresent(chatId: Int64, ids: Set<Int64>) {
+        guard let target = activeDiscussionThreadTarget,
+              target.discussionChatId == chatId,
+              activeCommentsThreadMessages.contains(where: { ids.contains($0.id) })
+        else {
+            return
+        }
+        var list = activeCommentsThreadMessages
+        list.removeAll { ids.contains($0.id) }
+        recomputeMessageClusters(&list)
+        activeCommentsThreadMessages = list
+        cachedThreadCommentsByKey["\(target.channelChatId):\(target.channelPostId)"] = list
+        activeCommentsMessagesVersion &+= 1
+    }
+
     /// Loads chronological linked-discussion comments for a channel post (`getMessageThread` +
     /// `getMessageThreadHistory`).
     public func fetchMessageComments(chatId: Int64, messageId: Int64) async -> [ChatMessage] {
         let cacheKey = "\(chatId):\(messageId)"
+        async let threadInfoTask = try? engine.send([
+            "@type": "getMessageThread",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId)
+        ])
+        async let historyTask = try? engine.send([
+            "@type": "getMessageThreadHistory",
+            "chat_id": .int(chatId),
+            "message_id": .int(messageId),
+            "from_message_id": 0,
+            "offset": 0,
+            "limit": 50
+        ])
+        let (threadInfo, resp) = await (threadInfoTask, historyTask)
+
         var discussionChatId: Int64?
         var discussionThreadId: Int64?
         var seededMessages: [ChatMessage] = []
 
-        if let threadInfo = try? await engine.send([
-            "@type": "getMessageThread",
-            "chat_id": .int(chatId),
-            "message_id": .int(messageId)
-        ]) {
+        if let threadInfo {
             if let discChatId = threadInfo["chat_id"].int64Value,
                let discThreadId = threadInfo["message_thread_id"].int64Value,
                discChatId != 0, discThreadId != 0 {
@@ -1001,21 +1478,13 @@ extension GramgramStore {
             collectedById[item.id] = item
         }
 
-        if let resp = try? await engine.send([
-            "@type": "getMessageThreadHistory",
-            "chat_id": .int(chatId),
-            "message_id": .int(messageId),
-            "from_message_id": 0,
-            "offset": 0,
-            "limit": 50
-        ]) {
+        if let resp {
             for item in (resp["messages"].arrayValue ?? []).compactMap({ parseMessage($0) })
             where item.id != discussionThreadId && item.id != messageId {
                 collectedById[item.id] = item
             }
         }
 
-        // Fallback to querying the linked discussion supergroup's root thread ID directly if channel-side returned empty
         if collectedById.isEmpty,
            let discChatId = discussionChatId,
            let discThreadId = discussionThreadId,
@@ -1034,11 +1503,9 @@ extension GramgramStore {
         }
 
         var comments = Array(collectedById.values)
-        comments.sort { lhs, rhs in
-            if lhs.timestamp != rhs.timestamp { return lhs.timestamp < rhs.timestamp }
-            return lhs.id < rhs.id
-        }
+        comments.sort(by: Self.isMessageOrderedBefore)
         recomputeMessageClusters(&comments)
+        cachedThreadCommentsByKey[cacheKey] = comments
         return comments
     }
 
@@ -1068,6 +1535,7 @@ extension GramgramStore {
             messageThreadTargets[cacheKey] = (discChatId, discThreadId)
         }
 
+        let parsedFormattedJson = Self.parseOutboundFormattedTextJSON(trimmed)
         do {
             _ = try await engine.send([
                 "@type": "sendMessage",
@@ -1083,17 +1551,13 @@ extension GramgramStore {
                 ],
                 "input_message_content": [
                     "@type": "inputMessageText",
-                    "text": [
-                        "@type": "formattedText",
-                        "text": .string(trimmed),
-                        "entities": .array([])
-                    ],
+                    "text": parsedFormattedJson,
                     "clear_draft": false
                 ]
             ])
 
             if var list = messagesByChatId[chatId],
-               let idx = list.firstIndex(where: { $0.id == threadMessageId }) {
+               let idx = list.lastIndex(where: { $0.id == threadMessageId }) {
                 list[idx].replyCommentCount += 1
                 messagesByChatId[chatId] = list
                 if selectedChatId == chatId {
@@ -1119,7 +1583,7 @@ extension GramgramStore {
             MessagesSoundEffectsPlayer.shared.playTapback(enabled: soundEffectsEnabled)
         }
         if var list = messagesByChatId[message.chatId],
-           let idx = list.firstIndex(where: { $0.id == message.id }) {
+           let idx = list.lastIndex(where: { $0.id == message.id }) {
             var updated = list[idx].reactions
             if let rIdx = updated.firstIndex(where: { $0.customEmojiId == customEmojiId }) {
                 if alreadyChosen {
@@ -1148,6 +1612,32 @@ extension GramgramStore {
             if selectedChatId == message.chatId {
                 syncActiveChatDerivedMessages()
             }
+        }
+        mutateActiveCommentsThreadMessageIfPresent(chatId: message.chatId, messageId: message.id) { targetMsg in
+            var updated = targetMsg.reactions
+            if let rIdx = updated.firstIndex(where: { $0.customEmojiId == customEmojiId }) {
+                if alreadyChosen {
+                    updated[rIdx].isSelectedByMe = false
+                    updated[rIdx].count = max(updated[rIdx].count - 1, 0)
+                    if updated[rIdx].count == 0 {
+                        updated.remove(at: rIdx)
+                    }
+                } else if !updated[rIdx].isSelectedByMe {
+                    updated[rIdx].isSelectedByMe = true
+                    updated[rIdx].count += 1
+                }
+            } else if !alreadyChosen {
+                let fallbackEmoji = customEmojiStickers[customEmojiId]?.emoji ?? "✨"
+                updated.append(
+                    MessageReaction(
+                        emoji: fallbackEmoji.isEmpty ? "✨" : fallbackEmoji,
+                        customEmojiId: customEmojiId,
+                        count: 1,
+                        isSelectedByMe: true
+                    )
+                )
+            }
+            targetMsg.reactions = updated
         }
 
         let reactionType: TDJSON = [
