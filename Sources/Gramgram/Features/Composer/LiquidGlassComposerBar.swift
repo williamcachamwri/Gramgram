@@ -63,6 +63,9 @@ public struct LiquidGlassComposerBar: View {
     @State private var initialEmojiTab: EmojiGifTabMode = .emoji
     @State private var isSlashCommandsPinnedOpen = false
     @State private var mentionResults: [ContactUserItem] = []
+    @State private var shortcodeResults: [AppleEmojiEntry] = []
+    @State private var stickerSuggestions: [StickerItem] = []
+    @State private var stickerSuggestionTask: Task<Void, Never>?
     @State private var sendPulseTrigger = 0
     @State private var emojiWinkTrigger = 0
     @State private var storeSyncDebounceTask: Task<Void, Never>?
@@ -361,6 +364,18 @@ public struct LiquidGlassComposerBar: View {
             )
             .glassEffectID("composer-rich-format-strip", in: composerGlassNamespace)
             .glassEffectTransition(.materialize)
+        }
+
+        if !shortcodeResults.isEmpty {
+            EmojiShortcodeStrip(entries: shortcodeResults) { entry in
+                pickShortcodeEmoji(entry)
+            }
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        } else if !stickerSuggestions.isEmpty {
+            StickerSuggestionStrip(store: store, stickers: stickerSuggestions) { sticker in
+                sendSuggestedSticker(sticker)
+            }
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
 
         if !matchingBotCommands.isEmpty {
@@ -1429,6 +1444,29 @@ public struct LiquidGlassComposerBar: View {
                     }
                 }
 
+                if let chatId = store.selectedChatId {
+                    PlusMenuRowButton(title: "Checklist", isRestricted: !perms.canSendOtherMessages || store.selectedDialog?.kind == .secretChat) {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(red: 0.36, green: 0.80, blue: 0.62), Color(red: 0.18, green: 0.66, blue: 0.48)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 28, height: 28)
+                            .overlay {
+                                Image(systemName: "checklist")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .foregroundStyle(.white)
+                            }
+                    } action: {
+                        guard perms.canSendOtherMessages, store.selectedDialog?.kind != .secretChat else { return }
+                        isPlusPopoverPresented = false
+                        router.present(.createChecklist(chatId: chatId))
+                    }
+                }
+
                 PlusMenuRowButton(title: "Location", isRestricted: !perms.canSendBasicMessages) {
                     Circle()
                         .fill(
@@ -2412,6 +2450,11 @@ public struct LiquidGlassComposerBar: View {
         let secondaryChromeFg = GramgramPalette.floatingChromeSecondaryIcon(for: colorScheme)
 
         return HStack(alignment: .bottom, spacing: 6) {
+            if let sendAsChatId = store.selectedChatId, store.editingMessageId == nil {
+                SendAsPickerButton(store: store, chatId: sendAsChatId)
+                    .padding(.bottom, 1)
+            }
+
             TextField(
                 "",
                 text: $draftInput,
@@ -2442,7 +2485,17 @@ public struct LiquidGlassComposerBar: View {
                 submitComposerText()
                 return .handled
             }
+            .onKeyPress(.tab, phases: .down) { _ in
+                guard let first = shortcodeResults.first else { return .ignored }
+                pickShortcodeEmoji(first)
+                return .handled
+            }
             .onKeyPress(.escape) {
+                if !shortcodeResults.isEmpty || !stickerSuggestions.isEmpty {
+                    shortcodeResults = []
+                    stickerSuggestions = []
+                    return .handled
+                }
                 if isSlashCommandsPinnedOpen || !mentionResults.isEmpty {
                     isSlashCommandsPinnedOpen = false
                     mentionResults = []
@@ -2705,6 +2758,11 @@ public struct LiquidGlassComposerBar: View {
             highContrast: contrast == .increased
         )
         .glassEffectID("composer-input-field", in: composerGlassNamespace)
+        .task(id: store.selectedChatId) {
+            if let chatId = store.selectedChatId {
+                await store.loadSendAsOptions(for: chatId)
+            }
+        }
         .onChange(of: armedDeliveryOption) { _, option in
             store.armSilentSendOnce(chatId: option == .silent ? store.selectedChatId : nil)
         }
@@ -2828,6 +2886,64 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
+    // MARK: - `:shortcode` Emoji & Sticker Suggestions
+
+    private func updateComposerSuggestions(for text: String, chatId: Int64) {
+        stickerSuggestionTask?.cancel()
+
+        if store.editingMessageId == nil, let query = ComposerSuggestionParsing.shortcodeQuery(in: text) {
+            let matches = AppleEmojiCatalog.search(query: query).prefix(8)
+            let next = Array(matches)
+            if next != shortcodeResults {
+                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                    shortcodeResults = next
+                }
+            }
+            stickerSuggestions = []
+            return
+        }
+        if !shortcodeResults.isEmpty { shortcodeResults = [] }
+
+        let perms = store.effectivePermissions(for: chatId)
+        guard store.editingMessageId == nil,
+              perms.canSendOtherMessages,
+              store.selectedDialog?.kind != .secretChat,
+              let emoji = ComposerSuggestionParsing.singleEmoji(in: text)
+        else {
+            if !stickerSuggestions.isEmpty { stickerSuggestions = [] }
+            return
+        }
+        stickerSuggestionTask = Task {
+            try? await Task.sleep(for: .milliseconds(220))
+            guard !Task.isCancelled, store.selectedChatId == chatId else { return }
+            let found = await store.searchStickers(emoji: emoji, limit: 14)
+            guard !Task.isCancelled,
+                  ComposerSuggestionParsing.singleEmoji(in: draftInput) == emoji
+            else { return }
+            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                stickerSuggestions = found
+            }
+        }
+    }
+
+    private func pickShortcodeEmoji(_ entry: AppleEmojiEntry) {
+        draftInput = ComposerSuggestionParsing.replacingShortcode(in: draftInput, with: entry.emoji)
+        AppleEmojiCatalog.recordEmojiUse(entry.emoji)
+        shortcodeResults = []
+        isTextFieldFocused = true
+    }
+
+    private func sendSuggestedSticker(_ sticker: StickerItem) {
+        storeSyncDebounceTask?.cancel()
+        draftInput = ""
+        store.composerText = ""
+        stickerSuggestions = []
+        if let chatId = store.selectedChatId {
+            store.saveDraft(for: chatId, text: "", replyToMessageId: nil)
+        }
+        Task { await store.sendSticker(sticker) }
+    }
+
     // MARK: - Debounced Store Sync, Draft Save, `@gif`, `@mention`, & File/Audio Pickers
 
     private func handleLocalDraftChanged(_ updatedText: String) {
@@ -2875,6 +2991,8 @@ public struct LiquidGlassComposerBar: View {
         } else {
             store.clearComposerInlineBotSession()
         }
+
+        updateComposerSuggestions(for: updatedText, chatId: chatId)
 
         mentionSearchTask?.cancel()
         if let mentionToken = activeGroupMentionToken {
