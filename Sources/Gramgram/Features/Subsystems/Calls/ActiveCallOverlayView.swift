@@ -68,6 +68,7 @@ public struct ActiveCallOverlayView: View {
     @State private var isSpeakerOutputEnabled: Bool = true
     @State private var muteBounceTrigger: Int = 0
     @State private var videoBounceTrigger: Int = 0
+    @State private var localMedia = CallLocalMedia.shared
 
     public init(store: GramgramStore, hostedInFloatingPanel: Bool = false) {
         self.store = store
@@ -112,7 +113,27 @@ public struct ActiveCallOverlayView: View {
 
     // MARK: - Call Pill (`348 × 124pt`, `28pt` Continuous Capsule-Rect)
 
+    private func isExpanded(_ call: ActiveCallSession) -> Bool {
+        call.isVideo || localMedia.isCameraOn
+    }
+
+    @ViewBuilder
     private func callPillCard(for call: ActiveCallSession) -> some View {
+        if isExpanded(call) {
+            faceTimeCard(for: call)
+                .onAppear { syncPanelSize(for: call) }
+        } else {
+            compactCallPill(for: call)
+                .onAppear { syncPanelSize(for: call) }
+        }
+    }
+
+    private func syncPanelSize(for call: ActiveCallSession) {
+        guard hostedInFloatingPanel else { return }
+        FloatingCallPanelController.shared.updateExpanded(isExpanded(call))
+    }
+
+    private func compactCallPill(for call: ActiveCallSession) -> some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         let highContrast = contrast == .increased
 
@@ -326,12 +347,14 @@ public struct ActiveCallOverlayView: View {
 
             // 2. Video (`video.fill`)
             circularCallGlassButton(
-                symbol: "video.fill",
-                accessibilityTitle: call.isVideo ? "Video Call Active" : "Video",
-                symbolOpacity: call.isVideo ? 1.0 : 0.72,
+                symbol: localMedia.isCameraOn ? "video.fill" : "video.slash.fill",
+                accessibilityTitle: localMedia.isCameraOn ? "Turn Camera Off" : "Turn Camera On",
+                isProminentWhite: localMedia.isCameraOn,
+                symbolOpacity: 0.9,
                 bounceTrigger: videoBounceTrigger
             ) {
                 videoBounceTrigger += 1
+                Task { await store.toggleCallCamera() }
             }
 
             Spacer(minLength: 0)
@@ -395,13 +418,14 @@ public struct ActiveCallOverlayView: View {
         isProminentWhite: Bool = false,
         symbolOpacity: Double = 1.0,
         bounceTrigger: Int = 0,
+        size: CGFloat = 40,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             ZStack {
                 Circle()
                     .fill(isProminentWhite ? Color.white : Color.white.opacity(0.16))
-                    .frame(width: 40, height: 40)
+                    .frame(width: size, height: size)
                     .overlay {
                         if !isProminentWhite {
                             Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.8)
@@ -409,7 +433,7 @@ public struct ActiveCallOverlayView: View {
                     }
 
                 Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: size * 0.4, weight: .semibold))
                     .foregroundStyle(
                         isProminentWhite
                             ? Color(red: 0.08, green: 0.09, blue: 0.18)
@@ -418,11 +442,208 @@ public struct ActiveCallOverlayView: View {
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, value: bounceTrigger)
             }
-            .frame(width: 40, height: 40)
+            .frame(width: size, height: size)
             .contentShape(Circle())
         }
         .buttonStyle(TactilePressButtonStyle())
         .accessibilityLabel(accessibilityTitle)
+    }
+
+    // MARK: - FaceTime-Style Video Card (`380 × 520pt`, `34pt` continuous corners)
+
+    private func faceTimeCard(for call: ActiveCallSession) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        let isIncomingPending = !call.isOutgoing && isPendingState(call.state)
+
+        return ZStack {
+            faceTimeBackdrop(for: call)
+
+            VStack(spacing: 0) {
+                VStack(spacing: 4) {
+                    Text(call.peerTitle)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                    callStatusSubtitle(for: call)
+                }
+                .padding(.top, 30)
+                .padding(.horizontal, 24)
+
+                Spacer(minLength: 12)
+
+                ZStack(alignment: .bottom) {
+                    PeerAvatarView(
+                        peerID: call.userId,
+                        title: call.peerTitle,
+                        avatarURL: store.fileURL(for: call.avatarFileId),
+                        size: 132
+                    )
+                    .shadow(color: Color.black.opacity(0.35), radius: 22, y: 10)
+                }
+
+                if !CallMediaEngine.isAvailable, case .ready = call.state {
+                    Text("Video from \(call.peerTitle) isn't available in this version")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 14)
+                        .padding(.horizontal, 36)
+                }
+
+                Spacer(minLength: 12)
+
+                faceTimeControls(for: call, isIncomingPending: isIncomingPending)
+                    .padding(.bottom, 24)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if localMedia.isCameraOn {
+                    CameraPreviewView(session: localMedia.session)
+                        .frame(width: 104, height: 140)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+                        }
+                        .shadow(color: Color.black.opacity(0.35), radius: 12, y: 6)
+                        .padding(.trailing, 18)
+                        .padding(.bottom, 118)
+                        .transition(.scale(scale: 0.86, anchor: .bottomTrailing).combined(with: .opacity))
+                        .accessibilityLabel("Your camera preview")
+                }
+            }
+        }
+        .frame(width: 380, height: 520)
+        .clipShape(shape)
+        .overlay {
+            shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+        }
+        .shadow(color: Color.black.opacity(0.42), radius: 22, x: 0, y: 12)
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.86),
+            value: localMedia.isCameraOn
+        )
+        .environment(\.colorScheme, .dark)
+        .popover(isPresented: $isEncryptionPopoverPresented, arrowEdge: .bottom) {
+            encryptionKeyPopover(for: call)
+        }
+        .background {
+            if hostedInFloatingPanel { CallHeaderWindowDragRegion() }
+        }
+    }
+
+    private func faceTimeBackdrop(for call: ActiveCallSession) -> some View {
+        let stops = TelegramPeerColor(slot: call.colorSlot).monogramGradientStops(highContrast: false)
+        return ZStack {
+            LinearGradient(
+                colors: [
+                    (stops.first ?? Color.blue).opacity(0.85),
+                    (stops.last ?? Color.purple).opacity(0.55),
+                    Color.black
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            if !reduceTransparency {
+                PeerAvatarView(
+                    peerID: call.userId,
+                    title: call.peerTitle,
+                    avatarURL: store.fileURL(for: call.avatarFileId),
+                    size: 200
+                )
+                .scaleEffect(2.6)
+                .blur(radius: 60)
+                .opacity(0.55)
+            }
+
+            Color.black.opacity(0.28)
+        }
+    }
+
+    private func faceTimeControls(for call: ActiveCallSession, isIncomingPending: Bool) -> some View {
+        HStack(spacing: 14) {
+            circularCallGlassButton(
+                symbol: localMedia.isCameraOn ? "video.fill" : "video.slash.fill",
+                accessibilityTitle: localMedia.isCameraOn ? "Turn Camera Off" : "Turn Camera On",
+                isProminentWhite: localMedia.isCameraOn,
+                bounceTrigger: videoBounceTrigger,
+                size: 52
+            ) {
+                videoBounceTrigger += 1
+                Task { await store.toggleCallCamera() }
+            }
+
+            circularCallGlassButton(
+                symbol: call.isMuted ? "mic.slash.fill" : "mic.fill",
+                accessibilityTitle: call.isMuted ? "Unmute Microphone" : "Mute Microphone",
+                isProminentWhite: call.isMuted,
+                bounceTrigger: muteBounceTrigger,
+                size: 52
+            ) {
+                muteBounceTrigger += 1
+                store.toggleCallMute()
+            }
+
+            circularCallGlassButton(
+                symbol: "person.badge.plus",
+                accessibilityTitle: "Add People to Call",
+                isProminentWhite: isAddParticipantsPresented,
+                size: 52
+            ) {
+                if store.contacts.isEmpty {
+                    Task { await store.loadContacts() }
+                }
+                participantSearchQuery = ""
+                selectedInviteUserIds.removeAll()
+                isAddParticipantsPresented.toggle()
+            }
+            .popover(isPresented: $isAddParticipantsPresented, arrowEdge: .top) {
+                addParticipantsPopover(for: call)
+            }
+
+            circularCallGlassButton(
+                symbol: "ellipsis",
+                accessibilityTitle: "More Call Options",
+                isProminentWhite: isMorePopoverPresented,
+                size: 52
+            ) {
+                isMorePopoverPresented.toggle()
+            }
+            .popover(isPresented: $isMorePopoverPresented, arrowEdge: .top) {
+                moreCallOptionsPopover(for: call)
+            }
+
+            if isIncomingPending {
+                Button {
+                    Task { try? await store.acceptCall(callId: call.id) }
+                } label: {
+                    ZStack {
+                        Circle().fill(SubsystemTahoeStyle.callAcceptGreen).frame(width: 52, height: 52)
+                        Image(systemName: "phone.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(Color.white)
+                    }
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .accessibilityLabel("Accept Incoming Call")
+            }
+
+            Button {
+                hangUpAndCloseImmediately(callId: call.id)
+            } label: {
+                ZStack {
+                    Circle().fill(SubsystemTahoeStyle.callHangupRed).frame(width: 52, height: 52)
+                    Image(systemName: "phone.down.fill")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(Color.white)
+                }
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .accessibilityLabel("End Call")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .modifier(CallPillGlassSurface(cornerRadius: 40, reduceTransparency: reduceTransparency))
     }
 
     private func endCallButton(callId: Int32) -> some View {
