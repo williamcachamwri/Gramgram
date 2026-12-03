@@ -1,10 +1,6 @@
 import SwiftUI
 
 /// Native macOS Tahoe Apple Messages-grade port of `tdesktop/Telegram/SourceFiles/boxes/edit_privacy_box.cpp`.
-///
-/// Manages live TDLib privacy rules (`getUserPrivacySettingRules` / `setUserPrivacySettingRules`),
-/// per-session incoming call routing (`toggleSessionCanAcceptCalls`), and blocked senders (`getBlockedMessageSenders` /
-/// `setMessageSenderBlockList`) over translucent Liquid Glass sheet surfaces.
 public struct BlockAndPrivacyBoxSheet: View {
     private struct PrivacySettingSpec: Identifiable, Sendable {
         let key: String
