@@ -377,6 +377,15 @@ final class AppWindowScreenshotExporter {
             }
             try? await Task.sleep(for: .milliseconds(1000))
 
+            if ProcessInfo.processInfo.environment["GRAMGRAM_CAPTURE_ABOUT_ONLY"] == "1" {
+                AboutGramgramWindowController.shared.showWindow()
+                try? await Task.sleep(for: .milliseconds(650))
+                if let aboutWin = NSApp.windows.first(where: { $0.title == "About Gramgram" }) {
+                    runWindowServerScreenshot(window: aboutWin, to: outputDir.appendingPathComponent("about-gramgram.png"))
+                }
+                _exit(0)
+            }
+
             // Ensure no modal sheets are left open from previous state before taking clean workspace shots
             store.isMyProfilePresented = false
             store.inspectedPeerUserId = nil
