@@ -1447,6 +1447,32 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
                 view.playerLayer.player = newPlayer
                 self.player = newPlayer
 
+                readyObservation = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self, weak view] layer, _ in
+                    let ready = layer.isReadyForDisplay
+                    Task { @MainActor [weak self, weak view] in
+                        guard let self, let view else { return }
+                        if ready {
+                            CATransaction.begin()
+                            CATransaction.setAnimationDuration(0.14)
+                            view.playerLayer.opacity = 1
+                            CATransaction.commit()
+                            if self.player?.timeControlStatus == .playing {
+                                self.onBufferingChanged(false)
+                            }
+                        }
+                    }
+                }
+
+                statusObservation = newPlayer.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self, weak view] p, _ in
+                    let status = p.timeControlStatus
+                    Task { @MainActor [weak self, weak view] in
+                        guard let self else { return }
+                        let waiting = (status == .waitingToPlayAtSpecifiedRate) && (self.lastAppliedPaused != true)
+                        let notDisplayedYet = (view?.playerLayer.isReadyForDisplay == false) && (self.lastAppliedPaused != true)
+                        self.onBufferingChanged(waiting || notDisplayedYet)
+                    }
+                }
+
                 let interval = CMTime(seconds: 1.0 / 60.0, preferredTimescale: 600)
                 timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
                     MainActor.assumeIsolated {
