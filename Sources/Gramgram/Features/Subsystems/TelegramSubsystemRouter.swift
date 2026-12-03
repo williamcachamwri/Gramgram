@@ -9,6 +9,7 @@ public enum TelegramSubsystemSheet: Identifiable, Hashable, Sendable {
     case chatFolderEditor(editingFolderId: Int32? = nil)
     case forwardDestination(messages: [ChatMessage]? = nil)
     case createPoll(chatId: Int64? = nil)
+    case createChecklist(chatId: Int64? = nil)
     case blockAndPrivacy
     case callsHistory
     case preSendMediaEditor(payload: MediaEditPayload)
@@ -29,6 +30,8 @@ public enum TelegramSubsystemSheet: Identifiable, Hashable, Sendable {
             "forward-destination"
         case .createPoll(let chatId):
             "create-poll-\(chatId.map(String.init) ?? "active")"
+        case .createChecklist(let chatId):
+            "create-checklist-\(chatId.map(String.init) ?? "active")"
         case .blockAndPrivacy:
             "block-and-privacy"
         case .callsHistory:
@@ -69,6 +72,8 @@ public struct TelegramSubsystemSheetView: View {
             ForwardDestinationSheet(store: store, messagesToForward: messages)
         case .createPoll(let chatId):
             CreatePollSheet(store: store, chatId: chatId)
+        case .createChecklist(let chatId):
+            CreateChecklistSheet(store: store, chatId: chatId)
         case .blockAndPrivacy:
             BlockAndPrivacyBoxSheet(store: store)
         case .callsHistory:
