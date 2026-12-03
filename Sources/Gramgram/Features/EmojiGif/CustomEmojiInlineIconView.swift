@@ -1,13 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// High-speed inline & badge renderer for Telegram Custom Emojis (`textEntityTypeCustomEmoji`,
-/// `emojiStatusCustomEmojiId`, `InlineKeyboardButtonItem.iconCustomEmojiId`, and custom emoji reactions).
-///
-/// - Synchronously resolves downsampled bitmaps in `O(1)` from `MinithumbnailImageDecoder` on Frame 0.
-/// - Optionally animates `.tgs` (`Lottie` `.coreAnimation`) or `.webm` stickers when `allowsAnimation && !store.isUserLiveScrolling`.
-/// - Provides `CustomEmojiInlineIconView.cachedInlineImage(store:customEmojiId:pointSize:)` for `EnvironmentValues.customEmojiImageLookup`
-///   inside `FormattedTextView`.
+/// High-speed inline & badge renderer for Telegram Custom Emojis (`textEntityTypeCustomEmoji`, and custom
+/// `emojiStatusCustomEmojiId`, `InlineKeyboardButtonItem.iconCustomEmojiId`, emoji reactions).
 public struct CustomEmojiInlineIconView: View {
     public let store: GramgramStore
     public let customEmojiId: Int64
@@ -41,9 +36,8 @@ public struct CustomEmojiInlineIconView: View {
         self.fallbackSymbol = fallbackSymbol
     }
 
-    /// Synchronous `O(1)` inline image lookup for `FormattedTextView`'s `CustomEmojiImageLookup` environment hook.
-    /// Triggers coalesced `store.ensureCustomEmojisLoaded` + off-`@MainActor` decode on cold cache misses and
-    /// increments `store.customEmojiRenderVersion` when ready so inline text paragraphs refresh automatically.
+    /// Synchronous `O(1)` inline image lookup for `FormattedTextView`'s `CustomEmojiImageLookup` environment +
+    /// hook. Triggers coalesced `store.ensureCustomEmojisLoaded` off-`@MainActor` decode on cold cache misses and increments `s.
     @MainActor
     public static func cachedInlineImage(
         store: GramgramStore,
