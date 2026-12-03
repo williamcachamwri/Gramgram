@@ -36,3 +36,36 @@ public final class MessageContextFloatingPanelController {
     public var isPresented: Bool {
         panel?.isVisible == true
     }
+
+    public func present(
+        target: MessageContextOverlayTarget,
+        store: GramgramStore,
+        parentWindow: NSWindow?,
+        onReply: @escaping @MainActor (ChatMessage) -> Void,
+        onEdit: @escaping @MainActor (ChatMessage) -> Void,
+        onDismiss: @escaping @MainActor () -> Void
+    ) {
+        dismiss(notifyCaller: false)
+
+        self.parentWindow = parentWindow
+        self.currentTarget = target
+        self.onDismissCallback = onDismiss
+        self.lastAppliedContentSize = .zero
+
+        let floatingPanel = FloatingMenuPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 340, height: 420),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        floatingPanel.isFloatingPanel = true
+        floatingPanel.becomesKeyOnlyIfNeeded = false
+        floatingPanel.level = .popUpMenu
+        floatingPanel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        floatingPanel.isOpaque = false
+        floatingPanel.backgroundColor = .clear
+        floatingPanel.hasShadow = false
+        floatingPanel.hidesOnDeactivate = true
+        floatingPanel.isMovable = false
+        floatingPanel.acceptsMouseMovedEvents = true
+        floatingPanel.animationBehavior = .utilityWindow
