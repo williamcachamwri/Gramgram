@@ -34,3 +34,21 @@ public final class CustomEmojiSharedAnimator {
 
     public let maxCachedRings: Int = 240
 
+    private final class WeakHostBox {
+        weak var host: CustomEmojiSpriteHostNSView?
+        init(_ host: CustomEmojiSpriteHostNSView) {
+            self.host = host
+        }
+    }
+
+    private struct PendingDecodeJob {
+        let key: String
+        let fileURL: URL
+        let format: StickerFormatKind
+        let pixelBucket: Int
+    }
+
+    private var ringsByKey: [String: CustomEmojiSpriteRing] = [:]
+    private var lruKeys: [String] = []
+    private var inFlightKeys: Set<String> = []
+    private var activeDecodeCount: Int = 0
