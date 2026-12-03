@@ -1756,7 +1756,12 @@ public final class GramgramStore {
                     let idSet = Set(ids)
                     let presentIds = idSet.filter { targetId in list.contains { $0.id == targetId } }
                     if !presentIds.isEmpty {
-                        if chatId == selectedChatId && !isUserLiveScrolling {
+                        if chatId == selectedChatId
+                            && !isUserLiveScrolling
+                            && presentIds.count <= 2
+                            && deletingMessageIds.count < 3
+                            && NSApplication.shared.isActive
+                        {
                             let newlyDisintegrating = presentIds.subtracting(deletingMessageIds)
                             if !newlyDisintegrating.isEmpty {
                                 animateRemoteMessageDisintegration(chatId: chatId, ids: newlyDisintegrating)
