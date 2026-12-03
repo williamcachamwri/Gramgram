@@ -8,6 +8,7 @@ final class GramgramAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
+        MessagesSoundEffectsPlayer.shared.warmUpIfNeeded()
         if Bundle.main.url(forResource: "Assets", withExtension: "car") == nil,
            let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
            let iconImage = NSImage(contentsOf: iconURL) {
