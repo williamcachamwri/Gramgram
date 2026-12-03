@@ -1,5 +1,5 @@
 import AppKit
-import AVFoundation
+@preconcurrency import AVFoundation
 import Observation
 import SwiftUI
 
@@ -118,7 +118,25 @@ struct CameraPreviewView: NSViewRepresentable {
 extension GramgramStore {
     /// Switches the camera on or off during a call. Like `tdesktop`, video can only be started once connected.
     public func toggleCallCamera() async {
+        let controller = CallMediaController.shared
         let media = CallLocalMedia.shared
+
+        if CallMediaEngine.isAvailable, controller.activeCallId != nil {
+            if controller.isOutgoingCameraActive {
+                controller.setVideoEnabled(false, isScreencast: false)
+                return
+            }
+            guard let call = activeCall else { return }
+            guard case .ready = call.state else {
+                presentToast("You can switch to video call once you're connected.", kind: .info)
+                return
+            }
+            guard await ensureCallPermission(.camera) else { return }
+            media.stop()
+            controller.setVideoEnabled(true, isScreencast: false)
+            return
+        }
+
         if media.isCameraOn {
             await media.setCamera(on: false)
             return
@@ -134,6 +152,22 @@ extension GramgramStore {
                 title: "Camera Unavailable",
                 message: media.lastErrorMessage ?? "No camera could be found."
             )
+        }
+    }
+
+    /// Toggles desktop screen sharing during an established call via `tgcalls::VideoCaptureInterface`.
+    public func toggleCallScreenShare() {
+        guard CallMediaEngine.isAvailable else { return }
+        let controller = CallMediaController.shared
+        guard let call = activeCall, case .ready = call.state, controller.activeCallId == call.id else {
+            presentToast("You can share your screen once the call is connected.", kind: .info)
+            return
+        }
+        if controller.isOutgoingScreenShare {
+            controller.setVideoEnabled(false, isScreencast: true)
+        } else {
+            CallLocalMedia.shared.stop()
+            controller.setVideoEnabled(true, isScreencast: true)
         }
     }
 }
