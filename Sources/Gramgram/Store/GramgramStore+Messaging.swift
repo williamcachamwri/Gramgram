@@ -4626,8 +4626,11 @@ extension GramgramStore {
         var emojis: [String] = []
         for groupKey in ["top_reactions", "recent_reactions", "popular_reactions"] {
             for item in resp[groupKey].arrayValue ?? [] {
-                if let e = item["type"]["emoji"].stringValue, emojis.contains(e) == false {
-                    emojis.append(e)
+                if let rawE = item["type"]["emoji"].stringValue {
+                    let e = TelegramReactionCatalog.colorPresentationEmoji(rawE)
+                    if !emojis.contains(where: { TelegramReactionCatalog.areEquivalentReactionEmojis($0, e) }) {
+                        emojis.append(e)
+                    }
                 }
             }
         }
