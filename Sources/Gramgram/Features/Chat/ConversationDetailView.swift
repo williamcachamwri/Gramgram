@@ -1072,6 +1072,8 @@ public struct ConversationDetailView: View {
                     floatingPinnedMessageBar(pinned)
                 }
 
+                ChatActionBarFloatingView(store: store, dialog: dialog)
+
                 TranslateConversationTopBarView(
                     store: store,
                     chatId: dialog.id,
