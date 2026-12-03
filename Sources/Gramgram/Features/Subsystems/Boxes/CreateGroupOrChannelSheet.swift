@@ -43,8 +43,8 @@ public enum GroupOrChannelCreationMode: String, CaseIterable, Identifiable, Send
     }
 }
 
-/// Sleek, minimalist 1:1 Apple `Messages.app` & `Contacts.app` macOS Tahoe Liquid Glass sheet
-/// for creating **Groups**, **Supergroups (with Forum Topics)**, and **Channels**.
+/// Sleek, minimalist Apple `Messages.app` & `Contacts.app` macOS Tahoe Liquid Glass sheet for creating and
+/// **Groups**, **Supergroups (with Forum Topics)**, **Channels**.
 public struct CreateGroupOrChannelSheet: View {
     private struct CandidateMember: Identifiable, Hashable {
         let userId: Int64
@@ -92,7 +92,7 @@ public struct CreateGroupOrChannelSheet: View {
         }
         var items: [CandidateMember] = []
 
-        // 1. Direct message conversations (always have rich hydrated names & avatars!)
+        // 1. Direct message conversations (always have rich hydrated names & avatars.)
         let dmByPeerId: [Int64: DialogSummary] = Dictionary(
             store.dialogs
                 .filter { $0.kind == .direct && $0.peerId > 0 }
