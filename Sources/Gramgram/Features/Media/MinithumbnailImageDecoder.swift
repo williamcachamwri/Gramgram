@@ -5,8 +5,8 @@ import Foundation
 import ImageIO
 import os
 
-/// Deterministic `O(1)` thread-safe Doubly-Linked-List Cost-LRU cache immune to macOS background App-Nap
-/// `NSCache` purges (eliminating the 5–10 minute blank-photo reload bug while enforcing strict byte & count caps).
+/// Deterministic `O(1)` thread-safe Doubly-Linked-List Cost-LRU cache immune to macOS background App-Nap &
+/// `NSCache` purges (eliminating the 5–10 minute blank-photo reload bug while enforcing strict byte count caps).
 private final class DeterministicBitmapLRU: @unchecked Sendable {
     private final class Node {
         let key: String
@@ -122,10 +122,7 @@ private final class DeterministicBitmapLRU: @unchecked Sendable {
     }
 }
 
-/// 3-Tier `tdesktop`-style off-`@MainActor` image & WebP/JPEG decoder:
-/// - **Tier 1 (`pinnedThumbCache`: `16 MB`, `900` entries)**: Inline `minithumbnail`s, blurred spoilers, custom emojis, and `<= 260px` grid tiles — **never** evicted by chat photos or Lightbox!
-/// - **Tier 2 (`chatMediaCache`: `96 MB`, `360` entries)**: `320px–720px` chat-bubble photos & video posters — immune to OS background App-Nap purges!
-/// - **Tier 3 (`lightboxCache`: `36 MB`, `12` entries)**: Isolated `> 900px` Lightbox bitmaps so inspecting full-res photos evicts **0** chat bubbles!
+/// 3-Tier `tdesktop`-style off-`@MainActor` image & WebP/JPEG decoder.
 public enum MinithumbnailImageDecoder {
     /// Default Retina pixel cap for chat-bubble media (`1280px` matching `tdesktop` `Data::PhotoSize::Large` `'y'`).
     public static let defaultChatMaxPixelSize: Int = 1280
@@ -152,7 +149,8 @@ public enum MinithumbnailImageDecoder {
         chatMediaCache.removeAllObjects()
     }
 
-    /// Purges all 3 decoded bitmap LRU tiers (`pinnedThumbCache`, `chatMediaCache`, `lightboxCache`) when clearing local TDLib storage.
+    /// Purges all 3 decoded bitmap LRU tiers (`pinnedThumbCache`, `chatMediaCache`, `lightboxCache`) when
+    /// clearing local TDLib storage.
     public static func purgeAllCaches() {
         pinnedThumbCache.removeAllObjects()
         chatMediaCache.removeAllObjects()
@@ -176,7 +174,8 @@ public enum MinithumbnailImageDecoder {
         return pinnedThumbCache.object(forKey: key)
     }
 
-    /// Returns a pre-blurred `NSImage` from Tier-1 pinned cache in O(1) so scrolling views never attach live `CAFilter` `.blur(radius:)`.
+    /// Returns a pre-blurred `NSImage` from Tier-1 pinned cache in O(1) so scrolling views never attach live
+    /// `CAFilter` `.blur(radius:)`.
     public static func cachedBlurredDataImage(_ data: Data?, radius: Int = 15, cacheKey customKey: String? = nil) -> NSImage? {
         guard let data, !data.isEmpty else { return nil }
         let base = customKey ?? "data-\(data.hashValue)-\(data.count)"
@@ -193,8 +192,8 @@ public enum MinithumbnailImageDecoder {
 
     // MARK: - Off-`@MainActor` Async Decoding & Downsampling (`120fps` Scroll Path)
 
-    /// Asynchronously decodes and downsamples a local image/sticker file (`.webp`, `.jpg`, `.png`, `.heic`, `.gif`)
-    /// on Swift's concurrent thread pool (`kCGImageSourceShouldCacheImmediately: true`) and caches in the appropriate tier.
+    /// Asynchronously decodes and downsamples a local image/sticker file (`.webp`, `.jpg`, `.png`, `.heic`, on
+    /// `.gif`) Swift's concurrent thread pool (`kCGImageSourceShouldCacheImmediately: true`) and caches in the appropriate tier.
     @MainActor
     public static func decodeAsync(at url: URL?, maxPixelSize: Int? = nil) async -> NSImage? {
         guard let url else { return nil }
@@ -230,7 +229,8 @@ public enum MinithumbnailImageDecoder {
         return image
     }
 
-    /// Asynchronously decodes and pre-blurs inline `minithumbnail` bytes off `@MainActor` via SIMD `vImageTentConvolve_ARGB8888`.
+    /// Asynchronously decodes and pre-blurs inline `minithumbnail` bytes off `@MainActor` via SIMD
+    /// `vImageTentConvolve_ARGB8888`.
     @MainActor
     public static func decodeBlurredDataAsync(_ data: Data?, radius: Int = 15, cacheKey customKey: String? = nil) async -> NSImage? {
         guard let data, !data.isEmpty else { return nil }
@@ -247,7 +247,8 @@ public enum MinithumbnailImageDecoder {
         return image
     }
 
-    /// Asynchronously decodes a compact `220px` downsampled frame and pre-blurs it via SIMD `vImageTentConvolve_ARGB8888` for zero-`CAFilter` spoilers & ambient backdrops.
+    /// Asynchronously decodes a compact `220px` downsampled frame and pre-blurs it via SIMD for spoilers &
+    /// `vImageTentConvolve_ARGB8888` zero-`CAFilter` ambient backdrops.
     @MainActor
     public static func decodeBlurredAsync(at url: URL?, radius: Int = 21) async -> NSImage? {
         guard let url else { return nil }
