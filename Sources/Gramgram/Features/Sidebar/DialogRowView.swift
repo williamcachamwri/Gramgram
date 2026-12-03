@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Pixel-accurate Apple Messages (iMessage) macOS Tahoe conversation row with full Telegram metadata:
-/// - Telegram Premium / VIP custom emoji status (`CustomEmojiInlineIconView`) or `TelegramPremiumStarBadge` next to titles,
-/// - Compact `#0A84FF` **`Open`** capsule (`height: 21pt`) on trailing side for Bots with `hasMainWebApp`,
-/// - Conforms to `Equatable` (`nonisolated static func ==`) so unchanged rows skip body evaluation in O(1).
+/// Apple Messages (iMessage) macOS Tahoe conversation row with full Telegram metadata.
 public struct DialogRowView: View, Equatable {
     public let dialog: DialogSummary
     public let isSelected: Bool
@@ -162,6 +159,8 @@ public struct DialogRowView: View, Equatable {
 
     @ViewBuilder
     private func dialogAvatarWithOptionalStoryRing(cutoutColor: Color) -> some View {
+        let avatarSlot = dialog.avatarFileId.flatMap { store?.fileSlot(for: $0) }
+        let resolvedAvatarURL = dialog.avatarLocalURL ?? avatarSlot?.localURL ?? store?.fileURL(for: dialog.avatarFileId)
         let storyState = dialog.activeStoryState
         if storyState != .none, dialog.kind != .savedMessages {
             Button {
@@ -182,7 +181,7 @@ public struct DialogRowView: View, Equatable {
 
                         PeerAvatarView(
                             dialog: dialog,
-                            avatarURL: dialog.avatarLocalURL,
+                            avatarURL: resolvedAvatarURL,
                             size: 40,
                             badgeCutoutColor: cutoutColor,
                             isDecorative: true
@@ -204,20 +203,30 @@ public struct DialogRowView: View, Equatable {
             }
             .buttonStyle(TactilePressButtonStyle())
             .help("View Story")
+            .onAppear {
+                if resolvedAvatarURL == nil, let fid = dialog.avatarFileId {
+                    store?.downloadFile(fileId: fid, priority: 32)
+                }
+            }
         } else {
             PeerAvatarView(
                 dialog: dialog,
-                avatarURL: dialog.avatarLocalURL,
+                avatarURL: resolvedAvatarURL,
                 size: 44,
                 badgeCutoutColor: cutoutColor,
                 isDecorative: true
             )
             .frame(width: 48, height: 44)
+            .onAppear {
+                if resolvedAvatarURL == nil, let fid = dialog.avatarFileId {
+                    store?.downloadFile(fileId: fid, priority: 32)
+                }
+            }
         }
     }
 
-    /// 1:1 port of C++ `tdesktop` `Ui::PaintOutlineSegments` (`dialogs_row.cpp:548–580`):
-    /// Renders single or multi-story arc segments (`read` segments in muted grey + `unread` segments in gradient blue-cyan / close-friends green).
+    /// C++ `tdesktop` `Ui::PaintOutlineSegments` (`dialogs_row.cpp:548–580`): Renders single or multi-story in
+    /// arc segments (`read` segments muted grey + `unread` segments in gradient blue-cyan / close-friends green).
     @ViewBuilder
     private func segmentedDialogStoryOutline(
         state: ActiveStoryRingState,
