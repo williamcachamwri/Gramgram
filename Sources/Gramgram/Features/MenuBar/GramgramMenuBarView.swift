@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Custom crisp `@2x` macOS Status Bar Template Icon + compact unread badge for `MenuBarExtra`.
-/// Uses `isTemplate = true` so macOS automatically renders pure monochrome white/black matching
-/// Control Center, Wi-Fi, and Spotlight in the system menu bar.
+/// Custom crisp `@2x` macOS Status Bar Template Icon + compact unread badge for `MenuBarExtra`. Uses = so
+/// `isTemplate true` macOS automatically renders pure monochrome white/black matching Control Center, Wi-Fi.
 public struct GramgramStatusBarLabelView: View {
     public let unreadCount: Int
 
@@ -26,7 +25,7 @@ public struct GramgramStatusBarLabelView: View {
             rightTail.close()
             backPath.append(rightTail)
 
-            // Mask out a 1.3pt separation halo around the front pillow so both layers read crisply in monochrome!
+            // Mask out a 1.3pt separation halo around the front pillow so both layers read crisply in monochrome.
             let cutoutHalo = NSBezierPath()
             cutoutHalo.appendRoundedRect(NSRect(x: 0.3, y: 2.2, width: 12.2, height: 9.6), xRadius: 4.6, yRadius: 4.6)
 
@@ -95,10 +94,7 @@ private enum MenuBarDialogFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Redesigned Control-Center-grade macOS 26 Tahoe Liquid Glass `MenuBarExtra` companion window:
-/// - Translucent behind-window Gaussian blur + subtle sapphire optical bloom
-/// - Clean segmented filter (`Unread` / `Recent` / `Pinned`), red unread counter capsule, and quick header actions
-/// - Zero cluttered always-open text fields: clicking `[↩]` on any row smoothly expands an inline iMessage reply capsule!
+/// Redesigned Control-Center-grade macOS 26 Tahoe Liquid Glass `MenuBarExtra` companion window.
 public struct GramgramMenuBarView: View {
     @Bindable public var store: GramgramStore
     public var router: WorkspaceSheetRouter?
@@ -189,7 +185,7 @@ public struct GramgramMenuBarView: View {
         .frame(width: 372)
     }
 
-    // MARK: - 1. Header Bar (`AppIcon` + Live Status + Red Unread Capsule + Quick Glass Buttons)
+    // MARK: - Header Bar (`AppIcon` + Live Status + Red Unread Capsule + Quick Glass Buttons)
 
     private var headerSection: some View {
         HStack(spacing: 10) {
@@ -267,7 +263,7 @@ public struct GramgramMenuBarView: View {
         .help(helpText)
     }
 
-    // MARK: - 2. Segmented Filter Pill (`Unread` | `Recent` | `Pinned`)
+    // MARK: - Segmented Filter Pill (`Unread` | `Recent` | `Pinned`)
 
     private var filterSegmentedStrip: some View {
         HStack(spacing: 4) {
@@ -306,7 +302,7 @@ public struct GramgramMenuBarView: View {
         )
     }
 
-    // MARK: - 3. Clean Conversation Rows + On-Demand Inline Quick Reply
+    // MARK: - Clean Conversation Rows + On-Demand Inline Quick Reply
 
     @ViewBuilder
     private var dialogListSection: some View {
@@ -524,7 +520,7 @@ public struct GramgramMenuBarView: View {
         .padding(.vertical, 18)
     }
 
-    // MARK: - 4. Sleek Footer Action Strip
+    // MARK: - Sleek Footer Action Strip
 
     private var footerActionStrip: some View {
         HStack(spacing: 8) {
