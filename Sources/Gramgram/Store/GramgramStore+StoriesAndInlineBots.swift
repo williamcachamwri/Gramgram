@@ -83,6 +83,26 @@ public struct TelegramStoryItem: Identifiable, Equatable, Sendable {
         isForCloseFriends: Bool,
         isLive: Bool,
         canBeForwarded: Bool
+    ) {
+        self.id = id
+        self.posterChatId = posterChatId
+        self.date = date
+        self.caption = caption
+        self.formattedCaption = formattedCaption
+        self.photoFileId = photoFileId
+        self.videoFileId = videoFileId
+        self.thumbnailFileId = thumbnailFileId
+        self.videoDurationSeconds = videoDurationSeconds
+        self.videoExpectedByteSize = videoExpectedByteSize
+        self.videoMimeType = videoMimeType
+        self.viewCount = viewCount
+        self.isLikedByMe = isLikedByMe
+        self.chosenReactionEmoji = chosenReactionEmoji
+        self.isForCloseFriends = isForCloseFriends
+        self.isLive = isLive
+        self.canBeForwarded = canBeForwarded
+    }
+
     public var isVideo: Bool {
         videoFileId != nil && videoFileId != 0
     }
