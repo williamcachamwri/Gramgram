@@ -444,102 +444,62 @@ struct ChannelCommentsInlineStageView: View {
 
     private var rootChannelPostHeaderCard: some View {
         let post = liveChannelPost
-        let isDark = colorScheme == .dark
-        let cardFill = GramgramPalette.incomingBubbleFill(
-            colorScheme: colorScheme,
-            highContrast: contrast == .increased
-        )
-
-        return HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    PeerAvatarView(
-                        dialog: channelDialog,
-                        avatarURL: channelDialog.avatarLocalURL,
-                        size: 26,
-                        isDecorative: true
-                    )
-
-                    HStack(spacing: 4) {
-                        Text(channelDialog.title)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(GramgramPalette.iMessageBlue)
-                            .lineLimit(1)
-
-                        if channelDialog.isVerified {
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(GramgramPalette.iMessageBlue)
-                        }
-                    }
-
-                    Spacer(minLength: 8)
-
-                    if let views = post.viewsCount, views > 0 {
-                        HStack(spacing: 3) {
-                            Image(systemName: "eye")
-                                .font(.system(size: 10, weight: .medium))
-                            Text(post.formattedViewsCount)
-                                .font(.system(size: 10.5).monospacedDigit())
-                        }
-                        .foregroundStyle(GramgramPalette.tertiaryLabel)
-                    }
-
-                    if !post.formattedTimeShort.isEmpty {
-                        Text(post.formattedTimeShort)
-                            .font(.system(size: 10.5).monospacedDigit())
-                            .foregroundStyle(GramgramPalette.tertiaryLabel)
-                    }
-                }
-
-                if let mediaBadge = post.content.sidebarMediaBadge,
-                   post.formattedText.text.isEmpty || mediaBadge != "Message" {
-                    HStack(spacing: 6) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(GramgramPalette.iMessageBlue)
-                        Text(mediaBadge)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(GramgramPalette.secondaryLabel)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(GramgramPalette.iMessageBlue.opacity(isDark ? 0.14 : 0.09))
-                    )
-                }
-
-                if !post.formattedText.text.isEmpty {
-                    FormattedTextView(
-                        content: post.formattedText,
-                        isOutgoingBubble: false,
-                        baseFont: GramgramTypography.bodyMessage,
-                        baseFontSize: 13.5,
-                        lineSpacing: 2.5,
-                        cacheKey: "channel-root-post-\(post.id)-\(post.editedAt?.timeIntervalSince1970 ?? 0)"
-                    )
-                    .textSelection(.enabled)
-                }
+        var rawCluster: [ChatMessage] = [post]
+        if post.mediaAlbumId != 0 {
+            let siblings = store.activeMessages.filter {
+                $0.chatId == post.chatId && $0.mediaAlbumId == post.mediaAlbumId
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frame(maxWidth: 560, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(cardFill)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(
-                                Color.primary.opacity(isDark ? 0.09 : 0.06),
-                                lineWidth: 0.75
-                            )
-                    )
-            )
-
-            Spacer(minLength: 32)
+            if !siblings.isEmpty {
+                rawCluster = siblings
+            }
         }
+        let headerCluster: [ChatMessage] = rawCluster.map { item in
+            var copy = item
+            copy.canGetMessageThread = false
+            copy.replyCommentCount = 0
+            copy.replyThreadCount = nil
+            copy.isFirstInGroup = true
+            copy.isLastInGroup = true
+            copy.showsDateHeader = nil
+            return copy
+        }
+        let primaryTranslated = store.translatedTextByMessageId.isEmpty
+            ? nil
+            : headerCluster.first.flatMap { store.translatedTextByMessageId[$0.id] }
+
+        return EquatableView(
+            content: MessageBubbleRowView(
+                messages: headerCluster,
+                isFirstInGroup: true,
+                isLastInGroup: true,
+                showsDateHeader: nil,
+                isLatestOutgoingInChat: false,
+                isGroupOrChannel: true,
+                isForumChat: false,
+                selectedForumTopicId: nil,
+                isHighlighted: false,
+                isSelectionMode: false,
+                isSelectedForBatch: false,
+                connectsSelectionTop: false,
+                connectsSelectionBottom: false,
+                isDisintegrating: false,
+                isRecentlySentEntrance: false,
+                translatedText: primaryTranslated,
+                showCompactTimestamps: store.showCompactTimestamps,
+                chatHandle: channelDialog.handle,
+                store: store,
+                router: router,
+                rightClickRegistry: rightClickRegistry,
+                onReply: { _ in
+                    isCommentFocused = true
+                },
+                onEdit: { target in
+                    store.beginEditing(target)
+                },
+                onJumpToMessage: { _, _ in },
+                onOpenComments: { _ in }
+            )
+        )
     }
 
     private func discussionSeparatorPill(comments: [ChatMessage]) -> some View {
