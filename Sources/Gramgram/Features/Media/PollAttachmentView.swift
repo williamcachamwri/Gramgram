@@ -1,11 +1,6 @@
 import SwiftUI
 
-/// Authentic `tdesktop` (`history_view_poll.cpp`) × macOS `Messages.app` Poll card:
-/// - **Zero AI-Slop Clutter**: No uppercase tracked badge pills, no nested double borders, no heavy neon blocks.
-/// - **Pre-vote**: Question (`14pt .semibold`) + calm secondary subtitle (`Anonymous Poll` / `Quiz`), followed by
-///   clean Apple `Contacts.app` / `Messages.app` borderless choice rows with `18pt` circular radio/selection rings and hairline dividers.
-/// - **Voted / Closed**: Right-aligned `36pt` tabular percentage column (`68%`) + subtle status checkmark on the left,
-///   option text above, and a sleek `4pt` spring-animated capsule progress bar directly underneath.
+/// `tdesktop` (`history_view_poll.cpp`) × macOS `Messages.app` Poll card.
 public struct PollAttachmentView: View {
     public let poll: PollAttachment
     public let isOutgoing: Bool
