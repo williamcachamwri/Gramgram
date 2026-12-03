@@ -469,9 +469,14 @@ public struct RoundVideoRecorderBarView: View {
                     .rotationEffect(.degrees(-90))
                     .frame(width: 222, height: 222)
 
-                if case .starting = recorder.state {
-                    ProgressView()
-                        .tint(.white)
+                if recorder.state == .starting || recorder.isFinishing || isSubmittingSend {
+                    ZStack {
+                        Circle()
+                            .fill(.black.opacity(0.32))
+                            .frame(width: 216, height: 216)
+                        ProgressView()
+                            .tint(.white)
+                    }
                 }
             }
             .shadow(color: .black.opacity(0.26), radius: 16, y: 6)
@@ -513,12 +518,13 @@ public struct RoundVideoRecorderBarView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
+                    .disabled(isSubmittingSend)
 
                     HStack(spacing: 6) {
                         Circle()
                             .fill(Color.red)
                             .frame(width: 8, height: 8)
-                        Text(formattedElapsed)
+                        Text(isSubmittingSend || recorder.isFinishing ? "Preparing…" : formattedElapsed)
                             .font(.system(size: 13, weight: .semibold).monospacedDigit())
                             .foregroundStyle(GramgramPalette.primaryLabel)
                     }
@@ -536,12 +542,14 @@ public struct RoundVideoRecorderBarView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(recorder.isLocked)
+                    .disabled(recorder.isLocked || isSubmittingSend || !recorder.isRecording)
 
                     Button {
+                        guard !isSubmittingSend else { return }
+                        isSubmittingSend = true
                         actionBroadcastTask?.cancel()
                         Task {
-                            if let result = await recorder.stopAndFinalize() {
+                            if let artifact = await recorder.stopAndFinalize() {
                                 await store.sendVideoNote(
                                     url: result.url,
                                     duration: result.duration,
