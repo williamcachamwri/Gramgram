@@ -3473,9 +3473,24 @@ extension GramgramStore {
                 "height": 320
             ]
         }
-        let replySpec = buildReplyToSpec(chatId: targetChatId, replyToMessageId: replyId, replySnapshot: replySnap)
-        if replySpec != .null {
-            req["reply_to"] = replySpec
+
+        func buildRequest(wrappedInputVideoNote: Bool) -> [String: TDJSON] {
+            let contentNode: TDJSON
+            if wrappedInputVideoNote {
+                var inner: [String: TDJSON] = [
+                    "@type": "inputVideoNote",
+                    "video_note": inputFileNode,
+                    "duration": .int(Int64(clampedDur)),
+                    "length": .int(Int64(clampedLen))
+                ]
+                if let thumbNode {
+                    inner["thumbnail"] = thumbNode
+                }
+                contentNode = [
+                    "@type": "inputMessageVideoNote",
+                    "video_note": .object(inner)
+                ]
+            } else {
         }
 
         do {
