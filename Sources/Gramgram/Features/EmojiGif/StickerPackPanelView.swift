@@ -1,10 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Real Telegram Stickers tab displaying Installed Sticker Sets (`getInstalledStickerSets`),
-/// Trending Sticker Sets (`getTrendingStickerSets`), and live Emoji-Matched Stickers (`searchStickers`),
-/// featuring an enlarged **`220 × 220pt` Floating Glass Sticker Preview Loupe** on hover-hold / right-click
-/// and one-click `"View Pack…"` (`store.presentStickerSetPreview`).
+/// Real Telegram Stickers tab displaying Installed Sticker Sets (`getInstalledStickerSets`), Trending Sets
+/// Sticker (`getTrendingStickerSets`), and live Emoji-Matched Stickers (`searchStickers`).
 public struct StickerPackPanelView: View {
     public let searchQuery: String
     public let actions: EmojiGifStudioActions
