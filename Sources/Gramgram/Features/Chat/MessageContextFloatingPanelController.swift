@@ -235,3 +235,22 @@ public final class MessageContextFloatingPanelController {
                     }
                     return false
                 }
+
+                // Events occurring inside the floating panel itself ALWAYS pass straight through to SwiftUI buttons!
+                let mouseScreenLoc = NSEvent.mouseLocation
+                if evWinNum == activePanel.windowNumber || NSMouseInRect(mouseScreenLoc, activePanel.frame, false) {
+                    return false
+                }
+
+                if evType == .scrollWheel {
+                    if scrollMag > 2.5 {
+                        self.dismiss(notifyCaller: true)
+                    }
+                    return false
+                }
+
+                if evType == .rightMouseDown || (evType == .leftMouseDown && evMods.contains(.control)) {
+                    // Dismiss current panel and allow `StageRightClickMonitorRepresentable` to open a new one if over another bubble
+                    self.dismiss(notifyCaller: true)
+                    return false
+                }
