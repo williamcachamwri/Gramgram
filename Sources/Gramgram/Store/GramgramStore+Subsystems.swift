@@ -658,8 +658,41 @@ extension GramgramStore {
         )
         activeCall = session
         switch phase {
+        case .ready:
+            if CallMediaEngine.isAvailable, CallMediaController.shared.activeCallId != callId {
+                let startVideo = isVideo || CallLocalMedia.shared.isCameraOn
+                let initialMuted = session.isMuted
+                CallLocalMedia.shared.stop()
+                let engine = self.engine
+                CallMediaController.shared.startDirectCall(
+                    callId: callId,
+                    isOutgoing: isOut,
+                    startWithVideo: startVideo,
+                    isMuted: initialMuted,
+                    stateReadyJson: stateObj,
+                    sendSignaling: { id, bytes in
+                        let encoded = bytes.base64EncodedString()
+                        Task {
+                            await engine.sendFireAndForget([
+                                "@type": "sendCallSignalingData",
+                                "call_id": .int(Int64(id)),
+                                "data": .string(encoded)
+                            ])
+                        }
+                    },
+                    onFatalFailure: { [weak self] failedId in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.activeCall?.id == failedId else { return }
+                            await self.discardCall(callId: failedId, isDisconnected: true)
+                        }
+                    }
+                )
+            }
         case .discarded, .error, .hangingUp:
             CallLocalMedia.shared.stop()
+            if CallMediaController.shared.activeCallId == callId {
+                CallMediaController.shared.stopDirectCall()
+            }
         default:
             break
         }
@@ -719,6 +752,8 @@ extension GramgramStore {
     /// Starts an outgoing VoIP or video call (`createCall`).
     internal func placeCallRPC(userId: Int64, isVideo: Bool) async throws {
         TelegramCallSoundPlayer.shared.startLoopingRingtone(isOutgoing: true)
+        let versions = CallMediaController.libraryVersions.map { TDJSON.string($0) }
+        let maxLayer = Int64(CallMediaController.maxProtocolLayer)
         do {
             _ = try await engine.send([
                 "@type": "createCall",
@@ -728,8 +763,8 @@ extension GramgramStore {
                     "udp_p2p": true,
                     "udp_reflector": true,
                     "min_layer": 65,
-                    "max_layer": 92,
-                    "library_versions": .array(["4.0.0"])
+                    "max_layer": .int(maxLayer),
+                    "library_versions": .array(versions)
                 ],
                 "is_video": .bool(isVideo)
             ])
@@ -742,6 +777,8 @@ extension GramgramStore {
     /// Accepts an incoming call (`acceptCall`).
     internal func acceptCallRPC(callId: Int32) async throws {
         TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+        let versions = CallMediaController.libraryVersions.map { TDJSON.string($0) }
+        let maxLayer = Int64(CallMediaController.maxProtocolLayer)
         _ = try await engine.send([
             "@type": "acceptCall",
             "call_id": .int(Int64(callId)),
@@ -750,8 +787,8 @@ extension GramgramStore {
                 "udp_p2p": true,
                 "udp_reflector": true,
                 "min_layer": 65,
-                "max_layer": 92,
-                "library_versions": .array(["4.0.0"])
+                "max_layer": .int(maxLayer),
+                "library_versions": .array(versions)
             ]
         ])
     }
@@ -761,6 +798,7 @@ extension GramgramStore {
     public func discardCall(callId: Int32, isDisconnected: Bool = false) async {
         TelegramCallSoundPlayer.shared.stopLoopingRingtone()
         CallLocalMedia.shared.stop()
+        CallMediaController.shared.stopDirectCall()
         TelegramCallSoundPlayer.shared.playOneShot("call_end")
         let wasVideo = activeCall?.isVideo ?? false
         let duration = activeCall?.startedAt.map { Int(Date.now.timeIntervalSince($0)) } ?? 0
@@ -856,6 +894,7 @@ extension GramgramStore {
     /// Toggles microphone mute state on the active call overlay.
     public func toggleCallMute() {
         activeCall?.isMuted.toggle()
+        CallMediaController.shared.setMuted(activeCall?.isMuted ?? false)
     }
 
     // MARK: - Pre-Send Media Editor (`inputMessagePhoto(has_spoiler:)` vs `inputMessageDocument`)
