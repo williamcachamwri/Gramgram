@@ -102,6 +102,7 @@ public actor TDLibEngine {
     private var flushTask: Task<Void, Never>?
     private var silentChatIds: Set<Int64> = []
     private var silentOnceChatId: Int64?
+    private var sendFailureHandler: (@Sendable (String) -> Void)?
     private let batchContinuation: AsyncStream<[TDJSON]>.Continuation
 
     /// Coalesced stream of ordered TDLib `update*` batches (~32ms window) decoded off `@MainActor`.
@@ -118,6 +119,28 @@ public actor TDLibEngine {
     private static let silentCapableRequests: Set<String> = [
         "sendMessage", "sendMessageAlbum", "forwardMessages", "sendInlineQueryResultMessage"
     ]
+
+    /// Called with the TDLib error text whenever an outgoing send request fails, so no send fails silently.
+    public func setSendFailureHandler(_ handler: (@Sendable (String) -> Void)?) {
+        sendFailureHandler = handler
+    }
+
+    /// Re-delivers the messages returned by a send RPC as `updateNewMessage`, so a bubble always appears even if
+    /// the matching TDLib update is late; the store de-duplicates by message id.
+    private func echoSentMessages(from response: TDJSON) {
+        var messages: [TDJSON] = []
+        if response.typeName == "message" {
+            messages = [response]
+        } else if let list = response["messages"].arrayValue {
+            messages = list
+        }
+        let updates = messages.compactMap { message -> TDJSON? in
+            guard message["id"].int64Value != nil, message["is_outgoing"].boolValue == true else { return nil }
+            return .object(["@type": "updateNewMessage", "message": message])
+        }
+        guard !updates.isEmpty else { return }
+        batchContinuation.yield(updates)
+    }
 
     /// Chats whose every outgoing message is delivered without notification (channel "Silent Broadcast").
     public func setSilentChatIds(_ ids: Set<Int64>) {
@@ -232,7 +255,11 @@ public actor TDLibEngine {
         let extraToken = "req-\(currentClientId)-\(nextExtraSequence)"
         nextExtraSequence += 1
 
-        var tagged = applySilentPolicy(to: request)
+        let requestType: String? = if case .string(let name)? = request["@type"] { name } else { nil }
+        let isSendRequest = requestType.map(Self.silentCapableRequests.contains) ?? false
+        let patched = applySilentPolicy(to: request)
+        let wasMadeSilent = (patched != request)
+        var tagged = patched
         tagged["@extra"] = .string(extraToken)
         guard let serialized = TDJSON.object(tagged).serializedString() else {
             throw TDLibError(code: 400, message: "Failed to encode TDLib request JSON")
@@ -250,8 +277,12 @@ public actor TDLibEngine {
                 let message = response["message"].stringValue ?? "Unknown Telegram error"
                 throw TDLibError(code: code, message: message)
             }
+            if isSendRequest && wasMadeSilent {
+                echoSentMessages(from: response)
+            }
             return response
         } catch let tdError as TDLibError {
+            if isSendRequest { sendFailureHandler?(tdError.message) }
             throw tdError
         } catch {
             throw TDLibError(code: 500, message: error.localizedDescription)
