@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Enlarged `220 × 220pt` Floating Liquid Glass Sticker Preview Loupe (`tdesktop` sticker hold/loupe port),
-/// rendering high-resolution static `.webp`, video `.webm`, or gzipped `.tgs` Lottie stickers with their emoji badge
-/// and optional Send / View Pack actions.
+/// Enlarged `220 × 220pt` Floating Liquid Glass Sticker Preview Loupe (`tdesktop` sticker hold/loupe video
+/// port), rendering high-resolution static `.webp`, `.webm`.
 public struct StickerLoupePreviewView: View {
     public let sticker: StickerItem
     public let primarySlot: FileTransferSlot?
