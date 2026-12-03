@@ -287,3 +287,23 @@ public final class CustomEmojiSharedAnimator {
     @concurrent
     private static func decodeStaticWebpRingOffMain(url: URL, pixelSize: Int) async -> CustomEmojiSpriteRing? {
         guard let nsImg = await MinithumbnailImageDecoder.decodeAsync(at: url, maxPixelSize: pixelSize),
+              let cg = nsImg.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else {
+            return nil
+        }
+        return CustomEmojiSpriteRing(frames: [cg], frameDuration: 1.0)
+    }
+
+    @concurrent
+    private static func bakeTgsRingOffMain(url: URL, pixelSize: Int) async -> CustomEmojiSpriteRing? {
+        // Phase 1 (`@concurrent` off `@MainActor`): heavy `zlib` gunzip + JSON `LottieAnimation` value-type parsing (95% of CPU, 0 CoreAnimation).
+        guard let animation = await TgsGzipDecoder.decodeLottieAnimationAsync(at: url),
+              !Task.isCancelled
+        else {
+            return nil
+        }
+
+        // Phase 2 (`@MainActor` micro-sliced): rasterize `CALayer` (`LottieAnimationLayer`) strictly on `@MainActor`
+        // in 8-frame `< 0.35ms` slices separated by `Task.yield()` so CoreAnimation/QuartzCore NEVER contends across threads!
+        return await bakeTgsAnimationRingChunkedOnMain(animation: animation, pixelSize: pixelSize)
+    }
