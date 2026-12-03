@@ -109,6 +109,17 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
                     return didConsume ? nil : event
                 }
 
+                if type == .rightMouseUp {
+                    let shouldSwallow = MainActor.assumeIsolated {
+                        if self.consumeNextRightMouseUp {
+                            self.consumeNextRightMouseUp = false
+                            return true
+                        }
+                        return false
+                    }
+                    return shouldSwallow ? nil : event
+                }
+
                 if type == .leftMouseDown {
                     MainActor.assumeIsolated {
                         self.handleLeftMouseDown(windowNumber: winNum, locationInWindow: locInWin)
@@ -276,8 +287,7 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
             guard !isSelectionMode,
                   let win = self.window,
                   windowNumber == win.windowNumber,
-                  let registry,
-                  !registry.isOverlayCurrentlyPresented else {
+                  let registry else {
                 return false
             }
 
