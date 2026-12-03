@@ -1,11 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Native macOS 26 Liquid Glass Telegram Sticker Pack Preview & Install Sheet (`tdesktop/boxes/sticker_set_box.cpp` port).
-///
-/// Loads `store.getStickerSet(setId:)`, renders a 5-column animated/static sticker grid (click to send immediately),
-/// features an enlarged **`220 × 220pt` Floating Liquid Glass Sticker Preview Loupe** on hold/hover-hold/right-click,
-/// and provides a `.glassProminent` **Add / Remove Pack** action (`store.changeStickerSet`).
+/// Native macOS 26 Liquid Glass Telegram Sticker Pack Preview & Install Sheet port).
+/// (`tdesktop/boxes/sticker_set_box.cpp`
 public struct StickerSetPreviewSheet: View {
     @Bindable public var store: GramgramStore
     public let setId: Int64
