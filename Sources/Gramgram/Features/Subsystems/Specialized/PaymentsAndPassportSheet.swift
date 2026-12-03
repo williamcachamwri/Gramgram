@@ -91,8 +91,7 @@ public struct PaymentsAndPassportSheet: View {
 
     public init(store: GramgramStore, initialTab: Tab = .starsAndPayments) {
         self.store = store
-        let initialPass: WalletPassKind = (initialTab == .passport) ? .passport : .stars
-        self._deckMode = State(initialValue: .focused(initialPass))
+        self._deckMode = State(initialValue: initialTab == .passport ? .focused(.passport) : .stack)
         self._starBalance = State(initialValue: store.ownedStarCount)
     }
 
@@ -271,12 +270,13 @@ public struct PaymentsAndPassportSheet: View {
                     .transition(.opacity.combined(with: .offset(y: 12)))
             } else {
                 stackOverviewFooter
-                    .padding(.top, AppleWalletMetrics.cardHeight + CGFloat(WalletPassKind.allCases.count - 1) * AppleWalletMetrics.stackRevealStep + 28)
-                    .padding(.horizontal, 32)
+                    .padding(.top, AppleWalletMetrics.cardHeight + CGFloat(WalletPassKind.allCases.count - 1) * AppleWalletMetrics.stackRevealStep + 22)
+                    .padding(.horizontal, 28)
+                    .frame(width: size.width, height: size.height, alignment: .top)
                     .transition(.opacity)
             }
 
-            // 2. Physical Wallet Passes (permanently mounted in one ZStack for seamless interruption)
+            // 2. Physical Wallet Passes (hit-testing modifiers attached BEFORE scale/offset so bottom tray clicks hit accurately)
             ForEach(WalletPassKind.allCases) { kind in
                 let metrics = cardLayoutMetrics(for: kind, in: size, dragProgress: dragProgress)
                 let isHero = (focusedPass == kind)
@@ -305,9 +305,6 @@ public struct PaymentsAndPassportSheet: View {
                         }
                     }
                 )
-                .scaleEffect(metrics.scale * (isPressing ? 0.984 : 1.0), anchor: .top)
-                .offset(y: metrics.y)
-                .zIndex(metrics.zIndex)
                 .contentShape(RoundedRectangle(cornerRadius: AppleWalletMetrics.cornerRadius, style: .continuous))
                 .onContinuousHover { phase in
                     handleHover(phase: phase, kind: kind, isHero: isHero)
@@ -318,7 +315,7 @@ public struct PaymentsAndPassportSheet: View {
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { val in
-                            if focusedPass == nil, abs(val.translation.height) < 6, pressedPass != kind {
+                            if !isHero, abs(val.translation.height) < 6, pressedPass != kind {
                                 withAnimation(.easeOut(duration: 0.09)) {
                                     pressedPass = kind
                                 }
@@ -334,7 +331,10 @@ public struct PaymentsAndPassportSheet: View {
                             }
                         }
                 )
-                .gesture(cardDragGesture(isHero: isHero))
+                .gesture(cardDragGesture(for: kind, isHero: isHero))
+                .scaleEffect(metrics.scale * (isPressing ? 0.984 : 1.0), anchor: .top)
+                .offset(y: metrics.y)
+                .zIndex(metrics.zIndex)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
@@ -372,8 +372,9 @@ public struct PaymentsAndPassportSheet: View {
         } else {
             let others = WalletPassKind.allCases.filter { $0 != active }
             let trayIdx = others.firstIndex(of: kind) ?? 0
-            let trayBaseY = size.height - AppleWalletMetrics.tuckedTrayPeekHeight + CGFloat(trayIdx) * AppleWalletMetrics.tuckedTrayStep
-            let trayScale: CGFloat = 0.91 + CGFloat(trayIdx) * 0.025
+            let hoverLift: CGFloat = (!reduceMotion && hoveredStackPass == kind) ? -12 : 0
+            let trayBaseY = size.height - AppleWalletMetrics.tuckedTrayPeekHeight + CGFloat(trayIdx) * AppleWalletMetrics.tuckedTrayStep + hoverLift
+            let trayScale: CGFloat = 0.92 + CGFloat(trayIdx) * 0.03
 
             // Linked value: while dragging Hero downward, bottom tray cards rise smoothly toward their Stack positions
             let interpolatedY = trayBaseY + (stackY - trayBaseY) * dragProgress
@@ -398,7 +399,7 @@ public struct PaymentsAndPassportSheet: View {
                 withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.84)) {
                     hoverTilt = CGPoint(x: nx, y: ny)
                 }
-            } else if focusedPass == nil && hoveredStackPass != kind {
+            } else if hoveredStackPass != kind {
                 withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
                     hoveredStackPass = kind
                 }
@@ -417,12 +418,7 @@ public struct PaymentsAndPassportSheet: View {
     }
 
     private func handleCardTap(_ kind: WalletPassKind) {
-        if let active = focusedPass {
-            if active == kind {
-                return
-            }
-            // Tapping the tucked pass lip at the bottom returns to the full Apple Wallet stack first, matching iOS/macOS Wallet.
-            collapseToStack()
+        if focusedPass == kind {
             return
         }
         hoveredStackPass = nil
@@ -437,6 +433,7 @@ public struct PaymentsAndPassportSheet: View {
 
     private func collapseToStack() {
         hoverTilt = .zero
+        hoveredStackPass = nil
         withAnimation(walletSpring) {
             flippedPass = nil
             heroDragOffsetY = 0
@@ -444,23 +441,22 @@ public struct PaymentsAndPassportSheet: View {
         }
     }
 
-    /// Unified drag gesture handling direct Hero card tracking + momentum release in focused mode, and tactile
-    /// rubber-banding when pulling the collapsed Wallet stack.
-    private func cardDragGesture(isHero: Bool) -> some Gesture {
+    /// Unified drag gesture: Hero card drags down to return to stack; bottom tucked cards drag up to open; stack rubber-bands.
+    private func cardDragGesture(for kind: WalletPassKind, isHero: Bool) -> some Gesture {
         DragGesture(minimumDistance: 6, coordinateSpace: .local)
             .onChanged { value in
                 if isHero {
                     heroDragOffsetY = value.translation.height
-                } else {
+                } else if focusedPass == nil {
                     let raw = value.translation.height
                     let sign: CGFloat = raw >= 0 ? 1 : -1
                     stackDragOffsetY = sign * AppleWalletMetrics.rubberband(abs(raw), dimension: 200, constant: 0.42)
                 }
             }
             .onEnded { value in
+                let dy = value.translation.height
+                let vy = value.velocity.height
                 if isHero {
-                    let dy = value.translation.height
-                    let vy = value.velocity.height
                     let projected = dy + AppleWalletMetrics.projectMomentum(velocity: vy)
 
                     if dy > 85 || vy > 420 || projected > 165 {
@@ -478,6 +474,13 @@ public struct PaymentsAndPassportSheet: View {
                             heroDragOffsetY = 0
                         }
                     }
+                } else if focusedPass != nil {
+                    // Pulling upward on a tucked bottom card opens it directly
+                    if dy < -20 || vy < -240 {
+                        handleCardTap(kind)
+                    } else if dy > 30 || vy > 260 {
+                        collapseToStack()
+                    }
                 } else {
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
                         stackDragOffsetY = 0
@@ -487,33 +490,56 @@ public struct PaymentsAndPassportSheet: View {
     }
 
     private var stackOverviewFooter: some View {
-        VStack(spacing: 10) {
-            Text("Click a pass to view transactions, recurring memberships, or encrypted Telegram Passport credentials.")
-                .font(.system(size: 12.5))
-                .foregroundStyle(GramgramPalette.secondaryLabel)
-                .multilineTextAlignment(.center)
-
-            HStack(spacing: 10) {
-                Button {
-                    handleCardTap(.stars)
-                } label: {
-                    Label("Stars Cash", systemImage: "star.fill")
-                        .font(.system(size: 12, weight: .semibold))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Recent Activity")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Spacer()
+                    Button {
+                        isAddStarsPresented = true
+                    } label: {
+                        Label("Add Stars", systemImage: "plus.circle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
 
-                Button {
-                    handleCardTap(.passport)
-                } label: {
-                    Label("Passport ID", systemImage: "checkmark.shield.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                if starTransactions.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                        Text("Click any pass above to open Stars Cash, Subscriptions, or Telegram Passport.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .subsystemGroupCard(cornerRadius: 14)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(starTransactions.prefix(6).enumerated()), id: \.element.id) { idx, tx in
+                            Button {
+                                selectedReceipt = tx
+                            } label: {
+                                starTransactionRow(tx)
+                            }
+                            .buttonStyle(.plain)
+
+                            if idx < min(starTransactions.count, 6) - 1 {
+                                Divider().opacity(0.38).padding(.leading, 54)
+                            }
+                        }
+                    }
+                    .subsystemGroupCard(cornerRadius: 16)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
             }
+            .padding(.bottom, 18)
         }
-        .frame(maxWidth: .infinity)
+        .scrollContentBackground(.hidden)
     }
 
     // MARK: - Focused Pass Detail Views
@@ -564,30 +590,33 @@ public struct PaymentsAndPassportSheet: View {
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundStyle(GramgramPalette.primaryLabel)
 
-            if isLoadingStars && starTransactions.isEmpty {
-                VStack(spacing: 8) {
-                    ProgressView()
-                    Text("Updating Stars ledger…")
-                        .font(.system(size: 12))
-                        .foregroundStyle(GramgramPalette.secondaryLabel)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if filteredTransactions.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 26))
-                        .foregroundStyle(GramgramPalette.tertiaryLabel)
-                    Text(starFilter == .all ? "No Star Transactions Yet" : "No \(starFilter.rawValue) Transactions")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(GramgramPalette.primaryLabel)
-                    Text(starsError ?? "Mini app purchases, creator reactions, and Star gifts appear here.")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(GramgramPalette.secondaryLabel)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
+            ScrollView {
+                if isLoadingStars && starTransactions.isEmpty {
+                    VStack(spacing: 8) {
+                        ProgressView()
+                        Text("Updating Stars ledger…")
+                            .font(.system(size: 12))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 36)
+                } else if filteredTransactions.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 26))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        Text(starFilter == .all ? "No Star Transactions Yet" : "No \(starFilter.rawValue) Transactions")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Text(starsError ?? "Mini app purchases, creator reactions, and Star gifts appear here.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
+                    .subsystemGroupCard(cornerRadius: 16)
+                } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(filteredTransactions.enumerated()), id: \.element.id) { idx, tx in
                             Button {
@@ -621,8 +650,8 @@ public struct PaymentsAndPassportSheet: View {
                     }
                     .subsystemGroupCard(cornerRadius: 16)
                 }
-                .scrollContentBackground(.hidden)
             }
+            .scrollContentBackground(.hidden)
         }
     }
 
@@ -695,22 +724,24 @@ public struct PaymentsAndPassportSheet: View {
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundStyle(GramgramPalette.primaryLabel)
 
-            if starSubscriptions.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "sparkles.rectangle.stack")
-                        .font(.system(size: 26))
-                        .foregroundStyle(GramgramPalette.tertiaryLabel)
-                    Text("No Active Star Subscriptions")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(GramgramPalette.primaryLabel)
-                    Text("Channel and bot Star subscriptions you join appear on this titanium pass.")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(GramgramPalette.secondaryLabel)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
+            ScrollView {
+                if starSubscriptions.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: "sparkles.rectangle.stack")
+                            .font(.system(size: 26))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                        Text("No Active Star Subscriptions")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                        Text("Channel and bot Star subscriptions you join appear on this titanium pass.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
+                    .subsystemGroupCard(cornerRadius: 16)
+                } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(starSubscriptions.enumerated()), id: \.element.id) { idx, sub in
                             HStack(spacing: 11) {
@@ -760,8 +791,8 @@ public struct PaymentsAndPassportSheet: View {
                     }
                     .subsystemGroupCard(cornerRadius: 16)
                 }
-                .scrollContentBackground(.hidden)
             }
+            .scrollContentBackground(.hidden)
         }
     }
 
@@ -770,65 +801,66 @@ public struct PaymentsAndPassportSheet: View {
     private var passportDetailContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !hasUnlockedPassport {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(SubsystemTahoeStyle.messagesBlue.opacity(0.15))
-                                .frame(width: 36, height: 36)
-                            Image(systemName: "key.fill")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Unlock Identity Vault")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(GramgramPalette.primaryLabel)
-                            Text(
-                                hasTwoStepPassword
-                                    ? (passwordHint.isEmpty
-                                        ? "Enter your Two-Step Verification password to decrypt your credentials."
-                                        : "Password hint: \(passwordHint)")
-                                    : "Enable Two-Step Verification in Privacy Settings before storing Passport documents."
-                            )
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(GramgramPalette.secondaryLabel)
-                        }
-                    }
-
-                    if hasTwoStepPassword {
-                        HStack(spacing: 8) {
-                            SecureField("Two-Step Verification Password", text: $twoFactorPassword)
-                                .textFieldStyle(.roundedBorder)
-                                .font(.system(size: 13))
-                                .offset(x: passwordShakeOffset)
-                                .onSubmit { unlockPassport() }
-
-                            Button {
-                                unlockPassport()
-                            } label: {
-                                Text(isLoadingPassport ? "Unlocking…" : "Unlock")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .padding(.horizontal, 8)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            ZStack {
+                                Circle()
+                                    .fill(SubsystemTahoeStyle.messagesBlue.opacity(0.15))
+                                    .frame(width: 36, height: 36)
+                                Image(systemName: "key.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
                             }
-                            .buttonStyle(.glassProminent)
-                            .buttonBorderShape(.capsule)
-                            .tint(SubsystemTahoeStyle.messagesBlue)
-                            .disabled(twoFactorPassword.isEmpty || isLoadingPassport)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Unlock Identity Vault")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.primaryLabel)
+                                Text(
+                                    hasTwoStepPassword
+                                        ? (passwordHint.isEmpty
+                                            ? "Enter your Two-Step Verification password to decrypt your credentials."
+                                            : "Password hint: \(passwordHint)")
+                                        : "Enable Two-Step Verification in Privacy Settings before storing Passport documents."
+                                )
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                            }
+                        }
+
+                        if hasTwoStepPassword {
+                            HStack(spacing: 8) {
+                                SecureField("Two-Step Verification Password", text: $twoFactorPassword)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 13))
+                                    .offset(x: passwordShakeOffset)
+                                    .onSubmit { unlockPassport() }
+
+                                Button {
+                                    unlockPassport()
+                                } label: {
+                                    Text(isLoadingPassport ? "Unlocking…" : "Unlock")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .padding(.horizontal, 8)
+                                }
+                                .buttonStyle(.glassProminent)
+                                .buttonBorderShape(.capsule)
+                                .tint(SubsystemTahoeStyle.messagesBlue)
+                                .disabled(twoFactorPassword.isEmpty || isLoadingPassport)
+                            }
+                        }
+
+                        if let passportError {
+                            Text(passportError)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(SubsystemTahoeStyle.callHangupRed)
                         }
                     }
-
-                    if let passportError {
-                        Text(passportError)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(SubsystemTahoeStyle.callHangupRed)
-                    }
+                    .padding(14)
+                    .subsystemGroupCard(cornerRadius: 16)
                 }
-                .padding(14)
-                .subsystemGroupCard(cornerRadius: 16)
-
-                Spacer()
+                .scrollContentBackground(.hidden)
             } else {
                 HStack {
                     Text("Identity Credentials")
@@ -861,19 +893,24 @@ public struct PaymentsAndPassportSheet: View {
                 }
 
                 if passportElements.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "person.text.rectangle")
-                            .font(.system(size: 28))
-                            .foregroundStyle(GramgramPalette.tertiaryLabel)
-                        Text("No Stored Identity Documents")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(GramgramPalette.primaryLabel)
-                        Text("Add your personal details or residential address for instant one-click verification with services that support Telegram Passport.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(GramgramPalette.secondaryLabel)
-                            .multilineTextAlignment(.center)
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            Image(systemName: "person.text.rectangle")
+                                .font(.system(size: 28))
+                                .foregroundStyle(GramgramPalette.tertiaryLabel)
+                            Text("No Stored Identity Documents")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(GramgramPalette.primaryLabel)
+                            Text("Add your personal details or residential address for instant one-click verification with services that support Telegram Passport.")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(GramgramPalette.secondaryLabel)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 32)
+                        .subsystemGroupCard(cornerRadius: 16)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .scrollContentBackground(.hidden)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
