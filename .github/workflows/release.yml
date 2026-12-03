@@ -23,7 +23,7 @@ jobs:
       TDLIB_XCFRAMEWORK_URL: ${{ secrets.TDLIB_XCFRAMEWORK_URL }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -83,6 +83,8 @@ jobs:
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC_PATH" >/dev/null
             rm -f "$P12_FILE"
 
+            echo "GRAMGRAM_SIGNING_KEYCHAIN=$KC_PATH" >> "$GITHUB_ENV"
+            echo "GRAMGRAM_SIGNING_KEYCHAIN_PASSWORD=$KC_PASS" >> "$GITHUB_ENV"
             echo "GRAMGRAM_SIGNING_IDENTITY=$CERT_IDENTITY" >> "$GITHUB_ENV"
           fi
 
@@ -98,10 +100,7 @@ jobs:
 
           ./Scripts/bump-version.sh "$VER" "$BUILD_NUM"
           GRAMGRAM_NO_LAUNCH=1 GRAMGRAM_VERSION="$VER" GRAMGRAM_BUILD_NUMBER="$BUILD_NUM" ./run-gramgram.sh
-
-          if [[ -n "${GRAMGRAM_SIGNING_IDENTITY:-}" ]]; then
-            codesign --force --deep --options runtime --timestamp --sign "$GRAMGRAM_SIGNING_IDENTITY" build/Gramgram.app
-          fi
+          ./Scripts/sign-app.sh build/Gramgram.app
 
           mkdir -p dist
           ZIP_PATH="dist/Gramgram-${VER}-macos-arm64.zip"
