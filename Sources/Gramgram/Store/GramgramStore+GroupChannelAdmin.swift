@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-// MARK: - 1. Group, Supergroup & Channel Management Models (`tdesktop` `EditPeerInfoBox` 1:1 Parity)
+// MARK: - Group, Supergroup & Channel Management Models (`tdesktop` `EditPeerInfoBox` Parity)
 
 public enum ManagePeerChatSection: String, CaseIterable, Identifiable, Equatable, Sendable {
     case overview = "Overview"
@@ -182,7 +182,7 @@ public enum UsernameAvailabilityResult: Equatable, Sendable {
     case invalid(String)
 }
 
-// MARK: - 2. GramgramStore Full Group, Supergroup & Channel Administration Engine
+// MARK: - GramgramStore Full Group, Supergroup & Channel Administration Engine
 
 extension GramgramStore {
 
@@ -207,7 +207,8 @@ extension GramgramStore {
         return false
     }
 
-    /// Loads the complete authoritative snapshot of a Basic Group, Supergroup, or Channel for `ManageGroupAndChannelSheetView`.
+    /// Loads the complete authoritative snapshot of a Basic Group, Supergroup, or Channel for
+    /// `ManageGroupAndChannelSheetView`.
     public func loadManagedPeerChatSnapshot(chatId: Int64) async -> ManagedPeerChatSnapshot? {
         if dialogsById[chatId] == nil {
             if let chatJson = try? await engine.send(["@type": "getChat", "chat_id": .int(chatId)]) {
@@ -379,9 +380,8 @@ extension GramgramStore {
 
     // MARK: - Seamless `tdesktop` Basic Group -> Supergroup Upgrade (`upgradeBasicGroupChatToSupergroupChat`)
 
-    /// Automatically upgrades a Basic Group to a Supergroup when toggling features that require Supergroup architecture
-    /// (Public `@username`, Visible/Hidden History, Forum Topics, Join-by-Request, Slow Mode), keeping `selectedChatId`
-    /// and `managePeerChatTarget` seamlessly synchronized.
+    /// Automatically upgrades a Basic Group to a Supergroup when toggling features that require Supergroup and
+    /// architecture (Public `@username`, Visible/Hidden History, Forum Topics, Join-by-Request, Slow Mode).
     public func ensureSupergroupForAdvancedFeature(chatId: Int64) async throws -> (chatId: Int64, supergroupId: Int64) {
         if let sgId = dialogsById[chatId]?.supergroupId {
             return (chatId, sgId)
@@ -480,8 +480,8 @@ extension GramgramStore {
         }
     }
 
-    /// Saves Overview edits atomically (auto-upgrading Basic Group to Supergroup if Public Username, Forum Topics,
-    /// Join-by-Request, or History Visibility is customized). Returns the final `chatId`.
+    /// Saves Overview edits atomically (auto-upgrading Basic Group to Supergroup if Public Username, Forum or
+    /// Topics, Join-by-Request, History Visibility is customized). Returns the final `chatId`.
     @discardableResult
     public func saveManagedPeerOverview(
         original: ManagedPeerChatSnapshot,
@@ -934,7 +934,8 @@ extension GramgramStore {
         rebuildFilteredDialogs()
     }
 
-    /// Eligible groups owned/administered by the user that can be linked as a Channel's Discussion Group (`getSuitableDiscussionChats`).
+    /// Eligible groups owned/administered by the user that can be linked as a Channel's Discussion Group
+    /// (`getSuitableDiscussionChats`).
     public func fetchSuitableDiscussionGroups() async -> [DialogSummary] {
         var result: [DialogSummary] = []
         if let resp = try? await engine.send(["@type": "getSuitableDiscussionChats"]),
@@ -1044,7 +1045,8 @@ extension GramgramStore {
         }
     }
 
-    /// Checks whether the current account satisfies Telegram's 2FA freshness rules for `transferChatOwnership` (`canTransferOwnership`).
+    /// Checks whether the current account satisfies Telegram's 2FA freshness rules for `transferChatOwnership`
+    /// (`canTransferOwnership`).
     public func checkCanTransferOwnership() async -> String? {
         guard let resp = try? await engine.send(["@type": "canTransferOwnership"]) else {
             return nil
@@ -1065,8 +1067,8 @@ extension GramgramStore {
         }
     }
 
-    /// Transfers creator ownership of a Group, Supergroup, or Channel to `newOwnerUserId` (`transferChatOwnership`),
-    /// automatically upgrading a Basic Group to a Supergroup first if required by Telegram (`1:1 tdesktop` `EditAdminBox`).
+    /// Transfers creator ownership of a Group, Supergroup, or Channel to `newOwnerUserId` automatically a to a
+    /// (`transferChatOwnership`), upgrading Basic Group Supergroup first if required by Telegram (`tdesktop` `EditAdminBox`).
     @discardableResult
     public func transferGroupOrChannelOwnership(
         chatId: Int64,
