@@ -26,8 +26,8 @@ private struct CallPillBehindWindowBlurView: NSViewRepresentable {
     }
 }
 
-/// AppKit drag handle placed strictly behind the top caller/waveform header row inside the floating `NSPanel`
-/// so dragging the top half moves the window via `performDrag(with:)` while the 5 bottom buttons receive instant first-mouse clicks.
+/// AppKit drag handle placed strictly behind the top caller/waveform header row inside the floating so the
+/// `NSPanel` dragging top half moves the window via `performDrag(with:)` while the 5 bottom buttons receive instant first-m.
 private struct CallHeaderWindowDragRegion: NSViewRepresentable {
     final class DragNSView: NSView {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -46,8 +46,8 @@ private struct CallHeaderWindowDragRegion: NSViewRepresentable {
     func updateNSView(_ nsView: DragNSView, context: Context) {}
 }
 
-/// Pixel-accurate macOS Tahoe Liquid Glass Call Pill porting `tdesktop/Telegram/SourceFiles/calls/` (`calls_panel.cpp`,
-/// `calls_emoji_fingerprint.cpp`, `calls_signal_bars.cpp`) to native Apple Continuity / FaceTime call HUD design.
+/// macOS Tahoe Liquid Glass Call Pill porting `tdesktop/Telegram/SourceFiles/calls/` (`calls_panel.cpp`, /
+/// `calls_emoji_fingerprint.cpp`, `calls_signal_bars.cpp`) to native Apple Continuity FaceTime call HUD design.
 public struct ActiveCallOverlayView: View {
     @Bindable public var store: GramgramStore
     public let hostedInFloatingPanel: Bool
@@ -110,7 +110,7 @@ public struct ActiveCallOverlayView: View {
         }
     }
 
-    // MARK: - 1:1 Image 8 Call Pill (`348 × 124pt`, `28pt` Continuous Capsule-Rect)
+    // MARK: - Call Pill (`348 × 124pt`, `28pt` Continuous Capsule-Rect)
 
     private func callPillCard(for call: ActiveCallSession) -> some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -294,7 +294,7 @@ public struct ActiveCallOverlayView: View {
         }
     }
 
-    // MARK: - Bottom Row: 5 Evenly Spaced `40pt` Circular Buttons (All 4 Left Buttons Share Identical 40x40 Circles!)
+    // MARK: - Bottom Row: 5 Evenly Spaced `40pt` Circular Buttons (All 4 Left Buttons Share Identical 40x40 Circles.)
 
     private func bottomFiveCircularButtonsRow(for call: ActiveCallSession) -> some View {
         let isIncomingPending = !call.isOutgoing && isPendingState(call.state)
@@ -344,7 +344,7 @@ public struct ActiveCallOverlayView: View {
 
             Spacer(minLength: 0)
 
-            // 4. More (`ellipsis`) — True `Button` with identical `40×40pt` translucent circle!
+            // 4. More (`ellipsis`) — True `Button` with identical `40×40pt` translucent circle.
             circularCallGlassButton(
                 symbol: "ellipsis",
                 accessibilityTitle: "More Call Options",
