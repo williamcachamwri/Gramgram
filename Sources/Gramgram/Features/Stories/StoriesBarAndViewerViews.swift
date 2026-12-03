@@ -1506,9 +1506,12 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
                 return
             }
 
-            player?.isMuted = isMuted
-            if isPaused {
-                if player?.timeControlStatus != .paused {
+            if player?.isMuted != isMuted {
+                player?.isMuted = isMuted
+            }
+            if lastAppliedPaused != isPaused {
+                lastAppliedPaused = isPaused
+                if isPaused {
                     player?.pause()
                 }
             } else {
