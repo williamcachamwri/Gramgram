@@ -2697,6 +2697,25 @@ extension GramgramStore {
         return (w, h)
     }
 
+    private struct PreparedVideoUploadSpec: Sendable {
+        let videoURL: URL
+        let videoPath: String
+        let width: Int
+        let height: Int
+        let durationSeconds: Int
+        let thumbnailPath: String?
+        let thumbWidth: Int
+        let thumbHeight: Int
+    }
+
+    /// Ensures any local video (`.mov`, `.m4v`, `.mp4`) is packaged as a streamable fast-start `.mp4`
+    /// with probed `(width, height, duration)` and a `320px` JPEG `inputThumbnail` (`1:1 tdesktop` `PrepareVideo`).
+    private nonisolated static func prepareUploadableVideoMetadata(for stagedURL: URL, highResolution: Bool) async -> PreparedVideoUploadSpec {
+        var workingURL = stagedURL
+        let ext = stagedURL.pathExtension.lowercased()
+
+        // Remux/transcode QuickTime `.mov` / `.m4v` into fast-start `.mp4` so all Telegram clients stream inline
+        if ext == "mov" || ext == "m4v" {
     private static func builtInEffectId(for emoji: String?) -> Int64? {
         guard let clean = emoji?.trimmingCharacters(in: .whitespacesAndNewlines), clean.isEmpty == false else {
             return nil
