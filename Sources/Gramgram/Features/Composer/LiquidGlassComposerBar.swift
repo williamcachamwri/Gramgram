@@ -23,7 +23,7 @@ private enum ArmedSendDeliveryOption: Equatable {
     }
 }
 
-/// Sub-page inside the Apple Messages `+` Liquid Glass popover card (`#100` Item 5 — Image 5).
+/// Sub-page inside the Apple Messages `+` Liquid Glass popover card (`#100` Item 5 — ).
 private enum PlusPopoverSubpage: Equatable {
     case root
     case music
@@ -42,16 +42,8 @@ private struct MapSearchPlaceItem: Identifiable {
     let longitude: Double
 }
 
-/// Razor-sharp high-contrast Apple Messages + Telegram Desktop Liquid Glass composer bar wrapped in `GlassEffectContainer`.
-///
-/// Key guarantees:
-/// - **Isolated `@FocusState` (`#100` Item 1.2)**: owns `@FocusState private var isTextFieldFocused: Bool` internally
-///   (driven externally only via lightweight `focusRequestTick: Int`) so opening `+` or `🙂` popovers triggers `0`
-///   body re-evaluations or scroll jumps in `ConversationDetailView`!
-/// - **120Hz Local Keystroke Fast-Path (`@State private var draftInput`)**: `TextField` binds strictly to local `@State`.
-/// - **Bot `Menu` Pill (`#100` Item 3)**: leading `.glassProminent` `Menu` capsule launching Bot Mini Web Apps or `/` commands.
-/// - **Complete `+` Attachment Popover (`#100` Item 5)**: Photos & Videos, Document / File, Music / Audio, Poll,
-///   Location (`MapKit` preview + Venue), Contact, Stickers, `#images`, Send Later, and Message Effects.
+/// Razor-sharp high-contrast Apple Messages + Telegram Desktop Liquid Glass composer bar wrapped in
+/// `GlassEffectContainer`.
 public struct LiquidGlassComposerBar: View {
     @Bindable public var store: GramgramStore
     public var router: WorkspaceSheetRouter
@@ -449,7 +441,7 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
-    // MARK: - Leading Bot `Menu` Pill (`#100` Item 3 — Image 1 & Image 5)
+    // MARK: - Leading Bot `Menu` Pill (`#100` Item 3 — & )
 
     private func showsBotMenuCapsule(for dialog: DialogSummary) -> Bool {
         guard dialog.kind == .bot else { return false }
@@ -901,7 +893,7 @@ public struct LiquidGlassComposerBar: View {
         let photoOnlyMessages = selectedMessages.filter {
             GramgramStore.primaryDownloadableFileInfo(for: $0)?.isPhoto == true
         }
-        // Explicitly requested: Copy Image is ONLY enabled when exactly 1 photo is selected (turns off when >= 2 selected!)
+        // Explicitly requested: Copy Image is ONLY enabled when exactly 1 photo is selected (turns off when >= 2 selected.)
         let canCopySingleImage = (selectedMessages.count == 1 && photoOnlyMessages.count == 1)
 
         return HStack(spacing: 10) {
@@ -992,7 +984,9 @@ public struct LiquidGlassComposerBar: View {
                     Button(role: .destructive) {
                         if let chatId = store.selectedChatId {
                             let ids = Array(selectedIds)
-                            store.endSelectingMessages()
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.endSelectingMessages()
+                            }
                             Task { await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: true) }
                         }
                     } label: {
@@ -1002,7 +996,9 @@ public struct LiquidGlassComposerBar: View {
                     Button(role: .destructive) {
                         if let chatId = store.selectedChatId {
                             let ids = Array(selectedIds)
-                            store.endSelectingMessages()
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.endSelectingMessages()
+                            }
                             Task { await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: false) }
                         }
                     } label: {
@@ -1022,7 +1018,9 @@ public struct LiquidGlassComposerBar: View {
                 Button(role: .destructive) {
                     if let chatId = store.selectedChatId {
                         let ids = Array(selectedIds)
-                        store.endSelectingMessages()
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            store.endSelectingMessages()
+                        }
                         Task { await store.deleteMessages(chatId: chatId, messageIds: ids, revoke: false) }
                     }
                 } label: {
@@ -1309,7 +1307,7 @@ public struct LiquidGlassComposerBar: View {
         )
     }
 
-    // MARK: - Complete `+` Liquid Glass Attachment Popover (`#100` Item 5 — Image 5)
+    // MARK: - Complete `+` Liquid Glass Attachment Popover (`#100` Item 5 — )
 
     private var attachmentPlusPopoverButton: some View {
         let chromeFg = GramgramPalette.floatingChromeIcon(for: colorScheme)
@@ -2859,7 +2857,7 @@ public struct LiquidGlassComposerBar: View {
             }
         }
 
-        // Live URL detection & `linkPreviewOptions` preview fetch (`1:1 tdesktop`)
+        // Live URL detection & `linkPreviewOptions` preview fetch (`tdesktop`)
         linkPreviewDebounceTask?.cancel()
         if updatedText.contains("http://") || updatedText.contains("https://") {
             linkPreviewDebounceTask = Task {
@@ -3154,7 +3152,7 @@ public struct LiquidGlassComposerBar: View {
         let hasPlainString = (pb.string(forType: .string)?.isEmpty == false)
         let pngData = pb.data(forType: .png)
         let tiffData = pb.data(forType: .tiff)
-        // If clipboard contains image bitmap data (and is not a rich-text snippet whose primary representation is plain text unless PNG/TIFF is present without URL/text)
+        // If clipboard contains image bitmap data (and is not a rich-text snippet whose primary representation is plain.
         if pngData != nil || tiffData != nil, (!hasPlainString || pb.types?.first == .png || pb.types?.first == .tiff) {
             guard perms.canSendPhotos else { return false }
             let encodedPNG: Data? = if let pngData {
@@ -3189,9 +3187,8 @@ public struct LiquidGlassComposerBar: View {
     }
 }
 
-/// Sleek inline circular Slow Mode countdown button rendered inside the composer capsule (`1:1 tdesktop` + Tahoe Liquid Glass).
-/// Minimalist `tdesktop` `SendButton::paintSlowmode` (`send_button.cpp:401`) + Apple HIG tabular countdown
-/// replacing the send button during Slow Mode cooldown (`4:52` / `0:09` — zero neon gradients, zero duplicate banners).
+/// Sleek inline circular Slow Mode countdown button rendered inside the composer capsule (`tdesktop` + + /
+/// Tahoe Liquid Glass). Minimalist `tdesktop` `SendButton::paintSlowmode` (`send_button.cpp:401`) Apple HIG tabular countdo.
 private struct SlowModeInlineCountdownRingView: View {
     let expiresAt: Date
     let totalDelaySeconds: Int
@@ -3475,7 +3472,8 @@ private struct AppleSendLaterClockBadgeIcon: View {
     }
 }
 
-/// Per-file `FileTransferSlot` leaf cell for `@gif` inline results so `LiquidGlassComposerBar` never subscribes to global file maps.
+/// Per-file `FileTransferSlot` leaf cell for `@gif` inline results so `LiquidGlassComposerBar` never to
+/// subscribes global file maps.
 private struct InlineGifStripCellView: View {
     let result: InlineGifResult
     let mainSlot: FileTransferSlot?
