@@ -1460,8 +1460,12 @@ public struct PreSendMediaEditorSheet: View {
 
         var baseImage: NSImage?
         var pixelSize: CGSize = .zero
-        if MediaEditorGeometry.isRasterImageFile(staged),
-           let loaded = NSImage(contentsOf: staged) {
+        let videoDuration: Int = 0
+
+        if ["mp4", "mov", "m4v"].contains(ext) {
+            baseImage = NSWorkspace.shared.icon(forFile: staged.path(percentEncoded: false))
+        } else if MediaEditorGeometry.isRasterImageFile(staged),
+                  let loaded = NSImage(contentsOf: staged) {
             baseImage = loaded
             if let src = CGImageSourceCreateWithURL(staged as CFURL, nil),
                let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
@@ -1483,6 +1487,7 @@ public struct PreSendMediaEditorSheet: View {
             baseImage: baseImage,
             renderedPreviewImage: baseImage,
             rawPixelSize: pixelSize,
+            videoDurationSeconds: videoDuration,
             byteSize: byteSize
         )
     }
@@ -1522,7 +1527,7 @@ public struct PreSendMediaEditorSheet: View {
                 errorMessage = error.localizedDescription
             }
         }
-        if !hasAnyRasterImage {
+        if !hasAnySendableMedia {
             sendAsDocument = true
         }
     }
