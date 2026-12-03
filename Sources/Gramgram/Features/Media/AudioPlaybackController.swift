@@ -42,6 +42,9 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
     public private(set) var currentTimeSeconds: TimeInterval = 0
     public private(set) var durationSeconds: TimeInterval = 0
     public private(set) var playbackSpeed: VoicePlaybackSpeed = .normal
+    public private(set) var isVoiceClarityEnabled: Bool = false
+    /// Invoked when a voice note (`voice-*`) finishes playing naturally so `GramgramStore` can auto-play the next sequential voice/video note (`1:1 tdesktop` `playNext`).
+    @ObservationIgnored public var onVoiceNoteFinished: (@MainActor (Int64, Int64) -> Void)?
 
     public var normalizedProgress: Double {
         guard durationSeconds > 0 else { return 0 }
@@ -49,6 +52,11 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
     }
 
     private var avAudioPlayer: AVAudioPlayer?
+    private var clarityAudioEngine: AVAudioEngine?
+    private var clarityPlayerNode: AVAudioPlayerNode?
+    private var clarityTimePitch: AVAudioUnitTimePitch?
+    private var clarityAudioFile: AVAudioFile?
+    private var clarityStartSampleTime: AVAudioFramePosition = 0
     private var fallbackAVPlayer: AVPlayer?
     private var fallbackEndObserver: (any NSObjectProtocol)?
     private var progressTask: Task<Void, Never>?
@@ -183,15 +191,42 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    /// Cycles playback speed (`1×` → `1.5×` → `2×` → `1×`) and applies immediately if playing.
+    /// Cycles playback speed (`1×` → `1.5×` → `2×` → `1×`) with pitch preservation (`AVAudioTimePitchAlgorithm.timeDomain`) and applies immediately.
     public func cycleSpeed() {
         playbackSpeed = playbackSpeed.next
         let rate = Float(playbackSpeed.rawValue)
-        if let player = avAudioPlayer {
+        if let pitch = clarityTimePitch {
+            pitch.rate = rate
+            pitch.pitch = 0
+        } else if let player = avAudioPlayer {
             player.enableRate = true
             player.rate = rate
-        } else if let player = fallbackAVPlayer, isPlaying {
-            player.rate = rate
+        } else if let player = fallbackAVPlayer {
+            player.currentItem?.audioTimePitchAlgorithm = .timeDomain
+            if isPlaying {
+                player.rate = rate
+            }
+        }
+    }
+
+    /// Toggles local `AVAudioEngine` Voice Clarity (120Hz rumble high-pass + 2.6kHz vocal presence EQ boost) for noisy voice recordings.
+    public func toggleVoiceClarity() {
+        isVoiceClarityEnabled.toggle()
+        if let currentID = activeItemID, let url = activeFileURL, isPlaying {
+            let savedTime = currentTimeSeconds
+            let savedDur = durationSeconds
+            let cId = activeChatId
+            let mId = activeMessageId
+            let savedTitle = activeTitle
+            let savedArtist = activeArtist
+            startNewPlayback(itemID: currentID, fileURL: url, fallbackDuration: savedDur)
+            activeChatId = cId
+            activeMessageId = mId
+            activeTitle = savedTitle
+            activeArtist = savedArtist
+            if savedTime > 0.2, savedDur > 0 {
+                seek(itemID: currentID, fileURL: url, fraction: savedTime / savedDur, fallbackDuration: savedDur)
+            }
         }
     }
 
@@ -199,6 +234,13 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
     public func stop() {
         progressTask?.cancel()
         progressTask = nil
+
+        clarityPlayerNode?.stop()
+        clarityAudioEngine?.stop()
+        clarityPlayerNode = nil
+        clarityTimePitch = nil
+        clarityAudioEngine = nil
+        clarityAudioFile = nil
 
         avAudioPlayer?.stop()
         avAudioPlayer = nil
@@ -272,6 +314,56 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         activeItemID = itemID
         activeFileURL = fileURL
 
+        // Optional Voice Clarity EQ path (`AVAudioEngine` + 120Hz High-Pass + +3.8dB 2.6kHz Vocal Presence + Pitch-Preserved Rate)
+        if isVoiceClarityEnabled, let audioFile = try? AVAudioFile(forReading: fileURL) {
+            let engine = AVAudioEngine()
+            let node = AVAudioPlayerNode()
+            let eq = AVAudioUnitEQ(numberOfBands: 2)
+            let hp = eq.bands[0]
+            hp.filterType = .highPass
+            hp.frequency = 120
+            hp.bypass = false
+            let presence = eq.bands[1]
+            presence.filterType = .parametric
+            presence.frequency = 2600
+            presence.bandwidth = 1.1
+            presence.gain = 3.8
+            presence.bypass = false
+
+            let timePitch = AVAudioUnitTimePitch()
+            timePitch.rate = Float(playbackSpeed.rawValue)
+            timePitch.pitch = 0
+
+            engine.attach(node)
+            engine.attach(eq)
+            engine.attach(timePitch)
+            let fmt = audioFile.processingFormat
+            engine.connect(node, to: eq, format: fmt)
+            engine.connect(eq, to: timePitch, format: fmt)
+            engine.connect(timePitch, to: engine.mainMixerNode, format: fmt)
+
+            if (try? engine.start()) != nil {
+                let totalSec = Double(audioFile.length) / max(1, fmt.sampleRate)
+                self.clarityAudioEngine = engine
+                self.clarityPlayerNode = node
+                self.clarityTimePitch = timePitch
+                self.clarityAudioFile = audioFile
+                self.clarityStartSampleTime = 0
+                self.durationSeconds = totalSec > 0 ? totalSec : max(1, fallbackDuration)
+                self.currentTimeSeconds = 0
+                self.isPlaying = true
+                node.scheduleFile(audioFile, at: nil, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.clarityPlayerNode === node, self.isPlaying else { return }
+                        self.handleFinishedPlayback()
+                    }
+                }
+                node.play()
+                startProgressLoop()
+                return
+            }
+        }
+
         // Primary path: AVAudioPlayer (`m4a`, `mp3`, `wav`, `aac`, `caf`)
         if let player = try? AVAudioPlayer(contentsOf: fileURL) {
             player.delegate = self
@@ -290,6 +382,7 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
 
         // Fallback path: AVPlayer (`org.xiph.ogg-audio` / `.oga` Opus voice notes from TDLib)
         let item = AVPlayerItem(url: fileURL)
+        item.audioTimePitchAlgorithm = .timeDomain
         let player = AVPlayer(playerItem: item)
         self.fallbackAVPlayer = player
         self.durationSeconds = max(1, fallbackDuration)
@@ -322,6 +415,7 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
     }
 
     private func pauseCurrent() {
+        clarityPlayerNode?.pause()
         avAudioPlayer?.pause()
         fallbackAVPlayer?.pause()
         isPlaying = false
@@ -331,13 +425,19 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
 
     private func resumeCurrent() {
         let rate = Float(playbackSpeed.rawValue)
-        if let player = avAudioPlayer {
+        if let node = clarityPlayerNode {
+            clarityTimePitch?.rate = rate
+            node.play()
+            isPlaying = true
+            startProgressLoop()
+        } else if let player = avAudioPlayer {
             player.enableRate = true
             player.rate = rate
             player.play()
             isPlaying = true
             startProgressLoop()
         } else if let player = fallbackAVPlayer {
+            player.currentItem?.audioTimePitchAlgorithm = .timeDomain
             player.playImmediately(atRate: rate)
             isPlaying = true
             startProgressLoop()
@@ -350,7 +450,16 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled, let self, self.isPlaying else { break }
-                if let player = self.avAudioPlayer {
+                if let node = self.clarityPlayerNode,
+                   let nodeTime = node.lastRenderTime,
+                   let playerTime = node.playerTime(forNodeTime: nodeTime),
+                   let file = self.clarityAudioFile
+                {
+                    let secs = Double(self.clarityStartSampleTime + playerTime.sampleTime) / max(1, file.processingFormat.sampleRate)
+                    if secs.isFinite && secs >= 0 {
+                        self.currentTimeSeconds = min(self.durationSeconds, secs)
+                    }
+                } else if let player = self.avAudioPlayer {
                     self.currentTimeSeconds = player.currentTime
                     if player.duration > 0 {
                         self.durationSeconds = player.duration
@@ -366,10 +475,16 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
     }
 
     private func handleFinishedPlayback() {
+        let finishedItem = activeItemID
+        let finishedChatId = activeChatId
+        let finishedMsgId = activeMessageId
         progressTask?.cancel()
         progressTask = nil
         isPlaying = false
         currentTimeSeconds = 0
+        if let finishedItem, finishedItem.hasPrefix("voice-"), finishedChatId != 0, finishedMsgId != 0 {
+            onVoiceNoteFinished?(finishedMsgId, finishedChatId)
+        }
     }
 
     nonisolated public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

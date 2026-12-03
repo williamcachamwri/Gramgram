@@ -139,18 +139,21 @@ extension ProgressivePhotoMediaView {
         topCorners: CGFloat? = nil,
         bottomCorners: CGFloat? = nil
     ) {
-        let best = photo.bestDisplayVariant
+        let bubbleBest = photo.bubbleDisplayVariant ?? photo.bestDisplayVariant
+        let lightboxBest = photo.bestDisplayVariant ?? bubbleBest
         let preview = photo.previewVariant
-        let bestSlot = best.map { store.fileSlot(for: $0.fileId) }
-        let previewSlot = preview.map { store.fileSlot(for: $0.fileId) }
+        let bestSlot = bubbleBest.map { store.fileSlot(for: $0.fileId) }
+        let previewSlot = (preview?.fileId != bubbleBest?.fileId)
+            ? preview.map { store.fileSlot(for: $0.fileId) }
+            : nil
 
         self.init(
-            itemID: "msg-photo-\(message.id)-\(best?.fileId ?? 0)",
-            fileID: best?.fileId,
+            itemID: "msg-photo-\(message.id)-\(bubbleBest?.fileId ?? 0)",
+            fileID: bubbleBest?.fileId,
             localFileURL: nil,
             minithumbnailData: photo.minithumbnail?.jpegData,
-            pixelWidth: best?.width ?? photo.minithumbnail?.width ?? 1280,
-            pixelHeight: best?.height ?? photo.minithumbnail?.height ?? 960,
+            pixelWidth: lightboxBest?.width ?? bubbleBest?.width ?? photo.minithumbnail?.width ?? 1280,
+            pixelHeight: lightboxBest?.height ?? bubbleBest?.height ?? photo.minithumbnail?.height ?? 960,
             downloadProgress: nil,
             hasSpoiler: photo.hasSpoiler,
             caption: message.text,
@@ -166,19 +169,30 @@ extension ProgressivePhotoMediaView {
                 if let bestSlot {
                     MediaLightboxController.shared.registerSlots([bestSlot])
                 }
-                if let previewId = preview?.fileId {
-                    store.downloadFile(fileId: previewId, priority: 18)
+                if let bestId = bubbleBest?.fileId {
+                    store.downloadFile(fileId: bestId, priority: 32)
                 }
-                if let bestId = best?.fileId {
-                    store.downloadFile(fileId: bestId, priority: 24)
+                if let previewId = preview?.fileId, previewId != bubbleBest?.fileId {
+                    store.downloadFile(fileId: previewId, priority: 24)
                 }
             },
             onCustomSelect: {
+                if let fullId = lightboxBest?.fileId {
+                    store.downloadFile(fileId: fullId, priority: 32)
+                }
                 MediaLightboxController.shared.present(message: message, store: store)
             }
         )
         self.primarySlot = bestSlot
         self.secondarySlot = previewSlot
+        self.onMissingLocalFile = {
+            if let bestId = bubbleBest?.fileId {
+                store.invalidateAndRedownloadFile(fileId: bestId, priority: 32)
+            }
+            if let previewId = preview?.fileId, previewId != bubbleBest?.fileId {
+                store.invalidateAndRedownloadFile(fileId: previewId, priority: 24)
+            }
+        }
     }
 }
 
@@ -200,21 +214,24 @@ extension PhotoAlbumGridView {
             let itemID = "album-\(msg.id)"
             switch msg.content {
             case .photo(let photo, let caption):
-                let best = photo.bestDisplayVariant
+                let bubbleBest = photo.bubbleDisplayVariant ?? photo.bestDisplayVariant
+                let lightboxBest = photo.bestDisplayVariant ?? bubbleBest
                 let preview = photo.previewVariant
-                let bestSlot = best.map { store.fileSlot(for: $0.fileId) }
-                let previewSlot = preview.map { store.fileSlot(for: $0.fileId) }
+                let bestSlot = bubbleBest.map { store.fileSlot(for: $0.fileId) }
+                let previewSlot = (preview?.fileId != bubbleBest?.fileId)
+                    ? preview.map { store.fileSlot(for: $0.fileId) }
+                    : nil
                 if let bestSlot { collectedSlots.append(bestSlot) }
                 slotPairs[itemID] = PhotoAlbumGridView.CellSlotPair(primary: bestSlot, secondary: previewSlot)
                 return MediaLightboxItem(
                     id: itemID,
-                    fileID: best?.fileId,
-                    thumbnailFileID: preview?.fileId,
+                    fileID: bubbleBest?.fileId,
+                    thumbnailFileID: (preview?.fileId != bubbleBest?.fileId) ? preview?.fileId : nil,
                     kind: .photo,
                     localFileURL: nil,
                     minithumbnailData: photo.minithumbnail?.jpegData,
-                    pixelWidth: best?.width ?? photo.minithumbnail?.width ?? 1280,
-                    pixelHeight: best?.height ?? photo.minithumbnail?.height ?? 960,
+                    pixelWidth: lightboxBest?.width ?? bubbleBest?.width ?? photo.minithumbnail?.width ?? 1280,
+                    pixelHeight: lightboxBest?.height ?? bubbleBest?.height ?? photo.minithumbnail?.height ?? 960,
                     hasSpoiler: photo.hasSpoiler,
                     caption: caption.text,
                     senderName: msg.senderName,
@@ -273,10 +290,13 @@ extension PhotoAlbumGridView {
             topCorners: topCorners,
             bottomCorners: bottomCorners,
             onRequestDownload: { fileId in
-                store.downloadFile(fileId: fileId, priority: 22)
+                store.downloadFile(fileId: fileId, priority: 30)
             }
         )
         self.slotPairsByItemID = slotPairs
+        self.onMissingLocalFile = { fileId in
+            store.invalidateAndRedownloadFile(fileId: fileId, priority: 32)
+        }
     }
 }
 
@@ -446,6 +466,10 @@ extension VoiceNoteAttachmentView {
         self.messageId = message.id
         self.speechTranscript = store.speechTranscriptByMessageId[message.id]
         self.isTranscribing = store.transcribingMessageIds.contains(message.id)
+        let msgId = message.id
+        self.liveTranscriptReader = {
+            (store.speechTranscriptByMessageId[msgId], store.transcribingMessageIds.contains(msgId))
+        }
         self.onToggleTranscribe = {
             Task { await store.transcribeVoiceOrVideoMessage(chatId: message.chatId, messageId: message.id) }
         }
@@ -568,6 +592,18 @@ extension RoundVideoNoteView {
         )
         self.primarySlot = videoSlot
         self.secondarySlot = thumbSlot
+        let msgId = message.id
+        let cId = message.chatId
+        self.messageId = msgId
+        self.liveTranscriptReader = {
+            (store.speechTranscriptByMessageId[msgId], store.transcribingMessageIds.contains(msgId))
+        }
+        self.onToggleTranscribe = {
+            Task { await store.transcribeVoiceOrVideoMessage(chatId: cId, messageId: msgId) }
+        }
+        self.onPlaybackEnded = {
+            store.playNextSequentialVoiceOrVideoNote(afterMessageId: msgId, in: cId)
+        }
         if let thumbId = videoNote.thumbnailFileId {
             store.downloadFile(fileId: thumbId, priority: 18)
         }

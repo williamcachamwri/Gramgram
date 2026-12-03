@@ -1,0 +1,397 @@
+import AppKit
+import AVFoundation
+import Observation
+import SwiftUI
+
+/// Real macOS Camera + Microphone circular video-note recorder (`1:1 tdesktop` `RecordVideoMessages` -> `inputMessageVideoNote`).
+@MainActor
+@Observable
+public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRecordingDelegate {
+    private struct SendableSessionBox: @unchecked Sendable {
+        let session: AVCaptureSession
+    }
+
+    public enum State: Equatable {
+        case idle
+        case starting
+        case recording(isHandsFreeLocked: Bool)
+        case finishing
+        case failed(String)
+    }
+
+    public private(set) var state: State = .idle
+    public private(set) var elapsedSeconds: TimeInterval = 0
+    public let captureSession = AVCaptureSession()
+
+    private var movieOutput: AVCaptureMovieFileOutput?
+    private var outputURL: URL?
+    private var startedAt: Date?
+    private var timerTask: Task<Void, Never>?
+    private var finishContinuation: CheckedContinuation<(url: URL, duration: Int)?, Never>?
+    private var wasCancelled = false
+
+    public var isRecording: Bool {
+        if case .recording = state { return true }
+        return false
+    }
+
+    public var isLocked: Bool {
+        if case .recording(let locked) = state { return locked }
+        return false
+    }
+
+    public func startCapture() async {
+        guard state == .idle else { return }
+        state = .starting
+        wasCancelled = false
+
+        let camGranted = await Self.requestAccess(for: .video)
+        guard camGranted else {
+            state = .failed("Camera access is disabled in System Settings → Privacy & Security → Camera.")
+            return
+        }
+        _ = await Self.requestAccess(for: .audio)
+
+        captureSession.beginConfiguration()
+        for input in captureSession.inputs {
+            captureSession.removeInput(input)
+        }
+        for output in captureSession.outputs {
+            captureSession.removeOutput(output)
+        }
+        if captureSession.canSetSessionPreset(.vga640x480) {
+            captureSession.sessionPreset = .vga640x480
+        } else if captureSession.canSetSessionPreset(.medium) {
+            captureSession.sessionPreset = .medium
+        }
+
+        guard let videoDevice = AVCaptureDevice.default(for: .video),
+              let videoInput = try? AVCaptureDeviceInput(device: videoDevice),
+              captureSession.canAddInput(videoInput)
+        else {
+            captureSession.commitConfiguration()
+            state = .failed("No available Mac camera found.")
+            return
+        }
+        captureSession.addInput(videoInput)
+
+        if let audioDevice = AVCaptureDevice.default(for: .audio),
+           let audioInput = try? AVCaptureDeviceInput(device: audioDevice),
+           captureSession.canAddInput(audioInput)
+        {
+            captureSession.addInput(audioInput)
+        }
+
+        let fileOut = AVCaptureMovieFileOutput()
+        fileOut.maxRecordedDuration = CMTime(seconds: 60, preferredTimescale: 600)
+        guard captureSession.canAddOutput(fileOut) else {
+            captureSession.commitConfiguration()
+            state = .failed("Unable to configure video note output.")
+            return
+        }
+        captureSession.addOutput(fileOut)
+        captureSession.commitConfiguration()
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GramgramVideoNotes", isDirectory: true)
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let url = tempDir.appendingPathComponent("videonote-\(UUID().uuidString).mp4")
+        try? FileManager.default.removeItem(at: url)
+
+        self.movieOutput = fileOut
+        self.outputURL = url
+
+        let sessionBox = SendableSessionBox(session: captureSession)
+        await Task.detached(priority: .userInitiated) {
+            sessionBox.session.startRunning()
+        }.value
+
+        startedAt = Date()
+        elapsedSeconds = 0
+        state = .recording(isHandsFreeLocked: false)
+        fileOut.startRecording(to: url, recordingDelegate: self)
+
+        timerTask?.cancel()
+        timerTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, let self, let start = self.startedAt else { break }
+                self.elapsedSeconds = min(60.0, Date().timeIntervalSince(start))
+            }
+        }
+    }
+
+    public func lockHandsFree() {
+        if case .recording = state {
+            state = .recording(isHandsFreeLocked: true)
+        }
+    }
+
+    public func stopAndFinalize() async -> (url: URL, duration: Int)? {
+        guard isRecording, let fileOut = movieOutput else {
+            cancelCapture()
+            return nil
+        }
+        state = .finishing
+        timerTask?.cancel()
+        timerTask = nil
+
+        return await withCheckedContinuation { cont in
+            self.finishContinuation = cont
+            fileOut.stopRecording()
+        }
+    }
+
+    public func cancelCapture() {
+        wasCancelled = true
+        timerTask?.cancel()
+        timerTask = nil
+        if movieOutput?.isRecording == true {
+            movieOutput?.stopRecording()
+        } else {
+            stopSessionAsync()
+        }
+        if let url = outputURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        outputURL = nil
+        startedAt = nil
+        elapsedSeconds = 0
+        state = .idle
+        if let cont = finishContinuation {
+            finishContinuation = nil
+            cont.resume(returning: nil)
+        }
+    }
+
+    private func stopSessionAsync() {
+        let sessionBox = SendableSessionBox(session: captureSession)
+        if sessionBox.session.isRunning {
+            Task.detached(priority: .utility) {
+                sessionBox.session.stopRunning()
+            }
+        }
+    }
+
+    nonisolated public func fileOutput(
+        _ output: AVCaptureFileOutput,
+        didFinishRecordingTo outputFileURL: URL,
+        from connections: [AVCaptureConnection],
+        error: (any Error)?
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let dur = max(1, Int((self.startedAt.map { Date().timeIntervalSince($0) } ?? self.elapsedSeconds).rounded()))
+            self.stopSessionAsync()
+            self.startedAt = nil
+            self.state = .idle
+            let cont = self.finishContinuation
+            self.finishContinuation = nil
+
+            if self.wasCancelled {
+                try? FileManager.default.removeItem(at: outputFileURL)
+                cont?.resume(returning: nil)
+                return
+            }
+            if FileManager.default.fileExists(atPath: outputFileURL.path) {
+                cont?.resume(returning: (url: outputFileURL, duration: min(60, dur)))
+            } else {
+                cont?.resume(returning: nil)
+            }
+        }
+    }
+
+    private static func requestAccess(for mediaType: AVMediaType) async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: mediaType) {
+        case .authorized:
+            return true
+        case .notDetermined:
+            return await AVCaptureDevice.requestAccess(for: mediaType)
+        default:
+            return false
+        }
+    }
+}
+
+private struct RoundCameraPreviewRepresentable: NSViewRepresentable {
+    let session: AVCaptureSession
+
+    func makeNSView(context: Context) -> NSView {
+        let host = NSView()
+        host.wantsLayer = true
+        let previewLayer = AVCaptureVideoPreviewLayer(session: session)
+        previewLayer.videoGravity = .resizeAspectFill
+        previewLayer.connection?.automaticallyAdjustsVideoMirroring = false
+        previewLayer.connection?.isVideoMirrored = true
+        host.layer = previewLayer
+        return host
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        if let layer = nsView.layer as? AVCaptureVideoPreviewLayer, layer.session !== session {
+            layer.session = session
+        }
+    }
+}
+
+/// Circular Liquid Glass Round Video Note capture card + composer control strip (`1:1 tdesktop` + Apple Messages).
+public struct RoundVideoRecorderBarView: View {
+    @Bindable var store: GramgramStore
+    let chatId: Int64
+    let onFinish: () -> Void
+
+    @State private var recorder = RoundVideoRecorderController()
+    @State private var actionBroadcastTask: Task<Void, Never>?
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var formattedElapsed: String {
+        let total = Int(recorder.elapsedSeconds)
+        let tenths = Int((recorder.elapsedSeconds * 10).truncatingRemainder(dividingBy: 10))
+        return String(format: "%d:%02d.%d", total / 60, total % 60, tenths)
+    }
+
+    public var body: some View {
+        VStack(spacing: 10) {
+            // Circular `216×216pt` live camera mirror bubble floating above the composer bar
+            ZStack {
+                RoundCameraPreviewRepresentable(session: recorder.captureSession)
+                    .frame(width: 216, height: 216)
+                    .clipShape(Circle())
+
+                Circle()
+                    .stroke(Color.white.opacity(0.22), lineWidth: 3.5)
+                    .frame(width: 222, height: 222)
+
+                Circle()
+                    .trim(from: 0, to: min(max(recorder.elapsedSeconds / 60.0, 0.015), 1.0))
+                    .stroke(
+                        GramgramPalette.iMessageBlue,
+                        style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 222, height: 222)
+
+                if case .starting = recorder.state {
+                    ProgressView()
+                        .tint(.white)
+                }
+            }
+            .shadow(color: .black.opacity(0.26), radius: 16, y: 6)
+
+            if case .failed(let errText) = recorder.state {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(errText)
+                        .font(.system(size: 12))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Close") {
+                        recorder.cancelCapture()
+                        onFinish()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .adaptiveFunctionalGlass(
+                    in: Capsule(),
+                    interactive: true,
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                )
+            } else {
+                HStack(spacing: 12) {
+                    Button(role: .destructive) {
+                        actionBroadcastTask?.cancel()
+                        recorder.cancelCapture()
+                        onFinish()
+                    } label: {
+                        Label("Cancel", systemImage: "trash")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(GramgramPalette.destructive)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color.red)
+                            .frame(width: 8, height: 8)
+                        Text(formattedElapsed)
+                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(GramgramPalette.primaryLabel)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        recorder.lockHandsFree()
+                    } label: {
+                        Label(
+                            recorder.isLocked ? "Locked" : "Lock",
+                            systemImage: recorder.isLocked ? "lock.fill" : "lock.open"
+                        )
+                        .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(recorder.isLocked)
+
+                    Button {
+                        actionBroadcastTask?.cancel()
+                        Task {
+                            if let result = await recorder.stopAndFinalize() {
+                                await store.sendVideoNote(
+                                    url: result.url,
+                                    duration: result.duration,
+                                    length: 384,
+                                    chatId: chatId
+                                )
+                            }
+                            onFinish()
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 15, weight: .bold))
+                            Text("Send")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(GramgramPalette.iMessageBlue)
+                    .controlSize(.small)
+                    .disabled(!recorder.isRecording)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .adaptiveFunctionalGlass(
+                    in: Capsule(),
+                    interactive: true,
+                    reduceTransparency: reduceTransparency,
+                    highContrast: contrast == .increased
+                )
+            }
+        }
+        .task {
+            await recorder.startCapture()
+            actionBroadcastTask = Task {
+                while !Task.isCancelled && recorder.isRecording {
+                    store.sendVideoNoteRecordingAction(in: chatId)
+                    try? await Task.sleep(for: .seconds(4.0))
+                }
+            }
+        }
+        .onDisappear {
+            actionBroadcastTask?.cancel()
+            if recorder.isRecording {
+                recorder.cancelCapture()
+            }
+        }
+    }
+}

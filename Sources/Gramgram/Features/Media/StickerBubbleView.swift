@@ -28,9 +28,11 @@ public struct StickerBubbleView: View {
     public let onRequestDownload: (() -> Void)?
     public let onInspectStickerSet: (() -> Void)?
     public var onSendAgain: (() -> Void)? = nil
+    public var onClickAnimatedEmoji: (() -> Void)? = nil
 
     @State private var isHovered = false
     @State private var isEnlargedPopoverPresented = false
+    @State private var clickBounceScale: CGFloat = 1.0
     @State private var decodeTick: Int = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -151,8 +153,21 @@ public struct StickerBubbleView: View {
                 decodeTick &+= 1
             }
         }
+        .scaleEffect(clickBounceScale)
         .onTapGesture {
-            if stickerSetID != 0, let onInspectStickerSet {
+            if isAnimatedEmoji, let onClickAnimatedEmoji {
+                if !reduceMotion {
+                    withAnimation(.spring(response: 0.18, dampingFraction: 0.45)) {
+                        clickBounceScale = 1.18
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.68)) {
+                            clickBounceScale = 1.0
+                        }
+                    }
+                }
+                onClickAnimatedEmoji()
+            } else if stickerSetID != 0, let onInspectStickerSet {
                 onInspectStickerSet()
             } else {
                 isEnlargedPopoverPresented = true
