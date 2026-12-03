@@ -1480,6 +1480,9 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
                         let rawDur = CMTimeGetSeconds(currentItem.duration)
                         let dur = (rawDur.isFinite && rawDur > 0.2) ? rawDur : self.fallbackDuration
                         let cur = max(0, CMTimeGetSeconds(time))
+                        if cur > 0.02 {
+                            self.onBufferingChanged(false)
+                        }
                         self.onProgress(cur, dur)
                     }
                 }
