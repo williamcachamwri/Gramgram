@@ -1,13 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Center Apple Messages + Telegram Desktop conversation stage enforcing strict two-layer Liquid Glass discipline:
-/// - **Content layer**: Calm iMessage canvas (`#161618` Dark / `#FFFFFF` Light), locked visit unread marker,
-///   `Equatable` intrinsic-width & full-bleed mosaic bubbles (`0` `NSViewRepresentable`s and `0` `.onGeometryChange` per row),
-///   and live Apple iMessage `•••` typing bubble.
-/// - **Functional layer (`#100` Item 1)**: Sibling `ZStack` top & bottom Liquid Glass overlays (`sv.contentInsets == 0`!)
-///   with measured `headerOverlayHeight` & `bottomOverlayHeight` applied directly inside `LazyVStack` so sending `"hi"`
-///   ALWAYS lands 100% clear above the composer bar (Image 3) and opening `+` or `🙂` popovers NEVER jumps scroll (Image 4).
+/// Center Apple Messages + Telegram Desktop conversation stage enforcing strict two-layer Liquid Glass discipline.
 public struct ConversationDetailView: View {
     fileprivate struct TimelineCacheKey: Equatable {
         let chatId: Int64
@@ -61,6 +55,7 @@ public struct ConversationDetailView: View {
     @State private var isPinnedMessagesListPresented = false
     @State private var stageEntranceOpacity: Double = 1.0
     @State private var stageEntranceOffsetY: CGFloat = 0
+    @State private var stageEntranceOffsetX: CGFloat = 0
     @FocusState private var isSearchFieldFocused: Bool
     @Namespace private var detailGlassNamespace
 
@@ -147,8 +142,7 @@ public struct ConversationDetailView: View {
                 )
                 return false
             }
-            // `1:1 tdesktop` `ShowSendFilesBox`: dropping images/videos/files opens the Pre-Send Preview Card
-            // so the user can toggle Album grouping, HD / Uncompressed Document, Spoiler, or add a caption in 1 step!
+            // `tdesktop` `ShowSendFilesBox`: dropping images/videos/files opens the Pre-Send Preview Card so the user can.
             let staged = validURLs.map { (try? GramgramStore.stageUploadFile($0)) ?? $0 }
             let initialCap = store.composerText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !initialCap.isEmpty {
@@ -186,8 +180,8 @@ public struct ConversationDetailView: View {
         let messages = store.activeMessages
         let currentKey = TimelineCacheKey(
             chatId: dialog.id,
-            openedLastReadInboxMessageId: store.activeChatOpenedLastReadInboxId,
-            openedUnreadCount: store.activeChatOpenedUnreadCount,
+            openedLastReadInboxMessageId: store.selectedForumTopicId == nil ? store.activeChatOpenedLastReadInboxId : 0,
+            openedUnreadCount: store.selectedForumTopicId == nil ? store.activeChatOpenedUnreadCount : 0,
             messagesVersion: store.activeMessagesVersion,
             messageCount: messages.count,
             firstMessageId: messages.first?.id ?? 0,
@@ -249,37 +243,17 @@ public struct ConversationDetailView: View {
                     store: store,
                     registry: rightClickRegistry,
                     isSelectionMode: store.isSelectingMessages,
-                    onRightClickCluster: { targetMessages, stagePoint, screenPoint, hostWin, selectedQuote in
-                        let nextTarget = MessageContextOverlayTarget(
-                            messages: targetMessages,
-                            anchorPoint: stagePoint,
-                            anchorScreenPoint: screenPoint,
-                            isForumChat: dialog.isForum,
-                            preselectedQuoteText: selectedQuote
-                        )
+                    onRightClickCluster: { targetMessages, stagePoint, screenPoint, _, selectedQuote in
                         rightClickRegistry.isOverlayCurrentlyPresented = true
-                        activeContextOverlayTarget = nextTarget
-                        MessageContextFloatingPanelController.shared.present(
-                            target: nextTarget,
-                            store: store,
-                            parentWindow: hostWin,
-                            onReply: { targetMsg in
-                                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                                    store.beginReply(to: targetMsg)
-                                    composerFocusTick &+= 1
-                                }
-                            },
-                            onEdit: { targetMsg in
-                                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                                    store.beginEditing(targetMsg)
-                                    composerFocusTick &+= 1
-                                }
-                            },
-                            onDismiss: {
-                                rightClickRegistry.isOverlayCurrentlyPresented = false
-                                activeContextOverlayTarget = nil
-                            }
-                        )
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            activeContextOverlayTarget = MessageContextOverlayTarget(
+                                messages: targetMessages,
+                                anchorPoint: stagePoint,
+                                anchorScreenPoint: screenPoint,
+                                isForumChat: dialog.isForum,
+                                preselectedQuoteText: selectedQuote
+                            )
+                        }
                     }
                 )
                 .allowsHitTesting(false)
@@ -333,15 +307,39 @@ public struct ConversationDetailView: View {
                     .zIndex(480)
                 }
             }
+            .overlay {
+                if let overlayTarget = activeContextOverlayTarget {
+                    MessageContextReactionOverlayView(
+                        target: overlayTarget,
+                        store: store,
+                        onReply: { targetMsg in
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.beginReply(to: targetMsg)
+                                composerFocusTick &+= 1
+                            }
+                        },
+                        onEdit: { targetMsg in
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                store.beginEditing(targetMsg)
+                                composerFocusTick &+= 1
+                            }
+                        },
+                        onDismiss: {
+                            rightClickRegistry.isOverlayCurrentlyPresented = false
+                            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                activeContextOverlayTarget = nil
+                            }
+                        }
+                    )
+                    .transition(.opacity)
+                    .zIndex(500)
+                }
+            }
             .coordinateSpace(name: "conversation-stage")
             .onChange(of: activeContextOverlayTarget) { _, next in
                 rightClickRegistry.isOverlayCurrentlyPresented = (next != nil)
-                if next == nil && MessageContextFloatingPanelController.shared.isPresented {
-                    MessageContextFloatingPanelController.shared.dismiss(notifyCaller: false)
-                }
             }
             .onChange(of: dialog.id) { _, _ in
-                MessageContextFloatingPanelController.shared.dismiss(notifyCaller: false)
                 activeContextOverlayTarget = nil
                 rightClickRegistry.isOverlayCurrentlyPresented = false
                 rightClickRegistry.clearAll()
@@ -351,6 +349,7 @@ public struct ConversationDetailView: View {
                     withTransaction(tx) {
                         stageEntranceOpacity = 0.88
                         stageEntranceOffsetY = 5
+                        stageEntranceOffsetX = 0
                     }
                     withAnimation(.easeOut(duration: 0.16)) {
                         stageEntranceOpacity = 1.0
@@ -358,14 +357,25 @@ public struct ConversationDetailView: View {
                     }
                 }
             }
-            .onChange(of: store.selectedForumTopicId) { _, _ in
-                MessageContextFloatingPanelController.shared.dismiss(notifyCaller: false)
+            .onChange(of: store.selectedForumTopicId) { oldTopic, nextTopic in
                 activeContextOverlayTarget = nil
                 rightClickRegistry.isOverlayCurrentlyPresented = false
                 rightClickRegistry.clearAll()
-            }
-            .onDisappear {
-                MessageContextFloatingPanelController.shared.dismiss(notifyCaller: false)
+                // `tdesktop` `Window::SectionShow::Way::Forward`: pure GPU-composited 120Hz directional slide-fade on the single.
+                if !reduceMotion && oldTopic != nextTopic {
+                    let deltaX: CGFloat = (nextTopic != nil) ? 14 : -14
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        stageEntranceOpacity = 0.88
+                        stageEntranceOffsetX = deltaX
+                        stageEntranceOffsetY = 0
+                    }
+                    withAnimation(.spring(duration: 0.22, bounce: 0.0)) {
+                        stageEntranceOpacity = 1.0
+                        stageEntranceOffsetX = 0
+                    }
+                }
             }
         }
     }
@@ -396,7 +406,7 @@ public struct ConversationDetailView: View {
             }
             .id(scrollIdentity)
             .opacity(stageEntranceOpacity)
-            .offset(y: stageEntranceOffsetY)
+            .offset(x: stageEntranceOffsetX, y: stageEntranceOffsetY)
 
             attachScrollLifecycleObservers(
                 to: baseScroll,
@@ -575,8 +585,7 @@ public struct ConversationDetailView: View {
                 let initialTargetId = resolveClusterId()
 
                 if store.isJumpTargetFarTeleport || reduceMotion {
-                    // 1:1 C++ `tdesktop` `ListWidget::showAroundPosition`:
-                    // Multi-pass zero-offscreen-row center anchor so LazyVStack lands dead-center on ultra-old slices with 0ms lag!
+                    // C++ `tdesktop` `ListWidget::showAroundPosition`: Multi-pass zero-offscreen-row center anchor so LazyVStack lands.
                     var tx = Transaction()
                     tx.disablesAnimations = true
                     withTransaction(tx) {
@@ -640,6 +649,76 @@ public struct ConversationDetailView: View {
         }
     }
 
+    private struct LiveTimelineClusterRow: View {
+        @Bindable var store: GramgramStore
+        let router: WorkspaceSheetRouter
+        let rightClickRegistry: StageBubbleRightClickRegistry?
+        let dialog: DialogSummary
+        let isMultiAuthor: Bool
+        let clusterMessages: [ChatMessage]
+        let isFirstInGroup: Bool
+        let isLastInGroup: Bool
+        let showsDateHeader: String?
+        let isLatestOutgoingInChat: Bool
+        let connectsSelectionTop: Bool
+        let connectsSelectionBottom: Bool
+        let onReply: (ChatMessage) -> Void
+        let onEdit: (ChatMessage) -> Void
+        let onJumpToMessage: (Int64, Int64?) -> Void
+        let onOpenComments: (ChatMessage) -> Void
+
+        var body: some View {
+            let selectionActive = store.isSelectingMessages
+            let selectedIds = selectionActive ? store.selectedMessageIds : []
+            let deletingIds = store.deletingMessageIds
+            let highlightedId = store.highlightedMessageId
+            let translatedMap = store.translatedTextByMessageId
+
+            let isHighlighted = highlightedId.map { targetId in
+                clusterMessages.contains { $0.id == targetId }
+            } ?? false
+            let isSelectedForBatch = selectionActive && clusterMessages.contains { msg in
+                selectedIds.contains(msg.id)
+            }
+            let isDisintegrating = !deletingIds.isEmpty && clusterMessages.contains { msg in
+                deletingIds.contains(msg.id)
+            }
+            let primaryTranslated: String? = translatedMap.isEmpty
+                ? nil
+                : clusterMessages.first.flatMap { translatedMap[$0.id] }
+
+            EquatableView(
+                content: MessageBubbleRowView(
+                    messages: clusterMessages,
+                    isFirstInGroup: isFirstInGroup,
+                    isLastInGroup: isLastInGroup,
+                    showsDateHeader: showsDateHeader,
+                    isLatestOutgoingInChat: isLatestOutgoingInChat,
+                    isGroupOrChannel: isMultiAuthor,
+                    isForumChat: dialog.isForum,
+                    selectedForumTopicId: store.selectedForumTopicId,
+                    isHighlighted: isHighlighted,
+                    isSelectionMode: selectionActive,
+                    isSelectedForBatch: isSelectedForBatch,
+                    connectsSelectionTop: connectsSelectionTop,
+                    connectsSelectionBottom: connectsSelectionBottom,
+                    isDisintegrating: isDisintegrating,
+                    isRecentlySentEntrance: false,
+                    translatedText: primaryTranslated,
+                    showCompactTimestamps: store.showCompactTimestamps,
+                    chatHandle: dialog.handle,
+                    store: store,
+                    router: router,
+                    rightClickRegistry: rightClickRegistry,
+                    onReply: onReply,
+                    onEdit: onEdit,
+                    onJumpToMessage: onJumpToMessage,
+                    onOpenComments: onOpenComments
+                )
+            )
+        }
+    }
+
     private func renderTimelineItem(
         _ item: ConversationDisplayItem,
         dialog: DialogSummary,
@@ -659,76 +738,44 @@ public struct ConversationDetailView: View {
                 let showsDateHeader,
                 let isLatestOutgoingInChat
             ):
-                let isHighlighted = store.highlightedMessageId.map { targetId in
-                    clusterMessages.contains { $0.id == targetId }
-                } ?? false
-                let isSelectionMode = store.isSelectingMessages
-                let isSelectedForBatch = isSelectionMode && clusterMessages.contains { msg in
-                    store.selectedMessageIds.contains(msg.id)
-                }
-                let isDisintegrating = !store.deletingMessageIds.isEmpty && clusterMessages.contains { msg in
-                    store.deletingMessageIds.contains(msg.id)
-                }
-                let isRecentlySentEntrance = (!store.recentlySentRenderIds.isEmpty || !store.recentlyReceivedRenderIds.isEmpty)
-                    && clusterMessages.contains { msg in
-                        store.recentlySentRenderIds.contains(msg.stableRenderIdentity)
-                            || store.recentlySentRenderIds.contains(msg.id)
-                            || store.recentlyReceivedRenderIds.contains(msg.stableRenderIdentity)
-                            || store.recentlyReceivedRenderIds.contains(msg.id)
-                    }
-                let primaryTranslated: String? = store.translatedTextByMessageId.isEmpty
-                    ? nil
-                    : clusterMessages.first.flatMap { store.translatedTextByMessageId[$0.id] }
-
-                EquatableView(
-                    content: MessageBubbleRowView(
-                        messages: clusterMessages,
-                        isFirstInGroup: isFirstInGroup,
-                        isLastInGroup: isLastInGroup,
-                        showsDateHeader: showsDateHeader,
-                        isLatestOutgoingInChat: isLatestOutgoingInChat,
-                        isGroupOrChannel: isMultiAuthor,
-                        isForumChat: dialog.isForum,
-                        selectedForumTopicId: store.selectedForumTopicId,
-                        isHighlighted: isHighlighted,
-                        isSelectionMode: isSelectionMode,
-                        isSelectedForBatch: isSelectedForBatch,
-                        connectsSelectionTop: connectsSelectionTop,
-                        connectsSelectionBottom: connectsSelectionBottom,
-                        isDisintegrating: isDisintegrating,
-                        isRecentlySentEntrance: isRecentlySentEntrance,
-                        translatedText: primaryTranslated,
-                        showCompactTimestamps: store.showCompactTimestamps,
-                        chatHandle: dialog.handle,
-                        store: store,
-                        router: router,
-                        rightClickRegistry: rightClickRegistry,
-                        onReply: { target in
-                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                                store.beginReply(to: target)
-                                composerFocusTick &+= 1
-                            }
-                        },
-                        onEdit: { target in
-                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                                store.beginEditing(target)
-                                composerFocusTick &+= 1
-                            }
-                        },
-                        onJumpToMessage: { msgId, targetChatId in
-                            let originId: Int64? = (targetChatId == dialog.id) ? clusterMessages.first?.id : nil
-                            Task {
-                                await store.jumpToMessage(
-                                    msgId,
-                                    in: targetChatId,
-                                    fromOriginMessageId: originId
-                                )
-                            }
-                        },
-                        onOpenComments: { channelPost in
-                            store.activeCommentsChannelPost = channelPost
+                LiveTimelineClusterRow(
+                    store: store,
+                    router: router,
+                    rightClickRegistry: rightClickRegistry,
+                    dialog: dialog,
+                    isMultiAuthor: isMultiAuthor,
+                    clusterMessages: clusterMessages,
+                    isFirstInGroup: isFirstInGroup,
+                    isLastInGroup: isLastInGroup,
+                    showsDateHeader: showsDateHeader,
+                    isLatestOutgoingInChat: isLatestOutgoingInChat,
+                    connectsSelectionTop: connectsSelectionTop,
+                    connectsSelectionBottom: connectsSelectionBottom,
+                    onReply: { target in
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            store.beginReply(to: target)
+                            composerFocusTick &+= 1
                         }
-                    )
+                    },
+                    onEdit: { target in
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            store.beginEditing(target)
+                            composerFocusTick &+= 1
+                        }
+                    },
+                    onJumpToMessage: { msgId, targetChatId in
+                        let originId: Int64? = (targetChatId == dialog.id) ? clusterMessages.first?.id : nil
+                        Task {
+                            await store.jumpToMessage(
+                                msgId,
+                                in: targetChatId,
+                                fromOriginMessageId: originId
+                            )
+                        }
+                    },
+                    onOpenComments: { channelPost in
+                        store.activeCommentsChannelPost = channelPost
+                    }
                 )
             }
         }
@@ -1470,7 +1517,7 @@ public struct ConversationDetailView: View {
         }
     }
 
-    // MARK: - 1:1 `tdesktop` `CornerButtons` (`❤️` Reactions, `@` Mentions & `[⌄]` Reply-Return / Jump-to-Bottom)
+    // MARK: - `tdesktop` `CornerButtons` (`❤️` Reactions, `@` Mentions & `[⌄]` Reply-Return / Jump-to-Bottom)
 
     private func floatingUnreadReactionsCornerPill(dialog: DialogSummary) -> some View {
         Button {
@@ -1584,7 +1631,7 @@ public struct ConversationDetailView: View {
         )
     }
 
-    // MARK: - Empty States (`1:1 tdesktop` Greeting Sticker Card `Image 6`, Saved Messages & Bot `Start` Pill)
+    // MARK: - Empty States (`tdesktop` Greeting Sticker Card ``, Saved Messages & Bot `Start` Pill)
 
     @ViewBuilder
     private func emptyConversationHistoryNotice(for dialog: DialogSummary) -> some View {
@@ -1973,7 +2020,7 @@ public struct PinnedMessagesListSheetView: View {
     }
 }
 
-// MARK: - 1:1 `tdesktop` Shimmering Bubble Skeleton Loader (GPU-Composited, Zero Layout Reflow)
+// MARK: - `tdesktop` Shimmering Bubble Skeleton Loader (GPU-Composited, Zero Layout Reflow)
 
 private struct TDesktopConversationSkeletonView: View {
     let isGroupOrChannel: Bool
