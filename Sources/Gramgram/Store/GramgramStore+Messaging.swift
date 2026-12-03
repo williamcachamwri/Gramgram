@@ -2965,7 +2965,7 @@ extension GramgramStore {
                     var videoInner: [String: TDJSON] = [
                         "@type": "inputVideo",
                         "video": inputFile,
-                        "duration": 0,
+                        "duration": .int(Int64(vDuration)),
                         "added_sticker_file_ids": .array([]),
                         "width": 0,
                         "height": 0,
