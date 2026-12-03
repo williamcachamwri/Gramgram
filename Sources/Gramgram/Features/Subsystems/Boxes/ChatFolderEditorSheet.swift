@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Native macOS Tahoe Apple Messages-grade port of `tdesktop/Telegram/SourceFiles/boxes/filters/edit_filter_box.cpp`.
-///
-/// Creates, edits, and deletes real TDLib Chat Folders (`getChatFolder`, `createChatFolder`, `editChatFolder`, `deleteChatFolder`)
-/// over translucent Liquid Glass sheet surfaces (`.scrollContentBackground(.hidden)` + `.subsystemGroupCard(cornerRadius: 14)`).
+/// Native macOS Tahoe Apple Messages-grade port of
+/// `tdesktop/Telegram/SourceFiles/boxes/filters/edit_filter_box.cpp`.
 public struct ChatFolderEditorSheet: View {
     private static let supportedIconNames: [(name: String, symbol: String)] = [
         ("Custom", "folder"),
