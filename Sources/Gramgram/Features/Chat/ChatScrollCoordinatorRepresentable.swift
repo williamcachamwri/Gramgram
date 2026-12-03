@@ -179,8 +179,15 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 }
                 scrollView = foundScrollView
                 setupObservers(for: foundScrollView)
-                lockedDistFromBottom = 0
-                scheduleTwoPassImmediateBottomSnap()
+                if pendingSavedRestoreDistFromBottom != nil {
+                    reportNearBottomIfNeeded(false)
+                    scheduleSavedPositionRestorePasses()
+                } else if parent.highlightedMessageId != nil {
+                    keepPinnedDuringInitialHydration = false
+                } else {
+                    lockedDistFromBottom = 0
+                    scheduleTwoPassImmediateBottomSnap()
+                }
             } else if observedDocView !== foundScrollView.documentView {
                 rebindDocumentObserver(for: foundScrollView)
             }
