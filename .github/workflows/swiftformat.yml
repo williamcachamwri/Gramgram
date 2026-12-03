@@ -1,0 +1,28 @@
+name: Style & Hygiene
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: style-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: Conventional PR & Repo Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Shell Scripts Syntax
+        run: bash -n run-gramgram.sh stop-gramgram.sh Scripts/*.sh
+
+      - name: Verify No Trailing Conflict Markers
+        run: |
+          if grep -rnE '^(<<<<<<<|=======|>>>>>>>)' Sources/ Tests/ Scripts/ .github/; then
+            echo "::error::Unresolved Git merge conflict markers found."
+            exit 1
+          fi
