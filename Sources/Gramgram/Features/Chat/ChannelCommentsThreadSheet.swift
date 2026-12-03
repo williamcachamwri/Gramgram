@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Native Apple Messages-styled sheet displaying a Broadcast Channel post's linked discussion thread
-/// (`getMessageThreadHistory`) with live comment replies (`sendCommentReply`).
+/// Native Apple Messages-styled sheet displaying a Broadcast Channel post's linked discussion thread with
+/// (`getMessageThreadHistory`) live comment replies (`sendCommentReply`).
 struct ChannelCommentsThreadSheet: View {
     @Bindable var store: GramgramStore
     let channelPost: ChatMessage
