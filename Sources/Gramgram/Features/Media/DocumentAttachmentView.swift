@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Compact `tdesktop`-matching byte count formatter (`34 B`, `40 B`, `118 KB`, `1.9 MB`, `1.25 GB`)
-/// avoiding verbose `"34 bytes"` output from `ByteCountFormatter`.
+/// Compact `tdesktop`-matching byte count formatter (`34 B`, `40 B`, `118 KB`, `1.9 MB`, `1.25 GB`) `"34
+/// avoiding verbose bytes"` output from `ByteCountFormatter`.
 public enum MediaCompactByteFormatter {
     public static func string(fromByteCount bytes: Int64) -> String {
         let clamped = max(0, bytes)
@@ -33,8 +33,8 @@ public enum MediaCompactByteFormatter {
     }
 }
 
-/// Intrinsic-width layout wrapper that caps maximum proposed width (`maxWidth`) without stretching
-/// narrower content out to `maxWidth` inside iMessage-style chat bubbles.
+/// Intrinsic-width layout wrapper that caps maximum proposed width (`maxWidth`) without stretching content
+/// narrower out to `maxWidth` inside iMessage-style chat bubbles.
 internal struct IntrinsicMaxWidthBubbleLayout: Layout {
     var maxWidth: CGFloat
 
@@ -55,10 +55,8 @@ internal struct IntrinsicMaxWidthBubbleLayout: Layout {
     }
 }
 
-/// Clean Apple Messages & Telegram Desktop–styled file attachment row (`messageDocument`) with a crisp
-/// solid `40pt` circular `#0A84FF` button (`arrow.down` -> determinate circular progress ring -> `doc.fill`),
-/// compact `13pt .semibold` filename + `11pt` compact byte subtitle (`34 B`, `118 KB`, `1.9 MB`),
-/// intrinsic bubble sizing, and hover-only Quick Look / Show in Finder actions.
+/// Clean Apple Messages & Telegram Desktop–styled file attachment row (`messageDocument`) with a crisp ->
+/// solid `40pt` circular `#0A84FF` button (`arrow.down` determinate circular progress ring -> `doc.fill`).
 public struct DocumentAttachmentView: View {
     public let fileID: Int32?
     public let fileName: String
