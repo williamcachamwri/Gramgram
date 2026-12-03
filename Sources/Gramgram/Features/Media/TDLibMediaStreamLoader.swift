@@ -323,6 +323,32 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
                 self.stateLock.withLock { $0.fileSnapshots[fileId] = parsed }
                 fetchedLocalURL = parsed.partialLocalURL
             }
+            let resolvedLocalURL = fetchedLocalURL
+
+            self.loaderQueue.async { [weak self] in
+                guard let self else { return }
+                self.inFlightPrefixQueryKeys.remove(prefixQueryKey)
+                guard !loadingRequest.isFinished && !loadingRequest.isCancelled else { return }
+
+                if contiguousReady > 0, let resolvedLocalURL {
+                    let curOff = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
+                    let consumedSinceQuery = max(0, curOff - queryStartOffset)
+                    let safeAvailable = max(0, contiguousReady - consumedSinceQuery)
+                    let remNeed = max(0, totalEndOffset - curOff)
+                    let toRead = Int(min(min(safeAvailable, remNeed), 1_048_576))
+                    if toRead > 0,
+                       let fed = Self.feedBytes(from: resolvedLocalURL, offset: curOff, maxBytes: toRead, into: dataReq)
+                    {
+                        if curOff + Int64(fed) >= totalEndOffset {
+                            loadingRequest.finishLoading()
+                        } else if safeAvailable - Int64(fed) < 262_144 {
+                            self.triggerRangeDownloadIfNeeded(
+                                engineRef: engineRef,
+                                fileId: fileId,
+                                offset: curOff + Int64(fed),
+                                limit: Self.preloadAheadBytes * 2,
+                                force: false
+                            )
                         }
                     }
                 } else {
