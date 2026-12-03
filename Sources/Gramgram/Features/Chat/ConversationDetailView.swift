@@ -258,13 +258,28 @@ public struct ConversationDetailView: View {
                             preselectedQuoteText: selectedQuote
                         )
                         rightClickRegistry.isOverlayCurrentlyPresented = true
-                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
-                            activeContextOverlayTarget = MessageContextOverlayTarget(
-                                messages: targetMessages,
-                                anchorPoint: stagePoint,
-                                isForumChat: dialog.isForum
-                            )
-                        }
+                        activeContextOverlayTarget = nextTarget
+                        MessageContextFloatingPanelController.shared.present(
+                            target: nextTarget,
+                            store: store,
+                            parentWindow: hostWin,
+                            onReply: { targetMsg in
+                                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                    store.beginReply(to: targetMsg)
+                                    composerFocusTick &+= 1
+                                }
+                            },
+                            onEdit: { targetMsg in
+                                withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                                    store.beginEditing(targetMsg)
+                                    composerFocusTick &+= 1
+                                }
+                            },
+                            onDismiss: {
+                                rightClickRegistry.isOverlayCurrentlyPresented = false
+                                activeContextOverlayTarget = nil
+                            }
+                        )
                     }
                 )
                 .allowsHitTesting(false)
