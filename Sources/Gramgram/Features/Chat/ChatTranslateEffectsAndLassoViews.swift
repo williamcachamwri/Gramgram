@@ -2,9 +2,8 @@ import AppKit
 import NaturalLanguage
 import SwiftUI
 
-/// `1:1 tdesktop` `TranslateBar` (`history_view_translate_bar.cpp`):
-/// Auto-detects foreign-language conversations via `NLLanguageRecognizer` and offers 1-click live translation
-/// of the entire visible chat (and newly arriving messages) via TDLib `translateText`.
+/// `tdesktop` `TranslateBar` (`history_view_translate_bar.cpp`): Auto-detects foreign-language via and of
+/// conversations `NLLanguageRecognizer` offers 1-click live translation the entire visible chat (and newly arriving message.
 struct TranslateConversationTopBarView: View {
     @Bindable var store: GramgramStore
     let chatId: Int64
@@ -150,7 +149,8 @@ struct TranslateConversationTopBarView: View {
     }
 }
 
-/// `1:1 tdesktop` `EmojiInteractions` (`emoji_interactions.cpp`) + `MessageEffectId` 120fps Full-Stage Celebration Overlay.
+/// `tdesktop` `EmojiInteractions` (`emoji_interactions.cpp`) + `MessageEffectId` 120fps Full-Stage
+/// Celebration Overlay.
 struct CelebrationEmojiEffectsOverlayView: View {
     let burstID: UUID
     let emoji: String
