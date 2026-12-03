@@ -3,8 +3,8 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
-/// High-DPI CoreImage QR renderer (`CIQRCodeGenerator` at Quartile 25% error correction)
-/// with rounded quiet-zone framing, centered `Gramgram` app icon badge, and 3-step instructions.
+/// High-DPI CoreImage QR renderer (`CIQRCodeGenerator` at Quartile 25% error correction) with rounded app
+/// quiet-zone framing, centered `Gramgram` icon badge, and 3-step instructions.
 public struct TelegramQRCodeLoginView: View {
     public let qrLink: String?
     public let isRefreshing: Bool
