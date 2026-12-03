@@ -1145,6 +1145,20 @@ extension GramgramStore {
                 }
             }
             if anchorSlice.contains(where: { $0.id == anchorId }) {
+                var sortedSlice = anchorSlice
+                sortedSlice.sort(by: Self.isMessageOrderedBefore)
+                recomputeMessageClusters(&sortedSlice)
+                messagesByChatId[chatId] = sortedSlice
+                detachedSliceChatIds.insert(chatId)
+                canLoadOlderMessagesByChatId[chatId] = true
+                if selectedChatId == chatId {
+                    syncActiveChatDerivedMessages()
+                    silentRestoreAnchorMessageId = anchorId
+                    silentRestoreAnchorTrigger &+= 1
+                }
+            }
+        }
+
         let settledList = messagesByChatId[chatId] ?? []
         if selectedChatId == chatId {
             syncActiveChatDerivedMessages()
