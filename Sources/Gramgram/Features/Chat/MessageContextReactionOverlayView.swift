@@ -306,23 +306,6 @@ public struct MessageContextReactionOverlayView: View {
                         store.beginReply(to: msg, quoteText: pickedQuote)
                     }
                 )
-            } else if isShowingExternalReplySubmenu {
-                InlineExternalReplyChatPickerSubmenuView(
-                    store: store,
-                    message: interactionMessage,
-                    quoteText: capturedSelectedQuote,
-                    onBack: {
-                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
-                            isShowingExternalReplySubmenu = false
-                        }
-                    },
-                    onPickedChat: { destChatId in
-                        let msg = interactionMessage
-                        let quote = capturedSelectedQuote
-                        onDismiss()
-                        store.beginReply(to: msg, quoteText: quote, targetChatId: destChatId)
-                    }
-                )
             } else {
                 standardActionRows
             }
