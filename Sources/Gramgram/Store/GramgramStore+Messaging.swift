@@ -5037,7 +5037,9 @@ extension GramgramStore {
             return
         }
 
-        // 4. Windowed Slice Teleport (`showAroundPosition` — `Data::LoadDirection::Around`, `offset: -24, limit: 50`)
+        // 4. Windowed Slice Teleport (`showAroundPosition` — `Data::LoadDirection::Around`)
+        //    IMPORTANT: For ultra-old messages not yet in TDLib's local SQLite cache, `getChatHistory(from_message_id:)`
+        //    returns `[]` unless `getMessage` is called first to materialize `messageId` from Telegram servers!
         var around = await fetchHistoryBatch(
             chatId: targetChatId,
             fromMessageId: messageId,
