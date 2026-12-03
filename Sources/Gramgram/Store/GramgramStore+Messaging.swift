@@ -575,7 +575,7 @@ extension GramgramStore {
         summary.hasScheduledMessages = chatJson["has_scheduled_messages"].boolValue ?? existing?.hasScheduledMessages ?? false
         summary.hasAnimatedAvatar = chatJson["photo"]["has_animation"].boolValue ?? existing?.hasAnimatedAvatar ?? false
         summary.animatedAvatarFileId = existing?.animatedAvatarFileId
-        if let ring = storyRings.first(where: { $0.peerChatId == chatId }), kind != .savedMessages {
+        if let ring = storyRingByChatId[chatId] ?? storyRings.first(where: { $0.peerChatId == chatId }), kind != .savedMessages {
             summary.activeStoryState = ring.ringDisplayState
             summary.storySegmentTotal = ring.stories.count
             summary.storySegmentUnread = ring.stories.filter { $0.id > ring.maxReadStoryId }.count
@@ -614,9 +614,22 @@ extension GramgramStore {
                 Task { await refreshSecretChatState(secretChatId: scId, chatId: chatId) }
             }
         }
+        registerDialogReverseIndexes(summary)
         dialogsById[chatId] = summary
         if let avatarFileId {
             downloadFile(fileId: avatarFileId, priority: 10)
+        }
+    }
+
+    internal func registerDialogReverseIndexes(_ summary: DialogSummary) {
+        if summary.peerId != 0 && (summary.kind == .direct || summary.kind == .bot || summary.kind == .secretChat || summary.kind == .savedMessages) {
+            chatIdsByPeerUserId[summary.peerId, default: []].insert(summary.id)
+        }
+        if let sgId = summary.supergroupId, sgId != 0 {
+            chatIdBySupergroupId[sgId] = summary.id
+        }
+        if let bgId = summary.basicGroupId, bgId != 0 {
+            chatIdByBasicGroupId[bgId] = summary.id
         }
     }
 
@@ -667,7 +680,15 @@ extension GramgramStore {
     @discardableResult
     internal func applyUserUpdateToDialogs(_ user: TelegramUserProfile) -> Bool {
         var didMutate = false
-        for (chatId, var dialog) in dialogsById where dialog.peerId == user.id {
+        if let emojiId = user.emojiStatusCustomEmojiId {
+            ensureCustomEmojisLoaded([emojiId])
+        }
+        guard let candidateChatIds = chatIdsByPeerUserId[user.id], !candidateChatIds.isEmpty else {
+            return false
+        }
+        for chatId in candidateChatIds {
+            guard var dialog = dialogsById[chatId], dialog.peerId == user.id else { continue }
+            let prevSnapshot = dialog
             if user.id == currentUser?.id {
                 dialog.kind = .savedMessages
                 dialog.title = "Saved Messages"
@@ -689,7 +710,7 @@ extension GramgramStore {
                 dialog.hasMainWebApp = user.hasMainWebApp
                 dialog.botActiveUserCount = user.botActiveUserCount
                 if !user.isBot {
-                    if let hydratedRing = storyRings.first(where: { $0.peerChatId == chatId }) {
+                    if let hydratedRing = storyRingByChatId[chatId] ?? storyRings.first(where: { $0.peerChatId == chatId }) {
                         dialog.activeStoryState = hydratedRing.ringDisplayState
                         dialog.storySegmentTotal = hydratedRing.stories.count
                         dialog.storySegmentUnread = hydratedRing.stories.filter { $0.id > hydratedRing.maxReadStoryId }.count
@@ -698,11 +719,11 @@ extension GramgramStore {
                     }
                 }
             }
-            dialogsById[chatId] = dialog
-            didMutate = true
-        }
-        if let emojiId = user.emojiStatusCustomEmojiId {
-            ensureCustomEmojisLoaded([emojiId])
+            if dialog != prevSnapshot {
+                dialogsById[chatId] = dialog
+                if selectedChatId == chatId { selectedDialog = dialog }
+                didMutate = true
+            }
         }
         return didMutate
     }
@@ -743,92 +764,108 @@ extension GramgramStore {
     }
 
     internal func rebuildFilteredDialogs() {
-        let allValues = Array(dialogsById.values)
-
-        // Update selectedDialog snapshot only if changed
+        let count = dialogsById.count
         let nextSelected = selectedChatId.flatMap { dialogsById[$0] }
         if selectedDialog != nextSelected {
             selectedDialog = nextSelected
         }
 
-        // Compute main & archive unread badges once per rebuild (`tdesktop` includes muted main-list chats by default)
+        let needle = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasNeedle = !needle.isEmpty
+        let activeList = selectedChatList
+        let quickFilter = sidebarQuickFilter
+
         var mainUnread = 0
         var archiveUnread = 0
-        for dialog in allValues where dialog.unreadCount > 0 || dialog.isMarkedAsUnread {
-            let effectiveCount = max(dialog.unreadCount, dialog.isMarkedAsUnread ? 1 : 0)
-            if dialog.sortOrder(in: .main) != 0 {
-                mainUnread += effectiveCount
+        var mainKeyed: [(order: Int64, dialog: DialogSummary)] = []
+        mainKeyed.reserveCapacity(count)
+        var archiveKeyed: [(order: Int64, dialog: DialogSummary)] = []
+        var activeKeyed: [(pinned: Bool, order: Int64, dialog: DialogSummary)] = []
+        activeKeyed.reserveCapacity(count)
+
+        for dialog in dialogsById.values {
+            let mainOrder = dialog.sortOrder(in: .main)
+            let archOrder = dialog.sortOrder(in: .archive)
+
+            if dialog.unreadCount > 0 || dialog.isMarkedAsUnread {
+                let effectiveCount = max(dialog.unreadCount, dialog.isMarkedAsUnread ? 1 : 0)
+                if mainOrder != 0 {
+                    mainUnread += effectiveCount
+                }
+                if archOrder != 0 && !dialog.isMuted {
+                    archiveUnread += effectiveCount
+                }
             }
-            if dialog.sortOrder(in: .archive) != 0 && !dialog.isMuted {
-                archiveUnread += effectiveCount
+
+            if mainOrder != 0 || (dialog.positions.isEmpty && dialog.lastMessageId != nil) {
+                mainKeyed.append((mainOrder, dialog))
+            }
+            if archOrder != 0 {
+                archiveKeyed.append((archOrder, dialog))
+            }
+
+            if hasNeedle {
+                if dialog.title.localizedStandardContains(needle)
+                    || dialog.handle.localizedStandardContains(needle)
+                    || dialog.lastMessagePreview.localizedStandardContains(needle)
+                {
+                    let aOrder = (activeList == .main) ? mainOrder : ((activeList == .archive) ? archOrder : dialog.sortOrder(in: activeList))
+                    activeKeyed.append((dialog.isPinned(in: activeList), aOrder, dialog))
+                }
+                continue
+            }
+
+            let inList: Bool
+            let aOrder: Int64
+            switch activeList {
+            case .main:
+                aOrder = mainOrder
+                inList = mainOrder != 0
+                    || (archOrder == 0 && (dialog.lastMessageId != nil || dialog.kind.isGroupOrChannel || dialog.kind == .savedMessages))
+            case .archive:
+                aOrder = archOrder
+                inList = archOrder != 0
+            case .folder:
+                aOrder = dialog.sortOrder(in: activeList)
+                inList = aOrder != 0
+            }
+            guard inList else { continue }
+
+            let passesFilter: Bool = switch quickFilter {
+            case .all: true
+            case .unread: dialog.unreadCount > 0 || dialog.isMarkedAsUnread
+            case .groups: dialog.kind == .basicGroup || dialog.kind == .supergroup
+            case .channels: dialog.kind == .channel
+            }
+            if passesFilter {
+                activeKeyed.append((dialog.isPinned(in: activeList), aOrder, dialog))
             }
         }
+
         let resolvedMainTotal = max(serverMainUnreadMessages, mainUnread)
         updateUnreadTotalsAndDockBadge(mainTotal: resolvedMainTotal, archiveTotal: archiveUnread)
 
-        let nextAllDialogs = allValues
-            .filter { $0.sortOrder(in: .main) != 0 || ($0.positions.isEmpty && $0.lastMessageId != nil) }
-            .sorted { lhs, rhs in
-                let lOrder = lhs.sortOrder(in: .main)
-                let rOrder = rhs.sortOrder(in: .main)
-                if lOrder != rOrder { return lOrder > rOrder }
-                return lhs.lastActivityAt > rhs.lastActivityAt
-            }
+        mainKeyed.sort { lhs, rhs in
+            if lhs.order != rhs.order { return lhs.order > rhs.order }
+            return lhs.dialog.lastActivityAt > rhs.dialog.lastActivityAt
+        }
+        let nextAllDialogs = mainKeyed.map(\.dialog)
         if dialogs != nextAllDialogs {
             dialogs = nextAllDialogs
         }
 
-        let nextArchived = allValues
-            .filter { $0.sortOrder(in: .archive) != 0 }
-            .sorted { $0.sortOrder(in: .archive) > $1.sortOrder(in: .archive) }
+        archiveKeyed.sort { $0.order > $1.order }
+        let nextArchived = archiveKeyed.map(\.dialog)
         if archivedDialogs != nextArchived {
             archivedDialogs = nextArchived
         }
 
-        let needle = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let activeList = selectedChatList
-        let quickFilter = sidebarQuickFilter
-
-        let visibleInList = allValues.filter { dialog in
-            if needle.isEmpty == false {
-                return dialog.title.localizedStandardContains(needle)
-                    || dialog.handle.localizedStandardContains(needle)
-                    || dialog.lastMessagePreview.localizedStandardContains(needle)
-            }
-
-            // Include chats placed in `activeList`; for `.main`, also include joined groups/channels/DMs whose initial position.
-            let inList: Bool = switch activeList {
-            case .main:
-                dialog.sortOrder(in: .main) != 0
-                    || (dialog.sortOrder(in: .archive) == 0 && (dialog.lastMessageId != nil || dialog.kind.isGroupOrChannel || dialog.kind == .savedMessages))
-            case .archive:
-                dialog.sortOrder(in: .archive) != 0
-            case .folder:
-                dialog.sortOrder(in: activeList) != 0
-            }
-            guard inList else { return false }
-
-            switch quickFilter {
-            case .all:
-                return true
-            case .unread:
-                return dialog.unreadCount > 0 || dialog.isMarkedAsUnread
-            case .groups:
-                return dialog.kind == .basicGroup || dialog.kind == .supergroup
-            case .channels:
-                return dialog.kind == .channel
-            }
+        activeKeyed.sort { lhs, rhs in
+            if lhs.pinned != rhs.pinned { return lhs.pinned && !rhs.pinned }
+            if lhs.order != rhs.order { return lhs.order > rhs.order }
+            return lhs.dialog.lastActivityAt > rhs.dialog.lastActivityAt
         }
-
-        let nextFiltered = visibleInList.sorted { lhs, rhs in
-            let lPinned = lhs.isPinned(in: activeList)
-            let rPinned = rhs.isPinned(in: activeList)
-            if lPinned != rPinned { return lPinned && !rPinned }
-            let lOrder = lhs.sortOrder(in: activeList)
-            let rOrder = rhs.sortOrder(in: activeList)
-            if lOrder != rOrder { return lOrder > rOrder }
-            return lhs.lastActivityAt > rhs.lastActivityAt
-        }
+        let nextFiltered = activeKeyed.map(\.dialog)
         if filteredDialogs != nextFiltered {
             filteredDialogs = nextFiltered
         }
@@ -839,8 +876,7 @@ extension GramgramStore {
             pinnedDialogIdsInActiveList = nextPinnedIds
         }
 
-        // `tdesktop` high-priority (`32`) immediate avatar fetch for top search matches.
-        if needle.isEmpty == false {
+        if hasNeedle {
             for dialog in nextFiltered.prefix(32) {
                 if dialog.avatarLocalURL == nil, let avId = dialog.avatarFileId {
                     downloadFile(fileId: avId, priority: 32)
@@ -943,6 +979,9 @@ extension GramgramStore {
         activeChatSelectionTask = nil
         if isSelectingMessages || !selectedMessageIds.isEmpty {
             endSelectingMessages()
+        }
+        if activeCommentsChannelPost != nil {
+            closeCommentsThread()
         }
 
         if let oldChatId {
@@ -1838,7 +1877,7 @@ extension GramgramStore {
     internal func upsertMessageWithoutSync(_ message: ChatMessage) {
         var list = messagesByChatId[message.chatId] ?? []
         var effectiveMessage = message
-        if let idx = list.firstIndex(where: { $0.id == message.id }) {
+        if let idx = list.lastIndex(where: { $0.id == message.id }) {
             if effectiveMessage.stableClientId == nil {
                 effectiveMessage.stableClientId = list[idx].stableClientId
             }
@@ -4507,9 +4546,10 @@ extension GramgramStore {
         let positiveServerIds = messageIds.filter { $0 > 0 }
         let localOnlyIds = Set(messageIds.filter { $0 <= 0 })
 
+        let isVisibleStageChat = (chatId == selectedChatId) || (chatId == activeDiscussionThreadTarget?.discussionChatId)
         if !localOnlyIds.isEmpty {
             pendingSecretChatOutboxByChatId[chatId]?.removeAll { localOnlyIds.contains($0.tempId) }
-            if chatId == selectedChatId {
+            if isVisibleStageChat {
                 deletingMessageIds.formUnion(localOnlyIds)
                 Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(790))
@@ -4521,6 +4561,7 @@ extension GramgramStore {
                         self.messagesByChatId[chatId] = list
                         if self.selectedChatId == chatId { self.syncActiveChatDerivedMessages() }
                     }
+                    self.removeActiveCommentsThreadMessagesIfPresent(chatId: chatId, ids: localOnlyIds)
                 }
             } else if var list = messagesByChatId[chatId] {
                 list.removeAll { localOnlyIds.contains($0.id) }
@@ -4534,7 +4575,7 @@ extension GramgramStore {
         }
 
         let positiveIdSet = Set(positiveServerIds)
-        if chatId == selectedChatId {
+        if isVisibleStageChat {
             deletingMessageIds.formUnion(positiveIdSet)
         }
         let effectiveRevoke = revoke || (dialogsById[chatId]?.kind == .secretChat)
@@ -4546,7 +4587,7 @@ extension GramgramStore {
                 "message_ids": .array(positiveServerIds.map { .int($0) }),
                 "revoke": .bool(effectiveRevoke)
             ])
-            if chatId == selectedChatId {
+            if isVisibleStageChat {
                 try? await Task.sleep(for: .milliseconds(790))
             }
             _ = try await rpcResult
@@ -4558,6 +4599,7 @@ extension GramgramStore {
                 messagesByChatId[chatId] = list
                 if chatId == selectedChatId { syncActiveChatDerivedMessages() }
             }
+            removeActiveCommentsThreadMessagesIfPresent(chatId: chatId, ids: positiveIdSet)
             let verb = effectiveRevoke ? "Unsent" : "Deleted"
             showTransientStatus("\(verb) \(messageIds.count == 1 ? "message" : "\(messageIds.count) messages")")
         } catch {
@@ -4708,12 +4750,31 @@ extension GramgramStore {
     }
 
     internal func applyOptimisticUnicodeReaction(_ emoji: String, removing: Bool, in chatId: Int64, messageId: Int64) {
+        let displayEmoji = TelegramReactionCatalog.colorPresentationEmoji(emoji)
+        mutateActiveCommentsThreadMessageIfPresent(chatId: chatId, messageId: messageId) { targetMsg in
+            var updated = targetMsg.reactions
+            if let rIdx = updated.firstIndex(where: { ($0.customEmojiId ?? 0) == 0 && TelegramReactionCatalog.areEquivalentReactionEmojis($0.emoji, displayEmoji) }) {
+                updated[rIdx].emoji = displayEmoji
+                if removing {
+                    updated[rIdx].isSelectedByMe = false
+                    updated[rIdx].count = max(updated[rIdx].count - 1, 0)
+                    if updated[rIdx].count == 0 {
+                        updated.remove(at: rIdx)
+                    }
+                } else if !updated[rIdx].isSelectedByMe {
+                    updated[rIdx].isSelectedByMe = true
+                    updated[rIdx].count += 1
+                }
+            } else if !removing {
+                updated.append(MessageReaction(emoji: displayEmoji, count: 1, isSelectedByMe: true))
+            }
+            targetMsg.reactions = updated
+        }
         guard var list = messagesByChatId[chatId],
-              let idx = list.firstIndex(where: { $0.id == messageId })
+              let idx = list.lastIndex(where: { $0.id == messageId })
         else {
             return
         }
-        let displayEmoji = TelegramReactionCatalog.colorPresentationEmoji(emoji)
         var updated = list[idx].reactions
         if let rIdx = updated.firstIndex(where: { ($0.customEmojiId ?? 0) == 0 && TelegramReactionCatalog.areEquivalentReactionEmojis($0.emoji, displayEmoji) }) {
             updated[rIdx].emoji = displayEmoji
