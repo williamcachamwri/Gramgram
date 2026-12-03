@@ -474,7 +474,28 @@ public struct MessageContextReactionOverlayView: View {
             }
         }
 
-        if let localURL = primaryLocalMediaURL {
+        if let localURL = primaryLocalMediaURL,
+           FileManager.default.fileExists(atPath: localURL.path(percentEncoded: false)),
+           primaryMessage.selfDestructSeconds == nil,
+           !perms.hasProtectedContent
+        {
+            let defaultSaveName: String = switch primaryMessage.content {
+            case .document(let doc, _):
+                doc.fileName.isEmpty ? localURL.lastPathComponent : doc.fileName
+            case .video(let vid, _):
+                vid.fileName.isEmpty ? localURL.lastPathComponent : vid.fileName
+            case .audio(let aud, _):
+                aud.fileName.isEmpty ? localURL.lastPathComponent : aud.fileName
+            default:
+                localURL.lastPathComponent
+            }
+
+            if case .document = primaryMessage.content {
+                contextActionRow(id: "open-file", title: "Open File", systemImage: "arrow.up.forward.app") {
+                    onDismiss()
+                    NSWorkspace.shared.open(localURL)
+                }
+            }
             contextActionRow(id: "quick-look", title: "Quick Look", systemImage: "eye") {
                 onDismiss()
                 MediaQuickLookCoordinator.shared.presentQuickLook(for: [localURL])
