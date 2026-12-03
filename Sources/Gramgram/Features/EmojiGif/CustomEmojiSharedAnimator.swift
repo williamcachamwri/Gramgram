@@ -82,3 +82,22 @@ public final class CustomEmojiSharedAnimator {
             }
         }
     }
+
+    public static func cacheKey(fileURL: URL, format: StickerFormatKind, pixelBucket: Int = 56) -> String {
+        "\(format.rawValue):\(pixelBucket):\(fileURL.path)"
+    }
+
+    public func cachedRing(forKey key: String) -> CustomEmojiSpriteRing? {
+        guard let ring = ringsByKey[key] else { return nil }
+        if let idx = lruKeys.firstIndex(of: key) {
+            lruKeys.remove(at: idx)
+            lruKeys.append(key)
+        }
+        return ring
+    }
+
+    fileprivate func subscribe(_ host: CustomEmojiSpriteHostNSView, key: String, fileURL: URL, format: StickerFormatKind, pixelBucket: Int) {
+        var list = subscribersByKey[key] ?? []
+        list.removeAll { $0.host == nil || $0.host === host }
+        list.append(WeakHostBox(host))
+        subscribersByKey[key] = list
