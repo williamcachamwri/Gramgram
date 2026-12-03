@@ -1,11 +1,6 @@
 import SwiftUI
 
-/// 1:1 Apple Messages (iMessage) macOS Tahoe floating Liquid Glass sidebar supporting:
-/// - **Full Mode (`240...360pt`, Image 6)**: Traffic-light top bar + minimalist Filter Menu (`All Messages`,
-///   `Unread`, `Groups`, `Channels`, TDLib `chatFolders` with compact `14.1K` counts, `Archived Chats`),
-///   rounded `"Search"` pill, and `Equatable` conversation rows.
-/// - **Compact Avatar-Only Rail Mode (`76pt`, Image 7)**: Smoothly hides Search/filter/text and renders centered
-///   `44pt` circular `PeerAvatarView`s with a `56 × 56pt` `#0A84FF` squircle (`cornerRadius: 14`) on the active chat.
+/// Apple Messages (iMessage) macOS Tahoe floating Liquid Glass sidebar supporting.
 public struct SidebarColumnView: View {
     @Bindable public var store: GramgramStore
     public var router: WorkspaceSheetRouter
@@ -21,6 +16,7 @@ public struct SidebarColumnView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     public init(
         store: GramgramStore,
@@ -80,7 +76,7 @@ public struct SidebarColumnView: View {
         }
     }
 
-    // MARK: - Compact `76pt` Avatar-Only Rail Mode (1:1 Match to Image 7)
+    // MARK: - Compact `76pt` Avatar-Only Rail Mode
 
     private var compactAvatarRailBody: some View {
         let activeDialogs = store.selectedChatList == .archive ? store.archivedDialogs : store.filteredDialogs
@@ -136,6 +132,9 @@ public struct SidebarColumnView: View {
             isSelected: !store.isComposingNewMessage && store.selectedChatId == dialog.id,
             isPinned: dialog.isPinned(in: listContext),
             onSelect: {
+                if !trimmedSearchQuery.isEmpty {
+                    store.recordRecentSearchSelection(chatId: dialog.id, query: trimmedSearchQuery)
+                }
                 if store.isComposingNewMessage {
                     withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
                         store.cancelComposingNewMessage()
@@ -168,7 +167,7 @@ public struct SidebarColumnView: View {
         )
     }
 
-    // MARK: - Full Floating Sidebar Mode (1:1 Match to Image 6)
+    // MARK: - Full Floating Sidebar Mode
 
     private var fullSidebarBody: some View {
         VStack(spacing: 0) {
@@ -184,8 +183,9 @@ public struct SidebarColumnView: View {
             let isShowingSearchStack = !trimmedSearchQuery.isEmpty
                 || store.sidebarSearchScope != .allConversations
                 || store.sidebarSearchSenderFilter != nil
+            let isShowingRecentSearchOverlay = isSidebarSearchFocused && !isShowingSearchStack
 
-            if !isShowingSearchStack {
+            if !isShowingSearchStack && !isShowingRecentSearchOverlay {
                 if store.shouldPresentWorkspaceImmediately {
                     SidebarStoryRingsStripView(store: store)
                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -205,7 +205,9 @@ public struct SidebarColumnView: View {
             if AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
                 GeometryReader { geo in
                     VStack(spacing: 0) {
-                        if !isShowingSearchStack {
+                        if isShowingRecentSearchOverlay {
+                            sidebarRecentSearchesStack
+                        } else if !isShowingSearchStack {
                             headlessConversationListStack
                         } else {
                             globalSearchListStack
@@ -217,13 +219,26 @@ public struct SidebarColumnView: View {
                 }
             } else {
                 ScrollView {
-                    if !isShowingSearchStack {
+                    if isShowingRecentSearchOverlay {
+                        sidebarRecentSearchesStack
+                            .transition(
+                                .opacity.combined(
+                                    with: .scale(scale: 0.97, anchor: .top)
+                                )
+                            )
+                    } else if !isShowingSearchStack {
                         conversationListStack
+                            .transition(.opacity)
                     } else {
                         globalSearchListStack
+                            .transition(.opacity)
                     }
                 }
                 .scrollEdgeEffectStyle(.soft, for: .top)
+                .animation(
+                    GramgramMotion.resolved(.spring(response: 0.28, dampingFraction: 0.85), reduceMotion: reduceMotion),
+                    value: isShowingRecentSearchOverlay
+                )
             }
         }
     }
@@ -399,12 +414,13 @@ public struct SidebarColumnView: View {
         }
     }
 
-    // MARK: - Full-Width Rounded Search Pill (Exact Match to Image 6)
+    // MARK: - Full-Width Liquid Glass Capsule Search Pill (`` Apple `Messages.app` Tahoe)
 
     private var sidebarSearchPill: some View {
         let isSearchActive = !trimmedSearchQuery.isEmpty
             || store.sidebarSearchScope != .allConversations
             || store.sidebarSearchSenderFilter != nil
+        let showsTrailingClearButton = !store.searchQuery.isEmpty || isSidebarSearchFocused || isSearchActive
         let canFilterBySender: Bool = {
             switch store.sidebarSearchScope {
             case .chat(let cid):
@@ -414,10 +430,10 @@ public struct SidebarColumnView: View {
             }
         }()
 
-        return HStack(spacing: GramgramSpacing.xs) {
+        return HStack(spacing: 7) {
             if isSearchActive {
                 Button {
-                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    withAnimation(GramgramMotion.resolved(.spring(response: 0.26, dampingFraction: 0.85), reduceMotion: reduceMotion)) {
                         store.clearSidebarSearchAndScope()
                         isSidebarSearchFocused = false
                     }
@@ -431,17 +447,22 @@ public struct SidebarColumnView: View {
                 .help("Back to Conversations")
             } else {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(GramgramPalette.secondaryLabel)
             }
 
             TextField("Search", text: $store.searchQuery)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: 13.5))
                 .focused($isSidebarSearchFocused)
+                .onSubmit {
+                    if !trimmedSearchQuery.isEmpty {
+                        store.recordRecentSearchSelection(chatId: nil, query: trimmedSearchQuery)
+                    }
+                }
                 .onKeyPress(.escape) {
-                    guard isSearchActive else { return .ignored }
-                    withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                    guard isSearchActive || isSidebarSearchFocused else { return .ignored }
+                    withAnimation(GramgramMotion.resolved(.spring(response: 0.26, dampingFraction: 0.85), reduceMotion: reduceMotion)) {
                         if !store.searchQuery.isEmpty {
                             store.searchQuery = ""
                         } else {
@@ -475,22 +496,178 @@ public struct SidebarColumnView: View {
                 }
             }
 
-            if !store.searchQuery.isEmpty {
-                Button("Clear Search", systemImage: "xmark.circle.fill") {
-                    store.searchQuery = ""
+            if showsTrailingClearButton {
+                Button {
+                    withAnimation(GramgramMotion.resolved(.spring(response: 0.26, dampingFraction: 0.85), reduceMotion: reduceMotion)) {
+                        if !store.searchQuery.isEmpty {
+                            store.searchQuery = ""
+                        } else {
+                            store.clearSidebarSearchAndScope()
+                            isSidebarSearchFocused = false
+                        }
+                    }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(GramgramPalette.secondaryLabel.opacity(0.88))
                 }
-                .labelStyle(.iconOnly)
-                .font(.system(size: 12))
                 .buttonStyle(.plain)
-                .foregroundStyle(GramgramPalette.secondaryLabel)
+                .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                .help(store.searchQuery.isEmpty ? "Close Search" : "Clear Search")
+                .accessibilityLabel(store.searchQuery.isEmpty ? "Close Search" : "Clear Search")
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 30)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06))
+        .padding(.horizontal, 12)
+        .frame(height: 33)
+        .adaptiveFunctionalGlass(
+            in: Capsule(),
+            interactive: true,
+            reduceTransparency: reduceTransparency,
+            highContrast: contrast == .increased
         )
+        .overlay {
+            Capsule()
+                .strokeBorder(
+                    colorScheme == .dark
+                        ? Color.white.opacity(isSidebarSearchFocused ? 0.36 : 0.18)
+                        : Color.black.opacity(isSidebarSearchFocused ? 0.20 : 0.09),
+                    lineWidth: isSidebarSearchFocused ? 1.25 : 0.85
+                )
+                .allowsHitTesting(false)
+        }
+        .animation(
+            GramgramMotion.resolved(.spring(response: 0.24, dampingFraction: 0.86), reduceMotion: reduceMotion),
+            value: isSidebarSearchFocused
+        )
+    }
+
+    // MARK: - Focused Recent Searches Grid (`` Apple `Messages.app` )
+
+    private var sidebarRecentSearchesStack: some View {
+        let recentDialogs = store.resolvedRecentSearchDialogs
+        let recentQueries = store.recentSearchQueries
+        let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 4)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            if !recentDialogs.isEmpty {
+                HStack {
+                    Text("Recent")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Spacer()
+                    if !store.recentSearchPeerChatIds.isEmpty || !recentQueries.isEmpty {
+                        Button("Clear") {
+                            withAnimation(GramgramMotion.resolved(.spring(response: 0.26, dampingFraction: 0.86), reduceMotion: reduceMotion)) {
+                                store.clearRecentSearches()
+                            }
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(GramgramPalette.iMessageBlue)
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 6)
+
+                LazyVGrid(columns: gridColumns, spacing: 14) {
+                    ForEach(recentDialogs) { dialog in
+                        let avatarSlot = dialog.avatarFileId.map { store.fileSlot(for: $0) }
+                        let resolvedURL = dialog.avatarLocalURL ?? avatarSlot?.localURL ?? store.fileURL(for: dialog.avatarFileId)
+
+                        Button {
+                            store.recordRecentSearchSelection(chatId: dialog.id, query: nil)
+                            withAnimation(GramgramMotion.resolved(.spring(response: 0.26, dampingFraction: 0.86), reduceMotion: reduceMotion)) {
+                                store.selectedChatId = dialog.id
+                                isSidebarSearchFocused = false
+                            }
+                        } label: {
+                            VStack(spacing: 6) {
+                                PeerAvatarView(
+                                    dialog: dialog,
+                                    avatarURL: resolvedURL,
+                                    size: 54,
+                                    isDecorative: true
+                                )
+                                .onAppear {
+                                    if resolvedURL == nil, let fid = dialog.avatarFileId {
+                                        store.downloadFile(fileId: fid, priority: 32)
+                                    }
+                                }
+
+                                Text(dialog.title)
+                                    .font(.system(size: 11.5, weight: .regular))
+                                    .foregroundStyle(GramgramPalette.primaryLabel.opacity(0.88))
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                    }
+                }
+            }
+
+            if !recentQueries.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Recent Searches")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, 2)
+
+                    ForEach(recentQueries, id: \.self) { query in
+                        HStack(spacing: 8) {
+                            Button {
+                                store.searchQuery = query
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "magnifyingglass")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    Text(query)
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(GramgramPalette.primaryLabel)
+                                        .lineLimit(1)
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                                    store.removeRecentSearchQuery(query)
+                                }
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(GramgramPalette.secondaryLabel)
+                                    .frame(width: 20, height: 20)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                    }
+                }
+            }
+
+            if recentDialogs.isEmpty && recentQueries.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 20, weight: .light))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                    Text("Recent Searches")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GramgramPalette.secondaryLabel)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+            }
+        }
+        .padding(.horizontal, GramgramSpacing.sm)
+        .padding(.top, 10)
+        .padding(.bottom, GramgramSpacing.md)
     }
 
     // MARK: - Compact Dismissible Active Filter Chip (Shown Only When Filtered)
@@ -634,7 +811,7 @@ public struct SidebarColumnView: View {
         .padding(.bottom, GramgramSpacing.sm)
         .animation(
             GramgramMotion.resolved(.spring(response: 0.28, dampingFraction: 0.82), reduceMotion: reduceMotion),
-            value: activeDialogs.filter { $0.isPinned(in: store.selectedChatList) }.map(\.id)
+            value: store.pinnedDialogIdsInActiveList
         )
     }
 
@@ -870,11 +1047,17 @@ public struct SidebarColumnView: View {
     }
 
     private func contactSearchRow(_ contact: TelegramUserProfile) -> some View {
-        Button {
+        let avatarSlot = contact.avatarFileId.map { store.fileSlot(for: $0) }
+        let resolvedAvatarURL = avatarSlot?.localURL ?? store.fileURL(for: contact.avatarFileId)
+
+        return Button {
+            let savedQuery = trimmedSearchQuery
             Task {
                 if let chatId = await store.openPrivateChat(userId: contact.id) {
+                    store.recordRecentSearchSelection(chatId: chatId, query: savedQuery)
                     store.selectedChatId = chatId
                     store.searchQuery = ""
+                    isSidebarSearchFocused = false
                 }
             }
         } label: {
@@ -884,12 +1067,17 @@ public struct SidebarColumnView: View {
                 PeerAvatarView(
                     peerID: contact.id,
                     title: contact.fullName,
-                    avatarURL: store.fileURL(for: contact.avatarFileId),
+                    avatarURL: resolvedAvatarURL,
                     size: 40,
                     isOnline: contact.presence.isOnlineIndicatorVisible,
                     overridePalette: TelegramPeerColor(slot: contact.colorSlot),
                     isDecorative: true
                 )
+                .onAppear {
+                    if resolvedAvatarURL == nil, let fid = contact.avatarFileId {
+                        store.downloadFile(fileId: fid, priority: 32)
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
@@ -938,6 +1126,9 @@ public struct SidebarColumnView: View {
             showsBottomSeparator: showsBottomSeparator,
             store: store,
             onSelect: {
+                if !trimmedSearchQuery.isEmpty {
+                    store.recordRecentSearchSelection(chatId: dialog.id, query: trimmedSearchQuery)
+                }
                 if store.isComposingNewMessage {
                     withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
                         store.cancelComposingNewMessage()
@@ -1023,7 +1214,7 @@ public struct SidebarColumnView: View {
     }
 }
 
-/// 1:1 Apple Messages Collapsed Avatar-Only Rail Row (`56 × 56pt` `#0A84FF` `14pt` squircle around `44pt` avatar — Image 7).
+/// Apple Messages Collapsed Avatar-Only Rail Row (`56 × 56pt` `#0A84FF` `14pt` squircle around `44pt` avatar — ).
 private struct CompactAvatarRailRowView: View, Equatable {
     let dialog: DialogSummary
     let isSelected: Bool
