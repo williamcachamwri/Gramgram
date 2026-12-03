@@ -5108,7 +5108,7 @@ extension GramgramStore {
         let overlapsExisting = !existing.isEmpty && existing.contains { aroundIds.contains($0.id) }
 
         var nextList: [ChatMessage]
-        if overlapsExisting {
+        if overlapsExisting && !detachedSliceChatIds.contains(targetChatId) {
             var byId: [Int64: ChatMessage] = Dictionary(minimumCapacity: existing.count + around.count)
             for m in existing { byId[m.id] = m }
             for m in around { byId[m.id] = m }
@@ -5116,12 +5116,12 @@ extension GramgramStore {
         } else {
             // Clean contiguous historical slice (`tdesktop` `_aroundPosition` — `0` multi-year gaps, `<0.15ms` layout!)
             nextList = around
-            detachedSliceChatIds.insert(targetChatId)
         }
 
         nextList.sort(by: Self.isMessageOrderedBefore)
         recomputeMessageClusters(&nextList)
         messagesByChatId[targetChatId] = nextList
+        canLoadOlderMessagesByChatId[targetChatId] = true
         canLoadOlderMessages = true
 
         if selectedChatId == targetChatId {
