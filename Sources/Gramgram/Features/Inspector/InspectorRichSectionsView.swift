@@ -1,11 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Modular rich profile & admin cards rendered inside `ChatInspectorColumnView` matching:
-/// - **Image 4**: Personal Channel card, Profile Music pill, Business Hours & Location, `Add to Contacts`,
-///   `🎁 Gifts` showcase (`Image 6` on click), and `👥 Groups in Common`.
-/// - **#7 & #8**: Channel/Group Boosts status, Pending Join Requests (`Approve` / `Dismiss`),
-///   Similar Channels/Bots, Recent Admin Actions, Auto-Delete Timer, Chat Translation & Atmosphere Tint.
+/// Modular rich profile & admin cards rendered inside `ChatInspectorColumnView` matching.
 struct InspectorRichSectionsView: View {
     @Bindable var store: GramgramStore
     let dialog: DialogSummary
@@ -65,7 +61,7 @@ struct InspectorRichSectionsView: View {
         }
     }
 
-    // MARK: - 1. Profile Audio Pill (`🎵 Artist - Song ›` in Image 4)
+    // MARK: - Profile Audio Pill (`🎵 Artist - Song ›` in )
 
     private func profileAudioPill(title: String, performer: String, fileId: Int32) -> some View {
         let slot = store.fileSlot(for: fileId)
@@ -120,7 +116,7 @@ struct InspectorRichSectionsView: View {
         }
     }
 
-    // MARK: - 2. Personal Channel Card (Image 4)
+    // MARK: - Personal Channel Card
 
     private func personalChannelCard(_ channel: DialogSummary) -> some View {
         Button {
@@ -161,7 +157,7 @@ struct InspectorRichSectionsView: View {
         .buttonStyle(TactilePressButtonStyle())
     }
 
-    // MARK: - 3. Business Hours, Location & `Add to Contacts` Card (Image 4)
+    // MARK: - Business Hours, Location & `Add to Contacts` Card
 
     private var businessAndAddContactCard: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -253,7 +249,7 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
-    // MARK: - 4. Received Star Gifts & Collectibles Card (Images 4 & 6)
+    // MARK: - Received Star Gifts & Collectibles Card (Images 4 & 6)
 
     private var receivedGiftsCard: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -289,8 +285,7 @@ struct InspectorRichSectionsView: View {
                             } label: {
                                 VStack(spacing: 4) {
                                     Group {
-                                        // 120fps NFT optimization: render crisp static `.webp` thumbnail by default;
-                                        // mount CoreAnimation `.tgs` vector tree ONLY when hovered (or in detail sheet)!
+                                        // 120fps NFT optimization: render crisp static `.webp` thumbnail by default; mount CoreAnimation `.tgs` vector tree.
                                         if isHoveredGift,
                                            let st = gift.sticker,
                                            st.format == .tgs,
@@ -379,7 +374,7 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
-    // MARK: - 5. Boost Status Card (#7)
+    // MARK: - Boost Status Card
 
     private func boostStatusCard(_ boost: ChatBoostSummary) -> some View {
         let denom = max(1, boost.nextLevelBoostCount - boost.currentLevelBoostCount)
@@ -420,7 +415,7 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
-    // MARK: - 6. Pending Join Requests Card (#7)
+    // MARK: - Pending Join Requests Card
 
     private var pendingJoinRequestsCard: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -482,7 +477,7 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
-    // MARK: - 7. Groups in Common & Similar Channels/Bots Card
+    // MARK: - Groups in Common & Similar Channels/Bots Card
 
     private func peerListSectionCard(title: String, icon: String, dialogs: [DialogSummary]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -530,7 +525,7 @@ struct InspectorRichSectionsView: View {
         .messagesInspectorGroupCard(cornerRadius: 14)
     }
 
-    // MARK: - 8. Auto-Delete Timer, Chat Translation, Theme Tint & Admin Log (#7 & #8)
+    // MARK: - Auto-Delete Timer, Chat Translation, Theme Tint & Admin Log
 
     private var chatUtilitiesAndAdminCard: some View {
         let currentTimerLabel: String = switch extras.autoDeleteTimeSeconds {
