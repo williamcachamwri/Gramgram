@@ -65,6 +65,7 @@ public final class FloatingCallPanelController {
             width: size.width,
             height: size.height
         )
+        panel.contentView?.frame = NSRect(origin: .zero, size: size)
         panel.setFrame(target, display: true, animate: true)
     }
 
@@ -93,7 +94,14 @@ public final class FloatingCallPanelController {
             return
         }
 
-        let panelSize = Self.panelSize(expanded: activeCall.isVideo || CallLocalMedia.shared.isCameraOn)
+        let media = CallMediaController.shared
+        let expanded = activeCall.isVideo
+            || CallLocalMedia.shared.isCameraOn
+            || media.isOutgoingCameraActive
+            || media.isOutgoingScreenShare
+            || media.isRemoteVideoActive
+            || media.hasRemoteVideoFrame
+        let panelSize = Self.panelSize(expanded: expanded)
 
         if let existing = panel {
             if !existing.isVisible {
