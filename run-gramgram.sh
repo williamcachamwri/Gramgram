@@ -168,6 +168,8 @@ fi
 GRAMGRAM_VERSION="${GRAMGRAM_VERSION:-0.1.0}"
 GRAMGRAM_BUILD_NUMBER="${GRAMGRAM_BUILD_NUMBER:-1}"
 SPARKLE_PUBLIC_ED_KEY="${SPARKLE_EDDSA_PUBLIC_KEY:-vT34hUF6aqwD+I0+vUn2wBM4msIKz8Xls23oX/y6m+g=}"
+TELEGRAM_API_ID_VAL="${GRAMGRAM_TELEGRAM_API_ID:-}"
+TELEGRAM_API_HASH_VAL="${GRAMGRAM_TELEGRAM_API_HASH:-}"
 
 cat > "$CONTENTS_DIR/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -208,6 +210,10 @@ cat > "$CONTENTS_DIR/Info.plist" << PLIST
     <true/>
     <key>SUScheduledCheckInterval</key>
     <integer>86400</integer>
+    <key>GramgramTelegramAPIID</key>
+    <string>${TELEGRAM_API_ID_VAL}</string>
+    <key>GramgramTelegramAPIHash</key>
+    <string>${TELEGRAM_API_HASH_VAL}</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticTermination</key>
