@@ -26,8 +26,8 @@ public enum VoicePlaybackSpeed: Double, CaseIterable, Sendable {
     }
 }
 
-/// Real `AVAudioPlayer` (with `AVPlayer` Opus/Ogg fallback) controller driving interactive scrubbing
-/// and `1× / 1.5× / 2×` variable-rate voice note playback across Gramgram.
+/// Real `AVAudioPlayer` (with `AVPlayer` Opus/Ogg fallback) controller driving interactive scrubbing and /
+/// `1× 1.5× / 2×` variable-rate voice note playback across Gramgram.
 @MainActor
 @Observable
 public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
@@ -43,7 +43,8 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
     public private(set) var durationSeconds: TimeInterval = 0
     public private(set) var playbackSpeed: VoicePlaybackSpeed = .normal
     public private(set) var isVoiceClarityEnabled: Bool = false
-    /// Invoked when a voice note (`voice-*`) finishes playing naturally so `GramgramStore` can auto-play the next sequential voice/video note (`1:1 tdesktop` `playNext`).
+    /// Invoked when a voice note (`voice-*`) finishes playing naturally so `GramgramStore` can auto-play the
+    /// next sequential voice/video note (`tdesktop` `playNext`).
     @ObservationIgnored public var onVoiceNoteFinished: (@MainActor (Int64, Int64) -> Void)?
 
     public var normalizedProgress: Double {
@@ -98,8 +99,8 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         syncNowPlayingCenter()
     }
 
-    /// Toggles progressive chunk-streamed playback (`tgstream://file/<fileId>`) for MP3/M4A/AAC tracks
-    /// before TDLib finishes downloading 100% of the file (`<150ms` start + arbitrary seeking).
+    /// Toggles progressive chunk-streamed playback (`tgstream://file/<fileId>`) for MP3/M4A/AAC tracks before
+    /// TDLib finishes downloading 100% of the file (`<150ms` start + arbitrary seeking).
     public func toggleStreamingPlayback(
         itemID: String,
         fileId: Int32,
@@ -172,7 +173,8 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         syncNowPlayingCenter()
     }
 
-    /// Scrubs directly to `fraction` (`0.0 ... 1.0`) on the specified item (supports both local files and active streams).
+    /// Scrubs directly to `fraction` (`0.0 . 1.0`) on the specified item (supports both local files and active
+    /// streams).
     public func seek(itemID: String, fileURL: URL?, fraction: Double, fallbackDuration: TimeInterval = 0) {
         let clamped = min(max(fraction, 0), 1)
         if activeItemID != itemID {
@@ -191,7 +193,8 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    /// Cycles playback speed (`1×` → `1.5×` → `2×` → `1×`) with pitch preservation (`AVAudioTimePitchAlgorithm.timeDomain`) and applies immediately.
+    /// Cycles playback speed (`1×` → `1.5×` → `2×` → `1×`) with pitch preservation and applies immediately.
+    /// (`AVAudioTimePitchAlgorithm.timeDomain`)
     public func cycleSpeed() {
         playbackSpeed = playbackSpeed.next
         let rate = Float(playbackSpeed.rawValue)
@@ -209,7 +212,8 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    /// Toggles local `AVAudioEngine` Voice Clarity (120Hz rumble high-pass + 2.6kHz vocal presence EQ boost) for noisy voice recordings.
+    /// Toggles local `AVAudioEngine` Voice Clarity (120Hz rumble high-pass + 2.6kHz vocal presence EQ boost)
+    /// for noisy voice recordings.
     public func toggleVoiceClarity() {
         isVoiceClarityEnabled.toggle()
         if let currentID = activeItemID, let url = activeFileURL, isPlaying {
@@ -314,7 +318,7 @@ public final class AudioPlaybackController: NSObject, AVAudioPlayerDelegate {
         activeItemID = itemID
         activeFileURL = fileURL
 
-        // Optional Voice Clarity EQ path (`AVAudioEngine` + 120Hz High-Pass + +3.8dB 2.6kHz Vocal Presence + Pitch-Preserved Rate)
+        // Optional Voice Clarity EQ path (`AVAudioEngine` + 120Hz High-Pass + +3.8dB 2.6kHz Vocal Presence +.
         if isVoiceClarityEnabled, let audioFile = try? AVAudioFile(forReading: fileURL) {
             let engine = AVAudioEngine()
             let node = AVAudioPlayerNode()
