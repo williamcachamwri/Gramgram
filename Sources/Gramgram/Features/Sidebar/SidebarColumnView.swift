@@ -13,6 +13,7 @@ public struct SidebarColumnView: View {
 
     @FocusState private var isSidebarSearchFocused: Bool
 
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -345,7 +346,8 @@ public struct SidebarColumnView: View {
     private func settingsGlassMenu(size: CGFloat) -> some View {
         Menu {
             Button("Settings…", systemImage: "gearshape") {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
             }
             .keyboardShortcut(",", modifiers: .command)
 
