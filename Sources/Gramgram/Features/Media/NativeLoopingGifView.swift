@@ -4,9 +4,8 @@ import CryptoKit
 import ImageIO
 import SwiftUI
 
-/// Global LRU pool capping active concurrent `AVQueuePlayer` + `AVPlayerLooper` instances across the entire
-/// process to **4** (matching `tdesktop`'s `Media::Clip::Manager`), automatically suspending older visible
-/// animations to their static Frame-0 poster so IOSurfaces and Mach ports never accumulate.
+/// Global LRU pool capping active concurrent `AVQueuePlayer` + `AVPlayerLooper` instances across the to to
+/// entire process **4** (matching `tdesktop`'s `Media::Clip::Manager`).
 @MainActor
 public final class MediaPlayerPool {
     public static let shared = MediaPlayerPool()
@@ -62,11 +61,8 @@ public final class MediaPlayerPool {
     }
 }
 
-/// Hardware-accelerated, zero-idle-CPU silent looping animation player for Telegram MP4 animations (`messageAnimation`),
-/// `@gif` inline query previews, animated `.gif` / `.webp` files, and video stickers.
-///
-/// Governed by `MediaPlayerPool.shared` (max 4 simultaneous `AVQueuePlayer`s) and tears down `AVPlayerItem` +
-/// `IOSurface` buffers immediately in `.onDisappear` (`player.pause(); player.replaceCurrentItem(with: nil)`).
+/// Hardware-accelerated, zero-idle-CPU silent looping animation player for Telegram MP4 animations `@gif`
+/// (`messageAnimation`), inline query previews, animated `.gif` / `.webp` files, and video stickers.
 public struct NativeLoopingGifView: View {
     public let localFileURL: URL?
     public let remoteStreamURL: URL?
