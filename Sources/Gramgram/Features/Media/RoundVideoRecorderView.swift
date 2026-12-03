@@ -155,7 +155,11 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         }
     }
 
-    public func stopAndFinalize() async -> (url: URL, duration: Int)? {
+    public func stopAndFinalize() async -> RecordedRoundVideoNoteArtifact? {
+        if let ready = autoFinishedArtifact {
+            autoFinishedArtifact = nil
+            return ready
+        }
         guard isRecording, let fileOut = movieOutput else {
             cancelCapture()
             return nil
