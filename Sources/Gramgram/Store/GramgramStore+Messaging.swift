@@ -2753,6 +2753,30 @@ extension GramgramStore {
             outW = max(0, Int(abs(rect.width).rounded()))
             outH = max(0, Int(abs(rect.height).rounded()))
         }
+
+        var thumbPath: String?
+        var thumbW = 0
+        var thumbH = 0
+        let imgGen = AVAssetImageGenerator(asset: asset)
+        imgGen.appliesPreferredTrackTransform = true
+        imgGen.maximumSize = CGSize(width: 320, height: 320)
+        if let cgRes = try? await imgGen.image(at: CMTime(seconds: 0.08, preferredTimescale: 600)) {
+            let cgImg = cgRes.image
+            if outW == 0 || outH == 0 {
+                outW = cgImg.width
+                outH = cgImg.height
+            }
+            thumbW = cgImg.width
+            thumbH = cgImg.height
+            let jpgURL = workingURL.deletingLastPathComponent()
+                .appendingPathComponent("thumb-\(UUID().uuidString.prefix(8)).jpg")
+            if let dest = CGImageDestinationCreateWithURL(jpgURL as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, cgImg, [kCGImageDestinationLossyCompressionQuality: 0.80] as CFDictionary)
+                if CGImageDestinationFinalize(dest), FileManager.default.isReadableFile(atPath: jpgURL.path(percentEncoded: false)) {
+                    thumbPath = jpgURL.path(percentEncoded: false)
+                }
+            }
+        }
     private static func builtInEffectId(for emoji: String?) -> Int64? {
         guard let clean = emoji?.trimmingCharacters(in: .whitespacesAndNewlines), clean.isEmpty == false else {
             return nil
