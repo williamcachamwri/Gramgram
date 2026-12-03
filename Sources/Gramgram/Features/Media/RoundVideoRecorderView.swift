@@ -352,6 +352,31 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
                 }
             }
         }
+
+        let finalVideoURL: URL
+        if didExportSquareMP4 {
+            finalVideoURL = outMP4
+        } else {
+            let copyURL = tempDir.appendingPathComponent("videonote-fallback-\(UUID().uuidString).mov")
+            try? FileManager.default.copyItem(at: sourceURL, to: copyURL)
+            guard FileManager.default.fileExists(atPath: copyURL.path) else { return nil }
+            finalVideoURL = copyURL
+        }
+
+        // Extract `320×320` JPEG thumbnail for TDLib `inputThumbnail`
+        var savedThumbURL: URL?
+        let thumbAsset = AVURLAsset(url: finalVideoURL)
+        let imgGen = AVAssetImageGenerator(asset: thumbAsset)
+        imgGen.appliesPreferredTrackTransform = true
+        imgGen.maximumSize = CGSize(width: 320, height: 320)
+        if let cgRes = try? await imgGen.image(at: CMTime(seconds: 0.05, preferredTimescale: 600)) {
+            let cgImg = cgRes.image
+            let jpgURL = tempDir.appendingPathComponent("videonote-thumb-\(UUID().uuidString).jpg")
+            if let dest = CGImageDestinationCreateWithURL(jpgURL as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, cgImg, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+                if CGImageDestinationFinalize(dest) {
+                    savedThumbURL = jpgURL
+                }
             }
         }
     }
