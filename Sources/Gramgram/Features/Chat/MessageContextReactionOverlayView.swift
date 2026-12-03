@@ -546,6 +546,20 @@ public struct MessageContextReactionOverlayView: View {
             }
         }
 
+        if case .poll(let voterPoll) = primaryMessage.content, GramgramStore.canInspectPollVoters(voterPoll) {
+            contextActionRow(id: "poll-voters", title: "View Results", systemImage: "person.2") {
+                let chatId = primaryMessage.chatId
+                let msgId = primaryMessage.id
+                onDismiss()
+                store.pollVotersTarget = PollVotersTarget(
+                    chatId: chatId,
+                    messageId: msgId,
+                    question: voterPoll.question.text,
+                    options: voterPoll.options
+                )
+            }
+        }
+
         if case .poll(let poll) = primaryMessage.content,
            (primaryMessage.isOutgoing || store.effectivePermissions(for: primaryMessage.chatId).isAdminOrCreator) && !poll.isClosed
         {
