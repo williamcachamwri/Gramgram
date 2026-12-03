@@ -294,9 +294,25 @@ public struct QuickReactionStripBarView: View {
         if !availableItems.isEmpty {
             var deduped: [AvailableReactionItem] = []
             var seen = Set<String>()
-            for item in availableItems where seen.insert(item.id).inserted {
-                deduped.append(item)
-                if deduped.count >= max(1, maxReactionCount) { break }
+            for rawItem in availableItems {
+                let normalizedItem: AvailableReactionItem
+                let dedupeKey: String
+                if let cid = rawItem.customEmojiId, cid != 0 {
+                    normalizedItem = rawItem
+                    dedupeKey = "ce:\(cid)"
+                } else {
+                    let colored = TelegramReactionCatalog.colorPresentationEmoji(rawItem.emoji)
+                    normalizedItem = AvailableReactionItem(
+                        emoji: colored,
+                        customEmojiId: nil,
+                        needsPremium: rawItem.needsPremium
+                    )
+                    dedupeKey = "em:\(TelegramReactionCatalog.tdlibWireReactionEmoji(colored))"
+                }
+                if seen.insert(dedupeKey).inserted {
+                    deduped.append(normalizedItem)
+                    if deduped.count >= max(1, maxReactionCount) { break }
+                }
             }
             self.reactionItems = deduped
         } else {
