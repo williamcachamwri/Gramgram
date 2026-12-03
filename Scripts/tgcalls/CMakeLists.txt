@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 project(gramgram_tgcalls LANGUAGES C CXX OBJC OBJCXX)
 
-# Builds the tgcalls VoIP library for macOS exactly like tdesktop's lib_tgcalls.cmake (minus Qt-only platform
-# glue). Inputs: -DTGCALLS_ROOT=<tgcalls checkout> -DCMAKE_PREFIX_PATH=<tg_owt install>
+# Builds the tgcalls VoIP & group-call library for macOS matching tdesktop's lib_tgcalls.cmake,
+# bundling desktop-app/rnnoise (with opus symbol-collision prefixing) directly into libtgcalls.a.
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,9 +15,88 @@ set(OPENSSL_ROOT_DIR "${BREW_PREFIX}/opt/openssl@3")
 find_package(OpenSSL REQUIRED)
 
 set(TG "${TGCALLS_ROOT}/tgcalls")
+set(RN "${RNNOISE_ROOT}")
 
-# Apple platform glue: the exact tdesktop list (iOS-only files such as CustomExternalCapturer are excluded).
-set(DARWIN_SOURCES
+# 1. rnnoise object library with desktop-app's symbol-prefix map so it never collides with libopus / tg_owt.
+set(RNNOISE_SOURCES
+    ${RN}/src/celt_lpc.c
+    ${RN}/src/denoise.c
+    ${RN}/src/kiss_fft.c
+    ${RN}/src/pitch.c
+    ${RN}/src/rnn.c
+    ${RN}/src/rnn_data.c
+    ${RN}/src/rnn_reader.c
+)
+add_library(rnnoise_obj OBJECT ${RNNOISE_SOURCES})
+target_include_directories(rnnoise_obj PUBLIC ${RN}/include PRIVATE ${RN}/src)
+set(RNNOISE_CONFLICTING_NAMES
+    _celt_autocorr celt_fir celt_iir _celt_lpc celt_pitch_xcorr
+    compute_band_corr compute_band_energy compute_dense compute_gru compute_rnn
+    interp_band_gain opus_fft_alloc opus_fft_alloc_arch_c opus_fft_alloc_twiddles
+    opus_fft_c opus_fft_free opus_fft_free_arch_c opus_fft_impl opus_ifft_c
+    pitch_downsample pitch_filter pitch_search remove_doubling
+)
+set(RNNOISE_PREFIX_DEFS _USE_MATH_DEFINES)
+foreach(sym ${RNNOISE_CONFLICTING_NAMES})
+    list(APPEND RNNOISE_PREFIX_DEFS "${sym}=rnnoise_${sym}")
+endforeach()
+target_compile_definitions(rnnoise_obj PRIVATE ${RNNOISE_PREFIX_DEFS})
+
+# 2. Explicit tdesktop lib_tgcalls.cmake source list (avoids globbing test or unused compat files).
+set(TGCALLS_SOURCES
+    ${TG}/Instance.cpp
+    ${TG}/AudioDeviceHelper.cpp
+    ${TG}/ChannelManager.cpp
+    ${TG}/CodecSelectHelper.cpp
+    ${TG}/CryptoHelper.cpp
+    ${TG}/EncryptedConnection.cpp
+    ${TG}/FakeAudioDeviceModule.cpp
+    ${TG}/FieldTrialsConfig.cpp
+    ${TG}/InstanceImpl.cpp
+    ${TG}/LogSinkImpl.cpp
+    ${TG}/Manager.cpp
+    ${TG}/MediaManager.cpp
+    ${TG}/Message.cpp
+    ${TG}/NetworkManager.cpp
+    ${TG}/SctpDataChannelProviderInterfaceImpl.cpp
+    ${TG}/StaticThreads.cpp
+    ${TG}/TurnCustomizerImpl.cpp
+    ${TG}/VideoCaptureInterface.cpp
+    ${TG}/VideoCaptureInterfaceImpl.cpp
+
+    ${TG}/utils/gzip.cpp
+
+    ${TG}/v2/ContentNegotiation.cpp
+    ${TG}/v2/CustomDcSctpSocket.cpp
+    ${TG}/v2/DirectNetworkingImpl.cpp
+    ${TG}/v2/ExternalSignalingConnection.cpp
+    ${TG}/v2/InstanceV2ReferenceImpl.cpp
+    ${TG}/v2/InstanceV2Impl.cpp
+    ${TG}/v2/MtProtoIceTransport.cpp
+    ${TG}/v2/NativeNetworkingImpl.cpp
+    ${TG}/v2/RawTcpSocket.cpp
+    ${TG}/v2/ReflectorPort.cpp
+    ${TG}/v2/ReflectorRelayPortFactory.cpp
+    ${TG}/v2/Signaling.cpp
+    ${TG}/v2/SignalingConnection.cpp
+    ${TG}/v2/SignalingEncryption.cpp
+    ${TG}/v2/SignalingSctpConnection.cpp
+
+    ${TG}/desktop_capturer/DesktopCaptureSource.cpp
+    ${TG}/desktop_capturer/DesktopCaptureSourceHelper.cpp
+    ${TG}/desktop_capturer/DesktopCaptureSourceManager.cpp
+
+    ${TG}/group/AVIOContextImpl.cpp
+    ${TG}/group/AudioStreamingPart.cpp
+    ${TG}/group/AudioStreamingPartInternal.cpp
+    ${TG}/group/AudioStreamingPartPersistentDecoder.cpp
+    ${TG}/group/GroupInstanceCustomImpl.cpp
+    ${TG}/group/GroupJoinPayloadInternal.cpp
+    ${TG}/group/GroupNetworkManager.cpp
+    ${TG}/group/StreamingAudioRenderer.cpp
+    ${TG}/group/StreamingMediaContext.cpp
+    ${TG}/group/VideoStreamingPart.cpp
+
     ${TG}/platform/darwin/CustomSimulcastEncoderAdapter.cpp
     ${TG}/platform/darwin/DarwinFFMpeg.mm
     ${TG}/platform/darwin/DarwinInterface.mm
@@ -41,25 +120,16 @@ set(DARWIN_SOURCES
     ${TG}/platform/darwin/VideoCameraCapturerMac.mm
     ${TG}/platform/darwin/VideoCapturerInterfaceImpl.mm
     ${TG}/platform/darwin/VideoCMIOCapture.mm
+
+    ${TG}/third-party/json11.cpp
 )
 
-# Group calls (needs rnnoise) are left out of this 1:1 voice build.
-file(GLOB TGCALLS_SOURCES CONFIGURE_DEPENDS
-    ${TG}/*.cpp
-    ${TG}/utils/*.cpp
-    ${TG}/v2/*.cpp
-    ${TG}/desktop_capturer/*.cpp
-    ${TG}/third-party/*.cpp
-    ${DARWIN_SOURCES}
-)
-
-# Same exclusions as tdesktop on Apple (Qt renders video; those capturers/views are tdesktop-specific).
-
-add_library(tgcalls STATIC ${TGCALLS_SOURCES})
+add_library(tgcalls STATIC ${TGCALLS_SOURCES} $<TARGET_OBJECTS:rnnoise_obj>)
 
 target_include_directories(tgcalls
     PUBLIC ${TGCALLS_ROOT}
     PRIVATE ${TG}
+    PRIVATE ${RN}/include
     PRIVATE ${BREW_PREFIX}/opt/ffmpeg@8/include
     PRIVATE ${BREW_PREFIX}/opt/opus/include
 )
