@@ -352,14 +352,13 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
                         }
                     }
                 } else {
-                    _ = try? await engineRef.send([
-                        "@type": "downloadFile",
-                        "file_id": .int(Int64(fileId)),
-                        "priority": 32,
-                        "offset": .int(startOffset),
-                        "limit": .int(chunkWindow),
-                        "synchronous": false
-                    ])
+                    self.triggerRangeDownloadIfNeeded(
+                        engineRef: engineRef,
+                        fileId: fileId,
+                        offset: queryStartOffset,
+                        limit: chunkWindow,
+                        force: false
+                    )
                 }
             }
         }
