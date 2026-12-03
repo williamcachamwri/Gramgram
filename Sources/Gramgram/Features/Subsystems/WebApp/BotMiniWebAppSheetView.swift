@@ -5,10 +5,7 @@ import UniformTypeIdentifiers
 import WebKit
 
 /// Native macOS 26 Tahoe Liquid Glass Telegram Bot Mini Web App container (`openWebApp`, `getMainWebApp`,
-/// `getWebAppLinkUrl`, `inlineKeyboardButtonTypeWebApp`), porting 100% of `tdesktop`'s
-/// `ui/chat/attach/attach_bot_webview.cpp` (`MainButton`, `SecondaryButton`, `BackButton`, `SettingsButton`,
-/// `ClosingBehavior`, `Fullscreen`, `CloudStorage` via `sendWebAppCustomRequest`, `DeviceStorage`, `<input type=file>`,
-/// dynamic header/background/bottom-bar theming, and `menu://` sanitization).
+/// `getWebAppLinkUrl`, `inlineKeyboardButtonTypeWebApp`).
 public struct BotMiniWebAppSheetView: View {
     @Bindable public var store: GramgramStore
     public let session: ActiveWebAppSession
@@ -178,7 +175,7 @@ public struct BotMiniWebAppSheetView: View {
         }
     }
 
-    // MARK: - 1:1 `tdesktop` + Apple Tahoe Liquid Glass Top Bar
+    // MARK: - `tdesktop` + Apple Tahoe Liquid Glass Top Bar
 
     private var liquidGlassHeaderBar: some View {
         let headerTint = bridge.customHeaderColor
@@ -577,7 +574,7 @@ public struct BotMiniWebAppSheetView: View {
     }
 }
 
-// MARK: - Telegram WebView Bridge State & Controller (`tdesktop` `attach_bot_webview.cpp` 1:1 Port)
+// MARK: - Telegram WebView Bridge State & Controller (`tdesktop` `attach_bot_webview.cpp` Port)
 
 @MainActor
 struct WebAppActionButtonState: Equatable {
@@ -1234,7 +1231,7 @@ final class WebAppBridgeController: NSObject, WKNavigationDelegate, WKUIDelegate
             return
         }
 
-        // Guard against TDLib pseudo-schemes (`menu://https://...` or `start://https://...`)
+        // Guard against TDLib pseudo-schemes (`menu://https://.` or `start://https://.`)
         if scheme == "menu" || scheme == "start" {
             let clean = GramgramStore.sanitizeBotWebAppURLString(url.absoluteString)
             decisionHandler(.cancel)
