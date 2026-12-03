@@ -4,7 +4,8 @@ let project = Project(
     name: "Gramgram",
     organizationName: "Gramgram",
     packages: [
-        .remote(url: "https://github.com/airbnb/lottie-ios.git", requirement: .upToNextMajor(from: "4.5.0"))
+        .remote(url: "https://github.com/airbnb/lottie-ios.git", requirement: .upToNextMajor(from: "4.5.0")),
+        .remote(url: "https://github.com/sparkle-project/Sparkle", requirement: .upToNextMajor(from: "2.7.0"))
     ],
     settings: .settings(
         base: [
@@ -36,10 +37,13 @@ let project = Project(
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "Gramgram",
                 "CFBundleName": "Gramgram",
-                "CFBundleShortVersionString": "1.0.0",
+                "CFBundleShortVersionString": "0.1.0",
                 "CFBundleVersion": "1",
                 "CFBundleIconName": "AppIcon",
                 "LSApplicationCategoryType": "public.app-category.social-networking",
+                "SUFeedURL": "https://raw.githubusercontent.com/williamcachamwri/Gramgram/main/appcast.xml",
+                "SUEnableAutomaticChecks": true,
+                "SUScheduledCheckInterval": 86400,
                 "NSMicrophoneUsageDescription": "Gramgram uses your microphone to record Telegram voice messages.",
                 "NSHumanReadableCopyright": "Copyright © 2026 Gramgram. Built over untouched Telegram Desktop backend."
             ]),
@@ -48,7 +52,8 @@ let project = Project(
             dependencies: [
                 .target(name: "CTDesktopBridge"),
                 .xcframework(path: ".Frameworks/TDLibFramework.xcframework"),
-                .package(product: "Lottie")
+                .package(product: "Lottie"),
+                .package(product: "Sparkle")
             ]
         )
     ]
