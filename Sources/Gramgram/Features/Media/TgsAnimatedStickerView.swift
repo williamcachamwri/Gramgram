@@ -41,10 +41,23 @@ public nonisolated func makeGramgramSilentLottieLogger() -> LottieLogger {
 /// top-level functions so background & main-thread Lottie interpolation/layer setup NEVER triggers
 /// `Swift.assertionFailure` or `_swift_task_checkIsolatedSwift` (`_dispatch_assert_queue_fail`).
 @MainActor
+public enum LottieRuntimeGuard {
+    private static var didInstall = false
+
+    public static func install() {
+        guard !didInstall else { return }
+        didInstall = true
+        LottieLogger.shared = makeGramgramSilentLottieLogger()
+        LottieConfiguration.shared = LottieConfiguration(renderingEngine: .automatic)
+    }
+}
+
+/// Strictly bounded LRU cache holding up to **180** parsed `LottieAnimation` vector models in memory
+/// so `.tgs` animated emojis & stickers play instantly at 60/120fps without unbounded growth.
 public final class LottieAnimationMemoryCache: @unchecked Sendable {
     public static let shared = LottieAnimationMemoryCache()
 
-    public let maxCount: Int = 64
+    public let maxCount: Int = 180
     private let lock = NSLock()
     private var storage: [String: LottieAnimation] = [:]
     private var lruKeys: [String] = []
@@ -131,7 +144,8 @@ public struct TgsAnimatedStickerView: View {
         ZStack {
             if let animation = activeAnimation {
                 LottieView(animation: animation)
-                    .configuration(LottieConfiguration(renderingEngine: .coreAnimation))
+                    .configuration(LottieConfiguration(renderingEngine: .automatic))
+                    .logger(makeGramgramSilentLottieLogger())
                     .resizable()
                     .playbackMode(
                         shouldPlay
