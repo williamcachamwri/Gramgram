@@ -515,3 +515,25 @@ public final class CustomEmojiSpriteHostNSView: NSView {
         }
     }
 }
+
+/// SwiftUI wrapper around `CustomEmojiSpriteHostNSView`.
+public struct CustomEmojiSpriteRepresentable: NSViewRepresentable {
+    public let fileURL: URL?
+    public let format: StickerFormatKind
+    public let pixelBucket: Int
+    public let fallbackCGImage: CGImage?
+    public let isPaused: Bool
+
+    public init(
+        fileURL: URL?,
+        format: StickerFormatKind,
+        pixelBucket: Int = 56,
+        fallbackCGImage: CGImage? = nil,
+        isPaused: Bool = false
+    ) {
+        self.fileURL = fileURL
+        self.format = format
+        self.pixelBucket = pixelBucket
+        self.fallbackCGImage = fallbackCGImage
+        self.isPaused = isPaused
+    }
