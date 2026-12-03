@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Per-file `@Observable` transfer slot isolating file download/upload progress to only the views rendering `fileId`.
-/// Prevents global dictionary invalidation storms across unrelated chat and sidebar rows during heavy TDLib sync.
+/// Per-file `@Observable` transfer slot isolating file download/upload progress to only the views Prevents
+/// rendering `fileId`. global dictionary invalidation storms across unrelated chat and sidebar rows during heavy TDLib sync.
 @MainActor
 @Observable
 public final class FileTransferSlot: Identifiable {
@@ -79,13 +79,14 @@ public struct TDFileTransferState: Identifiable, Hashable, Codable, Sendable {
         return URL(fileURLWithPath: localPath)
     }
 
-    /// Partial or complete local file URL written by TDLib during progressive chunk streaming (`downloadFile(offset:limit:)`).
+    /// Partial or complete local file URL written by TDLib during progressive chunk streaming
+    /// (`downloadFile(offset:limit:)`).
     public var partialLocalURL: URL? {
         guard let localPath, localPath.isEmpty == false else { return nil }
         return URL(fileURLWithPath: localPath)
     }
 
-    /// Fractional download or upload progress in `0.0 ... 1.0`.
+    /// Fractional download or upload progress in `0.0 . 1.0`.
     public var progress: Double {
         if isDownloadingCompleted { return 1.0 }
         guard expectedSize > 0 else { return 0.0 }
@@ -159,13 +160,14 @@ public struct PhotoAttachment: Hashable, Codable, Sendable {
     public var minithumbnail: MinithumbnailData?
     public var hasSpoiler: Bool
 
-    /// Highest-resolution variant suitable for full-size Lightbox inspection and original-resolution export (`'w'` `2560px`).
+    /// Highest-resolution variant suitable for full-size Lightbox inspection and original-resolution export
+    /// (`'w'` `2560px`).
     public var bestDisplayVariant: PhotoSizeVariant? {
         sizes.max { ($0.width * $0.height) < ($1.width * $1.height) }
     }
 
-    /// Optimal Retina chat-bubble & album variant (`1:1 tdesktop` `Data::PhotoSize::Large`: `'y'` `1280px` or `'x'` `800px`, ~80–140 KB).
-    /// Streams up to 15x faster than `'w'` (`2560px`, ~2.5 MB) while delivering 2x+ Retina sharpness for `348pt` (`696px`) bubbles.
+    /// Optimal Retina chat-bubble & album variant (`tdesktop` `Data::PhotoSize::Large`: `'y'` `1280px` or KB).
+    /// `'x'` `800px`, ~80–140 Streams up to 15x faster than `'w'` (`2560px`.
     public var bubbleDisplayVariant: PhotoSizeVariant? {
         if let yVariant = sizes.first(where: { $0.type == "y" }) {
             return yVariant
@@ -180,7 +182,8 @@ public struct PhotoAttachment: Hashable, Codable, Sendable {
         return bestDisplayVariant
     }
 
-    /// Medium (`320px` `'m'`) or small (`100px` `'s'`) resolution variant suitable for instant progressive stage-1 preview.
+    /// Medium (`320px` `'m'`) or small (`100px` `'s'`) resolution variant suitable for instant progressive
+    /// stage-1 preview.
     public var previewVariant: PhotoSizeVariant? {
         sizes.first { $0.type == "m" }
             ?? sizes.first { $0.type == "s" }
@@ -344,7 +347,8 @@ public struct StickerSetSummary: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-/// Live `@gif` inline query animation result (`inlineQueryResultAnimation`) for Emoji-to-GIF and keyword GIF search.
+/// Live `@gif` inline query animation result (`inlineQueryResultAnimation`) for Emoji-to-GIF and keyword
+/// GIF search.
 public struct InlineGifResult: Identifiable, Hashable, Codable, Sendable {
     public var id: String
     public var queryId: Int64
@@ -455,7 +459,7 @@ public struct VideoNoteAttachment: Hashable, Codable, Sendable {
     }
 }
 
-/// Voice message (`messageVoiceNote`) with decoded 5-bit TDLib waveform samples (`0.0 ... 1.0`).
+/// Voice message (`messageVoiceNote`) with decoded 5-bit TDLib waveform samples (`0.0 . 1.0`).
 public struct VoiceNoteAttachment: Hashable, Codable, Sendable {
     public var fileId: Int32
     public var durationSeconds: Int
@@ -657,7 +661,8 @@ public struct WebPagePreview: Hashable, Codable, Sendable {
     }
 }
 
-/// Telegram Giveaway or Giveaway Winners card (`messageGiveaway` / `messageGiveawayWinners`, `history_view_giveaway.cpp`).
+/// Telegram Giveaway or Giveaway Winners card (`messageGiveaway` / `messageGiveawayWinners`,
+/// `history_view_giveaway.cpp`).
 public struct GiveawayAttachment: Hashable, Codable, Sendable {
     public var prizeSummary: String
     public var winnerCount: Int
