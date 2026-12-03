@@ -742,7 +742,15 @@ public struct ConversationDetailView: View {
     }
 
     private func bottomAccessoryAndComposerOverlay(for dialog: DialogSummary, messages: [ChatMessage]) -> some View {
-        let isViewingHistoricalSlice = store.detachedSliceChatIds.contains(dialog.id)
+        let hasLatestTailLoaded: Bool = if let lastId = dialog.lastMessageId,
+                                           lastId > 0,
+                                           let tailLoadedId = messages.last(where: { $0.id > 0 })?.id
+        {
+            tailLoadedId >= lastId
+        } else {
+            !store.detachedSliceChatIds.contains(dialog.id)
+        }
+        let isViewingHistoricalSlice = store.detachedSliceChatIds.contains(dialog.id) && !hasLatestTailLoaded
         let hasReplyReturnTarget = (!isNearBottom || isViewingHistoricalSlice)
             && !(store.replyReturnStackByChatId[dialog.id]?.isEmpty ?? true)
         let showUnreadReactionsCorner = store.isInitialHistorySettled
