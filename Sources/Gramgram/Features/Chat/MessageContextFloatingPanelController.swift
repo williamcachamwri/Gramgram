@@ -69,3 +69,52 @@ public final class MessageContextFloatingPanelController {
         floatingPanel.isMovable = false
         floatingPanel.acceptsMouseMovedEvents = true
         floatingPanel.animationBehavior = .utilityWindow
+
+        let rootView = MessageContextReactionOverlayView(
+            target: target,
+            store: store,
+            presentsInFloatingPanel: true,
+            onIntrinsicSizeChange: { [weak self] intrinsicSize in
+                MainActor.assumeIsolated {
+                    self?.repositionPanel(forContentSize: intrinsicSize)
+                }
+            },
+            onReply: { [weak self] msg in
+                self?.dismiss(notifyCaller: true)
+                onReply(msg)
+            },
+            onEdit: { [weak self] msg in
+                self?.dismiss(notifyCaller: true)
+                onEdit(msg)
+            },
+            onDismiss: { [weak self] in
+                self?.dismiss(notifyCaller: true)
+            }
+        )
+        .environment(
+            \.customEmojiImageLookup,
+            CustomEmojiImageLookup(
+                resolve: { id, pt in
+                    CustomEmojiInlineIconView.cachedInlineImage(
+                        store: store,
+                        customEmojiId: id,
+                        pointSize: pt
+                    )
+                },
+                version: store.customEmojiRenderVersion
+            )
+        )
+        .environment(
+            \.animatedCustomEmojiFactory,
+            AnimatedCustomEmojiViewFactory { id, pt in
+                AnyView(
+                    CustomEmojiInlineIconView(
+                        store: store,
+                        customEmojiId: id,
+                        size: pt,
+                        allowsAnimation: true
+                    )
+                )
+            }
+        )
+        .preferredColorScheme(AppWindowScreenshotExporter.shared.colorSchemeOverride)
