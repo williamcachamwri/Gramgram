@@ -211,3 +211,27 @@ public final class MessageContextFloatingPanelController {
         )
         panel.setFrame(nextFrame, display: true)
     }
+
+    private func installMonitors() {
+        removeMonitors()
+
+        localEventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]
+        ) { [weak self] event in
+            guard let self else { return event }
+            let evType = event.type
+            let evKeyCode = event.keyCode
+            let evWinNum = event.windowNumber
+            let evMods = event.modifierFlags
+            let scrollMag = abs(event.scrollingDeltaY) + abs(event.scrollingDeltaX)
+
+            let shouldConsume: Bool = MainActor.assumeIsolated {
+                guard let activePanel = self.panel, activePanel.isVisible else { return false }
+
+                if evType == .keyDown {
+                    if evKeyCode == 53 { // Escape
+                        self.dismiss(notifyCaller: true)
+                        return true
+                    }
+                    return false
+                }
