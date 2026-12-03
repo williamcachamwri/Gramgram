@@ -149,13 +149,11 @@ extension GramgramStore {
                     didIngestAny = true
                     if let thumbId = parsed.thumbnailFileId, thumbId != 0 {
                         customEmojiFileIds.insert(thumbId)
-                        if localFileURLs[thumbId] != nil {
-                            didResolveAnyURL = true
-                        } else {
+                        if localFileURLs[thumbId] == nil {
                             downloadFile(fileId: thumbId, priority: 30)
                         }
                     }
-                    if parsed.format == .webp || parsed.thumbnailFileId == nil {
+                    if parsed.fileId != 0 {
                         customEmojiFileIds.insert(parsed.fileId)
                         if localFileURLs[parsed.fileId] != nil {
                             didResolveAnyURL = true
