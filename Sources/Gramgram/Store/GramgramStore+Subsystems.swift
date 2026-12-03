@@ -657,6 +657,12 @@ extension GramgramStore {
             startedAt: startedAt
         )
         activeCall = session
+        switch phase {
+        case .discarded, .error, .hangingUp:
+            CallLocalMedia.shared.stop()
+        default:
+            break
+        }
 
         // Drive `tdesktop` call ringtones (`call_incoming.mp3`, `call_outgoing.mp3`, `call_connect.mp3`, `call_busy.mp3`.
         switch phase {
@@ -711,7 +717,7 @@ extension GramgramStore {
     }
 
     /// Starts an outgoing VoIP or video call (`createCall`).
-    public func startCall(userId: Int64, isVideo: Bool = false) async throws {
+    internal func placeCallRPC(userId: Int64, isVideo: Bool) async throws {
         TelegramCallSoundPlayer.shared.startLoopingRingtone(isOutgoing: true)
         do {
             _ = try await engine.send([
@@ -734,7 +740,7 @@ extension GramgramStore {
     }
 
     /// Accepts an incoming call (`acceptCall`).
-    public func acceptCall(callId: Int32) async throws {
+    internal func acceptCallRPC(callId: Int32) async throws {
         TelegramCallSoundPlayer.shared.stopLoopingRingtone()
         _ = try await engine.send([
             "@type": "acceptCall",
@@ -754,6 +760,7 @@ extension GramgramStore {
     /// immediately `.error` timed-out `.discarded` call overlays never remain stuck screen.
     public func discardCall(callId: Int32, isDisconnected: Bool = false) async {
         TelegramCallSoundPlayer.shared.stopLoopingRingtone()
+        CallLocalMedia.shared.stop()
         TelegramCallSoundPlayer.shared.playOneShot("call_end")
         let wasVideo = activeCall?.isVideo ?? false
         let duration = activeCall?.startedAt.map { Int(Date.now.timeIntervalSince($0)) } ?? 0
