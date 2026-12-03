@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Dedicated native AppKit controller presenting the custom Gaussian-blur + Liquid Glass
-/// `About Gramgram` window from `Gramgram > About Gramgram` on the macOS menu bar,
-/// AND rendering the guaranteed Retina Apple-Red unread badge onto `NSDockTile`!
+/// Dedicated native AppKit controller presenting the custom Gaussian-blur + Liquid Glass `About Gramgram`
+/// window from `Gramgram > About Gramgram` on the macOS menu bar.
 @MainActor
 public final class AboutGramgramWindowController: NSObject {
     public static let shared = AboutGramgramWindowController()
@@ -14,8 +13,8 @@ public final class AboutGramgramWindowController: NSObject {
         super.init()
     }
 
-    /// Focuses the single existing `Gramgram` workspace window (deminiaturizing if needed)
-    /// without EVER spawning a duplicate window!
+    /// Focuses the single existing `Gramgram` workspace window (deminiaturizing if needed) without EVER a
+    /// spawning duplicate window.
     public static func focusExistingMainWorkspaceWindow(openWindowFallback: (() -> Void)? = nil) {
         NSApp.activate(ignoringOtherApps: true)
         if let mainWin = NSApp.windows.first(where: { win in
@@ -41,8 +40,7 @@ public final class AboutGramgramWindowController: NSObject {
         }
 
         let contentRect = NSRect(x: 0, y: 0, width: 528, height: 272)
-        // Borderless + custom traffic lights OR titled fullSizeContentView with masked 16pt continuous layer corners
-        // so ALL FOUR CORNERS (top-left, top-right, bottom-left, bottom-right) are 100% smoothly rounded!
+        // Borderless + custom traffic lights OR titled fullSizeContentView with masked 16pt continuous layer corners so ALL.
         let panel = NSWindow(
             contentRect: contentRect,
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
@@ -100,9 +98,8 @@ private final class RoundedAboutContainerView: NSView {
 
 // MARK: - Guaranteed Native Apple-HIG Retina Red Dock Tile Badge (`NSDockTile.contentView`)
 
-/// Renders the live Dock icon + bright Apple System Red (`#FF3B30`) unread count capsule directly onto `NSDockTile.contentView`.
-/// Bypasses macOS `usernoted` suppression of `badgeLabel` on ad-hoc signed SwiftPM bundles so the red unread badge
-/// is 100% guaranteed to appear in the Dock at launch and on every live TDLib message update!
+/// Renders the live Dock icon + bright Apple System Red (`#FF3B30`) unread count capsule directly onto of
+/// `NSDockTile.contentView`. Bypasses macOS `usernoted` suppression `badgeLabel` on ad-hoc signed SwiftPM bundles so the re.
 @MainActor
 public enum MacDockBadgeRenderer {
     private static var cachedLightIcon: NSImage?
@@ -183,13 +180,13 @@ private final class DockBadgedIconView: NSView {
         let b = bounds
         guard b.width > 8, b.height > 8 else { return }
 
-        // 1. Draw standard macOS Dock icon footprint (`~82.5%` centered inside the `128×128` Dock tile, exact Apple HIG!)
+        // 1. Draw standard macOS Dock icon footprint (`~82.5%` centered inside the `128×128` Dock tile, exact Apple HIG.)
         let iconMargin = b.width * 0.088
         let iconRect = b.insetBy(dx: iconMargin, dy: iconMargin)
         NSGraphicsContext.current?.imageInterpolation = .high
         icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
 
-        // 2. Draw authentic Apple HIG System Red (`#FF3B30` -> `#E02019`) capsule badge at top-right of the Dock tile!
+        // 2. Draw Apple HIG System Red (`#FF3B30` -> `#E02019`) capsule badge at top-right of the Dock tile.
         let badgeHeight = round(b.height * 0.265)
         let fontSize = round(badgeHeight * 0.62)
         let font = NSFont.systemFont(ofSize: fontSize, weight: .bold)
@@ -239,8 +236,8 @@ private final class DockBadgedIconView: NSView {
     }
 }
 
-/// Behind-window AppKit `NSVisualEffectView` delivering authentic macOS Gaussian desktop/chat blur
-/// directly underneath the Liquid Glass About surface.
+/// Behind-window AppKit `NSVisualEffectView` delivering macOS Gaussian desktop/chat blur directly the
+/// underneath Liquid Glass About surface.
 private struct BehindWindowGaussianBlurView: NSViewRepresentable {
     let material: NSVisualEffectView.Material
 
@@ -263,7 +260,8 @@ private struct BehindWindowGaussianBlurView: NSViewRepresentable {
     }
 }
 
-/// Translucent Gaussian-blur + macOS 26 Tahoe Liquid Glass `About Gramgram` panel with all 4 corners smoothly rounded.
+/// Translucent Gaussian-blur + macOS 26 Tahoe Liquid Glass `About Gramgram` panel with all 4 corners
+/// smoothly rounded.
 public struct AboutGramgramView: View {
     @State private var isAcknowledgmentsPresented = false
     @State private var didCopyBuildInfo = false
