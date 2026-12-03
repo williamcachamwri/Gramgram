@@ -234,6 +234,11 @@ public struct ActiveCallOverlayView: View {
                         .font(.system(size: 12))
                         .help("End-to-End Encryption Key: \(call.emojis.joined(separator: " "))")
                 }
+                // The TDLib call is signalled, but no tgcalls/WebRTC media engine is bundled yet.
+                Text("· no audio yet")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Color.orange.opacity(0.92))
+                    .help("Call signalling works, but this build doesn't include the audio engine, so no sound is transmitted.")
             }
         } else {
             Text(conversationalPhaseSubtitle(for: call))
