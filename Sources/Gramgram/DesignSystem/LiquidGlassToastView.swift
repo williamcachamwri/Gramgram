@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Understated 1:1 macOS Tahoe HUD × `tdesktop` `Ui::Toast` Liquid Glass capsule:
-/// - **Anti-AI-Slop**: Zero colored neon circle icon wrappers, zero double borders, and **zero live `CAFilter` `.blur(radius:)`**
-///   during entrance/exit so `x86_64` sustains locked 60/120fps.
-/// - Clean bare `13.5pt` SF Symbol + `12.5pt .medium` label inside a single frosted Liquid Glass pill.
+/// Understated macOS Tahoe HUD × `tdesktop` `Ui::Toast` Liquid Glass capsule.
 public struct LiquidGlassToastBannerView: View {
     public let toastID: UUID
     public let title: String
