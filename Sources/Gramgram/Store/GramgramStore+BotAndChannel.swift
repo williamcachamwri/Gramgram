@@ -2331,3 +2331,18 @@ extension GramgramStore {
         }
     }
 }
+
+// MARK: - Send Failure Surfacing
+
+extension GramgramStore {
+    /// Shows a toast whenever any outgoing send request fails, whatever the content type.
+    internal func installSendFailureHandler() {
+        let engine = self.engine
+        let handler: @Sendable (String) -> Void = { [weak self] message in
+            Task { @MainActor [weak self] in
+                self?.presentToast("Couldn't send: \(message)", kind: .error)
+            }
+        }
+        Task { await engine.setSendFailureHandler(handler) }
+    }
+}
