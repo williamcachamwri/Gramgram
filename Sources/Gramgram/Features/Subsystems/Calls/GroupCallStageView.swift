@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Group / supergroup / channel voice & video chat sheet. Participants and their permissions come live from
-/// TDLib (`updateGroupCallParticipant`), laid out as FaceTime-style tiles.
+/// Group / supergroup / channel voice & video chat stage modeled after FaceTime on macOS and `tdesktop`
+/// `Calls::GroupCall` (`calls_group_call.cpp`), backed by `tgcalls::GroupInstanceCustomImpl` when available.
 public struct GroupVoiceChatSheetView: View {
     @Bindable public var store: GramgramStore
     public let chatId: Int64
@@ -13,9 +13,11 @@ public struct GroupVoiceChatSheetView: View {
     @State private var selectedInviteIds: Set<Int64> = []
     @State private var isRenaming = false
     @State private var draftTitle = ""
+    @State private var joinAsOptions: [GroupCallJoinAsOption] = []
+    @State private var selectedJoinAs: GroupCallJoinAsOption?
+    @State private var mediaController = CallMediaController.shared
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(store: GramgramStore, chatId: Int64) {
@@ -27,8 +29,14 @@ public struct GroupVoiceChatSheetView: View {
     private var info: LiveGroupCallInfo? { store.liveGroupCallInfoById[groupCallId] }
     private var participants: [LiveGroupCallParticipant] { store.liveGroupCallParticipantsById[groupCallId] ?? [] }
     private var canManage: Bool { info?.canBeManaged ?? snapshot?.canBeManaged ?? false }
+    private var isJoinedAudioHere: Bool {
+        mediaController.activeGroupCallId == groupCallId && mediaController.isGroupCallJoinedAudio
+    }
+    private var currentParticipant: LiveGroupCallParticipant? {
+        participants.first(where: \.isCurrentUser)
+    }
 
-    private let columns = [GridItem(.adaptive(minimum: 128, maximum: 190), spacing: 10)]
+    private let columns = [GridItem(.adaptive(minimum: 136, maximum: 210), spacing: 10)]
 
     public var body: some View {
         let canStart = store.effectivePermissions(for: chatId).canManageVideoChats
@@ -52,14 +60,22 @@ public struct GroupVoiceChatSheetView: View {
                 }
             }
         }
-        .frame(width: 480, height: 580)
+        .frame(width: 500, height: 600)
         .environment(\.colorScheme, .dark)
         .task {
+            let aliases = await store.loadGroupCallJoinAsOptions(chatId: chatId)
+            joinAsOptions = aliases
+            selectedJoinAs = aliases.first
+
             let hasActive = (store.dialogsById[chatId]?.activeGroupCallId ?? 0) != 0
             snapshot = await store.loadOrStartGroupCallSnapshot(chatId: chatId, createIfMissing: !hasActive && canStart)
             if let id = snapshot?.groupCallId {
                 await store.loadLiveGroupCall(groupCallId: id)
-                TelegramCallSoundPlayer.shared.playOneShot("group_call_start")
+                if CallMediaEngine.isAvailable && mediaController.activeGroupCallId != id {
+                    await store.joinLiveGroupCallAudio(groupCallId: id, chatId: chatId, joinAs: selectedJoinAs)
+                } else {
+                    TelegramCallSoundPlayer.shared.playOneShot("group_call_start")
+                }
             }
             isLoading = false
         }
@@ -104,9 +120,16 @@ public struct GroupVoiceChatSheetView: View {
                     .help(canManage ? "Rename Voice Chat" : displayTitle)
                 }
 
-                Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.white.opacity(0.7))
+                HStack(spacing: 6) {
+                    if isJoinedAudioHere {
+                        Circle()
+                            .fill(mediaController.isGroupCallConnected ? Color.green : Color.orange)
+                            .frame(width: 7, height: 7)
+                    }
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.white.opacity(0.72))
+                }
             }
 
             Spacer()
@@ -138,7 +161,14 @@ public struct GroupVoiceChatSheetView: View {
         if let date = info?.scheduledStartDate, date > 0 {
             return "Starts \(Date(timeIntervalSince1970: TimeInterval(date)).formatted(date: .abbreviated, time: .shortened))"
         }
-        return "\(count) \(count == 1 ? "participant" : "participants")"
+        let countText = "\(count) \(count == 1 ? "participant" : "participants")"
+        if mediaController.activeGroupCallId == groupCallId && mediaController.isGroupCallConnecting {
+            return "\(countText) · connecting audio…"
+        }
+        if isJoinedAudioHere {
+            return mediaController.isGroupCallConnected ? "\(countText) · connected" : "\(countText) · connecting…"
+        }
+        return countText
     }
 
     // MARK: Participants
@@ -153,8 +183,13 @@ public struct GroupVoiceChatSheetView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(participants) { participant in
-                        GroupCallTile(store: store, participant: participant)
-                            .contextMenu { participantMenu(participant) }
+                        GroupCallTile(
+                            store: store,
+                            mediaController: mediaController,
+                            groupCallId: groupCallId,
+                            participant: participant
+                        )
+                        .contextMenu { participantMenu(participant) }
                     }
                 }
                 .padding(.horizontal, 20)
@@ -187,6 +222,22 @@ public struct GroupVoiceChatSheetView: View {
                 }
             }
 
+            if CallMediaEngine.isAvailable && isJoinedAudioHere {
+                Menu("Volume (\(participant.volumeLevel / 100)%)") {
+                    ForEach([25, 50, 100, 150, 200], id: \.self) { pct in
+                        Button("\(pct)%") {
+                            Task {
+                                await store.setGroupCallParticipantVolume(
+                                    groupCallId: groupCallId,
+                                    participant: participant,
+                                    percent: pct
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if !participant.isChat {
                 Divider()
                 Button("View Profile", systemImage: "person.crop.circle") {
@@ -200,16 +251,61 @@ public struct GroupVoiceChatSheetView: View {
     // MARK: Controls
 
     private var controlBar: some View {
-        VStack(spacing: 10) {
+        let needsHandRaise = isJoinedAudioHere
+            && mediaController.isGroupCallMuted
+            && (currentParticipant?.canUnmuteSelf == false)
+        let handRaised = currentParticipant?.isHandRaised == true
+        let videoActive = isJoinedAudioHere && (mediaController.isGroupCameraOn || mediaController.isGroupScreenSharing)
+
+        return VStack(spacing: 10) {
             if !CallMediaEngine.isAvailable {
                 Label("You can see who's here, but audio and video aren't available in this version.", systemImage: "speaker.slash")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.72))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
+            } else if !isJoinedAudioHere && !mediaController.isGroupCallConnecting {
+                Button {
+                    Task { await store.joinLiveGroupCallAudio(groupCallId: groupCallId, chatId: chatId, joinAs: selectedJoinAs) }
+                } label: {
+                    Label("Join Audio", systemImage: "waveform")
+                        .font(.system(size: 13, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(SubsystemTahoeStyle.callAcceptGreen)
             }
 
             HStack(spacing: 14) {
+                if CallMediaEngine.isAvailable && isJoinedAudioHere {
+                    controlButton(
+                        symbol: videoActive ? "video.fill" : "video.slash.fill",
+                        title: videoActive ? "Turn Camera Off" : "Turn Camera On",
+                        prominent: videoActive
+                    ) {
+                        Task { await store.toggleSelfGroupCallVideo(groupCallId: groupCallId, isScreencast: false) }
+                    }
+
+                    if needsHandRaise {
+                        controlButton(
+                            symbol: "hand.raised.fill",
+                            title: handRaised ? "Lower Hand" : "Raise Hand to Speak",
+                            prominent: handRaised
+                        ) {
+                            Task { await store.toggleSelfGroupCallMicrophoneOrHand(groupCallId: groupCallId) }
+                        }
+                    } else {
+                        controlButton(
+                            symbol: mediaController.isGroupCallMuted ? "mic.slash.fill" : "mic.fill",
+                            title: mediaController.isGroupCallMuted ? "Unmute Microphone" : "Mute Microphone",
+                            prominent: !mediaController.isGroupCallMuted
+                        ) {
+                            Task { await store.toggleSelfGroupCallMicrophoneOrHand(groupCallId: groupCallId) }
+                        }
+                    }
+                }
+
                 controlButton(symbol: "person.badge.plus", title: "Add People", prominent: isInvitePopoverPresented) {
                     if store.contacts.isEmpty { Task { await store.loadContacts() } }
                     inviteSearchQuery = ""
@@ -220,22 +316,7 @@ public struct GroupVoiceChatSheetView: View {
                     if let snap = snapshot { invitePopover(snap: snap) }
                 }
 
-                if let link = snapshot?.inviteLink, !link.isEmpty {
-                    controlButton(symbol: "link", title: "Copy Invite Link") {
-                        store.copyToPasteboard(link)
-                        store.presentToast("Invite link copied", kind: .copied)
-                    }
-                }
-
-                if let info, info.canToggleMuteNewParticipants {
-                    controlButton(
-                        symbol: info.muteNewParticipants ? "mic.slash.fill" : "mic.fill",
-                        title: info.muteNewParticipants ? "New Members Are Muted" : "Mute New Members",
-                        prominent: info.muteNewParticipants
-                    ) {
-                        Task { await store.setGroupCallMuteNewParticipants(groupCallId: groupCallId, mute: !info.muteNewParticipants) }
-                    }
-                }
+                moreOptionsMenu
 
                 leaveButton
             }
@@ -244,6 +325,101 @@ public struct GroupVoiceChatSheetView: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 36))
         }
         .padding(.bottom, 20)
+    }
+
+    private var moreOptionsMenu: some View {
+        Menu {
+            if CallMediaEngine.isAvailable && isJoinedAudioHere {
+                Button {
+                    Task { await store.toggleSelfGroupCallVideo(groupCallId: groupCallId, isScreencast: true) }
+                } label: {
+                    Label(
+                        mediaController.isGroupScreenSharing ? "Stop Sharing Screen" : "Share Screen",
+                        systemImage: "rectangle.inset.filled.and.person.filled"
+                    )
+                }
+
+                Button {
+                    mediaController.setGroupNoiseSuppression(!mediaController.isGroupNoiseSuppressionEnabled)
+                } label: {
+                    Label(
+                        mediaController.isGroupNoiseSuppressionEnabled ? "Noise Suppression: On" : "Noise Suppression: Off",
+                        systemImage: "waveform.badge.minus"
+                    )
+                }
+
+                if !mediaController.inputDevices.isEmpty {
+                    Menu("Microphone") {
+                        Button("System Default") { mediaController.selectInputDevice(uid: "") }
+                        Divider()
+                        ForEach(mediaController.inputDevices) { dev in
+                            Button(dev.name) { mediaController.selectInputDevice(uid: dev.uid) }
+                        }
+                    }
+                }
+
+                if !mediaController.outputDevices.isEmpty {
+                    Menu("Audio Output") {
+                        Button("System Default") { mediaController.selectOutputDevice(uid: "") }
+                        Divider()
+                        ForEach(mediaController.outputDevices) { dev in
+                            Button(dev.name) { mediaController.selectOutputDevice(uid: dev.uid) }
+                        }
+                    }
+                }
+
+                Divider()
+            }
+
+            if CallMediaEngine.isAvailable && joinAsOptions.count > 1 {
+                Menu("Display As") {
+                    ForEach(joinAsOptions) { opt in
+                        Button {
+                            selectedJoinAs = opt
+                            Task {
+                                await store.joinLiveGroupCallAudio(groupCallId: groupCallId, chatId: chatId, joinAs: opt)
+                            }
+                        } label: {
+                            HStack {
+                                Text(opt.title)
+                                if selectedJoinAs?.key == opt.key { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let info, info.canToggleMuteNewParticipants {
+                Button {
+                    Task { await store.setGroupCallMuteNewParticipants(groupCallId: groupCallId, mute: !info.muteNewParticipants) }
+                } label: {
+                    Label(
+                        info.muteNewParticipants ? "Allow New Members to Speak" : "Mute New Members",
+                        systemImage: info.muteNewParticipants ? "mic.fill" : "mic.slash.fill"
+                    )
+                }
+            }
+
+            if let link = snapshot?.inviteLink, !link.isEmpty {
+                Button {
+                    store.copyToPasteboard(link)
+                    store.presentToast("Invite link copied", kind: .copied)
+                } label: {
+                    Label("Copy Invite Link", systemImage: "link")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(Color.white.opacity(0.16)))
+                .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("More Voice Chat Options")
     }
 
     private func controlButton(symbol: String, title: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
@@ -309,7 +485,12 @@ public struct GroupVoiceChatSheetView: View {
                     isLoading = true
                     Task {
                         snapshot = await store.loadOrStartGroupCallSnapshot(chatId: chatId, createIfMissing: true)
-                        if let id = snapshot?.groupCallId { await store.loadLiveGroupCall(groupCallId: id) }
+                        if let id = snapshot?.groupCallId {
+                            await store.loadLiveGroupCall(groupCallId: id)
+                            if CallMediaEngine.isAvailable {
+                                await store.joinLiveGroupCallAudio(groupCallId: id, chatId: chatId, joinAs: selectedJoinAs)
+                            }
+                        }
                         isLoading = false
                     }
                 }
@@ -405,14 +586,25 @@ public struct GroupVoiceChatSheetView: View {
     }
 }
 
-/// One participant tile: gradient avatar card with name, mute / hand / video badges and a speaking ring.
+/// One participant tile: FaceTime-style live video or gradient avatar card with mute / hand / speaking indicators.
 private struct GroupCallTile: View {
     @Bindable var store: GramgramStore
+    var mediaController: CallMediaController
+    let groupCallId: Int32
     let participant: LiveGroupCallParticipant
 
     var body: some View {
         let stops = TelegramPeerColor(slot: participant.colorSlot).monogramGradientStops(highContrast: false)
-        let isMuted = participant.isMutedForAll || participant.isMutedForMe
+        let isHere = mediaController.activeGroupCallId == groupCallId && mediaController.isGroupCallJoinedAudio
+        let isMuted = participant.isCurrentUser && isHere
+            ? mediaController.isGroupCallMuted
+            : (participant.isMutedForAll || participant.isMutedForMe)
+        let liveRms = isHere
+            ? (participant.isCurrentUser ? mediaController.micAudioLevel : (mediaController.groupAudioLevelsBySsrc[participant.audioSsrc] ?? 0))
+            : 0
+        let activelySpeaking = !isMuted && (participant.isSpeaking || liveRms > 0.06)
+        let showingLocalVideo = participant.isCurrentUser && isHere && (mediaController.isGroupCameraOn || mediaController.isGroupScreenSharing)
+        let remoteEndpoint = (!participant.isCurrentUser && isHere) ? participant.videoEndpointId : nil
 
         ZStack(alignment: .bottomLeading) {
             LinearGradient(
@@ -421,19 +613,31 @@ private struct GroupCallTile: View {
                 endPoint: .bottomTrailing
             )
 
-            VStack {
-                Spacer(minLength: 6)
-                PeerAvatarView(
-                    peerID: participant.peerId,
-                    title: participant.name,
-                    avatarURL: store.fileURL(for: participant.avatarFileId),
-                    size: 58,
-                    overridePalette: TelegramPeerColor(slot: participant.colorSlot),
-                    isDecorative: true
+            if showingLocalVideo {
+                CallPixelBufferView(
+                    pipe: mediaController.localGroupVideoPipe,
+                    mirrored: !mediaController.isGroupScreenSharing
                 )
-                Spacer(minLength: 22)
+            } else if let ep = remoteEndpoint, !ep.isEmpty {
+                CallPixelBufferView(
+                    pipe: mediaController.groupVideoPipe(for: ep),
+                    mirrored: false
+                )
+            } else {
+                VStack {
+                    Spacer(minLength: 6)
+                    PeerAvatarView(
+                        peerID: participant.peerId,
+                        title: participant.name,
+                        avatarURL: store.fileURL(for: participant.avatarFileId),
+                        size: 58,
+                        overridePalette: TelegramPeerColor(slot: participant.colorSlot),
+                        isDecorative: true
+                    )
+                    Spacer(minLength: 22)
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
 
             HStack(spacing: 5) {
                 if isMuted {
@@ -447,29 +651,29 @@ private struct GroupCallTile: View {
             .foregroundStyle(Color.white)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(Capsule().fill(Color.black.opacity(0.38)))
+            .background(Capsule().fill(Color.black.opacity(0.46)))
             .padding(8)
         }
-        .frame(height: 124)
+        .frame(height: 138)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 5) {
                 if participant.isHandRaised {
                     badge("hand.raised.fill", tint: Color.yellow)
                 }
-                if participant.hasVideo {
+                if participant.hasVideo || showingLocalVideo {
                     badge("video.fill", tint: Color.white)
                 }
             }
             .padding(8)
         }
         .overlay {
-            if participant.isSpeaking {
+            if activelySpeaking {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(Color.green, lineWidth: 3)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: participant.isSpeaking)
+        .animation(.easeOut(duration: 0.18), value: activelySpeaking)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(participant.name)\(isMuted ? ", muted" : "")\(participant.isHandRaised ? ", hand raised" : "")")
     }
