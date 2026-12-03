@@ -507,7 +507,13 @@ public struct ConversationDetailView: View {
     ) -> some View {
         content
             .onAppear {
-                markRecentIncomingViewed(in: messages)
+                let hasSavedAnchor = (store.selectedForumTopicId == nil)
+                    && ((store.readingAnchorsByChatId[store.selectedChatId ?? 0]?.distFromBottom ?? 0) > 200)
+                if hasSavedAnchor {
+                    isNearBottom = false
+                } else {
+                    markRecentIncomingViewed(in: messages)
+                }
             }
             .onDisappear {
                 if store.isUserLiveScrolling {
