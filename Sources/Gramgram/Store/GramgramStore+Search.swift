@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-// MARK: - 1. Inline Apple Messages "New Message" ("To:") Models
+// MARK: - Inline Apple Messages "New Message" ("To:") Models
 
 public struct NewMessageRecipientCandidate: Identifiable, Equatable, Sendable {
     public let id: String
@@ -43,7 +43,7 @@ public struct NewMessageRecipientCandidate: Identifiable, Equatable, Sendable {
     }
 }
 
-// MARK: - 2. C++ `tdesktop` Scoped & Global Message Search Models
+// MARK: - C++ `tdesktop` Scoped & Global Message Search Models
 
 public enum SidebarMessageSearchScope: Equatable, Hashable, Sendable {
     case allConversations
@@ -101,11 +101,11 @@ internal struct CachedMessageSearchPage {
     let hasMore: Bool
 }
 
-// MARK: - 3. GramgramStore Search & Inline New Message Engine
+// MARK: - GramgramStore Search & Inline New Message Engine
 
 extension GramgramStore {
 
-    // MARK: Inline Apple Messages "New Message" ("To:") Actions
+    // MARK: - Inline Apple Messages "New Message" ("To:") Actions
 
     public func beginComposingNewMessage() {
         isComposingNewMessage = true
@@ -239,7 +239,7 @@ extension GramgramStore {
             items.append(remote)
         }
 
-        // 4. Direct raw lookup row at the bottom (exact match to Apple Messages Image 3 `[👤] 090` / `@handle`)
+        // 4. Direct raw lookup row at the bottom (exact match to Apple Messages `[👤] 090` / `@handle`)
         if cleanHandle.count >= 3 {
             let exactAlreadyPresent = items.contains {
                 $0.subtitle.caseInsensitiveCompare("@\(cleanHandle)") == .orderedSame
@@ -439,8 +439,8 @@ extension GramgramStore {
 
     // MARK: - C++ `tdesktop` Ultra-Fast Scoped & Global Message Search Engine
 
-    /// Triggered by `⌘F`, header `magnifyingglass`, Inspector `"Search"`, or `#hashtag` click:
-    /// opens Sidebar search scoped to `chatId` (`"This Group"` / `"This Chat"`), matching Images 4–6.
+    /// Triggered by `⌘F`, header `magnifyingglass`, Inspector `"Search"`, or `#hashtag` click: opens Sidebar /
+    /// search scoped to `chatId` (`"This Group"` `"This Chat"`), matching Images 4–6.
     public func activateScopedSearchInChat(_ chatId: Int64, initialQuery: String = "") {
         isComposingNewMessage = false
         isInChatSearchVisible = false
@@ -500,7 +500,7 @@ extension GramgramStore {
             return false
         }()
 
-        // Allow empty query ONLY when filtering by sender or "My Messages" inside a specific chat (just like tdesktop!)
+        // Allow empty query ONLY when filtering by sender or "My Messages" inside a specific chat (just like tdesktop.)
         guard !trimmed.isEmpty || hasSenderFilter || isMyMessagesInChat else {
             sidebarSearchGeneration &+= 1
             sidebarMessageSearchResults = []
@@ -531,7 +531,7 @@ extension GramgramStore {
             sidebarMessageSearchTotalCount = max(sidebarMessageSearchTotalCount, instantLocalHits.count)
         }
 
-        // Tier 2: Cancellable 120ms debounced TDLib FTS5 + Server `searchChatMessages` / `searchMessages` (`kSearchPerPage = 50`)
+        // Tier 2: Cancellable 120ms debounced TDLib FTS5 + Server `searchChatMessages` / `searchMessages` (`kSearchPerPage.
         sidebarSearchGeneration &+= 1
         let expectedGen = sidebarSearchGeneration
         isSidebarSearchingMessages = true
@@ -875,7 +875,7 @@ extension GramgramStore {
         let windowedSnippet = Self.makeWindowedSnippet(from: rawBody, query: query, maxChars: 96)
 
         if isSingleChatScope {
-            // Exact match to Telegram Desktop Images 4–6: show Sender Avatar + Sender Name + Timestamp + Snippet!
+            // Exact match to Telegram Desktop Images 4–6: show Sender Avatar + Sender Name + Timestamp + Snippet.
             let senderTitle = msg.senderName.isEmpty ? (dialog?.title ?? "Telegram") : msg.senderName
             let peerId = msg.senderUserId ?? dialog?.peerId ?? msg.chatId
             return SidebarSearchedMessageItem(
