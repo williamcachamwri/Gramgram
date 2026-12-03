@@ -2,8 +2,8 @@ import AppKit
 import AVKit
 import SwiftUI
 
-/// Native Telegram `messageVideo` attachment view with Apple Messages `18pt` continuous proportions (`maxWidth: 320`),
-/// off-`@MainActor` poster decoding, determinate download ring, inline `AVPlayerView` playback (PiP + speeds), and Lightbox expansion.
+/// Native Telegram `messageVideo` attachment view with Apple Messages `18pt` continuous proportions 320`),
+/// (`maxWidth: off-`@MainActor` poster decoding, determinate download ring, inline `AVPlayerView` playback (PiP + speeds).
 public struct VideoAttachmentView: View {
     public let itemID: String
     public let fileID: Int32?
@@ -221,29 +221,6 @@ public struct VideoAttachmentView: View {
                 isPlayingInline = true
             }
         }
-        .contextMenu {
-            Button("Open in Media Viewer", systemImage: "play.rectangle") {
-                isPlayingInline = false
-                openInLightbox()
-            }
-            if let url = resolvedVideoURL, isLocalFileReady {
-                Button("Quick Look", systemImage: "eye") {
-                    MediaQuickLookCoordinator.shared.presentQuickLook(for: [url])
-                }
-                Button("Save to Downloads", systemImage: "arrow.down.circle") {
-                    let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-                        ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
-                    try? FileManager.default.copyItem(at: url, to: downloads.appendingPathComponent(url.lastPathComponent))
-                }
-                Button("Show in Finder", systemImage: "folder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
-                }
-            } else {
-                Button("Download Video", systemImage: "arrow.down.circle") {
-                    onRequestDownload?()
-                }
-            }
-        }
     }
 
     private func posterSurface(size: CGSize, isSpoilerMasked: Bool) -> some View {
@@ -431,7 +408,7 @@ private struct InlineMacAVPlayerRepresentable: NSViewRepresentable {
         } else {
             return
         }
-        // Keep active stream playing smoothly instead of restarting from 0:00 if TDLib finishes downloading mid-stream!
+        // Keep active stream playing smoothly instead of restarting from 0:00 if TDLib finishes downloading mid-stream.
         if coordinator.activeKey.hasPrefix("stream:"), view.player?.rate ?? 0 > 0 {
             return
         }
