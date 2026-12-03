@@ -1438,11 +1438,25 @@ public struct PreSendMediaEditorSheet: View {
                 gen.appliesPreferredTrackTransform = true
                 gen.maximumSize = CGSize(width: 960, height: 960)
                 if let cgRes = try? await gen.image(at: CMTime(seconds: 0.1, preferredTimescale: 600)) {
+                    let cg = cgRes.image
+                    let nsImg = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                    await MainActor.run {
+                        if let idx = items.firstIndex(where: { $0.id == target.id }) {
+                            items[idx].baseImage = nsImg
+                            items[idx].renderedPreviewImage = nsImg
+                            items[idx].rawPixelSize = CGSize(width: cg.width, height: cg.height)
+                            items[idx].videoDurationSeconds = durSec
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func buildEditableItem(from rawURL: URL) throws -> EditableAttachmentItem {
         let staged = try MediaEditorGeometry.stageReadableMediaFile(rawURL)
         let byteSize = (try? staged.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        let ext = staged.pathExtension.lowercased()
 
         var baseImage: NSImage?
         var pixelSize: CGSize = .zero
