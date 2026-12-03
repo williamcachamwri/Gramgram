@@ -80,7 +80,9 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         for output in captureSession.outputs {
             captureSession.removeOutput(output)
         }
-        if captureSession.canSetSessionPreset(.vga640x480) {
+        if captureSession.canSetSessionPreset(.hd1280x720) {
+            captureSession.sessionPreset = .hd1280x720
+        } else if captureSession.canSetSessionPreset(.vga640x480) {
             captureSession.sessionPreset = .vga640x480
         } else if captureSession.canSetSessionPreset(.medium) {
             captureSession.sessionPreset = .medium
