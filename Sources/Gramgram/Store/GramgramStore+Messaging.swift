@@ -2928,9 +2928,41 @@ extension GramgramStore {
             let ext = entry.stagedURL.pathExtension.lowercased()
             switch ext {
             case "mp4", "mov", "m4v":
-                var dict: [String: TDJSON] = [
-                    "@type": "inputMessageVideo",
-                    "video": [
+                let vWidth = entry.videoSpec?.width ?? 1280
+                let vHeight = entry.videoSpec?.height ?? 720
+                let vDuration = entry.videoSpec?.durationSeconds ?? 1
+                var thumbNode: TDJSON?
+                if let tPath = entry.videoSpec?.thumbnailPath,
+                   let tw = entry.videoSpec?.thumbWidth,
+                   let th = entry.videoSpec?.thumbHeight
+                {
+                    thumbNode = [
+                        "@type": "inputThumbnail",
+                        "thumbnail": ["@type": "inputFileLocal", "path": .string(tPath)],
+                        "width": .int(Int64(tw)),
+                        "height": .int(Int64(th))
+                    ]
+                }
+
+                var dict: [String: TDJSON]
+                if useFlatVideoFallback {
+                    dict = [
+                        "@type": "inputMessageVideo",
+                        "video": inputFile,
+                        "added_sticker_file_ids": .array([]),
+                        "duration": .int(Int64(vDuration)),
+                        "width": .int(Int64(vWidth)),
+                        "height": .int(Int64(vHeight)),
+                        "supports_streaming": true,
+                        "caption": captionNode,
+                        "show_caption_above_media": false,
+                        "has_spoiler": .bool(entry.item.hasSpoiler && selfDestructNode == nil)
+                    ]
+                    if let thumbNode {
+                        dict["thumbnail"] = thumbNode
+                    }
+                } else {
+                    var videoInner: [String: TDJSON] = [
                         "@type": "inputVideo",
                         "video": inputFile,
                         "duration": 0,
