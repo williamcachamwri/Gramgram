@@ -1692,6 +1692,10 @@ extension GramgramStore {
             NSWorkspace.shared.open(url)
             return
         }
+        if lowerFirst == "addlist", parts.count >= 2 {
+            await presentFolderInvite(link: "https://t.me/addlist/\(parts[1])")
+            return
+        }
         if lowerFirst == "addstickers" || lowerFirst == "addemoji", parts.count >= 2 {
             if let setResp = try? await engine.send(["@type": "searchStickerSet", "name": .string(parts[1])]),
                let setId = setResp["id"].int64Value, setId != 0
