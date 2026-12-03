@@ -432,3 +432,39 @@ public final class CustomEmojiSpriteHostNSView: NSView {
         isPaused: Bool
     ) {
         self.fallbackImage = fallbackCGImage
+        let pauseChanged = (self.isPaused != isPaused)
+        self.isPaused = isPaused
+
+        guard let fileURL else {
+            detachSubscription()
+            if let fallbackCGImage {
+                applySpriteFrame(fallbackCGImage)
+            }
+            return
+        }
+
+        let nextKey = CustomEmojiSharedAnimator.cacheKey(
+            fileURL: fileURL,
+            format: format,
+            pixelBucket: pixelBucket
+        )
+
+        if subscribedKey != nextKey {
+            detachSubscription()
+            if let fallbackCGImage, currentAssignedImage == nil {
+                applySpriteFrame(fallbackCGImage)
+            }
+            subscribedKey = nextKey
+            if window != nil {
+                CustomEmojiSharedAnimator.shared.subscribe(
+                    self,
+                    key: nextKey,
+                    fileURL: fileURL,
+                    format: format,
+                    pixelBucket: pixelBucket
+                )
+            }
+        } else if pauseChanged {
+            CustomEmojiSharedAnimator.shared.subscriberPauseChanged()
+        }
+    }
