@@ -3114,7 +3114,22 @@ extension GramgramStore {
                 req["reply_to"] = replySpec
             }
 
-            let sent = try await engine.send(req)
+            let sent: TDJSON
+            do {
+                sent = try await engine.send(req)
+            } catch {
+                if entry.videoSpec != nil {
+                    var fallbackReq = req
+                    fallbackReq["input_message_content"] = makeInputContent(
+                        for: entry,
+                        itemCaption: idx == 0 ? caption : "",
+                        useFlatVideoFallback: true
+                    )
+                    sent = try await engine.send(fallbackReq)
+                } else {
+                    throw error
+                }
+            }
             if isScheduled {
                 if var dialog = dialogsById[chatId] {
                     dialog.hasScheduledMessages = true
