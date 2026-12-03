@@ -19,17 +19,14 @@ public struct TDesktopAlbumCellPlacement: Equatable, Sendable {
     public let sides: AlbumCellSides
 }
 
-/// Complete mosaic geometry returned by `TDesktopGroupedMediaLayouter.layout(...)`.
+/// Complete mosaic geometry returned by `TDesktopGroupedMediaLayouter.layout(.)`.
 public struct TDesktopGroupLayoutResult: Equatable, Sendable {
     public let totalSize: CGSize
     public let placements: [TDesktopAlbumCellPlacement]
 }
 
-/// Faithful 1:1 Swift 6 port of `tdesktop/Telegram/SourceFiles/ui/grouped_layout.cpp` (`Ui::Layouter` + `Ui::ComplexLayouter`).
-///
-/// Classifies each item's real aspect ratio (`'w'` > 1.2, `'n'` < 0.8, `'q'` square-ish) and computes exact
-/// mosaic placements for 1..10 photos/videos (`FourLeftAndOther` portrait hero left + 3 stacked right, `FourTopAndOther`,
-/// `ThreeLeftAndOther`, `ThreeTopAndOther`, `TwoTopBottom`/`LeftRight`, and multi-row `ComplexLayouter` for 5..10 items).
+/// Faithful Swift 6 port of `tdesktop/Telegram/SourceFiles/ui/grouped_layout.cpp` (`Ui::Layouter` +
+/// `Ui::ComplexLayouter`).
 public enum TDesktopGroupedMediaLayouter {
     private static func sRound(_ value: Double) -> Int {
         Int(value.rounded())
@@ -89,7 +86,7 @@ public enum TDesktopGroupedMediaLayouter {
         )
     }
 
-    // MARK: - `Ui::Layouter` (1..4 Items)
+    // MARK: - `Ui::Layouter` (1.4 Items)
 
     private struct Layouter {
         let sizes: [CGSize]
@@ -410,7 +407,7 @@ public enum TDesktopGroupedMediaLayouter {
         }
     }
 
-    // MARK: - `Ui::ComplexLayouter` (5..10 Items & Wide Panoramas)
+    // MARK: - `Ui::ComplexLayouter` (5.10 Items & Wide Panoramas)
 
     private struct ComplexLayouter {
         struct Attempt {
@@ -567,9 +564,8 @@ public enum TDesktopGroupedMediaLayouter {
     }
 }
 
-/// Grouped Telegram media album mosaic (`mediaAlbumId`) powered by `TDesktopGroupedMediaLayouter`,
-/// supporting 2..10 proportional photos/videos/GIFs, live leaf-level `FileTransferSlot` updates,
-/// selective `UnevenRoundedRectangle` outer corner rounding, and Lightbox gallery navigation on click.
+/// Grouped Telegram media album mosaic (`mediaAlbumId`) powered by `TDesktopGroupedMediaLayouter`, 2.10 on
+/// supporting proportional photos/videos/GIFs, live leaf-level `FileTransferSlot` updates.
 public struct PhotoAlbumGridView: View {
     public struct CellSlotPair {
         public var primary: FileTransferSlot?
