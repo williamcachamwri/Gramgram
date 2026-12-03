@@ -2581,6 +2581,7 @@ extension GramgramStore {
         chatId: Int64? = nil,
         disableNotification: Bool = false,
         scheduleDate: Date? = nil,
+        sendWhenOnline: Bool = false,
         hasSpoiler: Bool = false,
         effectEmoji: String? = nil,
         replyToMessageId: Int64? = nil,
@@ -2589,6 +2590,7 @@ extension GramgramStore {
         guard let targetChatId = chatId ?? selectedChatId else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.isEmpty == false else { return }
+        let deliversWhenOnline = sendWhenOnline && dialogsById[targetChatId]?.kind == .direct
 
         let activeTopicId: Int64? = (targetChatId == selectedChatId && dialogsById[targetChatId]?.isForum == true)
             ? selectedForumTopicId
@@ -2651,8 +2653,11 @@ extension GramgramStore {
             "from_background": false,
             "update_order_of_installed_sticker_sets": false
         ]
-        let isScheduled = !isSecretChat && (scheduleDate != nil && (scheduleDate?.timeIntervalSinceNow ?? 0) > 5)
-        if let scheduleDate, isScheduled {
+        let isScheduled = !isSecretChat
+            && (deliversWhenOnline || (scheduleDate != nil && (scheduleDate?.timeIntervalSinceNow ?? 0) > 5))
+        if deliversWhenOnline, !isSecretChat {
+            optionsObj["scheduling_state"] = ["@type": "messageSchedulingStateSendWhenOnline"]
+        } else if let scheduleDate, isScheduled {
             optionsObj["scheduling_state"] = [
                 "@type": "messageSchedulingStateSendAtDate",
                 "send_date": .int(Int64(scheduleDate.timeIntervalSince1970))
@@ -2702,7 +2707,7 @@ extension GramgramStore {
         do {
             let sent = try await engine.send(req)
             if isScheduled {
-                showTransientStatus("Message scheduled")
+                showTransientStatus(deliversWhenOnline ? "Will send when they come online" : "Message scheduled")
             } else if let parsed = parseMessage(sent) {
                 if targetChatId == selectedChatId {
                     recordOutgoingSendEntrance(renderId: parsed.stableRenderIdentity)
@@ -4674,6 +4679,14 @@ extension GramgramStore {
             lastErrorMessage = errMsg
             presentToast(errMsg, kind: .error)
         }
+    }
+
+    /// Cancels an in-flight upload (`tdesktop` `HistoryMessage` progress `×`) by deleting the pending local message,
+    /// which makes TDLib abort every file transfer attached to it.
+    public func cancelOutgoingUpload(_ message: ChatMessage) async {
+        guard message.isOutgoing, message.deliveryStatus == .sending else { return }
+        await deleteMessages(chatId: message.chatId, messageIds: [message.id], revoke: true)
+        showTransientStatus("Upload cancelled")
     }
 
     /// Toggles a task inside a TDLib 1.8.71 `messageChecklist` (`markChecklistTasksAsDone`).
