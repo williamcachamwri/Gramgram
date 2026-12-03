@@ -2536,8 +2536,13 @@ public struct LiquidGlassComposerBar: View {
 
                 if !hasTextToSend && canRecordVoice && canRecordVideoNote {
                     Button {
-                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
-                            store.composerRecordVideoNoteMode.toggle()
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            if store.composerRecordVideoNoteMode {
+                                store.composerRecordVideoNoteMode = false
+                            } else {
+                                store.composerRecordVideoNoteMode = true
+                                isRoundVideoRecorderPresented = true
+                            }
                         }
                     } label: {
                         Image(systemName: store.composerRecordVideoNoteMode ? "mic.fill" : "video.circle")
@@ -2548,7 +2553,7 @@ public struct LiquidGlassComposerBar: View {
                     }
                     .buttonStyle(TactilePressButtonStyle())
                     .focusEffectDisabled()
-                    .help(store.composerRecordVideoNoteMode ? "Switch to Voice Message" : "Switch to Round Video Note")
+                    .help(store.composerRecordVideoNoteMode ? "Switch to Voice Message" : "Record Round Video Note")
                 }
 
                 Button {
