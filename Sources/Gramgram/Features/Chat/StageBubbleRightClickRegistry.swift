@@ -1,9 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Lightweight non-observable stage tracker holding:
-/// 1. Currently hovered message cluster for `O(1)` right-click overlay presentation (`0` `NSViewRepresentable`s per bubble).
-/// 2. Visible cluster vertical spans in `"conversation-stage"` coordinates for `1:1 tdesktop` Drag-Lasso Multi-Select!
+/// Lightweight non-observable stage tracker holding.
 @MainActor
 final class StageBubbleRightClickRegistry {
     struct ClusterStageSpan {
@@ -30,10 +28,7 @@ final class StageBubbleRightClickRegistry {
     }
 }
 
-/// Single stage-wide AppKit event monitor (`1` `NSView` for the entire `ConversationDetailView`):
-/// - Handles secondary/right-click on bubbles (`MessageContextReactionOverlayView`)
-/// - Handles `1:1 tdesktop` **Drag-Lasso Multi-Select**: pressing in the empty side gutter beside bubbles and dragging up/down
-///   sweeps selection across consecutive messages smoothly (including edge auto-scrolling)!
+/// Single stage-wide AppKit event monitor (`1` `NSView` for the entire `ConversationDetailView`).
 struct StageRightClickMonitorRepresentable: NSViewRepresentable {
     let store: GramgramStore
     let registry: StageBubbleRightClickRegistry
@@ -173,7 +168,6 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
 
             let stagePoint = convert(locationInWindow, from: nil)
             // Must start inside the scrollable timeline area (below top header and above bottom composer)
-            // AND in the empty side gutter beside bubbles (`registry.hoveredMessages == nil` unless already in selection mode)!
             guard bounds.contains(stagePoint),
                   stagePoint.y > 64,
                   stagePoint.y < bounds.height - 64,
@@ -186,7 +180,7 @@ struct StageRightClickMonitorRepresentable: NSViewRepresentable {
             lassoStartStageY = stagePoint.y
             lassoInitialSelectedIds = store.selectedMessageIds
 
-            // If starting on an already-selected row in selection mode, sweep-deselect (`1:1 tdesktop`)
+            // If starting on an already-selected row in selection mode, sweep-deselect (`tdesktop`)
             let hitAtStart = registry.clusterSpansById.values.first {
                 stagePoint.y >= $0.minY && stagePoint.y <= $0.maxY
             }
