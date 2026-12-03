@@ -422,6 +422,16 @@ public struct LiquidGlassStoryViewerOverlay: View {
                                     stepStory(forward: true)
                                 }
                             )
+
+                            if isVideoBuffering && !isEffectivePaused {
+                                ProgressView()
+                                    .controlSize(.regular)
+                                    .tint(.white)
+                                    .padding(12)
+                                    .background(.black.opacity(0.38), in: Circle())
+                                    .allowsHitTesting(false)
+                            }
+                        }
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     } else if let img = resolvedPhotoImage {
                         Image(nsImage: img)
@@ -923,6 +933,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
     private func resetTimerForStory(_ story: TelegramStoryItem) {
         storyProgress = 0
         isPausedByUser = false
+        isVideoBuffering = story.isVideo
         storyRemainingSeconds = story.isVideo
             ? (story.videoDurationSeconds > 0 ? story.videoDurationSeconds : 15.0)
             : photoStoryDuration
