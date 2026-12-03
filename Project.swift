@@ -42,6 +42,7 @@ let project = Project(
                 "CFBundleIconName": "AppIcon",
                 "LSApplicationCategoryType": "public.app-category.social-networking",
                 "SUFeedURL": "https://raw.githubusercontent.com/williamcachamwri/Gramgram/main/appcast.xml",
+                "SUPublicEDKey": "vT34hUF6aqwD+I0+vUn2wBM4msIKz8Xls23oX/y6m+g=",
                 "SUEnableAutomaticChecks": true,
                 "SUScheduledCheckInterval": 86400,
                 "NSMicrophoneUsageDescription": "Gramgram uses your microphone to record Telegram voice messages.",
