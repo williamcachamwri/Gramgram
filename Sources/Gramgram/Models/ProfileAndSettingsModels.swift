@@ -26,7 +26,7 @@ public struct TelegramUserProfile: Identifiable, Hashable, Codable, Sendable {
     private var rawActiveStoryRingState: Int?
     private var rawIsCloseFriend: Bool?
 
-    /// Live story ring state parsed from TDLib `user["active_story_state"]` (`1:1 tdesktop` `data_session.cpp:817`).
+    /// Live story ring state parsed from TDLib `user["active_story_state"]` (`tdesktop` `data_session.cpp:817`).
     public var activeStoryState: ActiveStoryRingState {
         get { rawActiveStoryRingState.flatMap(ActiveStoryRingState.init(rawValue:)) ?? .none }
         set { rawActiveStoryRingState = (newValue == .none) ? nil : newValue.rawValue }
@@ -137,7 +137,8 @@ public struct BotCommandSummary: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-/// Extended peer inspector metadata assembled from `getUserFullInfo`, `getBasicGroupFullInfo`, or `getSupergroupFullInfo`.
+/// Extended peer inspector metadata assembled from `getUserFullInfo`, `getBasicGroupFullInfo`, or
+/// `getSupergroupFullInfo`.
 public struct PeerFullInfo: Hashable, Codable, Sendable {
     public var chatId: Int64
     public var peerId: Int64
@@ -289,7 +290,8 @@ public struct ActiveSessionInfo: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-/// Media category inside TDLib `getStorageStatistics` / `optimizeStorage` (`1:1 tdesktop` `settings_local_storage.cpp`).
+/// Media category inside TDLib `getStorageStatistics` / `optimizeStorage` (`tdesktop`
+/// `settings_local_storage.cpp`).
 public enum StorageCategoryKind: String, CaseIterable, Identifiable, Hashable, Codable, Sendable {
     case photos
     case videos
@@ -358,7 +360,8 @@ public enum StorageCategoryKind: String, CaseIterable, Identifiable, Hashable, C
     }
 }
 
-/// Local disk usage snapshot returned by TDLib `getStorageStatisticsFast` + `getStorageStatistics` / `optimizeStorage`.
+/// Local disk usage snapshot returned by TDLib `getStorageStatisticsFast` + `getStorageStatistics` /
+/// `optimizeStorage`.
 public struct StorageStatisticsSummary: Hashable, Codable, Sendable {
     public var filesByteSize: Int64
     public var fileCount: Int
