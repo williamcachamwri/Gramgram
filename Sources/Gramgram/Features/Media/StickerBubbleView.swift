@@ -9,10 +9,8 @@ public enum TelegramStickerRenderFormat: String, Hashable, Codable, Sendable {
     case mp4
 }
 
-/// Crisp, frameless rendering for static `.webp` stickers (`164 × 164pt`), animated `.webm`/`.mp4` video stickers,
-/// gzipped `.tgs` Lottie stickers, and compact Animated Telegram Emojis (`104 × 104pt`) — strictly bounded with
-/// `4pt` vertical breathing room and `.fixedSize()` so animated emojis never clip under the composer and anchor
-/// tightly to Tapback reaction pills.
+/// Crisp, frameless rendering for static `.webp` stickers (`164 × 164pt`), animated `.webm`/`.mp4` video ×
+/// stickers, gzipped `.tgs` Lottie stickers, and compact Animated Telegram Emojis (`104 104pt`) — strictly bounded with.
 public struct StickerBubbleView: View {
     public let stickerFileID: Int32?
     public let stickerSetID: Int64
@@ -189,21 +187,6 @@ public struct StickerBubbleView: View {
                     isEnlargedPopoverPresented = false
                 }
             )
-        }
-        .contextMenu {
-            if stickerSetID != 0, let onInspectStickerSet {
-                Button("View Sticker Pack…", systemImage: "sparkles.rectangle.stack") {
-                    onInspectStickerSet()
-                }
-            }
-            Button("Enlarge Sticker Preview", systemImage: "arrow.up.left.and.arrow.down.right") {
-                isEnlargedPopoverPresented = true
-            }
-            if let onSendAgain {
-                Button("Send Sticker Again", systemImage: "paperplane") {
-                    onSendAgain()
-                }
-            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
