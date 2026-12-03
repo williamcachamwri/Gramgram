@@ -77,7 +77,7 @@ public enum GramgramMotion {
     }
 }
 
-/// Authentic 7-slot Telegram peer color palette (`peerId % 7`) with accessible Light/Dark variants.
+/// 7-slot Telegram peer color palette (`peerId % 7`) with accessible Light/Dark variants.
 public enum TelegramPeerColor: Int, CaseIterable, Hashable, Codable, Sendable {
     case red = 0
     case orange = 1
@@ -87,7 +87,7 @@ public enum TelegramPeerColor: Int, CaseIterable, Hashable, Codable, Sendable {
     case blue = 5
     case pink = 6
 
-    /// Deterministically maps any TDLib user, group, or negative supergroup/channel ID to `0..<7`.
+    /// Deterministically maps any TDLib user, group, or negative supergroup/channel ID to `0.<7`.
     public init(peerID: Int64) {
         let normalized: Int64 = peerID == .min ? 0 : abs(peerID)
         let slot = Int(normalized % 7)
@@ -99,7 +99,7 @@ public enum TelegramPeerColor: Int, CaseIterable, Hashable, Codable, Sendable {
         self = TelegramPeerColor(rawValue: slot.rawValue) ?? .blue
     }
 
-    /// Maps legacy `AvatarPalette` values onto the authentic 7-slot Telegram peer palette.
+    /// Maps legacy `AvatarPalette` values onto the 7-slot Telegram peer palette.
     public init(avatarPalette: AvatarPalette) {
         switch avatarPalette {
         case .coral: self = .red
@@ -178,9 +178,6 @@ public enum TelegramPeerColor: Int, CaseIterable, Hashable, Codable, Sendable {
 }
 
 /// Exact Apple Messages (iMessage) on macOS Tahoe 26 color tokens.
-///
-/// Outgoing bubbles and sidebar selection strictly use iMessage Blue (`#0A84FF` Dark / `#007AFF` Light) — NEVER green.
-/// Incoming bubbles use exact iMessage Gray (`#262629` Dark / `#E9E9EB` Light) with zero border in standard contrast.
 public enum GramgramPalette {
     // MARK: - Native macOS Semantic Surfaces & Labels
 
@@ -213,7 +210,8 @@ public enum GramgramPalette {
 
     // MARK: - Crisp High-Contrast Floating Glass Chrome Tokens (Round 6)
 
-    /// High-clarity foreground color for floating toolbar and composer icons (`#F5F5F7 @ 0.94` Dark / `#1C1C1E @ 0.92` Light).
+    /// High-clarity foreground color for floating toolbar and composer icons (`#F5F5F7 @ 0.94` Dark / `#1C1C1E
+    /// @ 0.92` Light).
     public static let floatingChromeIcon = Color(
         nsColor: NSColor(name: nil) { appearance in
             let match = appearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
@@ -238,7 +236,8 @@ public enum GramgramPalette {
             : Color(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0).opacity(0.74)
     }
 
-    /// Crisp readable placeholder text color inside the floating `Message` composer capsule (`0.52` Dark / `0.46` Light).
+    /// Crisp readable placeholder text color inside the floating `Message` composer capsule (`0.52` Dark /
+    /// `0.46` Light).
     public static let composerPlaceholder = Color(
         nsColor: NSColor(name: nil) { appearance in
             let match = appearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
@@ -288,10 +287,12 @@ public enum GramgramPalette {
     /// Standard corner radius (`11pt`) for the selected conversation row in the Apple Messages sidebar.
     public static let sidebarSelectionCornerRadius: CGFloat = 11
 
-    /// Standard corner radius (`14pt`) for the `56×56pt` `#0A84FF` selection squircle in the collapsed `76pt` avatar rail.
+    /// Standard corner radius (`14pt`) for the `56×56pt` `#0A84FF` selection squircle in the collapsed `76pt`
+    /// avatar rail.
     public static let compactRailSelectionCornerRadius: CGFloat = 14
 
-    /// Selected sidebar row fill (`#0A84FF` Dark / `#007AFF` Light, deepened slightly when Increase Contrast is active).
+    /// Selected sidebar row fill (`#0A84FF` Dark / `#007AFF` Light, deepened slightly when Increase Contrast
+    /// is active).
     public static func sidebarSelectionFill(colorScheme: ColorScheme, highContrast: Bool = false) -> Color {
         switch (colorScheme, highContrast) {
         case (.dark, true):
@@ -355,7 +356,8 @@ public enum GramgramPalette {
         }
     }
 
-    /// Incoming message bubble fill: exact iMessage Gray (`#262629` Dark / `#E9E9EB` Light, zero border in standard contrast).
+    /// Incoming message bubble fill: exact iMessage Gray (`#262629` Dark / `#E9E9EB` Light, zero border in
+    /// standard contrast).
     public static func incomingBubbleFill(colorScheme: ColorScheme, highContrast: Bool = false) -> Color {
         switch (colorScheme, highContrast) {
         case (.dark, true):
@@ -434,7 +436,8 @@ public enum GramgramGlassVariant: Sendable {
     case clear
 }
 
-/// Instant pointer-down tactile feedback button style (`scale 0.96` on press, suppresses accidental macOS blue focus ring on icon chrome).
+/// Instant pointer-down tactile feedback button style (`scale 0.96` on press, suppresses accidental macOS
+/// blue focus ring on icon chrome).
 public struct TactilePressButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -479,8 +482,8 @@ private struct ContentGroupCardModifier: ViewModifier {
     }
 }
 
-/// Internal `colorScheme`-aware functional Liquid Glass modifier ensuring crisp `#F6F6F6` Light Mode
-/// and `#1C1C20` Dark Mode backing even under SwiftUI `.environment(\.colorScheme)` overrides.
+/// Internal `colorScheme`-aware functional Liquid Glass modifier ensuring crisp `#F6F6F6` Light Mode and
+/// `#1C1C20` Dark Mode backing even under SwiftUI `.environment(\.colorScheme)` overrides.
 private struct AdaptiveFunctionalGlassModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     let variant: GramgramGlassVariant
@@ -515,7 +518,7 @@ private struct AdaptiveFunctionalGlassModifier<S: InsettableShape>: ViewModifier
             }
             let tinted: Glass = if let tint { base.tint(tint) } else { base }
             #if arch(x86_64)
-            // Avoid 60Hz cursor-refraction hit-test DisplayLink overhead on x86_64 GPUs; TactilePressButtonStyle handles press physics
+            // Avoid 60Hz cursor-refraction hit-test DisplayLink overhead on x86_64 GPUs; TactilePressButtonStyle handles press.
             let resolvedGlass: Glass = tinted
             let _ = interactive
             #else
@@ -536,7 +539,8 @@ private struct AdaptiveFunctionalGlassModifier<S: InsettableShape>: ViewModifier
     }
 }
 
-/// Environment-aware functional Liquid Glass modifier automatically honoring Reduce Transparency and Increase Contrast.
+/// Environment-aware functional Liquid Glass modifier automatically honoring Reduce Transparency and
+/// Increase Contrast.
 private struct EnvironmentFunctionalGlassModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     let variant: GramgramGlassVariant
@@ -559,9 +563,8 @@ private struct EnvironmentFunctionalGlassModifier<S: InsettableShape>: ViewModif
 }
 
 extension View {
-    /// Applies native macOS 26 Liquid Glass in the floating functional layer with Reduce Transparency and Increase Contrast fallbacks.
-    ///
-    /// Never apply this modifier to content-layer rows, message bubbles, or static settings cards.
+    /// Applies native macOS 26 Liquid Glass in the floating functional layer with Reduce Transparency and
+    /// Increase Contrast fallbacks.
     public func adaptiveFunctionalGlass<S: InsettableShape>(
         in shape: S,
         variant: GramgramGlassVariant = .regular,
@@ -599,16 +602,13 @@ extension View {
         )
     }
 
-    /// Styles a grouped container in the content layer using semantic `controlBackgroundColor` and `10pt` radius (zero glass).
+    /// Styles a grouped container in the content layer using semantic `controlBackgroundColor` and `10pt`
+    /// radius (zero glass).
     public func gramgramContentCard(cornerRadius: CGFloat = 10) -> some View {
         modifier(ContentGroupCardModifier(cornerRadius: cornerRadius))
     }
 
     /// Exact macOS Tahoe Apple Messages floating inset sidebar and Contact Info panel material (`cornerRadius: 18`).
-    ///
-    /// Renders adaptive `.glassEffect(.regular, in: .rect(cornerRadius:))` over a calibrated translucent backing with
-    /// a `0.75pt` top-lit luminous specular rim and soft elevation shadow, falling back to an opaque surface when
-    /// Reduce Transparency is enabled.
     public func messagesFloatingSidebarGlass(
         cornerRadius: CGFloat = 18,
         showsElevationShadow: Bool = true
@@ -621,7 +621,8 @@ extension View {
         )
     }
 
-    /// Exact Apple Messages Contact Info Inspector grouped card surface (`rgba(255,255,255,0.07)` Dark / `rgba(0,0,0,0.04)` Light, `14pt` radius).
+    /// Exact Apple Messages Contact Info Inspector grouped card surface (`rgba(255,255,255,0.07)` Dark /
+    /// `rgba(0,0,0,0.04)` Light, `14pt` radius).
     public func messagesInspectorGroupCard(cornerRadius: CGFloat = 14) -> some View {
         modifier(MessagesInspectorGroupCardModifier(cornerRadius: cornerRadius))
     }
@@ -639,7 +640,8 @@ extension View {
         modifier(MessagesFloatingCallPillGlassModifier(cornerRadius: cornerRadius))
     }
 
-    /// Authentic macOS 26 Liquid Glass surface for Telegram Bot inline keyboard buttons and channel comment pills (`cornerRadius: 11`).
+    /// macOS 26 Liquid Glass surface for Telegram Bot inline keyboard buttons and channel comment pills 11`).
+    /// (`cornerRadius:
     public func messagesBotInlineGlassButton(
         cornerRadius: CGFloat = 11,
         tint: Color? = nil
@@ -648,7 +650,7 @@ extension View {
     }
 }
 
-// MARK: - Round 7 / Round 10 Frosted Gaussian-Blur Bot Inline Button Liquid Glass Modifier
+// MARK: - / Frosted Gaussian-Blur Bot Inline Button Liquid Glass Modifier
 
 private struct MessagesBotInlineGlassButtonModifier: ViewModifier {
     let cornerRadius: CGFloat
@@ -709,7 +711,7 @@ private struct MessagesBotInlineGlassButtonModifier: ViewModifier {
     }
 }
 
-// MARK: - Round 4 Apple Messages Tahoe Surface Modifiers
+// MARK: - Apple Messages Tahoe Surface Modifiers
 
 private struct MessagesFloatingSidebarGlassModifier: ViewModifier {
     let cornerRadius: CGFloat
