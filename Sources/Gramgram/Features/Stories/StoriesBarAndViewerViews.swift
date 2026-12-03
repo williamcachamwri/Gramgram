@@ -251,6 +251,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
     @State private var selectedShareChatIds: Set<Int64> = []
     @State private var shareCommentText: String = ""
     @State private var isSendingShare: Bool = false
+    @State private var isVideoBuffering: Bool = false
 
     private let photoStoryDuration: Double = 5.0
     private let quickStoryReactionEmojis = ["❤️", "🔥", "😍", "👏", "😂", "😮"]
@@ -383,7 +384,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(Color(white: 0.08))
 
-                // Media canvas (with double-tap ❤️ burst & press-hold to pause)
+                // Media canvas (with progressive A/V-synced `tgstream://` Story video streaming, double-tap ❤️ burst & press-hold to pause)
                 Group {
                     if story.isVideo, let videoURL = mediaURL {
                         StoryInlineAVPlayerRepresentable(
