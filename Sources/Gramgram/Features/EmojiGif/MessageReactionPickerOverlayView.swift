@@ -390,8 +390,8 @@ public struct QuickReactionStripBarView: View {
                     if let cid = item.customEmojiId, cid != 0, let onSelectCustomEmojiReaction {
                         onSelectCustomEmojiReaction(cid)
                     } else {
-                        AppleEmojiCatalog.recordEmojiUse(item.emoji)
-                        onSelectReaction(item.emoji)
+                        AppleEmojiCatalog.recordEmojiUse(displayEmoji)
+                        onSelectReaction(displayEmoji)
                     }
                 } label: {
                     Group {
@@ -403,7 +403,7 @@ public struct QuickReactionStripBarView: View {
                                 allowsAnimation: true
                             )
                         } else {
-                            Text(item.emoji)
+                            Text(displayEmoji)
                                 .font(.system(size: 22))
                         }
                     }
@@ -920,7 +920,8 @@ public struct ExpandedReactionEmojiGridView: View {
     }
 
     private func reactionGridCell(_ emoji: String) -> some View {
-        let isSelected = selectedReactions.contains(emoji)
+        let displayEmoji = TelegramReactionCatalog.colorPresentationEmoji(emoji)
+        let isSelected = TelegramReactionCatalog.containsEquivalentReaction(in: selectedReactions, emoji: displayEmoji)
         let isHovered = (hoveredKey == emoji)
 
         return Button {
