@@ -1347,29 +1347,40 @@ public struct LiquidGlassStoryViewerOverlay: View {
 /// - Locks video frames to `AVPlayer`'s hardware CoreAudio master clock (`automaticallyWaitsToMinimizeStalling = true`),
 ///   automatically holding the progress bar & countdown steady during network stalls so video, audio, and HUD never drift.
 private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
-    let url: URL
+    let storyKey: String
+    let completedFileURL: URL?
+    let streamFileId: Int32
+    let expectedByteSize: Int64
+    let mimeType: String
     let isPaused: Bool
     let isMuted: Bool
     let fallbackDuration: Double
+    let onBufferingChanged: @MainActor (Bool) -> Void
     let onProgress: @MainActor (Double, Double) -> Void
     let onEnded: @MainActor () -> Void
 
     @MainActor
     final class Coordinator {
-        var currentURL: URL?
+        var currentStoryKey: String?
+        var lastAppliedPaused: Bool?
         var player: AVPlayer?
         var timeObserver: Any?
+        var statusObservation: NSKeyValueObservation?
+        var readyObservation: NSKeyValueObservation?
         var endObserver: NSObjectProtocol?
+        var onBufferingChanged: @MainActor (Bool) -> Void
         var onProgress: @MainActor (Double, Double) -> Void
         var onEnded: @MainActor () -> Void
         var fallbackDuration: Double
 
         init(
             fallbackDuration: Double,
+            onBufferingChanged: @escaping @MainActor (Bool) -> Void,
             onProgress: @escaping @MainActor (Double, Double) -> Void,
             onEnded: @escaping @MainActor () -> Void
         ) {
             self.fallbackDuration = fallbackDuration
+            self.onBufferingChanged = onBufferingChanged
             self.onProgress = onProgress
             self.onEnded = onEnded
         }
