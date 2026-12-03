@@ -100,6 +100,8 @@ public actor TDLibEngine {
     private var latestFileIndexById: [Int32: Int] = [:]
     private var latestUserStatusIndexById: [Int64: Int] = [:]
     private var flushTask: Task<Void, Never>?
+    private var silentChatIds: Set<Int64> = []
+    private var silentOnceChatId: Int64?
     private let batchContinuation: AsyncStream<[TDJSON]>.Continuation
 
     /// Coalesced stream of ordered TDLib `update*` batches (~32ms window) decoded off `@MainActor`.
@@ -111,6 +113,47 @@ public actor TDLibEngine {
             capturedContinuation = continuation
         }
         self.batchContinuation = capturedContinuation
+    }
+
+    private static let silentCapableRequests: Set<String> = [
+        "sendMessage", "sendMessageAlbum", "forwardMessages", "sendInlineQueryResultMessage"
+    ]
+
+    /// Chats whose every outgoing message is delivered without notification (channel "Silent Broadcast").
+    public func setSilentChatIds(_ ids: Set<Int64>) {
+        silentChatIds = ids
+    }
+
+    /// Arms a single silent delivery for `chatId` (consumed by the next outgoing send, any content type).
+    public func setSilentOnce(chatId: Int64?) {
+        silentOnceChatId = chatId
+    }
+
+    private func applySilentPolicy(to request: [String: TDJSON]) -> [String: TDJSON] {
+        guard case .string(let type)? = request["@type"],
+              Self.silentCapableRequests.contains(type),
+              let chatId = request["chat_id"]?.int64Value
+        else {
+            return request
+        }
+        let isOnce = (silentOnceChatId == chatId)
+        guard isOnce || silentChatIds.contains(chatId) else { return request }
+        if isOnce { silentOnceChatId = nil }
+
+        var options: [String: TDJSON]
+        if case .object(let existing)? = request["options"] {
+            options = existing
+        } else {
+            options = [
+                "@type": "messageSendOptions",
+                "from_background": false,
+                "update_order_of_installed_sticker_sets": false
+            ]
+        }
+        options["disable_notification"] = .bool(true)
+        var patched = request
+        patched["options"] = .object(options)
+        return patched
     }
 
     /// Starts (or restarts) a TDLib client instance and begins streaming `updateAuthorizationState` immediately.
@@ -189,7 +232,7 @@ public actor TDLibEngine {
         let extraToken = "req-\(currentClientId)-\(nextExtraSequence)"
         nextExtraSequence += 1
 
-        var tagged = request
+        var tagged = applySilentPolicy(to: request)
         tagged["@extra"] = .string(extraToken)
         guard let serialized = TDJSON.object(tagged).serializedString() else {
             throw TDLibError(code: 400, message: "Failed to encode TDLib request JSON")
