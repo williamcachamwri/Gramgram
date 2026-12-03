@@ -1548,7 +1548,12 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(fallbackDuration: fallbackDuration, onProgress: onProgress, onEnded: onEnded)
+        Coordinator(
+            fallbackDuration: fallbackDuration,
+            onBufferingChanged: onBufferingChanged,
+            onProgress: onProgress,
+            onEnded: onEnded
+        )
     }
 
     func makeNSView(context: Context) -> AVPlayerView {
