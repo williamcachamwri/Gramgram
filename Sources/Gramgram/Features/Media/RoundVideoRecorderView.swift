@@ -417,8 +417,14 @@ private struct RoundCameraPreviewRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        if let layer = nsView.layer as? AVCaptureVideoPreviewLayer, layer.session !== session {
-            layer.session = session
+        if let layer = nsView.layer as? AVCaptureVideoPreviewLayer {
+            if layer.session !== session {
+                layer.session = session
+            }
+            if let conn = layer.connection, conn.isVideoMirroringSupported, !conn.isVideoMirrored {
+                conn.automaticallyAdjustsVideoMirroring = false
+                conn.isVideoMirrored = true
+            }
         }
     }
 }
@@ -431,6 +437,7 @@ public struct RoundVideoRecorderBarView: View {
 
     @State private var recorder = RoundVideoRecorderController()
     @State private var actionBroadcastTask: Task<Void, Never>?
+    @State private var isSubmittingSend = false
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
