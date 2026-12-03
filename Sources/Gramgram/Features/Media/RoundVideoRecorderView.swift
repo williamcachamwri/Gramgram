@@ -41,7 +41,9 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
     private var rawMovURL: URL?
     private var startedAt: Date?
     private var timerTask: Task<Void, Never>?
-    private var finishContinuation: CheckedContinuation<(url: URL, duration: Int)?, Never>?
+    private var finishContinuation: CheckedContinuation<RecordedRoundVideoNoteArtifact?, Never>?
+    private var autoFinishedArtifact: RecordedRoundVideoNoteArtifact?
+    public var onAutoFinishAtMaxDuration: ((RecordedRoundVideoNoteArtifact) -> Void)?
     private var wasCancelled = false
 
     public var isRecording: Bool {
