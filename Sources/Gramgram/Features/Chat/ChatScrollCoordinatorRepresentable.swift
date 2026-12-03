@@ -481,12 +481,12 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
                 lastSettled = true
                 lastTailMessageId = next.tailMessageId
                 if pendingSavedRestoreDistFromBottom != nil && !isUserLiveScrolling {
-                    DispatchQueue.main.async { [weak self] in
-                        self?.restoreSavedScrollPositionIfNeeded()
-                    }
+                    scheduleSavedPositionRestorePasses(markSettledAfterPass: true)
                 } else if keepPinnedDuringInitialHydration && !isUserLiveScrolling {
                     lockedDistFromBottom = 0
                     scheduleTwoPassImmediateBottomSnap()
+                } else {
+                    suppressPersistenceUntilSettled = false
                 }
                 return
             }
@@ -606,6 +606,8 @@ struct ChatScrollCoordinatorRepresentable: NSViewRepresentable {
             // Instant interruptibility (`_scrollAnimation.stop()` in `tdesktop`)
             cancelScrollAnimation()
             keepPinnedDuringInitialHydration = false
+            pendingSavedRestoreDistFromBottom = nil
+            suppressPersistenceUntilSettled = false
             if !isUserLiveScrolling {
                 isUserLiveScrolling = true
                 reportLiveScrollState(true)
