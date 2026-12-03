@@ -5,11 +5,13 @@
     <strong>A native Swift 6, SwiftUI &amp; AppKit Telegram client crafted for macOS 26 Tahoe Liquid Glass.</strong>
   </p>
   <p>
+    <a href="https://github.com/williamcachamwri/Gramgram/actions/workflows/ci.yml"><img src="https://github.com/williamcachamwri/Gramgram/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/williamcachamwri/Gramgram/actions/workflows/release.yml"><img src="https://github.com/williamcachamwri/Gramgram/actions/workflows/release.yml/badge.svg" alt="Release" /></a>
     <a href="https://www.apple.com/macos/"><img src="https://img.shields.io/badge/macOS-26%20Tahoe-007AFF?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 Tahoe" /></a>
     <a href="https://swift.org"><img src="https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.0" /></a>
     <a href="https://core.telegram.org/tdlib"><img src="https://img.shields.io/badge/TDLib-1.8.71-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="TDLib 1.8.71" /></a>
-    <img src="https://img.shields.io/badge/UI-Liquid%20Glass-5856D6?style=flat-square" alt="Liquid Glass UI" />
-    <img src="https://img.shields.io/badge/ProMotion-120Hz-34C759?style=flat-square" alt="120Hz ProMotion" />
+    <a href="https://sparkle-project.org"><img src="https://img.shields.io/badge/Updates-Sparkle%202-34C759?style=flat-square" alt="Sparkle 2 Auto-Updates" /></a>
+    <img src="https://img.shields.io/badge/Version-0.1.0-5856D6?style=flat-square" alt="Version 0.1.0" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" /></a>
   </p>
 </div>
@@ -29,8 +31,10 @@ Rather than wrapping a web view or cross-platform toolkit, Gramgram is engineere
 Watch Gramgram in action—featuring live message send throw physics, synchronized native macOS sound cues, Chat Inspector transitions, and GPU particle unsend with smooth row collapse:
 
 <div align="center">
-  <video src="https://github.com/williamcachamwri/Gramgram/raw/main/Docs/media/gramgram-showcase.mp4" controls muted="false" width="100%"></video>
-  <p><em>If your Markdown viewer does not render inline video, <a href="Docs/media/gramgram-showcase.mp4">open or download <code>Docs/media/gramgram-showcase.mp4</code></a>.</em></p>
+  <a href="https://github.com/williamcachamwri/Gramgram/raw/main/Docs/media/gramgram-showcase.mp4">
+    <img src="Docs/media/gramgram-showcase.gif" alt="Gramgram Live Demo (Click for HD MP4 with Audio)" width="100%" />
+  </a>
+  <p><em>Inline animated preview — <a href="https://github.com/williamcachamwri/Gramgram/raw/main/Docs/media/gramgram-showcase.mp4">watch or download the full HD video with audio (<code>Docs/media/gramgram-showcase.mp4</code>)</a>.</em></p>
 </div>
 
 ---
@@ -70,11 +74,11 @@ Clicking your avatar opens **My Profile**; clicking any member's avatar inside a
 | :---: | :---: |
 | ![My Profile Sheet](Docs/media/my-profile.png) | ![Peer Profile Sheet](Docs/media/peer-profile.png) |
 
-### About Gramgram
-Layered Liquid Glass app icon (`Icon/AppIcon.icon`) and native About window with TDLib engine status and acknowledgments.
+### About Gramgram (`v0.1.0`)
+Layered Liquid Glass app icon (`Icon/AppIcon.icon`), version diagnostics, open-source acknowledgments, and built-in **Sparkle 2** automatic updates (`Gramgram → Check for Updates…`).
 
 <div align="center">
-  <img src="Docs/media/about-gramgram.png" alt="About Gramgram" width="520" />
+  <img src="Docs/media/about-gramgram.png" alt="About Gramgram v0.1.0" width="520" />
 </div>
 
 ---
