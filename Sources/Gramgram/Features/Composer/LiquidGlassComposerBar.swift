@@ -107,6 +107,14 @@ public struct LiquidGlassComposerBar: View {
     @State private var musicPreviewPlayer: AVPlayer?
     @State private var pasteKeyMonitor: Any?
     @State private var slowModeShakeTrigger: Int = 0
+    @State private var isFormatToolbarPinnedOpen: Bool = false
+    @State private var hasActiveComposerSelection: Bool = false
+    @State private var isInsertLinkCardVisible: Bool = false
+    @State private var pendingLinkLabel: String = ""
+    @State private var pendingLinkURL: String = ""
+    @State private var pendingLinkSelectionRange: NSRange?
+    @State private var linkPreviewDebounceTask: Task<Void, Never>?
+    @State private var isRoundVideoRecorderPresented: Bool = false
 
     @Namespace private var composerGlassNamespace
 
@@ -263,14 +271,45 @@ public struct LiquidGlassComposerBar: View {
         }
         .onChange(of: store.selectedChatId) { _, newChatId in
             storeSyncDebounceTask?.cancel()
+            linkPreviewDebounceTask?.cancel()
             draftInput = store.composerText
             armedDeliveryOption = .standard
             isSlashCommandsPinnedOpen = false
+            isInsertLinkCardVisible = false
+            hasActiveComposerSelection = false
+            store.composerLinkPreview = nil
             mentionResults = []
+            if !draftInput.isEmpty {
+                let initialDraft = draftInput
+                linkPreviewDebounceTask = Task {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    guard !Task.isCancelled else { return }
+                    await store.refreshComposerLinkPreview(for: initialDraft)
+                }
+            }
             if newChatId != nil && !AppWindowScreenshotExporter.isCaptureEnvironmentEnabled {
                 DispatchQueue.main.async {
                     isTextFieldFocused = true
                 }
+            }
+        }
+        .task(id: isTextFieldFocused) {
+            guard isTextFieldFocused else {
+                hasActiveComposerSelection = false
+                return
+            }
+            while !Task.isCancelled && isTextFieldFocused {
+                if let tv = NSApp.keyWindow?.firstResponder as? NSTextView {
+                    let hasSel = tv.selectedRange().length > 0
+                    if hasActiveComposerSelection != hasSel {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            hasActiveComposerSelection = hasSel
+                        }
+                    }
+                } else if hasActiveComposerSelection {
+                    hasActiveComposerSelection = false
+                }
+                try? await Task.sleep(for: .milliseconds(140))
             }
         }
     }
@@ -291,6 +330,42 @@ public struct LiquidGlassComposerBar: View {
             contextHeaderBanner
                 .glassEffectID("composer-context-banner", in: composerGlassNamespace)
                 .glassEffectTransition(.matchedGeometry)
+        }
+
+        if let lpState = store.composerLinkPreview, !lpState.isDisabled {
+            ComposerLinkPreviewBannerView(store: store, state: lpState)
+                .glassEffectID("composer-link-preview-banner", in: composerGlassNamespace)
+                .glassEffectTransition(.materialize)
+        }
+
+        if isInsertLinkCardVisible {
+            ComposerInsertLinkCard(
+                linkLabel: $pendingLinkLabel,
+                linkURL: $pendingLinkURL,
+                onConfirm: {
+                    commitInsertComposerLink()
+                },
+                onCancel: {
+                    isInsertLinkCardVisible = false
+                    isTextFieldFocused = true
+                }
+            )
+            .glassEffectID("composer-insert-link-card", in: composerGlassNamespace)
+            .glassEffectTransition(.materialize)
+        } else if isFormatToolbarPinnedOpen || hasActiveComposerSelection {
+            ComposerFormatToolbarStrip(
+                onApplyFormat: { kind in
+                    applyComposerRichFormat(kind)
+                },
+                onClose: {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                        isFormatToolbarPinnedOpen = false
+                        hasActiveComposerSelection = false
+                    }
+                }
+            )
+            .glassEffectID("composer-rich-format-strip", in: composerGlassNamespace)
+            .glassEffectTransition(.materialize)
         }
 
         if !matchingBotCommands.isEmpty {
@@ -331,7 +406,18 @@ public struct LiquidGlassComposerBar: View {
             .glassEffectTransition(.materialize)
         }
 
-        if voiceRecorder.isRecording || voiceRecorder.state == .requestingPermission {
+        if isRoundVideoRecorderPresented, let chatId = store.selectedChatId {
+            RoundVideoRecorderBarView(
+                store: store,
+                chatId: chatId,
+                onFinish: {
+                    isRoundVideoRecorderPresented = false
+                    isTextFieldFocused = true
+                }
+            )
+            .glassEffectID("composer-video-note-bar", in: composerGlassNamespace)
+            .glassEffectTransition(.matchedGeometry)
+        } else if voiceRecorder.isRecording || voiceRecorder.state == .requestingPermission {
             VoiceRecordingComposerBarView(
                 store: store,
                 recorder: voiceRecorder,
@@ -1039,12 +1125,18 @@ public struct LiquidGlassComposerBar: View {
         } else {
             false
         }
-        let title = isEditing
-            ? "Editing Message"
-            : "Replying to \(store.activeReplyTarget?.senderName ?? "Message")"
+        let title: String = if isEditing {
+            "Editing Message"
+        } else if let extTitle = store.activeReplyTarget?.externalSourceChatTitle {
+            "Replying to \(store.activeReplyTarget?.senderName ?? "Message") in \(extTitle)"
+        } else if store.activeReplyTarget?.quoteText != nil {
+            "Quoting \(store.activeReplyTarget?.senderName ?? "Message")"
+        } else {
+            "Replying to \(store.activeReplyTarget?.senderName ?? "Message")"
+        }
         let subtitle = isEditing
             ? "Return to save · Esc to cancel"
-            : (store.activeReplyTarget?.excerpt ?? "")
+            : (store.activeReplyTarget?.quoteText ?? store.activeReplyTarget?.excerpt ?? "")
 
         let replyThumbSlot = store.activeReplyTarget?.thumbnailFileId.map { store.fileSlot(for: $0) }
         let replyThumbURL = replyThumbSlot?.localURL ?? store.fileURL(for: store.activeReplyTarget?.thumbnailFileId)
@@ -2357,6 +2449,23 @@ public struct LiquidGlassComposerBar: View {
                 return .handled
             }
 
+            if hasTextToSend {
+                Button {
+                    withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                        isFormatToolbarPinnedOpen.toggle()
+                    }
+                } label: {
+                    Image(systemName: "textformat")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(isFormatToolbarPinnedOpen ? GramgramPalette.iMessageBlue : secondaryChromeFg)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .focusEffectDisabled()
+                .help("Rich Text Formatting (⌘B, ⌘I, ⌘U, ⌘K…)")
+            }
+
             if hasBotCommands && !hasTextToSend {
                 Button {
                     withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
@@ -2420,24 +2529,59 @@ public struct LiquidGlassComposerBar: View {
                     }
                 )
             } else {
-                let canRecordVoice = store.selectedChatId.map { store.effectivePermissions(for: $0).canSendVoiceNotes } ?? true
+                let perms = store.selectedChatId.map { store.effectivePermissions(for: $0) } ?? EffectivePeerPermissions()
+                let canRecordVoice = perms.canSendVoiceNotes
+                let canRecordVideoNote = perms.canSendVideoNotes
+                let isVideoNoteMode = store.composerRecordVideoNoteMode && canRecordVideoNote
+
+                if !hasTextToSend && canRecordVoice && canRecordVideoNote {
+                    Button {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
+                            store.composerRecordVideoNoteMode.toggle()
+                        }
+                    } label: {
+                        Image(systemName: store.composerRecordVideoNoteMode ? "mic.fill" : "video.circle")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(secondaryChromeFg)
+                            .frame(width: 24, height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .focusEffectDisabled()
+                    .help(store.composerRecordVideoNoteMode ? "Switch to Voice Message" : "Switch to Round Video Note")
+                }
+
                 Button {
                     if hasTextToSend {
                         submitComposerText()
+                    } else if isVideoNoteMode {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            isRoundVideoRecorderPresented = true
+                        }
                     } else if canRecordVoice {
                         Task { await voiceRecorder.startRecording() }
+                    } else if canRecordVideoNote {
+                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                            store.composerRecordVideoNoteMode = true
+                            isRoundVideoRecorderPresented = true
+                        }
                     } else {
                         store.presentNativeAlert(
-                            title: "Voice Messages Restricted",
-                            message: "Group administrators have disabled voice messages in this chat."
+                            title: "Voice & Video Messages Restricted",
+                            message: "Group administrators have disabled voice and video messages in this chat."
                         )
                     }
                 } label: {
                     Group {
-                        if !hasTextToSend && !canRecordVoice {
+                        if !hasTextToSend && !canRecordVoice && !canRecordVideoNote {
                             Image(systemName: "mic.slash.fill")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(GramgramPalette.secondaryLabel)
+                        } else if !hasTextToSend && isVideoNoteMode {
+                            Image(systemName: "video.circle.fill")
+                                .font(.system(size: 19, weight: .medium))
+                                .foregroundStyle(GramgramPalette.iMessageBlue)
+                                .contentTransition(.symbolEffect(.replace))
                         } else {
                             ComposerActionMorphIcon(
                                 hasSendableContent: hasTextToSend,
@@ -2469,6 +2613,21 @@ public struct LiquidGlassComposerBar: View {
                             Label("Schedule Message…", systemImage: "calendar.badge.clock")
                         }
                     } else {
+                        if canRecordVideoNote {
+                            Button {
+                                isRoundVideoRecorderPresented = true
+                            } label: {
+                                Label("Record Round Video Note", systemImage: "video.circle.fill")
+                            }
+                        }
+                        if canRecordVoice {
+                            Button {
+                                Task { await voiceRecorder.startRecording() }
+                            } label: {
+                                Label("Record Voice Message", systemImage: "waveform")
+                            }
+                        }
+                        Divider()
                         Button {
                             armedDeliveryOption = (armedDeliveryOption == .silent) ? .standard : .silent
                         } label: {
@@ -2482,12 +2641,12 @@ public struct LiquidGlassComposerBar: View {
                 .help(
                     hasTextToSend
                         ? (store.editingMessageId != nil ? "Save Edited Message" : "Send Message")
-                        : (canRecordVoice ? "Record Voice Message" : "Voice messages restricted")
+                        : (isVideoNoteMode ? "Record Round Video Note" : (canRecordVoice ? "Record Voice Message" : "Voice messages restricted"))
                 )
                 .accessibilityLabel(
                     hasTextToSend
                         ? (store.editingMessageId != nil ? "Save edited message" : "Send message")
-                        : "Record voice message"
+                        : (isVideoNoteMode ? "Record round video note" : "Record voice message")
                 )
             }
         }
@@ -2694,6 +2853,18 @@ public struct LiquidGlassComposerBar: View {
                 store.saveDraft(for: chatId, text: updatedText, replyToMessageId: replyId)
             }
         }
+
+        // Live URL detection & `linkPreviewOptions` preview fetch (`1:1 tdesktop`)
+        linkPreviewDebounceTask?.cancel()
+        if updatedText.contains("http://") || updatedText.contains("https://") {
+            linkPreviewDebounceTask = Task {
+                try? await Task.sleep(for: .milliseconds(320))
+                guard !Task.isCancelled, store.selectedChatId == chatId else { return }
+                await store.refreshComposerLinkPreview(for: updatedText)
+            }
+        } else if store.composerLinkPreview != nil {
+            store.composerLinkPreview = nil
+        }
     }
 
     private func pickFilesToSendDirectly() {
@@ -2795,19 +2966,37 @@ public struct LiquidGlassComposerBar: View {
                 return event
             }
 
-            // `tdesktop` Rich Markdown Formatting Shortcuts (`⌘B`, `⌘I`, `⌘⇧X`, `⌘⇧M`, `⌘⇧P`)
-            if flags == .command && (key == "b" || key == "i") {
-                let marker = (key == "b") ? "**" : "__"
-                if wrapSelectedComposerText(with: marker) {
+            // `tdesktop` Rich Markdown Formatting Shortcuts (`⌘B`, `⌘I`, `⌘U`, `⌘K`, `⌘⇧X`, `⌘⇧M`, `⌘⇧P`, `⌘⇧.`)
+            if flags == .command && (key == "b" || key == "i" || key == "u" || key == "k") {
+                switch key {
+                case "b":
+                    applyComposerRichFormat(.bold)
                     return nil
+                case "i":
+                    applyComposerRichFormat(.italic)
+                    return nil
+                case "u":
+                    applyComposerRichFormat(.underline)
+                    return nil
+                case "k":
+                    applyComposerRichFormat(.link)
+                    return nil
+                default:
+                    break
                 }
-            } else if flags == [.command, .shift] && (key == "x" || key == "m" || key == "p") {
-                let marker: String = switch key {
-                case "x": "~~"
-                case "m": "`"
-                default: "||"
-                }
-                if wrapSelectedComposerText(with: marker) {
+            } else if flags == [.command, .shift] && (key == "x" || key == "m" || key == "p" || key == "." || key == ">") {
+                switch key {
+                case "x":
+                    applyComposerRichFormat(.strikethrough)
+                    return nil
+                case "m":
+                    applyComposerRichFormat(.monospace)
+                    return nil
+                case "p":
+                    applyComposerRichFormat(.spoiler)
+                    return nil
+                default:
+                    applyComposerRichFormat(.quote)
                     return nil
                 }
             }
@@ -2815,23 +3004,109 @@ public struct LiquidGlassComposerBar: View {
         }
     }
 
-    private func wrapSelectedComposerText(with marker: String) -> Bool {
-        guard let textView = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
-        let range = textView.selectedRange()
-        guard range.length > 0,
-              let swiftRange = Range(range, in: textView.string)
-        else {
-            return false
+    private func applyComposerRichFormat(_ kind: ComposerRichFormatKind) {
+        if kind == .link {
+            if let textView = NSApp.keyWindow?.firstResponder as? NSTextView {
+                let r = textView.selectedRange()
+                pendingLinkSelectionRange = r
+                if r.length > 0, let swiftRange = Range(r, in: textView.string) {
+                    pendingLinkLabel = String(textView.string[swiftRange])
+                } else {
+                    pendingLinkLabel = ""
+                }
+            } else {
+                pendingLinkSelectionRange = nil
+                pendingLinkLabel = ""
+            }
+            pendingLinkURL = ""
+            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
+                isInsertLinkCardVisible = true
+            }
+            return
         }
-        let selected = String(textView.string[swiftRange])
-        let wrapped = "\(marker)\(selected)\(marker)"
-        if textView.shouldChangeText(in: range, replacementString: wrapped) {
-            textView.replaceCharacters(in: range, with: wrapped)
-            textView.didChangeText()
-            draftInput = textView.string
-            return true
+
+        let pair: (open: String, close: String) = switch kind {
+        case .bold: ("**", "**")
+        case .italic: ("__", "__")
+        case .underline: ("++", "++")
+        case .strikethrough: ("~~", "~~")
+        case .monospace: ("`", "`")
+        case .spoiler: ("||", "||")
+        case .quote: ("> ", "")
+        case .expandableQuote: ("<expandable>", "</expandable>")
+        case .link: ("", "")
         }
-        return false
+
+        if let textView = NSApp.keyWindow?.firstResponder as? NSTextView {
+            let range = textView.selectedRange()
+            if range.length > 0, let swiftRange = Range(range, in: textView.string) {
+                let selected = String(textView.string[swiftRange])
+                let wrapped: String = if kind == .quote {
+                    selected
+                        .components(separatedBy: "\n")
+                        .map { $0.hasPrefix("> ") ? $0 : "> \($0)" }
+                        .joined(separator: "\n")
+                } else {
+                    "\(pair.open)\(selected)\(pair.close)"
+                }
+                if textView.shouldChangeText(in: range, replacementString: wrapped) {
+                    textView.replaceCharacters(in: range, with: wrapped)
+                    textView.didChangeText()
+                    draftInput = textView.string
+                    return
+                }
+            } else {
+                let insertion = kind == .quote ? "> " : "\(pair.open)\(pair.close)"
+                let loc = range.location != NSNotFound ? range.location : (textView.string as NSString).length
+                let targetRange = NSRange(location: min(loc, (textView.string as NSString).length), length: 0)
+                if textView.shouldChangeText(in: targetRange, replacementString: insertion) {
+                    textView.replaceCharacters(in: targetRange, with: insertion)
+                    textView.didChangeText()
+                    let cursorOffset = (pair.open as NSString).length
+                    textView.setSelectedRange(NSRange(location: targetRange.location + cursorOffset, length: 0))
+                    draftInput = textView.string
+                    return
+                }
+            }
+        }
+
+        // Fallback when `NSTextView` is not active firstResponder (e.g. clicked toolbar button)
+        if draftInput.isEmpty {
+            draftInput = kind == .quote ? "> " : "\(pair.open)\(pair.close)"
+        } else if kind == .quote {
+            draftInput = draftInput
+                .components(separatedBy: "\n")
+                .map { $0.hasPrefix("> ") ? $0 : "> \($0)" }
+                .joined(separator: "\n")
+        } else {
+            draftInput = "\(pair.open)\(draftInput)\(pair.close)"
+        }
+        isTextFieldFocused = true
+    }
+
+    private func commitInsertComposerLink() {
+        var cleanURL = pendingLinkURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanURL.isEmpty else { return }
+        if !cleanURL.contains("://") {
+            cleanURL = "https://\(cleanURL)"
+        }
+        let cleanLabel = pendingLinkLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = cleanLabel.isEmpty ? cleanURL : cleanLabel
+        let markdownLink = "[\(label)](\(cleanURL))"
+
+        if let selRange = pendingLinkSelectionRange,
+           selRange.location != NSNotFound,
+           let swiftRange = Range(selRange, in: draftInput)
+        {
+            draftInput.replaceSubrange(swiftRange, with: markdownLink)
+        } else if draftInput.isEmpty {
+            draftInput = markdownLink
+        } else {
+            draftInput += (draftInput.hasSuffix(" ") ? markdownLink : " \(markdownLink)")
+        }
+        isInsertLinkCardVisible = false
+        pendingLinkSelectionRange = nil
+        isTextFieldFocused = true
     }
 
     private func handlePasteboardImageOrFileIfPresent(for chatId: Int64) -> Bool {

@@ -1322,32 +1322,58 @@ private struct TelegramBlockquoteView: View {
                 .fill(barColor)
                 .frame(width: 3)
 
-            VStack(alignment: .leading, spacing: GramgramSpacing.xxs) {
+            VStack(alignment: .leading, spacing: 4) {
                 CachedInlineParagraphView(
                     plan: paragraphPlan,
                     isOutgoingBubble: isOutgoingBubble,
                     lineSpacing: 2,
-                    enablesTextSelection: enablesTextSelection,
+                    enablesTextSelection: enablesTextSelection && (!isExpandable || isExpanded),
                     onEntityAction: onEntityAction
                 )
                 .lineLimit(isExpandable && !isExpanded ? 3 : nil)
+                .mask {
+                    if isExpandable && !isExpanded {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0.0),
+                                .init(color: .black, location: 0.68),
+                                .init(color: .black.opacity(0.28), location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    } else {
+                        Color.black
+                    }
+                }
 
                 if isExpandable {
-                    Button {
-                        withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                            isExpanded.toggle()
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button {
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                                isExpanded.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(isExpanded ? "Collapse" : "Expand")
+                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .contentTransition(.symbolEffect(.replace))
+                            }
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(barColor)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule()
+                                    .fill(isOutgoingBubble ? Color.white.opacity(0.16) : barColor.opacity(0.12))
+                            )
+                            .contentShape(Capsule())
                         }
-                    } label: {
-                        HStack(spacing: GramgramSpacing.xxs) {
-                            Text(isExpanded ? "Show Less" : "Read Quote")
-                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                                .contentTransition(.symbolEffect(.replace))
-                        }
-                        .font(GramgramTypography.sectionLabel)
-                        .foregroundStyle(barColor)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isExpanded ? "Collapse quote" : "Expand quote")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isExpanded ? "Collapse quote" : "Expand quote")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1359,6 +1385,13 @@ private struct TelegramBlockquoteView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(fill)
         )
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onTapGesture {
+            guard isExpandable, !isExpanded else { return }
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                isExpanded = true
+            }
+        }
         .overlay {
             if highContrast {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
