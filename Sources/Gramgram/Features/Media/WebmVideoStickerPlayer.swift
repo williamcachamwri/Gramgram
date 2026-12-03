@@ -10,13 +10,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VideoToolbox
 
-/// Global coordinator capping simultaneously animating stickers (`.webm` & `.tgs`) across chat and pickers
-/// to **6** active slots in LRU order so CPU and memory remain ultra-low during 120fps scrolling.
+/// Global coordinator capping simultaneously animating full-size stickers (`.webm` & `.tgs`) across chat and pickers
+/// to **18** active slots in LRU order so CPU and memory remain ultra-low during 120fps scrolling.
 @MainActor
 public final class StickerAnimationBudget {
     public static let shared = StickerAnimationBudget()
 
-    public let maxActiveAnimations: Int = 6
+    public let maxActiveAnimations: Int = 18
 
     private struct Entry {
         let tokenID: UUID
