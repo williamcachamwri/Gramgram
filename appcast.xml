@@ -7,12 +7,12 @@
     <language>en</language>
     <item>
       <title>Gramgram 0.1.0</title>
-      <pubDate>Thu, 03 Dec 2026 10:20:00 +0000</pubDate>
-      <sparkle:version>1</sparkle:version>
+      <pubDate>Thu, 03 Dec 2026 11:31:48 +0000</pubDate>
+      <sparkle:version>9000100</sparkle:version>
       <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <link>https://github.com/williamcachamwri/Gramgram/releases/tag/v0.1.0</link>
-      <enclosure url="https://github.com/williamcachamwri/Gramgram/releases/download/v0.1.0/Gramgram-0.1.0-macos-arm64.zip" length="0" type="application/octet-stream" />
+      <enclosure url="https://github.com/williamcachamwri/Gramgram/releases/download/v0.1.0/Gramgram-0.1.0-macos-arm64.zip" length="30851501" type="application/octet-stream" sparkle:edSignature="2izfIijekU8Lo04Wm6JEbrxhLwpdTUUi2BXxo9yCVVspf0cjI86LJeEj6pHcEgNN4Ig+jeWr0ba3wKGqyUTYAg==" />
     </item>
   </channel>
 </rss>
