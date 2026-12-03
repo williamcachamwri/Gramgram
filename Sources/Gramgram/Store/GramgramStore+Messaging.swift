@@ -1167,9 +1167,11 @@ extension GramgramStore {
         prefetchViewportMediaThumbnails(for: settledList.suffix(28))
         scheduleDiskCacheSave()
 
-        let idsToMark = settledList.suffix(30).filter { !$0.isOutgoing }.map(\.id)
-        if idsToMark.isEmpty == false, selectedChatId == chatId, Task.isCancelled == false {
-            markActiveChatMessagesViewed(idsToMark)
+        if savedAnchor == nil {
+            let idsToMark = settledList.suffix(30).filter { !$0.isOutgoing }.map(\.id)
+            if idsToMark.isEmpty == false, selectedChatId == chatId, Task.isCancelled == false {
+                markActiveChatMessagesViewed(idsToMark)
+            }
         }
         if Task.isCancelled == false {
             await hydrateMissingReplyPreviews(in: chatId)
