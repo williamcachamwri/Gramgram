@@ -288,6 +288,7 @@ public final class GramgramStore {
             Task { await engine.setSilentChatIds(ids) }
         }
     }
+    public internal(set) var silentOnceArmedChatId: Int64?
     public internal(set) var chatActionBarByChatId: [Int64: ChatActionBarKind] = [:]
     public internal(set) var activeCommentsThreadMessages: [ChatMessage] = []
     public internal(set) var activeCommentsMessagesVersion: UInt64 = 0
@@ -1951,6 +1952,14 @@ public final class GramgramStore {
 
             case "updateCall":
                 handleCallUpdate(update["call"])
+
+            case "updateNewCallSignalingData":
+                if let callId = update["call_id"].int32Value,
+                   let b64 = update["data"].stringValue,
+                   let raw = Data(base64Encoded: b64)
+                {
+                    CallMediaController.shared.receiveSignalingData(callId: callId, data: raw)
+                }
 
             case "updateGroupCall":
                 applyLiveGroupCall(update["group_call"])
