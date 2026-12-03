@@ -13,11 +13,11 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
     public static let shared = TDLibMediaStreamLoader()
     public static let customScheme = "tgstream"
 
-    /// 1 MB read-ahead window matching `tdesktop`'s `kPreloadPartsAhead` (`media_streaming_reader.cpp:28`).
-    private static let preloadAheadBytes: Int64 = 1_048_576
-    private static let minChunkRequestBytes: Int64 = 524_288
+    /// 2 MB rolling read-ahead window matching `tdesktop`'s `kPreloadPartsAhead` (`media_streaming_reader.cpp`).
+    private static let preloadAheadBytes: Int64 = 2_097_152
+    private static let minChunkRequestBytes: Int64 = 786_432
 
-    private let loaderQueue = DispatchQueue(label: "app.gramgram.tdlib.streamloader", qos: .userInitiated)
+    private let loaderQueue = DispatchQueue(label: "app.gramgram.tdlib.streamloader", qos: .userInteractive)
 
     private struct LockState {
         weak var engine: TDLibEngine?
@@ -26,6 +26,9 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
 
     private let stateLock = OSAllocatedUnfairLock(uncheckedState: LockState())
     private var pendingRequestsByFileId: [Int32: [AVAssetResourceLoadingRequest]] = [:]
+    private var inFlightInfoFetchIds: Set<Int32> = []
+    private var inFlightPrefixQueryKeys: Set<String> = []
+    private var lastDownloadTriggerByFileId: [Int32: (offset: Int64, limit: Int64, at: CFAbsoluteTime)] = [:]
     private var pollTimer: DispatchSourceTimer?
 
     private override init() {
@@ -46,12 +49,13 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         }
     }
 
-    /// Creates a streaming `AVPlayerItem` backed by `TDLibMediaStreamLoader` for instant video or MP3/M4A playback.
+    /// Creates a streaming `AVPlayerItem` backed by `TDLibMediaStreamLoader` for instant A/V-synced playback.
     public func makeStreamingPlayerItem(
         fileId: Int32,
         expectedSize: Int64 = 0,
         mimeType: String = "video/mp4",
-        fileName: String = ""
+        fileName: String = "",
+        forwardBufferSeconds: TimeInterval = 2.0
     ) -> AVPlayerItem? {
         guard fileId > 0 else { return nil }
         var comps = URLComponents()
@@ -69,7 +73,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         let asset = AVURLAsset(url: url)
         asset.resourceLoader.setDelegate(self, queue: loaderQueue)
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 4.0
+        item.preferredForwardBufferDuration = max(1.0, forwardBufferSeconds)
         item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
         return item
     }
@@ -92,7 +96,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         list.append(loadingRequest)
         pendingRequestsByFileId[fileId] = list
         ensurePollTimerRunning()
-        serviceSingleRequest(loadingRequest, fileId: fileId, triggerDownloadIfNeeded: true)
+        _ = serviceSingleRequest(loadingRequest, fileId: fileId, forceTriggerDownload: true)
         return true
     }
 
@@ -116,7 +120,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
     private func ensurePollTimerRunning() {
         guard pollTimer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: loaderQueue)
-        timer.schedule(deadline: .now() + .milliseconds(45), repeating: .milliseconds(55))
+        timer.schedule(deadline: .now() + .milliseconds(35), repeating: .milliseconds(45))
         timer.setEventHandler { [weak self] in
             self?.serviceAllPendingRequests()
         }
@@ -142,7 +146,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         guard let current = pendingRequestsByFileId[fileId], !current.isEmpty else { return }
         var remaining: [AVAssetResourceLoadingRequest] = []
         for req in current where !req.isFinished && !req.isCancelled {
-            let finished = serviceSingleRequest(req, fileId: fileId, triggerDownloadIfNeeded: false)
+            let finished = serviceSingleRequest(req, fileId: fileId, forceTriggerDownload: false)
             if !finished && !req.isFinished && !req.isCancelled {
                 remaining.append(req)
             }
