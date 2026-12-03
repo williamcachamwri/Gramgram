@@ -6,7 +6,7 @@ import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Finalized `1:1` square H.264 `.mp4` Round Video Note artifact ready for `inputMessageVideoNote`.
+/// Finalized `` square H.264 `.mp4` Round Video Note artifact ready for `inputMessageVideoNote`.
 public struct RecordedRoundVideoNoteArtifact: Sendable {
     public let mp4URL: URL
     public let thumbnailURL: URL?
@@ -14,10 +14,8 @@ public struct RecordedRoundVideoNoteArtifact: Sendable {
     public let sideLength: Int
 }
 
-/// Real macOS Camera + Microphone circular video-note recorder (`1:1 tdesktop` `RecordVideoMessages` -> `inputMessageVideoNote`).
-///
-/// Captures to a native QuickTime `.mov` via `AVCaptureMovieFileOutput`, then hardware-transcodes & center-crops
-/// off `@MainActor` into a `384×384` (`1:1`) fast-start H.264 `.mp4` + `320×320` JPEG thumbnail.
+/// Real macOS Camera + Microphone circular video-note recorder (`tdesktop` `RecordVideoMessages` ->
+/// `inputMessageVideoNote`).
 @MainActor
 @Observable
 public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRecordingDelegate {
@@ -122,7 +120,7 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("GramgramVideoNotes", isDirectory: true)
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        // `AVCaptureMovieFileOutput` MUST record into a `.mov` QuickTime container first!
+        // `AVCaptureMovieFileOutput` MUST record into a `.mov` QuickTime container first.
         let movURL = tempDir.appendingPathComponent("videonote-raw-\(UUID().uuidString).mov")
         try? FileManager.default.removeItem(at: movURL)
 
@@ -268,7 +266,7 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
         }
     }
 
-    /// Center-crops `fromMovURL` into a `384×384` (`1:1`) fast-start `.mp4` + `320×320` JPEG thumbnail off `@MainActor`.
+    /// Center-crops `fromMovURL` into a `384×384` (``) fast-start `.mp4` + `320×320` JPEG thumbnail off `@MainActor`.
     private static func exportSquareMP4VideoNote(
         fromMovURL sourceURL: URL,
         fallbackDuration: Int,
@@ -429,7 +427,7 @@ private struct RoundCameraPreviewRepresentable: NSViewRepresentable {
     }
 }
 
-/// Circular Liquid Glass Round Video Note capture card + composer control strip (`1:1 tdesktop` + Apple Messages).
+/// Circular Liquid Glass Round Video Note capture card + composer control strip (`tdesktop` + Apple Messages).
 public struct RoundVideoRecorderBarView: View {
     @Bindable var store: GramgramStore
     let chatId: Int64
