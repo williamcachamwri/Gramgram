@@ -588,10 +588,17 @@ public struct ConversationDetailView: View {
                         withTransaction(settleTx) {
                             scrollProxy.scrollTo(resolveClusterId(), anchor: .center)
                         }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.045) {
+                            var finalTx = Transaction()
+                            finalTx.disablesAnimations = true
+                            withTransaction(finalTx) {
+                                scrollProxy.scrollTo(resolveClusterId(), anchor: .center)
+                            }
+                        }
                     }
                 } else {
                     DispatchQueue.main.async {
-                        withAnimation(.easeOut(duration: 0.20)) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.90)) {
                             scrollProxy.scrollTo(resolveClusterId(), anchor: .center)
                         }
                     }
