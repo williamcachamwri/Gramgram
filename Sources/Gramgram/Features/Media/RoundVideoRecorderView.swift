@@ -286,6 +286,25 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
 
         var resolvedDuration = fallbackDuration
         if let cmDur = try? await asset.load(.duration) {
+            let secs = CMTimeGetSeconds(cmDur)
+            if secs.isFinite && secs > 0.2 {
+                resolvedDuration = max(1, min(60, Int(secs.rounded())))
+            }
+        }
+
+        var didExportSquareMP4 = false
+        if let videoTrack = (try? await asset.loadTracks(withMediaType: .video))?.first,
+           let naturalSize = try? await videoTrack.load(.naturalSize),
+           let prefTransform = try? await videoTrack.load(.preferredTransform)
+        {
+            let transformedRect = CGRect(origin: .zero, size: naturalSize).applying(prefTransform)
+            let orientedW = max(1, abs(transformedRect.width))
+            let orientedH = max(1, abs(transformedRect.height))
+            let scale = max(side / orientedW, side / orientedH)
+
+            let normalized = prefTransform.concatenating(
+                CGAffineTransform(translationX: -transformedRect.minX, y: -transformedRect.minY)
+            )
             }
         }
     }
