@@ -4,7 +4,7 @@ import CoreImage
 import Foundation
 import ImageIO
 
-// MARK: - 1. Telegram Stories Models (#2)
+// MARK: - Telegram Stories Models
 
 public enum StoryPrivacyChoice: String, CaseIterable, Identifiable, Sendable {
     case everyone = "Everyone"
@@ -141,7 +141,7 @@ public struct StoryPeerRingSummary: Identifiable, Equatable, Sendable {
     }
 }
 
-// MARK: - 2. General Composer Inline Bot Models (#3)
+// MARK: - General Composer Inline Bot Models
 
 public struct ComposerInlineBotResultItem: Identifiable, Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable {
@@ -185,11 +185,11 @@ public struct ComposerInlineBotSession: Equatable, Sendable {
     public let results: [ComposerInlineBotResultItem]
 }
 
-// MARK: - 3. GramgramStore Stories & Inline Bots Engine
+// MARK: - GramgramStore Stories & Inline Bots Engine
 
 extension GramgramStore {
 
-    // MARK: Stories (#2)
+    // MARK: - Stories
 
     public func loadActiveStoryRings() async {
         guard authState.isReady else { return }
@@ -208,7 +208,7 @@ extension GramgramStore {
             }
         }
 
-        // 2. Hydrate current user's own active stories + EVERY dialog whose `user`/`supergroup` reports `activeStoryState != .none`
+        // 2. Hydrate current user's own active stories + EVERY dialog whose `user`/`supergroup` reports `activeStoryState.
         var candidateChatIds: [Int64] = []
         if let me = currentUser {
             if let savedChat = dialogsById.values.first(where: { $0.kind == .savedMessages })?.id {
@@ -250,7 +250,8 @@ extension GramgramStore {
         rebuildFilteredDialogs()
     }
 
-    /// Opens the full-window Liquid Glass Story Viewer for `chatId` (hydrating `getChatActiveStories` on demand when tapped from the chat list).
+    /// Opens the full-window Liquid Glass Story Viewer for `chatId` (hydrating `getChatActiveStories` on when
+    /// demand tapped from the chat list).
     public func openStoriesForChat(_ chatId: Int64) async {
         activeStoryViewerInitialStoryId = nil
         if storyRings.contains(where: { $0.peerChatId == chatId }) {
@@ -296,7 +297,8 @@ extension GramgramStore {
         return parsed
     }
 
-    /// Opens `LiquidGlassStoryViewerOverlay` directly to `(posterChatId, storyId)` when clicking a Story Reply bubble or Shared Story card.
+    /// Opens `LiquidGlassStoryViewerOverlay` directly to `(posterChatId, storyId)` when clicking a Story Reply
+    /// bubble or Shared Story card.
     public func openSpecificStory(posterChatId: Int64, storyId: Int32) async {
         guard posterChatId != 0, storyId != 0 else { return }
         if let ring = storyRings.first(where: { $0.peerChatId == posterChatId }),
@@ -577,22 +579,9 @@ extension GramgramStore {
                 if let pFid = story.photoFileId, pFid != 0 {
                     downloadFile(fileId: pFid, priority: 30)
                 }
-                if let vFid = story.videoFileId, vFid != 0, localFileURLs[vFid] == nil {
-                    // Kick off high-priority streaming prefix (`2 MB` moov + initial A/V GOP) right away (`1:1 tdesktop`)
-                    let eng = engine
-                    Task {
-                        _ = try? await eng.send([
-                            "@type": "downloadFile",
-                            "file_id": .int(Int64(vFid)),
-                            "priority": 32,
-                            "offset": 0,
-                            "limit": 2_097_152,
-                            "synchronous": false
-                        ])
-                    }
-                }
+                // Do NOT call `downloadFile(offset: 0, limit: 2MB)` directly here for `story.videoFileId`.
 
-                // Preload next 2 stories in ring (`1:1 tdesktop` `Controller::preloadNext`) so advancing has 0ms stall
+                // Preload next 2 stories in ring (`tdesktop` `Controller::preloadNext`) so advancing has 0ms stall
                 for nextIdx in (sIdx + 1)..<min(sIdx + 3, ring.stories.count) {
                     let nextStory = ring.stories[nextIdx]
                     if let nThumb = nextStory.thumbnailFileId, nThumb != 0 {
@@ -702,7 +691,8 @@ extension GramgramStore {
         }
     }
 
-    /// Shares / forwards a Story (`inputMessageStory`) to one or more chats (including Saved Messages), with an optional text comment.
+    /// Shares / forwards a Story (`inputMessageStory`) to one or more chats (including Saved Messages), with
+    /// an optional text comment.
     public func shareStoryToChats(
         posterChatId: Int64,
         storyId: Int32,
@@ -740,7 +730,8 @@ extension GramgramStore {
         }
     }
 
-    /// Resolves and copies the shareable `https://t.me/<username>/s/<story_id>` link (`getInternalLink` `internalLinkTypeStory`).
+    /// Resolves and copies the shareable `https://t.me/<username>/s/<story_id>` link (`getInternalLink`
+    /// `internalLinkTypeStory`).
     public func copyStoryShareLink(posterChatId: Int64, storyId: Int32) async {
         let dialog = dialogsById[posterChatId]
         let rawHandle = (dialog?.handle ?? usersById[posterChatId]?.username ?? "")
@@ -791,8 +782,8 @@ extension GramgramStore {
         }
     }
 
-    /// Loads all eligible story senders (`My Story` personal chat + any boosted channels from `getChatsToPostStories`)
-    /// and checks `canPostStory(chat_id:)` for `targetChatId`.
+    /// Loads all eligible story senders (`My Story` personal chat + any boosted channels from and checks for
+    /// `getChatsToPostStories`) `canPostStory(chat_id:)` `targetChatId`.
     public func loadStoryPostEligibility(for targetChatId: Int64? = nil) async -> (
         senders: [StoryPostSenderOption],
         selectedChatId: Int64,
@@ -990,7 +981,7 @@ extension GramgramStore {
             ?? me.id
         let targetChatId = (posterChatId ?? 0) != 0 ? (posterChatId ?? defaultMyChatId) : defaultMyChatId
 
-        // 1. Authoritative pre-flight check (`canPostStory`) so quota/Premium limits report clearly before upload!
+        // 1. Authoritative pre-flight check (`canPostStory`) so quota/Premium limits report clearly before upload.
         if let precheck = try? await engine.send([
             "@type": "canPostStory",
             "chat_id": .int(targetChatId)
@@ -1070,7 +1061,7 @@ extension GramgramStore {
             activeStoryUploadFileId = parsedPending.videoFileId ?? parsedPending.photoFileId
         }
 
-        // 4. Wait for TDLib to finish uploading & confirm on Telegram's servers (`updateStoryPostSucceeded` / `updateStoryPostFailed`)!
+        // 4. Wait for TDLib to finish uploading & confirm on Telegram's servers (`updateStoryPostSucceeded` /.
         if isBeingPosted && tempStoryId != 0 {
             let contKey = "\(actualPosterId):\(tempStoryId)"
             let confirmed = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<TelegramStoryItem, Error>) in
@@ -1090,7 +1081,7 @@ extension GramgramStore {
             upsertStoryIntoRing(immediate, posterChatId: actualPosterId)
         }
 
-        // Refresh authoritative `getChatActiveStories` so the grey viewed story ring on `My Story` & chat list appears 100% reliably
+        // Refresh authoritative `getChatActiveStories` so the grey viewed story ring on `My Story` & chat list appears 100%.
         if let activeResp = try? await engine.send([
             "@type": "getChatActiveStories",
             "chat_id": .int(actualPosterId)
@@ -1101,7 +1092,8 @@ extension GramgramStore {
         storyPostCelebrationTick &+= 1
     }
 
-    /// Transcodes any `.mov` / HEVC / variable-framerate video into a Telegram-Story-compliant H.264 720p `.mp4` (`<= 60s`).
+    /// Transcodes any `.mov` / HEVC / variable-framerate video into a Telegram-Story-compliant H.264 720p (`<=
+    /// `.mp4` 60s`).
     private static func prepareStoryVideoMP4(from sourceURL: URL) async throws -> (url: URL, duration: Double) {
         let asset = AVURLAsset(url: sourceURL)
         var durationSec: Double = 15.0
@@ -1131,9 +1123,8 @@ extension GramgramStore {
         }
     }
 
-    /// Parses composer rich-text syntax (`**bold**`, `__italic__`, `++underline++`, `~~strike~~`, `` `code` ``,
-    /// ` ```lang ... ``` `, `||spoiler||`, `[label](url)`, `> quote`, and `<expandable>...</expandable>`)
-    /// into real TDLib `formattedText` entities (`<0.08ms` via `td_execute` `parseMarkdown` + UTF-16 block/underline extraction).
+    /// Parses composer rich-text syntax (`**bold**`, `__italic__`, `++underline++`, `~~strike~~`, `` `code` `
+    /// ``, ```lang . ``` `, `||spoiler||`, `[label](url)`, `> quote`.
     public static func parseOutboundFormattedTextJSON(_ rawText: String) -> TDJSON {
         guard !rawText.isEmpty else {
             return [
@@ -1143,8 +1134,7 @@ extension GramgramStore {
             ]
         }
 
-        // Pre-pass 1: Extract `<expandable>...</expandable>` and `++...++` markers while tracking placeholder tokens
-        // that survive TDLib `parseMarkdown` untouched, or parse directly if custom markers / `> ` blockquotes exist.
+        // Pre-pass 1: Extract `<expandable>.</expandable>` and `++.++` markers while tracking placeholder tokens that.
         var working = rawText
         struct CustomSpanRecord {
             let tokenStart: String
@@ -1299,8 +1289,8 @@ extension GramgramStore {
         ]
     }
 
-    /// Renders any source image onto a crisp `1080 × 1920` (`9:16`) vertical Story RGB JPEG (`< 4 MB`)
-    /// with a blurred atmospheric fill behind non-9:16 photos — identical to Telegram Desktop's Story composer.
+    /// Renders any source image onto a crisp `1080 × 1920` (`9:16`) vertical Story RGB JPEG (`< 4 MB`) with a
+    /// blurred atmospheric fill behind non-9:16 photos — identical to Telegram Desktop's Story composer.
     private static func prepareVerticalStoryCanvasJPEG(from sourceURL: URL) throws -> URL {
         guard let src = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
               let cgImg = CGImageSourceCreateThumbnailAtIndex(
@@ -1404,7 +1394,8 @@ extension GramgramStore {
         return outURL
     }
 
-    /// Loads who viewed/reacted to one of the current user's active stories (`getStoryInteractions` / `getChatStoryInteractions`).
+    /// Loads who viewed/reacted to one of the current user's active stories (`getStoryInteractions` /
+    /// `getChatStoryInteractions`).
     public func fetchStoryViewers(posterChatId: Int64, storyId: Int32) async -> [StoryViewerInteractionItem] {
         var rawResp: TDJSON?
         rawResp = try? await engine.send([
@@ -1563,9 +1554,10 @@ extension GramgramStore {
         }
     }
 
-    // MARK: General Composer Inline Bots (`@gif`, `@pic`, `@vid`, `@bing`, `@youtube`… — #3)
+    // MARK: - General Composer Inline Bots (`@gif`, `@pic`, `@vid`, `@bing`, `@youtube`… — #3)
 
-    /// Parses `"@botusername query"` from the composer draft. Returns `(botHandle, query)` only when a space follows `@botusername`.
+    /// Parses `"@botusername query"` from the composer draft. Returns `(botHandle, query)` only when a space
+    /// follows `@botusername`.
     public static func parseInlineBotInvocation(from draft: String) -> (botHandle: String, query: String)? {
         guard draft.hasPrefix("@") else { return nil }
         let withoutAt = draft.dropFirst()
