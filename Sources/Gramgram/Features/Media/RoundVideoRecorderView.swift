@@ -4,8 +4,20 @@ import CoreGraphics
 import ImageIO
 import Observation
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// Finalized `1:1` square H.264 `.mp4` Round Video Note artifact ready for `inputMessageVideoNote`.
+public struct RecordedRoundVideoNoteArtifact: Sendable {
+    public let mp4URL: URL
+    public let thumbnailURL: URL?
+    public let duration: Int
+    public let sideLength: Int
+}
 
 /// Real macOS Camera + Microphone circular video-note recorder (`1:1 tdesktop` `RecordVideoMessages` -> `inputMessageVideoNote`).
+///
+/// Captures to a native QuickTime `.mov` via `AVCaptureMovieFileOutput`, then hardware-transcodes & center-crops
+/// off `@MainActor` into a `384×384` (`1:1`) fast-start H.264 `.mp4` + `320×320` JPEG thumbnail.
 @MainActor
 @Observable
 public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRecordingDelegate {
@@ -26,7 +38,7 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
     public let captureSession = AVCaptureSession()
 
     private var movieOutput: AVCaptureMovieFileOutput?
-    private var outputURL: URL?
+    private var rawMovURL: URL?
     private var startedAt: Date?
     private var timerTask: Task<Void, Never>?
     private var finishContinuation: CheckedContinuation<(url: URL, duration: Int)?, Never>?
