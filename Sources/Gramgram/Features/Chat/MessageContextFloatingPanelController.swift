@@ -175,3 +175,21 @@ public final class MessageContextFloatingPanelController {
         }
         lastAppliedContentSize = CGSize(width: contentW, height: contentH)
 
+        let anchor = target.anchorScreenPoint
+        let targetScreen = NSScreen.screens.first(where: { NSMouseInRect(anchor, $0.frame, false) })
+            ?? parentWindow?.screen
+            ?? NSScreen.main
+        let visible = targetScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let inset = Self.shadowInset
+        let screenMargin: CGFloat = 6
+
+        let isOutgoing = target.messages.first?.isOutgoing ?? false
+        let desiredOriginX: CGFloat = if isOutgoing {
+            anchor.x - contentW + 32 + inset
+        } else {
+            anchor.x - 24 - inset
+        }
+
+        // In AppKit screen coordinates (`Y` grows upward), place the reaction pill just above `anchor.y`
+        // and let the menu card hang freely downward — even below `parentWindow.frame.minY` — clamped only to `visibleFrame`.
+        let desiredTopY = anchor.y + 46 + inset
