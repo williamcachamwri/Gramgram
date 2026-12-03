@@ -2,7 +2,7 @@ import AppKit
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
-// MARK: - 1. Send a Gift & Gift Telegram Premium Sheet (Image 5 — 1:1 Apple Messages Liquid Glass)
+// MARK: - Send a Gift & Gift Telegram Premium Sheet
 
 public struct SendGiftCatalogSheetView: View {
     @Bindable public var store: GramgramStore
@@ -485,7 +485,7 @@ public struct SendGiftCatalogSheetView: View {
     }
 }
 
-// MARK: - 2. Collectible / Received Gift Detail Sheet (Image 6 — 1:1 Apple Contacts + Liquid Glass)
+// MARK: - Collectible / Received Gift Detail Sheet
 
 public struct ReceivedGiftDetailSheetView: View {
     @Bindable public var store: GramgramStore
@@ -701,7 +701,7 @@ public struct ReceivedGiftDetailSheetView: View {
     }
 }
 
-// MARK: - 3. Admin Recent Actions (Event Log) Sheet (#7)
+// MARK: - Admin Recent Actions (Event Log) Sheet
 
 public struct ChatAdminEventLogSheetView: View {
     @Bindable public var store: GramgramStore
@@ -818,7 +818,7 @@ public struct ChatAdminEventLogSheetView: View {
     }
 }
 
-// MARK: - 4. Peer Shareable QR Code Popover (Image 4 Username QR Button)
+// MARK: - Peer Shareable QR Code Popover
 
 public struct PeerLinkQRCodePopoverView: View {
     public let title: String
@@ -866,7 +866,7 @@ public struct PeerLinkQRCodePopoverView: View {
     }
 }
 
-// MARK: - 5. Saved Messages Reaction Tags Filter Strip (#7)
+// MARK: - Saved Messages Reaction Tags Filter Strip
 
 public struct SavedMessagesReactionTagsBarView: View {
     @Bindable public var store: GramgramStore
