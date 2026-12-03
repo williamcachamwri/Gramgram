@@ -485,6 +485,7 @@ extension GramgramStore {
             return (lhs.stories.last?.date ?? .distantPast) > (rhs.stories.last?.date ?? .distantPast)
         }
         storyRings = updated
+        storyRingByChatId = Dictionary(uniqueKeysWithValues: updated.map { ($0.peerChatId, $0) })
         let unreadSegs = loadedStories.filter { $0.id > effectiveMaxRead }.count
         syncDialogActiveStoryState(
             chatId: chatId,
@@ -962,6 +963,7 @@ extension GramgramStore {
             return (lhs.stories.last?.date ?? .distantPast) > (rhs.stories.last?.date ?? .distantPast)
         }
         storyRings = updated
+        storyRingByChatId = Dictionary(uniqueKeysWithValues: updated.map { ($0.peerChatId, $0) })
     }
 
     public func postNewStory(
