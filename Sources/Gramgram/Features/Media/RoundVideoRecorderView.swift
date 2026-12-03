@@ -305,6 +305,26 @@ public final class RoundVideoRecorderController: NSObject, AVCaptureFileOutputRe
             let normalized = prefTransform.concatenating(
                 CGAffineTransform(translationX: -transformedRect.minX, y: -transformedRect.minY)
             )
+            let scaledW = orientedW * scale
+            let scaledH = orientedH * scale
+            let cropTx = normalized
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                .concatenating(CGAffineTransform(translationX: (side - scaledW) * 0.5, y: (side - scaledH) * 0.5))
+
+            var layerCfg = AVVideoCompositionLayerInstruction.Configuration(assetTrack: videoTrack)
+            layerCfg.setTransform(cropTx, at: .zero)
+            let layerInstruction = AVVideoCompositionLayerInstruction(configuration: layerCfg)
+
+            var instCfg = AVVideoCompositionInstruction.Configuration()
+            let assetDur = (try? await asset.load(.duration)) ?? CMTime(seconds: Double(resolvedDuration), preferredTimescale: 600)
+            instCfg.timeRange = CMTimeRange(start: .zero, duration: assetDur)
+            instCfg.layerInstructions = [layerInstruction]
+            let instruction = AVVideoCompositionInstruction(configuration: instCfg)
+
+            var compCfg = AVVideoComposition.Configuration()
+            compCfg.renderSize = CGSize(width: side, height: side)
+            compCfg.frameDuration = CMTime(value: 1, timescale: 30)
+            compCfg.instructions = [instruction]
             }
         }
     }
