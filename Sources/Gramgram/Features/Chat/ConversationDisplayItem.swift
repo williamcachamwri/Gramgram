@@ -1,7 +1,7 @@
 import Foundation
 
-/// Renderable conversation timeline item coalescing consecutive multi-photo/GIF/video albums
-/// AND consecutive multi-document/audio file batches sharing a non-zero `mediaAlbumId`.
+/// Renderable conversation timeline item coalescing consecutive multi-photo/GIF/video albums AND file a
+/// consecutive multi-document/audio batches sharing non-zero `mediaAlbumId`.
 public enum ConversationDisplayItem: Identifiable, Hashable, Sendable {
     case unreadDivider(id: Int64, count: Int)
     case messageCluster(
