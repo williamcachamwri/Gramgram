@@ -1341,6 +1341,11 @@ public struct LiquidGlassStoryViewerOverlay: View {
     }
 }
 
+/// `1:1 tdesktop` (`Media::Stories::View` + `Media::Streaming::Player`) progressive Story video & audio player:
+/// - Streams immediately over `TDLibMediaStreamLoader` (`tgstream://file/<fileId>`) when not yet fully cached on disk,
+///   never blocking on 100% file download and never tearing down mid-playback when the download finishes!
+/// - Locks video frames to `AVPlayer`'s hardware CoreAudio master clock (`automaticallyWaitsToMinimizeStalling = true`),
+///   automatically holding the progress bar & countdown steady during network stalls so video, audio, and HUD never drift.
 private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
     let url: URL
     let isPaused: Bool
