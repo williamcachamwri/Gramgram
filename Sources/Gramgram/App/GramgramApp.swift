@@ -107,6 +107,9 @@ struct GramgramApp: App {
                 Button("About Gramgram") {
                     AboutGramgramWindowController.shared.showWindow()
                 }
+                Button("Check for Updates…") {
+                    SparkleUpdaterController.shared.checkForUpdates()
+                }
             }
 
             CommandGroup(replacing: .newItem) {
