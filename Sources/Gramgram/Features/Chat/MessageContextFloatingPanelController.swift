@@ -18,3 +18,21 @@ public final class MessageContextFloatingPanelController {
 
     /// Ensures every SwiftUI `Button` inside the borderless `NSPanel` receives immediate first-mouse clicks
     /// on the very first click without ever dropping `mouseDown`.
+    private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+
+    private var panel: FloatingMenuPanel?
+    private weak var parentWindow: NSWindow?
+    private var currentTarget: MessageContextOverlayTarget?
+    private var onDismissCallback: (() -> Void)?
+    private var localEventMonitor: Any?
+    private var globalEventMonitor: Any?
+    private var notificationTokens: [NSObjectProtocol] = []
+    private var lastAppliedContentSize: CGSize = .zero
+
+    private init() {}
+
+    public var isPresented: Bool {
+        panel?.isVisible == true
+    }
