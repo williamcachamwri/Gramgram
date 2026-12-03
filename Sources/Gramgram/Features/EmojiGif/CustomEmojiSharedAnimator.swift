@@ -392,3 +392,25 @@ public final class CustomEmojiSharedAnimator {
                 await Task.yield()
             }
         }
+
+        guard !baked.isEmpty else { return nil }
+        return CustomEmojiSpriteRing(frames: baked, frameDuration: frameDelay)
+    }
+}
+
+/// Zero-overhead `NSView` whose `CALayer.contents` is updated directly on GPU pointer swap
+/// by `CustomEmojiSharedAnimator` without invalidating SwiftUI `View.body`.
+public final class CustomEmojiSpriteHostNSView: NSView {
+    private var subscribedKey: String?
+    fileprivate var isPaused: Bool = false
+    private var currentAssignedImage: CGImage?
+    private var fallbackImage: CGImage?
+
+    public override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.contentsGravity = .resizeAspect
+        layer?.magnificationFilter = .trilinear
+        layer?.minificationFilter = .trilinear
+        layer?.masksToBounds = false
+    }
