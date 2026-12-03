@@ -6,9 +6,9 @@ import UniformTypeIdentifiers
 /// 1:1 `tdesktop` (`Media::Streaming::Reader` in `media_streaming_reader.cpp`) byte-range progressive
 /// media stream loader for `AVPlayer` over custom URL scheme `tgstream://file/<fileId>`.
 ///
-/// Queries TDLib `getFileDownloadedPrefixSize` + `downloadFile(offset:limit:priority:32, synchronous:false)`
-/// and feeds partial byte chunks directly from TDLib's active local file (`local.path`) as `updateFile`
-/// arrives, enabling `<150ms` playback start and instant arbitrary seeking on `80–300+ MB` videos & MP3s.
+/// - Serves already-downloaded contiguous prefix bytes **synchronously on `loaderQueue`** with `0` RPC round-trips.
+/// - Coalesces in-flight `getFileDownloadedPrefixSize` & `downloadFile(offset:limit:priority:32)` calls per `fileId`
+///   so `AVPlayer` gets smooth, uninterrupted 2 MB rolling read-ahead windows with locked CoreAudio/Video A/V sync.
 public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     public static let shared = TDLibMediaStreamLoader()
     public static let customScheme = "tgstream"
