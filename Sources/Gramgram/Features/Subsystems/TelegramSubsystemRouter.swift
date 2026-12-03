@@ -1,8 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// Unified payload enum allowing `@desktop-shell` to present any ported `tdesktop` subsystem modal
-/// through a single `.sheet(item:)` modifier without stacking competing boolean sheet modifiers.
+/// Unified payload enum allowing `@desktop-shell` to present any ported `tdesktop` subsystem modal through
+/// a single `.sheet(item:)` modifier without stacking competing boolean sheet modifiers.
 public enum TelegramSubsystemSheet: Identifiable, Hashable, Sendable {
     case contactsDirectory
     case createGroupOrChannel(mode: GroupOrChannelCreationMode = .basicGroup)
