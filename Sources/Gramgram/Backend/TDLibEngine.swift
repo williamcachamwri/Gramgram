@@ -3,9 +3,6 @@ import Foundation
 import Synchronization
 
 /// Multiplexer registry routing global `td_receive` events to active `TDLibEngine` instances by `@client_id`.
-///
-/// TDLib 1.8's `td_receive(timeout)` is process-global and must only be called from a single dedicated receiver thread.
-/// `TDLibReceivePump` parses all JSON completely off `@MainActor` on this dedicated thread before forwarding to `TDLibEngine`.
 final class TDLibReceivePump: Sendable {
     static let shared = TDLibReceivePump()
 
@@ -65,7 +62,7 @@ final class TDLibReceivePump: Sendable {
                     return false
                 }
                 let jsonText = String(cString: rawPtr)
-                // Decode UTF-8 JSON completely off MainActor inside autoreleasepool so NSDictionary/CFString temporaries drain immediately
+                // Decode UTF-8 JSON completely off MainActor inside autoreleasepool so NSDictionary/CFString temporaries drain.
                 guard let payload = TDJSON.parse(utf8String: jsonText) else {
                     return false
                 }
@@ -84,8 +81,8 @@ final class TDLibReceivePump: Sendable {
     }
 }
 
-/// Real Swift 6 actor managing a TDLib 1.8 client session, correlating `@extra` request/responses immediately,
-/// and coalescing high-frequency TDLib updates off `@MainActor` into ~32ms batches (`<= 30 Hz` MainActor wakeups).
+/// Real Swift 6 actor managing a TDLib 1.8 client session, correlating `@extra` request/responses and off
+/// immediately, coalescing high-frequency TDLib updates `@MainActor` into ~32ms batches (`<= 30 Hz` MainActor wakeups).
 public actor TDLibEngine {
     private var clientId: Int32 = 0
     private var nextExtraSequence: Int64 = 1
@@ -146,7 +143,8 @@ public actor TDLibEngine {
         failAllPending(with: TDLibError(code: 499, message: "TDLib engine shut down"))
     }
 
-    /// Sends a synchronous TDLib utility request (`parseMarkdown`, `parseTextEntities`, `getTextEntities`, `setLogVerbosityLevel`).
+    /// Sends a synchronous TDLib utility request (`parseMarkdown`, `parseTextEntities`, `getTextEntities`,
+    /// `setLogVerbosityLevel`).
     public static func execute(_ request: [String: TDJSON]) -> TDJSON? {
         guard let text = TDJSON.object(request).serializedString() else { return nil }
         return text.withCString { cStr in
@@ -237,8 +235,7 @@ public actor TDLibEngine {
             bufferedUpdates.append(payload)
         }
 
-        // 3. Flush immediately on critical lifecycle transitions or when batch reaches 250 items;
-        //    otherwise coalesce over a 32ms frame budget.
+        // 3. Flush immediately on critical lifecycle transitions or when batch reaches 250 items; otherwise coalesce over a.
         let urgentFlush = (type == "updateAuthorizationState" || type == "updateCall" || bufferedUpdates.count >= 250)
         if urgentFlush {
             flushTask?.cancel()
