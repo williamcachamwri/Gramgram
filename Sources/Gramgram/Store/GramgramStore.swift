@@ -304,9 +304,13 @@ public final class GramgramStore {
     public internal(set) var translatedTextByMessageId: [Int64: String] = [:]
     public internal(set) var translatingMessageIds: Set<Int64> = []
     public var autoTranslateEnabledChatIds: Set<Int64> = []
+    public var dismissedTranslateBarChatIds: Set<Int64> = []
     public internal(set) var speechTranscriptByMessageId: [Int64: String] = [:]
     public internal(set) var transcribingMessageIds: Set<Int64> = []
     public var perChatBackdropTintByChatId: [Int64: PeerColorSlot] = [:]
+    public var composerLinkPreview: ComposerLinkPreviewState? = nil
+    public var composerRecordVideoNoteMode: Bool = false
+    public var activeCelebrationEffectBurst: (id: UUID, emoji: String, date: Date)? = nil
 
     // MARK: - Settings, Contacts, Calls, Privacy & Diagnostics State
 
@@ -358,6 +362,7 @@ public final class GramgramStore {
     @ObservationIgnored internal var chatAdminsByChatId: [Int64: [Int64: (title: String, kind: SenderRoleBadgeKind)]] = [:]
     @ObservationIgnored internal var serverMainUnreadMessages: Int = 0
     @ObservationIgnored internal var serverMainUnmutedUnreadMessages: Int = 0
+    @ObservationIgnored public var readingAnchorsByChatId: [Int64: PersistedChatReadingAnchor] = [:]
     @ObservationIgnored internal var messageThreadTargets: [String: (discussionChatId: Int64, threadId: Int64)] = [:]
     @ObservationIgnored internal var callAutoDismissTask: Task<Void, Never>?
     @ObservationIgnored internal var dismissedCallIds: Set<Int32> = []
@@ -437,6 +442,10 @@ public final class GramgramStore {
         }
         termSource.resume()
         self.sigtermSource = termSource
+
+        AudioPlaybackController.shared.onVoiceNoteFinished = { [weak self] finishedMsgId, finishedChatId in
+            self?.playNextSequentialVoiceOrVideoNote(afterMessageId: finishedMsgId, in: finishedChatId)
+        }
     }
 
     /// Gracefully flushes the workspace cache and closes the underlying TDLib engine session before process exit.
@@ -716,7 +725,8 @@ public final class GramgramStore {
                 if let aid = m.senderAvatarFileId { pinnedIds.insert(aid) }
                 switch m.content {
                 case .photo(let p, _):
-                    if let bid = p.bestDisplayVariant?.fileId { pinnedIds.insert(bid) }
+                    if let bid = (p.bubbleDisplayVariant ?? p.bestDisplayVariant)?.fileId { pinnedIds.insert(bid) }
+                    if let fid = p.bestDisplayVariant?.fileId { pinnedIds.insert(fid) }
                     if let pid = p.previewVariant?.fileId { pinnedIds.insert(pid) }
                 case .video(let v, _):
                     pinnedIds.insert(v.fileId)
@@ -792,6 +802,93 @@ public final class GramgramStore {
 
         Task {
             _ = await downloadFileAsync(fileId: fileId, priority: priority)
+        }
+    }
+
+    /// Evicts any stale local path/slot for `fileId` (e.g. after `optimizeStorage` cache clear) and immediately re-downloads it.
+    public func invalidateAndRedownloadFile(fileId: Int32, priority: Int32 = 32) {
+        guard fileId > 0 else { return }
+        localFileURLs.removeValue(forKey: fileId)
+        requestedDownloadFileIds.remove(fileId)
+        if var st = fileStates[fileId] {
+            st.localPath = nil
+            st.downloadedSize = 0
+            st.downloadedPrefixSize = 0
+            st.isDownloadingActive = false
+            st.isDownloadingCompleted = false
+            fileStates[fileId] = st
+        }
+        fileSlotsById[fileId]?.resetLocalCache()
+        downloadFile(fileId: fileId, priority: priority)
+    }
+
+    /// Synchronizes in-memory file URLs, slots, and bitmap caches after TDLib `optimizeStorage` deletes cached files on disk,
+    /// then immediately prefetches visible active-chat & sidebar media at `priority: 32` (`1:1 tdesktop` instant re-stream).
+    internal func reconcileFileCachesAfterStorageClear() {
+        MinithumbnailImageDecoder.purgeAllCaches()
+        let fm = FileManager.default
+        var missingIds: [Int32] = []
+        for (fid, url) in localFileURLs {
+            if !fm.fileExists(atPath: url.path) {
+                missingIds.append(fid)
+            }
+        }
+        for (fid, slot) in fileSlotsById {
+            if let path = slot.localURL?.path ?? slot.state.localPath, !path.isEmpty, !fm.fileExists(atPath: path) {
+                missingIds.append(fid)
+            }
+        }
+        for fid in Set(missingIds) {
+            localFileURLs.removeValue(forKey: fid)
+            requestedDownloadFileIds.remove(fid)
+            if var st = fileStates[fid] {
+                st.localPath = nil
+                st.downloadedSize = 0
+                st.downloadedPrefixSize = 0
+                st.isDownloadingActive = false
+                st.isDownloadingCompleted = false
+                fileStates[fid] = st
+            }
+            fileSlotsById[fid]?.resetLocalCache()
+        }
+        // Also clear non-downloading `requestedDownloadFileIds` so fresh requests are never ignored
+        requestedDownloadFileIds = requestedDownloadFileIds.filter { fid in
+            fileStates[fid]?.isDownloadingActive == true
+        }
+        activeMessagesVersion &+= 1
+
+        // Immediately re-stream visible sidebar avatars & active chat's latest 24 media items at max priority!
+        for dialog in dialogs.prefix(30) {
+            if let aid = dialog.avatarFileId, aid > 0 {
+                downloadFile(fileId: aid, priority: 26)
+            }
+        }
+        if let activeChatId = selectedChatId, let activeMsgs = messagesByChatId[activeChatId] {
+            for msg in activeMsgs.suffix(28).reversed() {
+                if let aid = msg.senderAvatarFileId, aid > 0 {
+                    downloadFile(fileId: aid, priority: 24)
+                }
+                switch msg.content {
+                case .photo(let photo, _):
+                    if let bestId = (photo.bubbleDisplayVariant ?? photo.bestDisplayVariant)?.fileId {
+                        downloadFile(fileId: bestId, priority: 32)
+                    }
+                    if let prevId = photo.previewVariant?.fileId {
+                        downloadFile(fileId: prevId, priority: 28)
+                    }
+                case .sticker(let s), .animatedEmoji(let s, _):
+                    downloadFile(fileId: s.fileId, priority: 30)
+                case .animation(let anim, _):
+                    if let tid = anim.thumbnailFileId { downloadFile(fileId: tid, priority: 26) }
+                    downloadFile(fileId: anim.fileId, priority: 24)
+                case .video(let v, _):
+                    if let tid = v.thumbnailFileId { downloadFile(fileId: tid, priority: 28) }
+                case .videoNote(let vn):
+                    if let tid = vn.thumbnailFileId { downloadFile(fileId: tid, priority: 28) }
+                default:
+                    break
+                }
+            }
         }
     }
 
@@ -1407,6 +1504,21 @@ public final class GramgramStore {
                     }
                 }
 
+            case "updateAnimatedEmojiMessageClicked":
+                let clickedChatId = update["chat_id"].int64Value ?? 0
+                let clickedMsgId = update["message_id"].int64Value ?? 0
+                if clickedChatId == selectedChatId {
+                    let emoji = messagesByChatId[clickedChatId]?
+                        .first(where: { $0.id == clickedMsgId })?
+                        .text ?? "🎉"
+                    triggerAnimatedEmojiOrEffectClick(
+                        chatId: clickedChatId,
+                        messageId: clickedMsgId,
+                        emoji: emoji,
+                        sendTDLibClick: false
+                    )
+                }
+
             case "updateNewMessage":
                 let msgJson = update["message"]
                 let msgChatId = msgJson["chat_id"].int64Value ?? 0
@@ -1449,7 +1561,23 @@ public final class GramgramStore {
                     upsertMessageWithoutSync(parsed)
                     if selectedChatId == parsed.chatId {
                         activeChatDirty = true
+                        if let effEmoji = Self.builtInEffectEmoji(for: parsed.effectId),
+                           abs(parsed.timestamp.timeIntervalSinceNow) < 8.0
+                        {
+                            triggerAnimatedEmojiOrEffectClick(
+                                chatId: parsed.chatId,
+                                messageId: parsed.id,
+                                emoji: effEmoji,
+                                sendTDLibClick: false
+                            )
+                        }
                         if parsed.isOutgoing == false {
+                            if autoTranslateEnabledChatIds.contains(parsed.chatId), !parsed.text.isEmpty {
+                                let incomingToTranslate = parsed
+                                Task { [weak self] in
+                                    await self?.translateMessage(incomingToTranslate)
+                                }
+                            }
                             if !isUserLiveScrolling && abs(parsed.timestamp.timeIntervalSinceNow) < 6.0 {
                                 let rid = parsed.stableRenderIdentity
                                 recentlyReceivedRenderIds.insert(rid)
