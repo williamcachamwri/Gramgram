@@ -4533,7 +4533,7 @@ extension GramgramStore {
                 "message_id": .int(messageId),
                 "reaction_type": [
                     "@type": "reactionTypeEmoji",
-                    "emoji": .string(emoji)
+                    "emoji": .string(wireEmoji)
                 ]
             ])
         } catch {
