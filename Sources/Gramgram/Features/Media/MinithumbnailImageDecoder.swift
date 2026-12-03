@@ -127,19 +127,19 @@ private final class DeterministicBitmapLRU: @unchecked Sendable {
 /// - **Tier 2 (`chatMediaCache`: `96 MB`, `360` entries)**: `320px–720px` chat-bubble photos & video posters — immune to OS background App-Nap purges!
 /// - **Tier 3 (`lightboxCache`: `36 MB`, `12` entries)**: Isolated `> 900px` Lightbox bitmaps so inspecting full-res photos evicts **0** chat bubbles!
 public enum MinithumbnailImageDecoder {
-    /// Default pixel cap for chat-bubble media when callers omit an explicit `maxPixelSize`.
-    public static let defaultChatMaxPixelSize: Int = 560
+    /// Default Retina pixel cap for chat-bubble media (`1280px` matching `tdesktop` `Data::PhotoSize::Large` `'y'`).
+    public static let defaultChatMaxPixelSize: Int = 1280
     /// Standard pixel cap for compact grid tiles (Shared Media inspector, GIF/Sticker pickers).
-    public static let defaultGridTileMaxPixelSize: Int = 240
+    public static let defaultGridTileMaxPixelSize: Int = 280
 
-    private static let pinnedThumbCache = DeterministicBitmapLRU(maxCostBytes: 16 * 1024 * 1024, maxCount: 900)
-    private static let chatMediaCache = DeterministicBitmapLRU(maxCostBytes: 96 * 1024 * 1024, maxCount: 360)
-    private static let lightboxCache = DeterministicBitmapLRU(maxCostBytes: 36 * 1024 * 1024, maxCount: 12)
+    private static let pinnedThumbCache = DeterministicBitmapLRU(maxCostBytes: 20 * 1024 * 1024, maxCount: 960)
+    private static let chatMediaCache = DeterministicBitmapLRU(maxCostBytes: 128 * 1024 * 1024, maxCount: 380)
+    private static let lightboxCache = DeterministicBitmapLRU(maxCostBytes: 48 * 1024 * 1024, maxCount: 16)
 
     private static func tierCache(forMaxPixels maxPixels: Int) -> DeterministicBitmapLRU {
-        if maxPixels <= 260 {
+        if maxPixels <= 280 {
             return pinnedThumbCache
-        } else if maxPixels <= 900 {
+        } else if maxPixels <= 1360 {
             return chatMediaCache
         } else {
             return lightboxCache
@@ -150,6 +150,13 @@ public enum MinithumbnailImageDecoder {
     public static func purgeMemoryCache() {
         lightboxCache.removeAllObjects()
         chatMediaCache.removeAllObjects()
+    }
+
+    /// Purges all 3 decoded bitmap LRU tiers (`pinnedThumbCache`, `chatMediaCache`, `lightboxCache`) when clearing local TDLib storage.
+    public static func purgeAllCaches() {
+        pinnedThumbCache.removeAllObjects()
+        chatMediaCache.removeAllObjects()
+        lightboxCache.removeAllObjects()
     }
 
     // MARK: - O(1) Memory-Only Synchronous Cache Lookups (Zero Disk I/O, Safe in `body`)

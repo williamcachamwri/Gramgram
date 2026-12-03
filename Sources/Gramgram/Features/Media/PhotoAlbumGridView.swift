@@ -585,6 +585,7 @@ public struct PhotoAlbumGridView: View {
     public var fillsMaxWidth: Bool
     public var cornerRadii: MediaBubbleCornerRadii
     public var slotPairsByItemID: [String: CellSlotPair] = [:]
+    public var onMissingLocalFile: ((Int32) -> Void)? = nil
     public let onRequestDownload: ((Int32) -> Void)?
 
     @Environment(\.colorSchemeContrast) private var contrast
@@ -777,6 +778,15 @@ public struct PhotoAlbumGridView: View {
                 let _ = {
                     photoView.primarySlot = slotPair?.primary
                     photoView.secondarySlot = slotPair?.secondary
+                    if let fileID = item.fileID {
+                        photoView.onMissingLocalFile = {
+                            if let onMissingLocalFile {
+                                onMissingLocalFile(fileID)
+                            } else {
+                                onRequestDownload?(fileID)
+                            }
+                        }
+                    }
                 }()
                 photoView
             }

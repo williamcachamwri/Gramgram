@@ -35,6 +35,21 @@ public final class FileTransferSlot: Identifiable {
             state = next
         }
     }
+
+    internal func resetLocalCache() {
+        if localURL != nil {
+            localURL = nil
+        }
+        if state.isDownloadingCompleted || state.isDownloadingActive || state.localPath != nil {
+            var cleared = state
+            cleared.localPath = nil
+            cleared.downloadedSize = 0
+            cleared.downloadedPrefixSize = 0
+            cleared.isDownloadingActive = false
+            cleared.isDownloadingCompleted = false
+            state = cleared
+        }
+    }
 }
 
 /// Live download or upload progress state for a TDLib file (`updateFile`).
@@ -144,14 +159,32 @@ public struct PhotoAttachment: Hashable, Codable, Sendable {
     public var minithumbnail: MinithumbnailData?
     public var hasSpoiler: Bool
 
-    /// Highest-resolution variant suitable for full-size chat bubble and lightbox rendering.
+    /// Highest-resolution variant suitable for full-size Lightbox inspection and original-resolution export (`'w'` `2560px`).
     public var bestDisplayVariant: PhotoSizeVariant? {
         sizes.max { ($0.width * $0.height) < ($1.width * $1.height) }
     }
 
-    /// Medium or small resolution variant suitable for fast progressive preview.
+    /// Optimal Retina chat-bubble & album variant (`1:1 tdesktop` `Data::PhotoSize::Large`: `'y'` `1280px` or `'x'` `800px`, ~80–140 KB).
+    /// Streams up to 15x faster than `'w'` (`2560px`, ~2.5 MB) while delivering 2x+ Retina sharpness for `348pt` (`696px`) bubbles.
+    public var bubbleDisplayVariant: PhotoSizeVariant? {
+        if let yVariant = sizes.first(where: { $0.type == "y" }) {
+            return yVariant
+        }
+        if let xVariant = sizes.first(where: { $0.type == "x" }) {
+            return xVariant
+        }
+        let retinaBounded = sizes.filter { max($0.width, $0.height) <= 1440 && max($0.width, $0.height) >= 600 }
+        if let bestBounded = retinaBounded.max(by: { ($0.width * $0.height) < ($1.width * $1.height) }) {
+            return bestBounded
+        }
+        return bestDisplayVariant
+    }
+
+    /// Medium (`320px` `'m'`) or small (`100px` `'s'`) resolution variant suitable for instant progressive stage-1 preview.
     public var previewVariant: PhotoSizeVariant? {
-        sizes.first { $0.type == "m" || $0.type == "x" } ?? sizes.first
+        sizes.first { $0.type == "m" }
+            ?? sizes.first { $0.type == "s" }
+            ?? sizes.first { $0.type != bubbleDisplayVariant?.type }
     }
 
     /// Width-to-height aspect ratio clamped to sane desktop bounds.

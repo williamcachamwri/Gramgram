@@ -11,7 +11,6 @@ public struct GramgramSettingsView: View {
     @State private var settingsSubsystemSheet: TelegramSubsystemSheet?
     @State private var isConfirmingLogOut = false
     @State private var isConfirmingTerminateOthers = false
-    @State private var isClearingCache = false
     @State private var newFolderTitle = ""
     @State private var privacyStatusRule: PrivacyRuleMode = .allowContacts
     @State private var privacyCallsRule: PrivacyRuleMode = .allowContacts
@@ -333,49 +332,12 @@ public struct GramgramSettingsView: View {
         }
     }
 
-    // MARK: - 3. Data & Storage Pane (`getStorageStatisticsFast` + `optimizeStorage`)
+    // MARK: - 3. Data & Storage Pane (`getStorageStatistics` + `optimizeStorage` `1:1 tdesktop` Analyzer)
 
     private var storageSettingsPane: some View {
-        let stats = store.storageStatistics
-
-        return Form {
-            Section("Local TDLib Disk Usage") {
-                LabeledContent("Total Footprint", value: stats.formattedTotalSize)
-                LabeledContent("Cached Media Files", value: "\(stats.formattedFilesSize) (\(stats.fileCount.formatted()) files)")
-                LabeledContent("Encrypted Message Database", value: stats.formattedDatabaseSize)
-
-                HStack {
-                    Button {
-                        Task { await store.refreshStorageStatistics() }
-                    } label: {
-                        Label("Refresh Usage", systemImage: "arrow.clockwise")
-                    }
-                    .buttonStyle(.glass)
-
-                    Spacer()
-
-                    Button {
-                        isClearingCache = true
-                        Task {
-                            await store.optimizeStorage()
-                            isClearingCache = false
-                        }
-                    } label: {
-                        Label(
-                            isClearingCache ? "Clearing Cache…" : "Clear Media Cache",
-                            systemImage: "trash"
-                        )
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(GramgramPalette.accent)
-                    .disabled(isClearingCache || !store.authState.isReady)
-                }
-            }
-
-            Section("Cloud Sync Note") {
-                Text("Clearing local media cache frees disk space immediately on your Mac without deleting any photos, GIFs, documents, or messages from your Telegram cloud.")
-                    .font(GramgramTypography.captionMeta)
-                    .foregroundStyle(GramgramPalette.secondaryLabel)
+        Form {
+            Section("Local TDLib Storage & Media Cache") {
+                TDesktopStorageAnalyzerView(store: store)
             }
         }
         .formStyle(.grouped)
