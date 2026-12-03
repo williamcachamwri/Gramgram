@@ -1,11 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Strictly clipped `1:1` square (or fixed-aspect) media tile for `ChatInspectorColumnView`'s **Media** and **GIFs** tabs.
-///
-/// Eliminates horizontal/vertical photo overflow inside `LazyVGrid` by driving layout strictly through
-/// `.aspectRatio(tileAspectRatio, contentMode: .fit)` + `GeometryReader` + `.scaledToFill()` + `.clipped()`.
-/// Observes per-file `FileTransferSlot` in leaf `body` and decodes thumbnails off `@MainActor` via `MinithumbnailImageDecoder`.
+/// Strictly clipped `` square (or fixed-aspect) media tile for `ChatInspectorColumnView`'s **Media** and
+/// **GIFs** tabs.
 public struct InspectorMediaTileView: View {
     public let itemID: String
     public let fileID: Int32?
@@ -51,7 +48,8 @@ public struct InspectorMediaTileView: View {
         self.onSelectTile = onSelectTile
     }
 
-    /// Convenience initializer binding a shared-media `ChatMessage` (`.photo`, `.video`, or `.animation`) directly to `GramgramStore`.
+    /// Convenience initializer binding a shared-media `ChatMessage` (`.photo`, `.video`, or `.animation`) to
+    /// directly `GramgramStore`.
     public init(
         store: GramgramStore,
         message: ChatMessage,
