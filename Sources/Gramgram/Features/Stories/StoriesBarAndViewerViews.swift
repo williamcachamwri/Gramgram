@@ -4,7 +4,7 @@ import AVKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - 1. Sidebar Story Rings Strip (#2)
+// MARK: - Sidebar Story Rings Strip
 
 public struct SidebarStoryRingsStripView: View {
     @Bindable public var store: GramgramStore
@@ -223,7 +223,7 @@ public struct SidebarStoryRingsStripView: View {
     }
 }
 
-// MARK: - 2. Full-Window Apple Messages Liquid Glass Story Viewer Overlay (#2)
+// MARK: - Full-Window Apple Messages Liquid Glass Story Viewer Overlay
 
 public struct LiquidGlassStoryViewerOverlay: View {
     @Bindable public var store: GramgramStore
@@ -384,7 +384,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(Color(white: 0.08))
 
-                // Media canvas (with progressive A/V-synced `tgstream://` Story video streaming, double-tap ❤️ burst & press-hold to pause)
+                // Media canvas (with progressive A/V-synced `tgstream://` Story video streaming, double-tap ❤️ burst & press-hold.
                 Group {
                     if story.isVideo, let vFileId = story.videoFileId, vFileId != 0 {
                         ZStack {
@@ -500,7 +500,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
                 // Top & bottom Liquid Glass HUD
                 VStack(spacing: 0) {
                     VStack(spacing: 10) {
-                        // 1:1 `tdesktop` Animated Multi-Segment Progress Bar (runs smoothly for BOTH Photos & Videos)
+                        // `tdesktop` Animated Multi-Segment Progress Bar (runs smoothly for BOTH Photos & Videos)
                         HStack(spacing: 4) {
                             ForEach(Array(ring.stories.enumerated()), id: \.element.id) { idx, _ in
                                 GeometryReader { barGeo in
@@ -891,7 +891,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
             .task(id: "\(ring.peerChatId)-\(story.id)-\(isPhotoReady)") {
                 store.markStoryViewed(posterChatId: ring.peerChatId, storyId: story.id)
                 guard !story.isVideo else { return }
-                // Wait until photo image is ready before ticking down the 5.0s timer (`1:1 tdesktop`)
+                // Wait until photo image is ready before ticking down the 5.0s timer (`tdesktop`)
                 guard isPhotoReady else {
                     storyProgress = 0
                     storyRemainingSeconds = photoStoryDuration
@@ -1341,11 +1341,7 @@ public struct LiquidGlassStoryViewerOverlay: View {
     }
 }
 
-/// `1:1 tdesktop` (`Media::Stories::View` + `Media::Streaming::Player`) progressive Story video & audio player:
-/// - Streams immediately over `TDLibMediaStreamLoader` (`tgstream://file/<fileId>`) when not yet fully cached on disk,
-///   never blocking on 100% file download and never tearing down mid-playback when the download finishes!
-/// - Locks video frames to `AVPlayer`'s hardware CoreAudio master clock (`automaticallyWaitsToMinimizeStalling = true`),
-///   automatically holding the progress bar & countdown steady during network stalls so video, audio, and HUD never drift.
+/// `tdesktop` (`Media::Stories::View` + `Media::Streaming::Player`) progressive Story video & audio player.
 private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
     let storyKey: String
     let completedFileURL: URL?
@@ -1433,7 +1429,7 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
                         expectedSize: expectedByteSize,
                         mimeType: mimeType,
                         fileName: "story-\(streamFileId).mp4",
-                        forwardBufferSeconds: 1.8
+                        forwardBufferSeconds: 0.45
                     )
                 }
 
@@ -1594,7 +1590,7 @@ private struct StoryInlineAVPlayerRepresentable: NSViewRepresentable {
     }
 }
 
-// MARK: - 3. Post New Story Liquid Glass Sheet (#2)
+// MARK: - Post New Story Liquid Glass Sheet
 
 public struct PostStorySheetView: View {
     @Bindable public var store: GramgramStore
@@ -2127,7 +2123,7 @@ public struct PostStorySheetView: View {
     }
 }
 
-// MARK: - 4. General Composer Inline Bot Results Panel (`@gif`, `@pic`, `@vid`, `@bing`… — #3)
+// MARK: - General Composer Inline Bot Results Panel (`@gif`, `@pic`, `@vid`, `@bing`… — #3)
 
 public struct ComposerInlineBotResultsCardView: View {
     @Bindable public var store: GramgramStore
