@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 private enum ArmedSendDeliveryOption: Equatable {
     case standard
     case silent
+    case whenOnline
     case scheduled(Date)
 
     var badgeLabel: String? {
@@ -17,6 +18,8 @@ private enum ArmedSendDeliveryOption: Equatable {
             return nil
         case .silent:
             return "Send Without Sound"
+        case .whenOnline:
+            return "Send When Online"
         case .scheduled(let date):
             return "Send \(date.formatted(date: .abbreviated, time: .shortened))"
         }
@@ -1060,7 +1063,7 @@ public struct LiquidGlassComposerBar: View {
         HStack(spacing: 6) {
             if let label = armedDeliveryOption.badgeLabel {
                 HStack(spacing: 4) {
-                    Image(systemName: armedDeliveryOption == .silent ? "bell.slash.fill" : "clock.fill")
+                    Image(systemName: armedDeliveryOption == .silent ? "bell.slash.fill" : (armedDeliveryOption == .whenOnline ? "person.wave.2.fill" : "clock.fill"))
                         .font(.system(size: 10, weight: .bold))
                     Text(label)
                         .font(.system(size: 11, weight: .semibold))
@@ -2247,6 +2250,17 @@ public struct LiquidGlassComposerBar: View {
                 applyOrSendWithDeliveryOption(.silent)
             }
 
+            if store.selectedDialog?.kind == .direct {
+                PlusSubmenuOptionRow(
+                    title: "When Online",
+                    subtitle: "Delivered as soon as they open Telegram",
+                    symbolName: "person.wave.2.fill",
+                    tint: Color(red: 0.20, green: 0.68, blue: 0.90)
+                ) {
+                    applyOrSendWithDeliveryOption(.whenOnline)
+                }
+            }
+
             PlusSubmenuOptionRow(
                 title: "In 10 Minutes",
                 subtitle: Date().addingTimeInterval(600).formatted(date: .omitted, time: .shortened),
@@ -2747,6 +2761,7 @@ public struct LiquidGlassComposerBar: View {
 
             let isSilent: Bool
             let scheduledDate: Date?
+            var whenOnline = false
             switch delivery {
             case .standard:
                 isSilent = false
@@ -2754,6 +2769,10 @@ public struct LiquidGlassComposerBar: View {
             case .silent:
                 isSilent = true
                 scheduledDate = nil
+            case .whenOnline:
+                isSilent = false
+                scheduledDate = nil
+                whenOnline = true
             case .scheduled(let date):
                 isSilent = false
                 scheduledDate = date
@@ -2765,6 +2784,7 @@ public struct LiquidGlassComposerBar: View {
                     chatId: chatId,
                     disableNotification: isSilent,
                     scheduleDate: scheduledDate,
+                    sendWhenOnline: whenOnline,
                     hasSpoiler: spoiler,
                     replyToMessageId: replyId,
                     replyQuoteText: replyQuote
