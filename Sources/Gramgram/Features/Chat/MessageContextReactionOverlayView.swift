@@ -14,12 +14,16 @@ public struct MessageContextOverlayTarget: Identifiable, Equatable {
     public init(
         messages: [ChatMessage],
         anchorPoint: CGPoint,
-        isForumChat: Bool
+        anchorScreenPoint: CGPoint = .zero,
+        isForumChat: Bool,
+        preselectedQuoteText: String? = nil
     ) {
         self.id = messages.first?.id ?? messages.last?.id ?? 0
         self.messages = messages
         self.anchorPoint = anchorPoint
+        self.anchorScreenPoint = anchorScreenPoint
         self.isForumChat = isForumChat
+        self.preselectedQuoteText = preselectedQuoteText
     }
 }
 
@@ -32,6 +36,8 @@ public struct MessageContextOverlayTarget: Identifiable, Equatable {
 public struct MessageContextReactionOverlayView: View {
     public let target: MessageContextOverlayTarget
     @Bindable public var store: GramgramStore
+    public let presentsInFloatingPanel: Bool
+    public let onIntrinsicSizeChange: ((CGSize) -> Void)?
     public let onReply: (ChatMessage) -> Void
     public let onEdit: (ChatMessage) -> Void
     public let onDismiss: () -> Void
@@ -41,7 +47,6 @@ public struct MessageContextReactionOverlayView: View {
     @State private var isShowingActorsSubmenu = false
     @State private var selectedActorReactionFilter: String = "__all__"
     @State private var isShowingQuotePickerSubmenu = false
-    @State private var isShowingExternalReplySubmenu = false
     @State private var interactionActors: [MessageInteractionActorItem] = []
     @State private var isLoadingActors = false
     @State private var capturedSelectedQuote: String?
@@ -54,12 +59,16 @@ public struct MessageContextReactionOverlayView: View {
     public init(
         target: MessageContextOverlayTarget,
         store: GramgramStore,
+        presentsInFloatingPanel: Bool = false,
+        onIntrinsicSizeChange: ((CGSize) -> Void)? = nil,
         onReply: @escaping (ChatMessage) -> Void,
         onEdit: @escaping (ChatMessage) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         self.target = target
         self.store = store
+        self.presentsInFloatingPanel = presentsInFloatingPanel
+        self.onIntrinsicSizeChange = onIntrinsicSizeChange
         self.onReply = onReply
         self.onEdit = onEdit
         self.onDismiss = onDismiss
