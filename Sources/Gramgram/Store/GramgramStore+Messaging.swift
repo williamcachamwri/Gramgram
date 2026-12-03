@@ -2734,6 +2734,25 @@ extension GramgramStore {
             }
         }
 
+        let asset = AVURLAsset(url: workingURL)
+        var durationSec = 1
+        if let cmDur = try? await asset.load(.duration) {
+            let secs = CMTimeGetSeconds(cmDur)
+            if secs.isFinite && secs > 0 {
+                durationSec = max(1, Int(secs.rounded()))
+            }
+        }
+
+        var outW = 0
+        var outH = 0
+        if let vTrack = (try? await asset.loadTracks(withMediaType: .video))?.first,
+           let natSize = try? await vTrack.load(.naturalSize),
+           let prefTx = try? await vTrack.load(.preferredTransform)
+        {
+            let rect = CGRect(origin: .zero, size: natSize).applying(prefTx)
+            outW = max(0, Int(abs(rect.width).rounded()))
+            outH = max(0, Int(abs(rect.height).rounded()))
+        }
     private static func builtInEffectId(for emoji: String?) -> Int64? {
         guard let clean = emoji?.trimmingCharacters(in: .whitespacesAndNewlines), clean.isEmpty == false else {
             return nil
