@@ -2716,6 +2716,24 @@ extension GramgramStore {
 
         // Remux/transcode QuickTime `.mov` / `.m4v` into fast-start `.mp4` so all Telegram clients stream inline
         if ext == "mov" || ext == "m4v" {
+            let sourceAsset = AVURLAsset(url: stagedURL)
+            let preferredPreset = highResolution ? AVAssetExportPreset1920x1080 : AVAssetExportPreset1280x720
+            let mp4Dest = stagedURL.deletingLastPathComponent()
+                .appendingPathComponent(stagedURL.deletingPathExtension().lastPathComponent + "-stream.mp4")
+            try? FileManager.default.removeItem(at: mp4Dest)
+            if let exporter = AVAssetExportSession(asset: sourceAsset, presetName: preferredPreset)
+                ?? AVAssetExportSession(asset: sourceAsset, presetName: AVAssetExportPresetHighestQuality)
+            {
+                exporter.shouldOptimizeForNetworkUse = true
+                try? await exporter.export(to: mp4Dest, as: .mp4)
+                if let sz = (try? FileManager.default.attributesOfItem(atPath: mp4Dest.path)[.size] as? Int64),
+                   sz > 0
+                {
+                    workingURL = mp4Dest
+                }
+            }
+        }
+
     private static func builtInEffectId(for emoji: String?) -> Int64? {
         guard let clean = emoji?.trimmingCharacters(in: .whitespacesAndNewlines), clean.isEmpty == false else {
             return nil
