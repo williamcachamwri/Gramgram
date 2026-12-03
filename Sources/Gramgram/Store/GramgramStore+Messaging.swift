@@ -1541,68 +1541,104 @@ extension GramgramStore {
                 )
             }
         } else if let replyMsgId, replyMsgId != 0 {
-            let isExternalReply = (replyChatId != 0 && replyChatId != chatId) || (replyObj["origin"] != .null)
-            let externalChatName: String? = if replyChatId != 0 && replyChatId != chatId {
-                dialogsById[replyChatId]?.title
-            } else if replyObj["origin"].typeName == "messageOriginChannel" {
-                replyObj["origin"]["chat_id"].int64Value.flatMap { dialogsById[$0]?.title }
-            } else if replyObj["origin"].typeName == "messageOriginChat" {
-                replyObj["origin"]["sender_chat_id"].int64Value.flatMap { dialogsById[$0]?.title }
+            let isRootDiscussionThreadReply: Bool = if let activeThread = activeDiscussionThreadTarget,
+                                                       activeThread.discussionChatId == chatId,
+                                                       (replyMsgId == activeThread.threadId || replyMsgId == activeThread.channelPostId)
+            {
+                true
             } else {
-                nil
+                false
             }
-            let quoteParsed = TDLibMapper.parseFormattedText(replyObj["quote"]["text"])
-            let cachedOrBatchTarget: ChatMessage? = if replyChatId == chatId, let bTarget = batchLookup?[replyMsgId] {
-                bTarget
-            } else {
-                messagesByChatId[replyChatId]?.first(where: { $0.id == replyMsgId })
-            }
-            if let target = cachedOrBatchTarget {
-                let thumbId = Self.primaryReplyThumbnailFileId(for: target.content)
+            let hasExplicitQuote = !(replyQuoteText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+
+            if isRootDiscussionThreadReply && !hasExplicitQuote {
+                // Top-level comments in a channel discussion thread implicitly target the root post;
+                // suppress redundant reply header (`tdesktop` `HistoryView::Comments`).
+                replyPreview = nil
+            } else if isRootDiscussionThreadReply, let rootPost = activeCommentsChannelPost {
+                let quoteParsed = TDLibMapper.parseFormattedText(replyObj["quote"]["text"])
+                let thumbId = Self.primaryReplyThumbnailFileId(for: rootPost.content)
                 if let thumbId, thumbId != 0 {
                     downloadFile(fileId: thumbId, priority: 18)
                 }
+                let channelTitle = dialogsById[rootPost.chatId]?.title ?? rootPost.senderName
                 replyPreview = ReplyPreview(
-                    chatId: replyChatId,
-                    messageId: replyMsgId,
-                    senderName: target.senderName,
-                    excerpt: Self.replyExcerptText(for: target),
+                    chatId: rootPost.chatId,
+                    messageId: rootPost.id,
+                    senderName: channelTitle,
+                    excerpt: Self.replyExcerptText(for: rootPost),
                     quoteText: replyQuoteText,
                     quoteEntities: quoteParsed.entities,
-                    externalSourceChatTitle: isExternalReply ? (externalChatName ?? "External Chat") : nil,
-                    mediaBadge: target.content.sidebarMediaBadge,
+                    mediaBadge: rootPost.content.sidebarMediaBadge,
                     thumbnailFileId: thumbId
                 )
             } else {
-                let originSender: String? = switch replyObj["origin"].typeName {
-                case "messageOriginUser":
-                    replyObj["origin"]["sender_user_id"].int64Value.flatMap { usersById[$0]?.fullName }
-                case "messageOriginHiddenUser":
-                    replyObj["origin"]["sender_name"].stringValue
-                case "messageOriginChannel":
-                    externalChatName
-                case "messageOriginChat":
-                    externalChatName
-                default:
+                let isExternalReply = (replyChatId != 0 && replyChatId != chatId) || (replyObj["origin"] != .null)
+                let externalChatName: String? = if replyChatId != 0 && replyChatId != chatId {
+                    dialogsById[replyChatId]?.title
+                } else if replyObj["origin"].typeName == "messageOriginChannel" {
+                    replyObj["origin"]["chat_id"].int64Value.flatMap { dialogsById[$0]?.title }
+                } else if replyObj["origin"].typeName == "messageOriginChat" {
+                    replyObj["origin"]["sender_chat_id"].int64Value.flatMap { dialogsById[$0]?.title }
+                } else {
                     nil
                 }
-                replyPreview = ReplyPreview(
-                    chatId: replyChatId,
-                    messageId: replyMsgId,
-                    senderName: originSender ?? ((replyQuoteText?.isEmpty == false) ? "Reply" : "Loading…"),
-                    excerpt: (replyQuoteText?.isEmpty == false) ? replyQuoteText! : "Message",
-                    quoteText: replyQuoteText,
-                    quoteEntities: quoteParsed.entities,
-                    externalSourceChatTitle: isExternalReply ? externalChatName : nil
-                )
-                if msgId > 0 && replyMsgId > 0 {
-                    scheduleMessageReplyHydration(
-                        inChatId: chatId,
-                        messageId: msgId,
-                        targetChatId: replyChatId,
-                        targetMessageId: replyMsgId,
-                        quoteText: replyQuoteText
+                let quoteParsed = TDLibMapper.parseFormattedText(replyObj["quote"]["text"])
+                let cachedOrBatchTarget: ChatMessage? = if replyChatId == chatId, let bTarget = batchLookup?[replyMsgId] {
+                    bTarget
+                } else if activeDiscussionThreadTarget?.discussionChatId == replyChatId,
+                          let commentHit = activeCommentsThreadMessages.last(where: { $0.id == replyMsgId }) {
+                    commentHit
+                } else {
+                    messagesByChatId[replyChatId]?.last(where: { $0.id == replyMsgId })
+                }
+                if let target = cachedOrBatchTarget {
+                    let thumbId = Self.primaryReplyThumbnailFileId(for: target.content)
+                    if let thumbId, thumbId != 0 {
+                        downloadFile(fileId: thumbId, priority: 18)
+                    }
+                    replyPreview = ReplyPreview(
+                        chatId: replyChatId,
+                        messageId: replyMsgId,
+                        senderName: target.senderName,
+                        excerpt: Self.replyExcerptText(for: target),
+                        quoteText: replyQuoteText,
+                        quoteEntities: quoteParsed.entities,
+                        externalSourceChatTitle: isExternalReply ? (externalChatName ?? "External Chat") : nil,
+                        mediaBadge: target.content.sidebarMediaBadge,
+                        thumbnailFileId: thumbId
                     )
+                } else {
+                    let originSender: String? = switch replyObj["origin"].typeName {
+                    case "messageOriginUser":
+                        replyObj["origin"]["sender_user_id"].int64Value.flatMap { usersById[$0]?.fullName }
+                    case "messageOriginHiddenUser":
+                        replyObj["origin"]["sender_name"].stringValue
+                    case "messageOriginChannel":
+                        externalChatName
+                    case "messageOriginChat":
+                        externalChatName
+                    default:
+                        nil
+                    }
+                    replyPreview = ReplyPreview(
+                        chatId: replyChatId,
+                        messageId: replyMsgId,
+                        senderName: originSender ?? (hasExplicitQuote ? "Reply" : "Loading…"),
+                        excerpt: hasExplicitQuote ? replyQuoteText! : "Message",
+                        quoteText: replyQuoteText,
+                        quoteEntities: quoteParsed.entities,
+                        externalSourceChatTitle: isExternalReply ? externalChatName : nil
+                    )
+                    if msgId > 0 && replyMsgId > 0 {
+                        scheduleMessageReplyHydration(
+                            inChatId: chatId,
+                            messageId: msgId,
+                            targetChatId: replyChatId,
+                            targetMessageId: replyMsgId,
+                            quoteText: replyQuoteText
+                        )
+                    }
                 }
             }
         }
@@ -3852,9 +3888,12 @@ extension GramgramStore {
             guard let self else { return }
             defer { self.inFlightReplyHydrations.remove(dedupeKey) }
 
-            let resolvedMsg: ChatMessage?
-            if let inRam = self.messagesByChatId[targetChatId]?.first(where: { $0.id == targetMessageId }) {
+            var resolvedMsg: ChatMessage?
+            if let inRam = self.messagesByChatId[targetChatId]?.last(where: { $0.id == targetMessageId }) {
                 resolvedMsg = inRam
+            } else if self.activeDiscussionThreadTarget?.discussionChatId == targetChatId,
+                      let inThread = self.activeCommentsThreadMessages.last(where: { $0.id == targetMessageId }) {
+                resolvedMsg = inThread
             } else if let raw = try? await self.engine.send([
                 "@type": "getMessage",
                 "chat_id": .int(targetChatId),
@@ -3866,16 +3905,35 @@ extension GramgramStore {
                 resolvedMsg = nil
             }
 
-            guard var list = self.messagesByChatId[chatId],
-                  let idx = list.firstIndex(where: { $0.id == messageId })
-            else { return }
+            if var target = resolvedMsg, target.senderName == "Telegram" {
+                if let uid = target.senderUserId, uid != 0 {
+                    if let u = self.usersById[uid] {
+                        target.senderName = u.fullName
+                    } else if let uJson = try? await self.engine.send(["@type": "getUser", "user_id": .int(uid)]),
+                              let parsedUser = TDLibMapper.parseUser(uJson) {
+                        self.usersById[parsedUser.id] = parsedUser
+                        target.senderName = parsedUser.fullName
+                    }
+                } else if let cid = target.senderChatId, cid != 0 {
+                    if let d = self.dialogsById[cid] {
+                        target.senderName = d.title
+                    } else if let cJson = try? await self.engine.send(["@type": "getChat", "chat_id": .int(cid)]) {
+                        self.ingestChatWithoutRebuild(cJson)
+                        if let d = self.dialogsById[cid] {
+                            target.senderName = d.title
+                        }
+                    }
+                }
+                resolvedMsg = target
+            }
 
+            let nextPreview: ReplyPreview
             if let target = resolvedMsg {
                 let thumbId = Self.primaryReplyThumbnailFileId(for: target.content)
                 if let thumbId, thumbId != 0 {
                     self.downloadFile(fileId: thumbId, priority: 20)
                 }
-                list[idx].replyPreview = ReplyPreview(
+                nextPreview = ReplyPreview(
                     chatId: targetChatId,
                     messageId: targetMessageId,
                     senderName: target.senderName,
@@ -3885,7 +3943,7 @@ extension GramgramStore {
                     thumbnailFileId: thumbId
                 )
             } else {
-                list[idx].replyPreview = ReplyPreview(
+                nextPreview = ReplyPreview(
                     chatId: targetChatId,
                     messageId: targetMessageId,
                     senderName: "Deleted Message",
@@ -3893,9 +3951,17 @@ extension GramgramStore {
                     quoteText: quoteText
                 )
             }
-            self.messagesByChatId[chatId] = list
-            if self.selectedChatId == chatId {
-                self.syncActiveChatDerivedMessages()
+
+            if var list = self.messagesByChatId[chatId],
+               let idx = list.lastIndex(where: { $0.id == messageId }) {
+                list[idx].replyPreview = nextPreview
+                self.messagesByChatId[chatId] = list
+                if self.selectedChatId == chatId {
+                    self.syncActiveChatDerivedMessages()
+                }
+            }
+            self.mutateActiveCommentsThreadMessageIfPresent(chatId: chatId, messageId: messageId) { targetMsg in
+                targetMsg.replyPreview = nextPreview
             }
         }
     }
