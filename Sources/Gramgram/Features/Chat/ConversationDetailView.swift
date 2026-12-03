@@ -333,39 +333,15 @@ public struct ConversationDetailView: View {
                     .zIndex(480)
                 }
             }
-            .overlay {
-                if let overlayTarget = activeContextOverlayTarget {
-                    MessageContextReactionOverlayView(
-                        target: overlayTarget,
-                        store: store,
-                        onReply: { targetMsg in
-                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                                store.beginReply(to: targetMsg)
-                                composerFocusTick &+= 1
-                            }
-                        },
-                        onEdit: { targetMsg in
-                            withAnimation(GramgramMotion.resolved(GramgramMotion.structural, reduceMotion: reduceMotion)) {
-                                store.beginEditing(targetMsg)
-                                composerFocusTick &+= 1
-                            }
-                        },
-                        onDismiss: {
-                            rightClickRegistry.isOverlayCurrentlyPresented = false
-                            withAnimation(GramgramMotion.resolved(GramgramMotion.hover, reduceMotion: reduceMotion)) {
-                                activeContextOverlayTarget = nil
-                            }
-                        }
-                    )
-                    .transition(.opacity)
-                    .zIndex(500)
-                }
-            }
             .coordinateSpace(name: "conversation-stage")
             .onChange(of: activeContextOverlayTarget) { _, next in
                 rightClickRegistry.isOverlayCurrentlyPresented = (next != nil)
+                if next == nil && MessageContextFloatingPanelController.shared.isPresented {
+                    MessageContextFloatingPanelController.shared.dismiss(notifyCaller: false)
+                }
             }
             .onChange(of: dialog.id) { _, _ in
+                MessageContextFloatingPanelController.shared.dismiss(notifyCaller: false)
                 activeContextOverlayTarget = nil
                 rightClickRegistry.isOverlayCurrentlyPresented = false
                 rightClickRegistry.clearAll()
@@ -383,9 +359,13 @@ public struct ConversationDetailView: View {
                 }
             }
             .onChange(of: store.selectedForumTopicId) { _, _ in
+                MessageContextFloatingPanelController.shared.dismiss(notifyCaller: false)
                 activeContextOverlayTarget = nil
                 rightClickRegistry.isOverlayCurrentlyPresented = false
                 rightClickRegistry.clearAll()
+            }
+            .onDisappear {
+                MessageContextFloatingPanelController.shared.dismiss(notifyCaller: false)
             }
         }
     }
