@@ -624,6 +624,40 @@ public struct PreSendMediaEditorSheet: View {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 148, maxHeight: maxCardHeight)
+
+                    HStack(spacing: 6) {
+                        Label(
+                            item.videoDurationSeconds > 0
+                                ? String(format: "%d:%02d", item.videoDurationSeconds / 60, item.videoDurationSeconds % 60)
+                                : "Video",
+                            systemImage: "video.fill"
+                        )
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(.black.opacity(0.58), in: Capsule())
+
+                        if let destructLabel = selfDestructLabel(for: item.selfDestructSeconds) {
+                            Label(destructLabel, systemImage: item.selfDestructSeconds == 0 ? "1.circle.fill" : "timer")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(.black.opacity(0.58), in: Capsule())
+                        }
+                    }
+                    .padding(10)
+                    .allowsHitTesting(false)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(
+                            colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08),
+                            lineWidth: 0.75
+                        )
+                }
             } else {
                 documentPreviewRowCard(for: item)
             }
