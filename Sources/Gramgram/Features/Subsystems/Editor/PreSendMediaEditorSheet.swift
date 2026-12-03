@@ -1411,10 +1411,10 @@ public struct PreSendMediaEditorSheet: View {
             }
         }
         items = built
-        if !hasAnyRasterImage {
+        if !hasAnySendableMedia {
             sendAsDocument = true
         } else if store.composerSendWithSpoiler {
-            for idx in items.indices where items[idx].isRasterImage {
+            for idx in items.indices where items[idx].isEphemeralEligibleMedia {
                 items[idx].hasSpoiler = true
             }
         }
