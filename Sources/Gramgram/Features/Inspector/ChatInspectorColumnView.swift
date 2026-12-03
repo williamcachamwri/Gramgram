@@ -1,21 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 1:1 Apple Messages Contact Info Right Inspector on macOS 26 Tahoe with full Telegram Desktop parity:
-/// - **Top-left** circular `.messagesCircularActionGlass()` `✕` (`xmark`) close button.
-/// - Centered `80pt` tappable `PeerAvatarView`, bold `19pt` title + VIP Custom Emoji / Premium badge,
-///   `"2,971 monthly users"` / live presence subtitle, and **4 circular `44pt` dark-glass icon-only buttons**
-///   (`phone.fill`, `video.fill`, `magnifyingglass`, `ellipsis`) inside `GlassEffectContainer(spacing: 14)`.
-/// - Prominent full-width `#0A84FF` **`Open App`** button for Bots with Mini Web Apps (`hasMainWebApp` / `botMenuButton.url`).
-/// - **4 rounded `14pt` translucent grouped cards (`.messagesInspectorGroupCard(cornerRadius: 14)`)**:
-///   1. Identity card (`phone` / `username` + circular copy/call icon + `bio` / `members`).
-///   2. iMessage Blue (`#0A84FF`) action rows (`Show Forum Topics`, `Channel Statistics`, `Export Chat History`, `Bot Commands`).
-///   3. `Hide Alerts` row with a trailing native macOS `Toggle("", isOn: muteBinding)` switch.
-///   4. Standalone Apple Red (`#FF453A`) destructive card (`Block Contact` / `Leave Group` / `Leave Channel`).
-/// - Morphing `GlassEffectContainer` tabs (`Media`, `GIFs`, `Files`, `Links`, `Voice`):
-///   - `Media` / `GIFs`: strict `1:1` clipped square grids,
-///   - `Files`: 100% leading-aligned date-grouped cards (`40×40pt` rounded-square badge + `115 KB · TXT · 10:01`),
-///   - `Links`: 1:1 `tdesktop` date-grouped rich link cards (`42×42pt` webpage thumbnail or 7-slot monogram square + Title + 2-line excerpt + `#0A84FF` URL).
+/// Apple Messages Contact Info Right Inspector on macOS 26 Tahoe with full Telegram Desktop parity.
 public struct ChatInspectorColumnView: View {
     @Bindable public var store: GramgramStore
     public var router: WorkspaceSheetRouter
@@ -279,7 +265,7 @@ public struct ChatInspectorColumnView: View {
                     .lineLimit(1)
             }
 
-            // Circular `44pt` Liquid Glass Action Row (including `[🎁 Gift]` on Direct Users & `[⚙️ Manage]` on Owned Bots!)
+            // Circular `44pt` Liquid Glass Action Row (including `[🎁 Gift]` on Direct Users & `[⚙️ Manage]` on Owned Bots.)
             GlassEffectContainer(spacing: 12) {
                 HStack(spacing: 12) {
                     if dialog.kind == .bot {
@@ -1269,7 +1255,7 @@ public struct ChatInspectorColumnView: View {
         }
     }
 
-    /// Strict 3-column `1:1` fixed-dimension square grid (`0` nested `LazyVGrid` height estimation jitter!).
+    /// Strict 3-column `` fixed-dimension square grid (`0` nested `LazyVGrid` height estimation jitter.).
     private func sharedPhotosAndVideosGrid(_ messages: [ChatMessage], chatId: Int64) -> some View {
         let columns = Array(repeating: GridItem(.fixed(91), spacing: 2.5), count: 3)
 
@@ -1334,7 +1320,7 @@ public struct ChatInspectorColumnView: View {
         .clipShape(.rect(cornerRadius: 12))
     }
 
-    // MARK: - 100% Leading-Aligned Date-Grouped Shared Files List (`0` Nested `LazyVStack` Height Bounce!)
+    // MARK: - 100% Leading-Aligned Date-Grouped Shared Files List (`0` Nested `LazyVStack` Height Bounce.)
 
     private func sharedFilesList(_ messages: [ChatMessage]) -> some View {
         let docMessages = messages.filter {
@@ -1378,7 +1364,7 @@ public struct ChatInspectorColumnView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - 1:1 `tdesktop` Date-Grouped Rich Shared Links Cards (`0` Nested `LazyVStack` Height Bounce!)
+    // MARK: - `tdesktop` Date-Grouped Rich Shared Links Cards (`0` Nested `LazyVStack` Height Bounce.)
 
     private func sharedLinksList(_ messages: [ChatMessage]) -> some View {
         let sections = groupMessagesByDateHeader(messages)
@@ -1721,7 +1707,7 @@ private struct InspectorSharedFileRowView: View {
     }
 }
 
-// MARK: - 1:1 `tdesktop` Rich Shared Link Row (`42×42pt` Thumbnail / Monogram + Title + 2-Line Excerpt + `#0A84FF` URL)
+// MARK: - `tdesktop` Rich Shared Link Row (`42×42pt` Thumbnail / Monogram + Title + 2-Line Excerpt + `#0A84FF` URL)
 
 private struct InspectorSharedLinkRowView: View {
     let store: GramgramStore
