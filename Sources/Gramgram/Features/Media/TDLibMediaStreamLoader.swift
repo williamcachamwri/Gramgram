@@ -209,11 +209,17 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
                 infoReq.isByteRangeAccessSupported = true
                 infoReq.contentType = Self.resolveUTI(mime: mime, ext: ext)
             } else if let engineRef {
-                Task {
-                    if let fileJson = try? await engineRef.send(["@type": "getFile", "file_id": .int(Int64(fileId))]),
-                       let parsed = TDLibMapper.parseFile(fileJson)
-                    {
-                        self.updateFileSnapshot(parsed)
+                if !inFlightInfoFetchIds.contains(fileId) {
+                    inFlightInfoFetchIds.insert(fileId)
+                    Task { [weak self] in
+                        if let fileJson = try? await engineRef.send(["@type": "getFile", "file_id": .int(Int64(fileId))]),
+                           let parsed = TDLibMapper.parseFile(fileJson)
+                        {
+                            self?.updateFileSnapshot(parsed)
+                        }
+                        self?.loaderQueue.async { [weak self] in
+                            self?.inFlightInfoFetchIds.remove(fileId)
+                        }
                     }
                 }
                 return false
@@ -228,7 +234,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
             return false
         }
 
-        let startOffset = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
+        var startOffset = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
         let totalEndOffset: Int64
         if dataReq.requestsAllDataToEndOfResource,
            let knownTotal = loadingRequest.contentInformationRequest?.contentLength ?? snapshot?.expectedSize,
@@ -238,15 +244,15 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         } else {
             totalEndOffset = dataReq.requestedOffset + Int64(dataReq.requestedLength)
         }
-        let neededBytes = max(0, totalEndOffset - startOffset)
+        var neededBytes = max(0, totalEndOffset - startOffset)
         if neededBytes == 0 {
             loadingRequest.finishLoading()
             return true
         }
 
-        // Fast-path: complete local file already on disk
+        // Fast-path A: complete local file already on disk — feed synchronously on `loaderQueue`!
         if snapshot?.isDownloadingCompleted == true,
-           let fullURL = snapshot?.partialLocalURL,
+           let fullURL = snapshot?.localURL ?? snapshot?.partialLocalURL,
            let fed = Self.feedBytes(from: fullURL, offset: startOffset, maxBytes: Int(min(neededBytes, 2_097_152)), into: dataReq)
         {
             if startOffset + Int64(fed) >= totalEndOffset {
