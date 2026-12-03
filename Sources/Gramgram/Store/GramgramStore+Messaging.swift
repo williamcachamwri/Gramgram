@@ -5124,18 +5124,33 @@ extension GramgramStore {
         canLoadOlderMessagesByChatId[targetChatId] = true
         canLoadOlderMessages = true
 
+        // Accurately mark `detachedSliceChatIds` ONLY if `nextList` does NOT already contain the dialog's latest message!
+        let knownLastId = dialogsById[targetChatId]?.lastMessageId ?? 0
+        let containsLatestTail = knownLastId > 0 && nextList.contains(where: { $0.id >= knownLastId })
+        if containsLatestTail {
+            detachedSliceChatIds.remove(targetChatId)
+        } else {
+            detachedSliceChatIds.insert(targetChatId)
+        }
+
+        prefetchViewportMediaThumbnails(for: nextList[...])
+
         if selectedChatId == targetChatId {
+            isInitialHistorySettled = true
             syncActiveChatDerivedMessages()
             isJumpTargetFarTeleport = true
             highlightedMessageId = messageId
             jumpScrollTrigger &+= 1
             scheduleHighlightAutoClear(for: messageId)
         }
+        Task { [weak self] in
+            await self?.hydrateMissingReplyPreviews(in: targetChatId)
+        }
     }
 
     private func scheduleHighlightAutoClear(for messageId: Int64) {
         Task {
-            try? await Task.sleep(for: .seconds(2.0))
+            try? await Task.sleep(for: .seconds(1.8))
             if highlightedMessageId == messageId {
                 highlightedMessageId = nil
             }
@@ -5155,11 +5170,13 @@ extension GramgramStore {
         }
         if detachedSliceChatIds.remove(chatId) != nil {
             highlightedMessageId = nil
+            readingAnchorsByChatId.removeValue(forKey: chatId)
             messagesByChatId[chatId] = []
             await loadInitialHistory(for: chatId)
             activeChatScrollGeneration &+= 1
             return true
         }
+        readingAnchorsByChatId.removeValue(forKey: chatId)
         return false
     }
 
