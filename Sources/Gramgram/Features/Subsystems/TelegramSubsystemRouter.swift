@@ -92,7 +92,7 @@ public struct TelegramSubsystemSheetView: View {
         case .paymentsAndPassport(let tab):
             PaymentsAndPassportSheet(store: store, initialTab: tab)
         case .news:
-            NewsHubSheet(store: store)
+            NewsPageView(store: store).frame(minWidth: 860, minHeight: 600)
         }
     }
 }
