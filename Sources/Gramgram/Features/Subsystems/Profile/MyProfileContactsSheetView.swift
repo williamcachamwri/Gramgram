@@ -28,6 +28,7 @@ public struct MyProfileContactsSheetView: View {
     @State private var isQRCodeExpanded: Bool = false
     @State private var isPrivacySheetPresented: Bool = false
     @State private var isBusinessSheetPresented: Bool = false
+    @State private var businessSummary: BusinessProfileDraft?
     @State private var inlineErrorMessage: String?
 
     public init(store: GramgramStore) {
@@ -88,6 +89,10 @@ public struct MyProfileContactsSheetView: View {
 
                         contactDetailsAndBioCard
 
+                        if store.canEditBusinessProfile {
+                            businessProfileCard
+                        }
+
                         quickActionsCard
                     }
                     .padding(.horizontal, GramgramSpacing.lg)
@@ -101,11 +106,14 @@ public struct MyProfileContactsSheetView: View {
         .task {
             await store.refreshMyFullProfile()
             syncDraftsFromCurrentUser()
+            businessSummary = await store.loadMyBusinessProfile()
         }
         .sheet(isPresented: $isPrivacySheetPresented) {
             BlockAndPrivacyBoxSheet(store: store)
         }
-        .sheet(isPresented: $isBusinessSheetPresented) {
+        .sheet(isPresented: $isBusinessSheetPresented, onDismiss: {
+            Task { businessSummary = await store.loadMyBusinessProfile() }
+        }) {
             BusinessProfileEditorSheet(store: store)
         }
     }
@@ -689,6 +697,52 @@ public struct MyProfileContactsSheetView: View {
     }
 
     // MARK: - Card 3 (`Quick Actions` — matching `Send Message / Share Contact` at bottom of `Contacts.app`)
+
+    private var businessProfileCard: some View {
+        let b = businessSummary
+        let openDays = b?.days.filter(\.isOpen).count ?? 0
+        return Button {
+            isBusinessSheetPresented = true
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Business Profile", systemImage: "briefcase.fill")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(GramgramPalette.primaryLabel)
+                    Spacer()
+                    Text("Edit")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(SubsystemTahoeStyle.messagesBlue)
+                }
+                if let b, b.hasAnyContent {
+                    if !b.address.isEmpty {
+                        Label(b.address, systemImage: "mappin.and.ellipse")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    if b.hoursEnabled {
+                        Label("Open \(openDays) days a week", systemImage: "clock")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                    if !b.startPageTitle.isEmpty {
+                        Label(b.startPageTitle, systemImage: "text.bubble")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(GramgramPalette.secondaryLabel)
+                    }
+                } else {
+                    Text("Add location, opening hours and a start page.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(GramgramPalette.tertiaryLabel)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(GramgramSpacing.md)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .subsystemGroupCard(cornerRadius: 14)
+    }
 
     private var quickActionsCard: some View {
         VStack(alignment: .leading, spacing: 0) {
