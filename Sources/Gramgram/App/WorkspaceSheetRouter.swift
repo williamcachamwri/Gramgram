@@ -18,6 +18,7 @@ public final class WorkspaceSheetRouter {
         case exportChatHistory(chatId: Int64)
         case instantView(url: String)
         case paymentsAndPassport(initialTab: PaymentsAndPassportSheet.Tab)
+        case news
 
         public var id: String {
             switch self {
@@ -43,6 +44,8 @@ public final class WorkspaceSheetRouter {
                 "instant-view-\(url)"
             case .paymentsAndPassport(let tab):
                 "payments-\(tab.rawValue)"
+            case .news:
+                "news-hub"
             }
         }
 
@@ -70,6 +73,8 @@ public final class WorkspaceSheetRouter {
                 .instantViewReader(url: url)
             case .paymentsAndPassport(let tab):
                 .paymentsAndPassport(initialTab: tab)
+            case .news:
+                .news
             }
         }
     }
