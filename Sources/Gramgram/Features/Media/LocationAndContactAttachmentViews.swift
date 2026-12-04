@@ -528,6 +528,22 @@ public struct GameOrInvoiceAttachmentView: View {
                         isOutgoingBubble: isOutgoing
                     )
                 }
+
+                if let store, let message, message.isInvoiceMessage == true {
+                    Button {
+                        store.pendingCheckout = InvoiceCheckoutRequest(
+                            source: .message(chatId: message.chatId, messageId: message.id)
+                        )
+                    } label: {
+                        Text("Pay ⭐ \(max(starCount, 1).formatted())")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(GramgramPalette.iMessageBlue)
+                }
             }
             .frame(maxWidth: 280, alignment: .leading)
 
