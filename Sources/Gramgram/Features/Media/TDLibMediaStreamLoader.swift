@@ -18,6 +18,7 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
     private struct LockState {
         weak var engine: TDLibEngine?
         var fileSnapshots: [Int32: TDFileTransferState] = [:]
+        var prefetchedFileIds: Set<Int32> = []
     }
 
     private let stateLock = OSAllocatedUnfairLock(uncheckedState: LockState())
@@ -42,6 +43,28 @@ public final class TDLibMediaStreamLoader: NSObject, AVAssetResourceLoaderDelega
         let fid = state.fileId
         loaderQueue.async { [weak self] in
             self?.servicePendingRequests(for: fid)
+        }
+    }
+
+    /// Warms the first `headBytes` of a video so playback starts without waiting for the first range
+    /// request. Safe to call repeatedly; each file is warmed once.
+    public func prefetch(fileId: Int32, headBytes: Int64 = 1_048_576) {
+        guard fileId > 0 else { return }
+        let (engine, firstTime): (TDLibEngine?, Bool) = stateLock.withLock { state in
+            let done = state.fileSnapshots[fileId]?.isDownloadingCompleted == true
+            let inserted = !done && state.prefetchedFileIds.insert(fileId).inserted
+            return (state.engine, inserted)
+        }
+        guard firstTime, let engine else { return }
+        Task {
+            _ = try? await engine.send([
+                "@type": "downloadFile",
+                "file_id": .int(Int64(fileId)),
+                "priority": 24,
+                "offset": 0,
+                "limit": .int(max(262_144, headBytes)),
+                "synchronous": false
+            ])
         }
     }
 
