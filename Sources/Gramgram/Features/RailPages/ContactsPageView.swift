@@ -42,7 +42,7 @@ struct ContactsPageView: View {
         HStack(spacing: 0) {
             listPane
                 .frame(width: 300)
-                .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+                .railPageSidePanel()
             detailPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -190,13 +190,14 @@ struct ContactsPageView: View {
     private var detailPane: some View {
         let user = selected ?? store.currentUser
         if let user {
-            let tint = TelegramPeerColor(slot: user.colorSlot).monogramGradientStops().last ?? .blue
-            ZStack {
-                LinearGradient(
-                    colors: [tint.opacity(0.55), tint.opacity(0.28), Color.black.opacity(0.2)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
+            ZStack(alignment: .top) {
+                AvatarAtmosphericBackdropView(
+                    avatarURL: store.fileURL(for: user.avatarFileId),
+                    fallbackPeerID: user.id,
+                    fallbackColorSlot: user.colorSlot,
+                    height: 380
                 )
-                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
                 ScrollView {
                     VStack(spacing: 14) {
@@ -225,7 +226,7 @@ struct ContactsPageView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.red)
-                                .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .subsystemGroupCard(cornerRadius: 14)
                             }
                         }
                         .frame(maxWidth: 380)
@@ -251,7 +252,7 @@ struct ContactsPageView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .subsystemGroupCard(cornerRadius: 14)
     }
 
     private func actionRow(_ user: TelegramUserProfile) -> some View {
