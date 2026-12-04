@@ -135,6 +135,17 @@ AudioStreamBasicDescription MakeMonoPCM16Format(Float64 sampleRate) {
 
 } // namespace
 
+// MARK: - Audio diagnostics
+
+static std::mutex gAudioDiagMutex;
+static std::string gAudioDiag;
+
+static void GGDiag(NSString *line) {
+    NSLog(@"[Gramgram audio] %@", line);
+    std::lock_guard<std::mutex> lock(gAudioDiagMutex);
+    gAudioDiag += std::string(line.UTF8String ?: "") + "\n";
+}
+
 // MARK: - macOS CoreAudio RTCAudioDevice (VoiceProcessingIO + Dual-HAL Fallback)
 
 @interface GGMacAudioDevice : NSObject <RTC_OBJC_TYPE(RTCAudioDevice)>
@@ -157,6 +168,7 @@ AudioStreamBasicDescription MakeMonoPCM16Format(Float64 sampleRate) {
     std::atomic<bool> _isPlaying;
     std::atomic<bool> _isRecording;
     std::atomic<bool> _speakerMuted;
+    BOOL _vpioDisabled;
 }
 
 static constexpr Float64 kGGSampleRate = 48000.0;
@@ -282,8 +294,12 @@ static OSStatus GGRecordInputProc(
 }
 
 - (BOOL)trySetupVoiceProcessingUnitLockedWithInputDevice:(AudioDeviceID)inDev outputDevice:(AudioDeviceID)outDev {
+    if (_vpioDisabled) {
+        return NO;
+    }
     // Only use unified VoiceProcessingIO when using system defaults or when a valid mic exists.
     if (!DeviceHasChannels(inDev, true) || !DeviceHasChannels(outDev, false)) {
+        GGDiag([NSString stringWithFormat:@"VPIO skipped: in=%u out=%u have no channels", (unsigned)inDev, (unsigned)outDev]);
         return NO;
     }
     if (_inputUID.length > 0 || _outputUID.length > 0) {
@@ -309,6 +325,7 @@ static OSStatus GGRecordInputProc(
     UInt32 zero = 0;
     if (AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, kGGInputBus, &one, sizeof(one)) != noErr ||
         AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, kGGOutputBus, &one, sizeof(one)) != noErr) {
+        GGDiag([NSString stringWithFormat:@"VPIO setup failed at line %d", __LINE__]);
         AudioComponentInstanceDispose(unit);
         return NO;
     }
@@ -316,6 +333,7 @@ static OSStatus GGRecordInputProc(
     AudioStreamBasicDescription fmt = MakeMonoPCM16Format(kGGSampleRate);
     if (AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, kGGInputBus, &fmt, sizeof(fmt)) != noErr ||
         AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, kGGOutputBus, &fmt, sizeof(fmt)) != noErr) {
+        GGDiag([NSString stringWithFormat:@"VPIO setup failed at line %d", __LINE__]);
         AudioComponentInstanceDispose(unit);
         return NO;
     }
@@ -326,6 +344,7 @@ static OSStatus GGRecordInputProc(
     AURenderCallbackStruct inputCb = { GGRecordInputProc, (__bridge void *)self };
     if (AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, kGGOutputBus, &renderCb, sizeof(renderCb)) != noErr ||
         AudioUnitSetProperty(unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, kGGInputBus, &inputCb, sizeof(inputCb)) != noErr) {
+        GGDiag([NSString stringWithFormat:@"VPIO setup failed at line %d", __LINE__]);
         AudioComponentInstanceDispose(unit);
         return NO;
     }
@@ -334,10 +353,12 @@ static OSStatus GGRecordInputProc(
     AudioUnitSetProperty(unit, kAUVoiceIOProperty_VoiceProcessingEnableAGC, kAudioUnitScope_Global, kGGInputBus, &enableAgc, sizeof(enableAgc));
 
     if (AudioUnitInitialize(unit) != noErr) {
+        GGDiag([NSString stringWithFormat:@"VPIO setup failed at line %d", __LINE__]);
         AudioComponentInstanceDispose(unit);
         return NO;
     }
 
+    GGDiag(@"VPIO unit ready");
     _vpioUnit = unit;
     return YES;
 }
@@ -361,7 +382,9 @@ static OSStatus GGRecordInputProc(
                 AudioUnitSetProperty(outUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, kGGOutputBus, &fmt, sizeof(fmt));
                 AURenderCallbackStruct renderCb = { GGPlayoutRenderProc, (__bridge void *)self };
                 AudioUnitSetProperty(outUnit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, kGGOutputBus, &renderCb, sizeof(renderCb));
-                if (AudioUnitInitialize(outUnit) == noErr) {
+                OSStatus outInit = AudioUnitInitialize(outUnit);
+                GGDiag([NSString stringWithFormat:@"HAL playout init status %d (device %u)", (int)outInit, (unsigned)outDev]);
+                if (outInit == noErr) {
                     _halPlayoutUnit = outUnit;
                 } else {
                     AudioComponentInstanceDispose(outUnit);
@@ -387,7 +410,9 @@ static OSStatus GGRecordInputProc(
                 AudioUnitSetProperty(inUnit, kAudioUnitProperty_ShouldAllocateBuffer, kAudioUnitScope_Output, kGGInputBus, &zero, sizeof(zero));
                 AURenderCallbackStruct inputCb = { GGRecordInputProc, (__bridge void *)self };
                 AudioUnitSetProperty(inUnit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, kGGInputBus, &inputCb, sizeof(inputCb));
-                if (AudioUnitInitialize(inUnit) == noErr) {
+                OSStatus inInit = AudioUnitInitialize(inUnit);
+                GGDiag([NSString stringWithFormat:@"HAL record init status %d (device %u)", (int)inInit, (unsigned)inDev]);
+                if (inInit == noErr) {
                     _halRecordUnit = inUnit;
                 } else {
                     AudioComponentInstanceDispose(inUnit);
@@ -414,7 +439,19 @@ static OSStatus GGRecordInputProc(
     bool wantAny = _isPlaying.load() || _isRecording.load();
     if (_vpioUnit) {
         if (wantAny) {
-            AudioOutputUnitStart(_vpioUnit);
+            OSStatus st = AudioOutputUnitStart(_vpioUnit);
+            GGDiag([NSString stringWithFormat:@"VPIO start status %d (playing=%d recording=%d)", (int)st, (int)_isPlaying.load(), (int)_isRecording.load()]);
+            if (st != noErr) {
+                // The combined voice-processing unit refused to run (for example without microphone access):
+                // drop it and use separate output and input units so playback still works.
+                _vpioDisabled = YES;
+                AudioOutputUnitStop(_vpioUnit);
+                AudioUnitUninitialize(_vpioUnit);
+                AudioComponentInstanceDispose(_vpioUnit);
+                _vpioUnit = nullptr;
+                [self ensureUnitsCreatedLocked];
+                [self syncRunningStateLocked];
+            }
         } else {
             AudioOutputUnitStop(_vpioUnit);
         }
@@ -422,14 +459,16 @@ static OSStatus GGRecordInputProc(
     }
     if (_halPlayoutUnit) {
         if (_isPlaying.load()) {
-            AudioOutputUnitStart(_halPlayoutUnit);
+            OSStatus st = AudioOutputUnitStart(_halPlayoutUnit);
+            GGDiag([NSString stringWithFormat:@"HAL playout start status %d", (int)st]);
         } else {
             AudioOutputUnitStop(_halPlayoutUnit);
         }
     }
     if (_halRecordUnit) {
         if (_isRecording.load()) {
-            AudioOutputUnitStart(_halRecordUnit);
+            OSStatus st = AudioOutputUnitStart(_halRecordUnit);
+            GGDiag([NSString stringWithFormat:@"HAL record start status %d", (int)st]);
         } else {
             AudioOutputUnitStop(_halRecordUnit);
         }
@@ -1251,3 +1290,98 @@ void gg_group_call_destroy(GGGroupCallRef _Nonnull call) {
 }
 
 } // extern "C"
+
+// MARK: - Audio self-test
+
+namespace {
+
+class GGSelfTestTransport final : public webrtc::AudioTransport {
+public:
+    std::atomic<int> playCalls{0};
+    std::atomic<int> recordCalls{0};
+    std::atomic<int> peak{0};
+    std::atomic<uint32_t> playRate{0};
+    std::atomic<int> playChannels{0};
+    double phase = 0;
+
+    int32_t RecordedDataIsAvailable(const void *audioSamples, size_t nSamples, size_t nBytesPerSample, size_t nChannels,
+                                    uint32_t samplesPerSec, uint32_t, int32_t, uint32_t currentMicLevel, bool,
+                                    uint32_t &newMicLevel) override {
+        recordCalls++;
+        newMicLevel = currentMicLevel;
+        if (nBytesPerSample == 2 && audioSamples) {
+            const auto *p = static_cast<const int16_t *>(audioSamples);
+            int localPeak = peak.load();
+            for (size_t i = 0; i < nSamples * nChannels; ++i) {
+                localPeak = std::max(localPeak, std::abs(static_cast<int>(p[i])));
+            }
+            peak.store(localPeak);
+        }
+        (void)samplesPerSec;
+        return 0;
+    }
+
+    int32_t NeedMorePlayData(size_t nSamples, size_t nBytesPerSample, size_t nChannels, uint32_t samplesPerSec,
+                             void *audioSamples, size_t &nSamplesOut, int64_t *elapsed, int64_t *ntp) override {
+        playCalls++;
+        playRate.store(samplesPerSec);
+        playChannels.store(static_cast<int>(nChannels));
+        auto *p = static_cast<int16_t *>(audioSamples);
+        const double step = 2.0 * M_PI * 440.0 / std::max<uint32_t>(samplesPerSec, 8000);
+        for (size_t i = 0; i < nSamples; ++i) {
+            const auto v = static_cast<int16_t>(std::sin(phase) * 6000.0);
+            phase += step;
+            for (size_t c = 0; c < nChannels; ++c) { p[i * nChannels + c] = v; }
+        }
+        (void)nBytesPerSample;
+        nSamplesOut = nSamples;
+        if (elapsed) { *elapsed = 0; }
+        if (ntp) { *ntp = 0; }
+        return 0;
+    }
+
+    void PullRenderData(int, int, size_t, size_t, void *, int64_t *, int64_t *) override {}
+};
+
+} // namespace
+
+int32_t gg_audio_selftest(double seconds, char *report, int32_t capacity) {
+    {
+        std::lock_guard<std::mutex> lock(gAudioDiagMutex);
+        gAudioDiag.clear();
+    }
+    std::string out;
+    @autoreleasepool {
+        GGMacAudioDevice *device = [[GGMacAudioDevice alloc] initWithInputUID:nil outputUID:nil];
+        auto adm = webrtc::CreateAudioDeviceModule(device);
+        if (!adm) {
+            out += "CreateAudioDeviceModule returned null\n";
+        } else {
+            GGSelfTestTransport transport;
+            out += "Init=" + std::to_string(adm->Init()) + "\n";
+            out += "RegisterAudioCallback=" + std::to_string(adm->RegisterAudioCallback(&transport)) + "\n";
+            out += "InitPlayout=" + std::to_string(adm->InitPlayout()) + "\n";
+            out += "StartPlayout=" + std::to_string(adm->StartPlayout()) + "\n";
+            out += "InitRecording=" + std::to_string(adm->InitRecording()) + "\n";
+            out += "StartRecording=" + std::to_string(adm->StartRecording()) + "\n";
+            [NSThread sleepForTimeInterval:seconds];
+            out += "playCalls=" + std::to_string(transport.playCalls.load())
+                + " rate=" + std::to_string(transport.playRate.load())
+                + " channels=" + std::to_string(transport.playChannels.load()) + "\n";
+            out += "recordCalls=" + std::to_string(transport.recordCalls.load())
+                + " inputPeak=" + std::to_string(transport.peak.load()) + "\n";
+            adm->StopPlayout();
+            adm->StopRecording();
+            adm->Terminate();
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(gAudioDiagMutex);
+        out += gAudioDiag;
+    }
+    if (report && capacity > 0) {
+        std::strncpy(report, out.c_str(), static_cast<size_t>(capacity - 1));
+        report[capacity - 1] = 0;
+    }
+    return 0;
+}
