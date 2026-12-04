@@ -160,6 +160,17 @@ public struct MainWorkspaceWindowView: View {
         .sheet(item: unifiedWorkspaceSheetBinding) { sheet in
             unifiedWorkspaceSheetDestination(for: sheet)
         }
+        .onChange(of: store.isMyProfilePresented) { _, presented in
+            if presented {
+                store.isMyProfilePresented = false
+                if router.activeRailPage != .profile { router.showRailPage(.profile) }
+            }
+        }
+        .onChange(of: store.selectedChatId) { _, id in
+            if id != nil, router.activeRailPage != nil {
+                withAnimation(.smooth(duration: 0.3)) { router.activeRailPage = nil }
+            }
+        }
         .onChange(of: store.isNewMessageSheetPresented) { _, presented in
             if presented {
                 store.isNewMessageSheetPresented = false
@@ -216,26 +227,38 @@ public struct MainWorkspaceWindowView: View {
                 .transition(.move(edge: .leading).combined(with: .opacity))
             }
 
-            ConversationDetailView(
-                store: store,
-                router: router,
-                composerFocusTick: $composerFocusTick,
-                isSidebarVisible: $isSidebarVisible,
-                isForumTopicsColumnVisible: $isForumTopicsColumnVisible
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack {
+                HStack(spacing: 0) {
+                    ConversationDetailView(
+                        store: store,
+                        router: router,
+                        composerFocusTick: $composerFocusTick,
+                        isSidebarVisible: $isSidebarVisible,
+                        isForumTopicsColumnVisible: $isForumTopicsColumnVisible
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if store.isInspectorVisible {
-                ChatInspectorColumnView(
-                    store: store,
-                    router: router,
-                    isForumTopicsColumnVisible: $isForumTopicsColumnVisible
-                )
-                .frame(width: 304)
-                .padding(.trailing, 8)
-                .padding(.vertical, 8)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+                    if store.isInspectorVisible {
+                        ChatInspectorColumnView(
+                            store: store,
+                            router: router,
+                            isForumTopicsColumnVisible: $isForumTopicsColumnVisible
+                        )
+                        .frame(width: 304)
+                        .padding(.trailing, 8)
+                        .padding(.vertical, 8)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                }
+                .opacity(router.activeRailPage == nil ? 1 : 0)
+                .allowsHitTesting(router.activeRailPage == nil)
+
+                if router.activeRailPage != nil {
+                    WorkspaceRailPageHost(store: store, router: router)
+                        .padding(8)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if isRailEnabled && railSide == "right" {
                 WorkspaceRailView(store: store, router: router)
@@ -406,9 +429,6 @@ public struct MainWorkspaceWindowView: View {
         }
         if store.isPostStorySheetPresented {
             return .postStory
-        }
-        if store.isMyProfilePresented {
-            return .myProfile
         }
         if let peerUid = store.inspectedPeerUserId {
             return .peerProfile(peerUid)
