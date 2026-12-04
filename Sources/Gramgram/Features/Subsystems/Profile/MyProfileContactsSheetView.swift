@@ -27,6 +27,7 @@ public struct MyProfileContactsSheetView: View {
 
     @State private var isQRCodeExpanded: Bool = false
     @State private var isPrivacySheetPresented: Bool = false
+    @State private var isBusinessSheetPresented: Bool = false
     @State private var inlineErrorMessage: String?
 
     public init(store: GramgramStore) {
@@ -103,6 +104,9 @@ public struct MyProfileContactsSheetView: View {
         }
         .sheet(isPresented: $isPrivacySheetPresented) {
             BlockAndPrivacyBoxSheet(store: store)
+        }
+        .sheet(isPresented: $isBusinessSheetPresented) {
+            BusinessProfileEditorSheet(store: store)
         }
     }
 
@@ -706,6 +710,16 @@ public struct MyProfileContactsSheetView: View {
             Divider()
                 .padding(.leading, GramgramSpacing.md)
                 .opacity(0.55)
+
+            if store.canEditBusinessProfile {
+                quickActionButtonRow(title: "Business Profile…", showsDisclosure: true) {
+                    isBusinessSheetPresented = true
+                }
+
+                Divider()
+                    .padding(.leading, GramgramSpacing.md)
+                    .opacity(0.55)
+            }
 
             quickActionButtonRow(title: "Privacy & Active Sessions…", showsDisclosure: true) {
                 isPrivacySheetPresented = true
