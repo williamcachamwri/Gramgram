@@ -19,7 +19,6 @@ struct NewsPageView: View {
     @State private var joinedIds: Set<Int64> = []
 
     private static let red = Color(red: 1.0, green: 0.176, blue: 0.333)
-    private static let cardColor = Color(red: 0.17, green: 0.17, blue: 0.18)
 
     // MARK: Data
 
@@ -68,7 +67,7 @@ struct NewsPageView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            sidebar.frame(width: 214)
+            sidebar.frame(width: 230).railPageSidePanel()
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .task { await reload() }
@@ -86,7 +85,7 @@ struct NewsPageView: View {
                 .font(.system(size: 12.5))
                 .padding(.horizontal, 10)
                 .frame(height: 28)
-                .padding(.top, 44)
+                .padding(.top, 12)
                 .padding(.bottom, 6)
 
                 navRow("For You", symbol: "newspaper.fill", target: .forYou)
@@ -113,12 +112,6 @@ struct NewsPageView: View {
             .padding(.bottom, 16)
         }
         .scrollIndicators(.hidden)
-        .background(
-            LinearGradient(
-                colors: [Color(red: 0.13, green: 0.15, blue: 0.24), Color(red: 0.08, green: 0.09, blue: 0.15)],
-                startPoint: .top, endPoint: .bottom
-            )
-        )
     }
 
     private func navRow(_ title: String, symbol: String, target: Selection) -> some View {
@@ -243,7 +236,6 @@ struct NewsPageView: View {
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
-        .background(Color(red: 0.115, green: 0.115, blue: 0.12))
         .id(selection)
         .transition(.opacity)
     }
@@ -297,7 +289,7 @@ struct NewsPageView: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, minHeight: imageHeight > 0 ? 112 : 130, alignment: .topLeading)
             }
-            .background(Self.cardColor)
+            .subsystemGroupCard(cornerRadius: 14)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
