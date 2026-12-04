@@ -321,6 +321,11 @@ struct NewsPageView: View {
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(NewsCardPressStyle())
+        .onAppear {
+            for case .video(let v) in article.media {
+                TDLibMediaStreamLoader.shared.prefetch(fileId: v.fileId, headBytes: 786_432)
+            }
+        }
     }
 }
 
