@@ -205,10 +205,14 @@ public struct MainWorkspaceWindowView: View {
                     router: router,
                     isCompactMode: effectiveCompactSidebar
                 )
-                .frame(width: resolvedSidebarFrameWidth)
-                .padding(.leading, 8)
+                .frame(width: router.activeRailPage == nil ? resolvedSidebarFrameWidth : 0)
+                .clipped()
+                .opacity(router.activeRailPage == nil ? 1 : 0)
+                .allowsHitTesting(router.activeRailPage == nil)
+                .padding(.leading, router.activeRailPage == nil ? 8 : 0)
                 .padding(.vertical, 8)
                 .overlay(alignment: .trailing) {
+                  if router.activeRailPage == nil {
                     SidebarResizeDividerRepresentable(
                         sidebarLeadingInset: 8,
                         isCompact: effectiveCompactSidebar,
@@ -222,6 +226,7 @@ public struct MainWorkspaceWindowView: View {
                     .frame(width: 12)
                     .offset(x: 6)
                     .zIndex(50)
+                  }
                 }
                 .zIndex(10)
                 .transition(.move(edge: .leading).combined(with: .opacity))
