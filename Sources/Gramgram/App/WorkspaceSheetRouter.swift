@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// Coordinates payload-driven modal sheets and subsystem panels across the macOS workspace.
 @MainActor
@@ -80,12 +81,26 @@ public final class WorkspaceSheetRouter {
     }
 
     public var activeModal: ActiveModal?
+    /// Rail destination shown inside the main window in place of the chat view.
+    var activeRailPage: WorkspaceRailItem?
     public var pendingMediaEdit: MediaEditPayload?
 
     public init() {}
 
     public func present(_ modal: ActiveModal) {
-        activeModal = modal
+        switch modal {
+        case .contacts: showRailPage(.contacts)
+        case .callsHistory: showRailPage(.calls)
+        case .paymentsAndPassport: showRailPage(.wallet)
+        case .news: showRailPage(.news)
+        default: activeModal = modal
+        }
+    }
+
+    func showRailPage(_ page: WorkspaceRailItem?) {
+        withAnimation(.smooth(duration: 0.3)) {
+            activeRailPage = (activeRailPage == page) ? nil : page
+        }
     }
 
     public func presentMediaEditor(
