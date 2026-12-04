@@ -139,15 +139,21 @@ public struct PaymentsAndPassportSheet: View {
             walletTopBar
 
             GeometryReader { geo in
-                // As a page the stage is laid out at its natural width and scaled up, so cards grow
-                // with the window the way Wallet cards fill the screen on iPhone.
-                let scale = railClose == nil ? 1 : min(max((geo.size.width - 40) / AppleWalletMetrics.cardWidth, 1), 1.45)
-                walletStage(in: CGSize(width: geo.size.width / scale, height: geo.size.height / scale))
-                    .scaleEffect(scale, anchor: .top)
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                if focusedPass == nil {
+                    // The pass stack and the activity list scroll together as one page.
+                    let stackBlock = AppleWalletMetrics.cardHeight
+                        + CGFloat(WalletPassKind.allCases.count - 1) * AppleWalletMetrics.stackRevealStep + 22
+                    let contentHeight = max(geo.size.height, stackBlock + 360)
+                    ScrollView(.vertical, showsIndicators: false) {
+                        walletStage(in: CGSize(width: geo.size.width, height: contentHeight))
+                            .frame(width: geo.size.width, height: contentHeight)
+                    }
+                } else {
+                    walletStage(in: geo.size)
+                }
             }
         }
-        .frame(minWidth: railClose == nil ? 500 : 0, maxWidth: railClose == nil ? 500 : 860, minHeight: railClose == nil ? 690 : 0, maxHeight: railClose == nil ? 690 : .infinity)
+        .frame(minWidth: railClose == nil ? 500 : 0, maxWidth: railClose == nil ? 500 : 560, minHeight: railClose == nil ? 690 : 0, maxHeight: railClose == nil ? 690 : .infinity)
         .background { if railClose == nil { walletBackdrop } }
         .popover(isPresented: $isAddStarsPresented, arrowEdge: .top) {
             addStarsPopover
