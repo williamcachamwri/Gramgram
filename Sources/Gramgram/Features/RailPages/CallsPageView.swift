@@ -23,7 +23,9 @@ struct CallsPageView: View {
             toolbar
             HStack(alignment: .top, spacing: 12) {
                 recentsList
+                    .padding(.vertical, 12)
                     .frame(width: 320)
+                    .messagesFloatingSidebarGlass(cornerRadius: 18)
                 detailCard
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -167,14 +169,16 @@ struct CallsPageView: View {
     @ViewBuilder
     private var detailCard: some View {
         if let entry = selected {
-            let tint = TelegramPeerColor(slot: entry.colorSlot).monogramGradientStops().last ?? .blue
             let history = store.callHistory.filter { $0.peerId == entry.peerId }
             let contact = store.contacts.first { $0.id == entry.peerId }
-            ZStack {
-                LinearGradient(
-                    colors: [tint.opacity(0.85), tint.opacity(0.55)],
-                    startPoint: .top, endPoint: .bottom
+            ZStack(alignment: .top) {
+                AvatarAtmosphericBackdropView(
+                    avatarURL: store.fileURL(for: entry.avatarFileId),
+                    fallbackPeerID: entry.peerId,
+                    fallbackColorSlot: entry.colorSlot,
+                    height: 380
                 )
+                .allowsHitTesting(false)
                 ScrollView {
                     VStack(spacing: 14) {
                         avatar(entry, size: 132)
@@ -183,7 +187,6 @@ struct CallsPageView: View {
                             .padding(.top, 34)
                         Text(entry.peerTitle)
                             .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white)
 
                         HStack(spacing: 14) {
                             round("bubble.left.fill") { store.selectedChatId = entry.chatId }
@@ -208,12 +211,12 @@ struct CallsPageView: View {
                                     Text(h.timestamp.formatted(date: .numeric, time: .shortened))
                                         .font(.system(size: 12))
                                 }
-                                .foregroundStyle(.white.opacity(0.9))
+                                
                                 .padding(.vertical, 10)
                             }
                         }
                         .padding(.horizontal, 14)
-                        .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .subsystemGroupCard(cornerRadius: 14)
 
                         if let contact, !contact.phoneNumber.isEmpty || !contact.username.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
@@ -224,11 +227,11 @@ struct CallsPageView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14)
-                            .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .subsystemGroupCard(cornerRadius: 14)
                         }
 
                         if let errorMessage {
-                            Text(errorMessage).font(.system(size: 12)).foregroundStyle(.white)
+                            Text(errorMessage).font(.system(size: 12)).foregroundStyle(.red)
                         }
                     }
                     .frame(maxWidth: 400)
@@ -247,8 +250,8 @@ struct CallsPageView: View {
 
     private func field(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
-            Text(value).font(.system(size: 14)).foregroundStyle(.white).textSelection(.enabled)
+            Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 14)).textSelection(.enabled)
         }
     }
 
@@ -256,7 +259,6 @@ struct CallsPageView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.white)
                 .frame(width: 46, height: 46)
         }
         .buttonStyle(.glass)
