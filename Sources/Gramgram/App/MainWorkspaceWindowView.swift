@@ -12,6 +12,7 @@ public struct MainWorkspaceWindowView: View {
     @AppStorage("gramgram.ui.sidebarWidth") private var sidebarWidth: Double = 300
     @AppStorage(WorkspaceRailPrefs.enabledKey) private var isRailEnabled = true
     @AppStorage(WorkspaceRailPrefs.sideKey) private var railSide = "right"
+    @AppStorage(WorkspaceRailPrefs.labelsKey) private var railShowsLabels = false
     @State private var isForumTopicsColumnVisible = false
     @State private var appLock = AppLockManager.shared
     @State private var composerFocusTick: Int = 0
@@ -130,7 +131,11 @@ public struct MainWorkspaceWindowView: View {
                 )
             }
         )
-        .background(MacWindowChromeConfigurator())
+        .background(MacWindowChromeConfigurator(
+            trafficLightBaseX: (isRailEnabled && railSide == "left")
+                ? WorkspaceRailPrefs.leftTrafficLightX(showsLabels: railShowsLabels)
+                : 20
+        ))
         .preferredColorScheme(AppWindowScreenshotExporter.shared.colorSchemeOverride)
         .ignoresSafeArea(.container, edges: .top)
         .animation(
