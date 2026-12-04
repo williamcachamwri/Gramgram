@@ -6,6 +6,7 @@ public struct GramgramSettingsView: View {
     @Bindable public var store: GramgramStore
     public var router: WorkspaceSheetRouter
 
+    @Environment(\.railPageClose) private var railClose
     @AppStorage("gramgram.settings.selectedPane") private var statusSelectedTab: String = SettingsPane.account.rawValue
     @State private var settingsSubsystemSheet: TelegramSubsystemSheet?
     @State private var isConfirmingLogOut = false
@@ -31,6 +32,79 @@ public struct GramgramSettingsView: View {
     }
 
     public var body: some View {
+        Group {
+            if railClose != nil { embeddedBody } else { standardTabs }
+        }
+        .sheet(item: $settingsSubsystemSheet) { sheet in
+            TelegramSubsystemSheetView(store: store, sheet: sheet)
+        }
+    }
+
+    // MARK: - In-window page layout
+
+    private func paneInfo(_ pane: SettingsPane) -> (title: String, symbol: String) {
+        switch pane {
+        case .account: ("Account", "person.crop.circle")
+        case .devices: ("Devices", "laptopcomputer.and.iphone")
+        case .storage: ("Data & Storage", "internaldrive")
+        case .chatAndFolders: ("Chat & Folders", "folder")
+        case .diagnostics: ("Diagnostics", "checkmark.shield")
+        }
+    }
+
+    private var embeddedBody: some View {
+        let current = SettingsPane(rawValue: statusSelectedTab) ?? .account
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Settings")
+                    .font(.system(size: 22, weight: .bold))
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                ForEach(SettingsPane.allCases) { pane in
+                    let info = paneInfo(pane)
+                    Button {
+                        withAnimation(.smooth(duration: 0.25)) { statusSelectedTab = pane.rawValue }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: info.symbol).frame(width: 20)
+                            Text(info.title).font(.system(size: 13.5, weight: .medium))
+                            Spacer()
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(current == pane ? Color.primary.opacity(0.14) : .clear)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+            .padding(10)
+            .frame(width: 240)
+            .railPageSidePanel()
+
+            Group {
+                switch current {
+                case .account: accountSettingsPane
+                case .devices: devicesSettingsPane
+                case .storage: storageSettingsPane
+                case .chatAndFolders: chatAndFoldersPane
+                case .diagnostics: backendDiagnosticsPane
+                }
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(current)
+            .transition(.opacity)
+        }
+    }
+
+    private var standardTabs: some View {
         TabView(selection: $statusSelectedTab) {
             Tab("Account", systemImage: "person.crop.circle", value: SettingsPane.account.rawValue) {
                 accountSettingsPane
@@ -53,9 +127,6 @@ public struct GramgramSettingsView: View {
             }
         }
         .frame(width: 600, height: 440)
-        .sheet(item: $settingsSubsystemSheet) { sheet in
-            TelegramSubsystemSheetView(store: store, sheet: sheet)
-        }
     }
 
     // MARK: - Account & Privacy Pane
