@@ -76,7 +76,13 @@ struct NewsPageView: View {
                         article: opened,
                         related: (added + suggested).filter { $0.chatId == opened.chatId && $0.id != opened.id },
                         onBack: { withAnimation(.smooth(duration: 0.3)) { openedArticle = nil } },
-                        onOpenRelated: { next in withAnimation(.smooth(duration: 0.3)) { openedArticle = next } }
+                        onOpenRelated: { next in withAnimation(.smooth(duration: 0.3)) { openedArticle = next } },
+                        onJoin: {
+                            _ = try? await store.engine.send(["@type": "joinChat", "chat_id": .int(opened.chatId)])
+                            joinedIds.insert(opened.chatId)
+                            await reload()
+                            openedArticle = nil
+                        }
                     )
                     .id(opened.id)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
