@@ -10,6 +10,8 @@ public struct GramgramSettingsView: View {
     @AppStorage("gramgram.settings.selectedPane") private var statusSelectedTab: String = SettingsPane.account.rawValue
     @State private var settingsSubsystemSheet: TelegramSubsystemSheet?
     @State private var isCreateStickerPackPresented = false
+    @State private var isTestingCallAudio = false
+    @State private var callAudioReport = ""
     @State private var isConfirmingLogOut = false
     @State private var isConfirmingTerminateOthers = false
     @State private var newFolderTitle = ""
@@ -515,6 +517,25 @@ public struct GramgramSettingsView: View {
     private var backendDiagnosticsPane: some View {
         let report = store.backendReport
         return Form {
+            Section("Call Audio") {
+                Button(isTestingCallAudio ? "Testing…" : "Test Call Audio") {
+                    isTestingCallAudio = true
+                    Task {
+                        callAudioReport = await CallMediaController.runAudioSelfTest()
+                        isTestingCallAudio = false
+                    }
+                }
+                .disabled(isTestingCallAudio)
+                if !callAudioReport.isEmpty {
+                    Text(callAudioReport)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                Text("Plays a short tone and listens to the microphone. playCalls and recordCalls above 0 and an inputPeak above 0 mean call audio works.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Live TDLib 1.8 Engine") {
                 LabeledContent("Connection State", value: store.connectionState.title)
                 LabeledContent("Authorization State", value: store.authState.isReady ? "Authorized & Ready" : "Awaiting Login")
