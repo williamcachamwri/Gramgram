@@ -31,6 +31,7 @@ public struct MyProfileContactsSheetView: View {
     @State private var isQRCodeExpanded: Bool = false
     @State private var isPrivacySheetPresented: Bool = false
     @State private var isBusinessSheetPresented: Bool = false
+    @State private var isBusinessAutomationPresented: Bool = false
     @State private var businessSummary: BusinessProfileDraft?
     @State private var inlineErrorMessage: String?
 
@@ -113,6 +114,9 @@ public struct MyProfileContactsSheetView: View {
         }
         .sheet(isPresented: $isPrivacySheetPresented) {
             BlockAndPrivacyBoxSheet(store: store)
+        }
+        .sheet(isPresented: $isBusinessAutomationPresented) {
+            BusinessAutomationSheet(store: store)
         }
         .sheet(isPresented: $isBusinessSheetPresented, onDismiss: {
             Task { businessSummary = await store.loadMyBusinessProfile() }
@@ -775,6 +779,14 @@ public struct MyProfileContactsSheetView: View {
             if store.canEditBusinessProfile {
                 quickActionButtonRow(title: "Business Profile…", showsDisclosure: true) {
                     isBusinessSheetPresented = true
+                }
+
+                Divider()
+                    .padding(.leading, GramgramSpacing.md)
+                    .opacity(0.55)
+
+                quickActionButtonRow(title: "Quick Replies, Greeting & Chatbot…", showsDisclosure: true) {
+                    isBusinessAutomationPresented = true
                 }
 
                 Divider()
