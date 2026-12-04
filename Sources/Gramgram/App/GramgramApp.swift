@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(CTgCallsBridge)
+import CTgCallsBridge
+#endif
 
 @MainActor
 final class GramgramAppDelegate: NSObject, NSApplicationDelegate {
@@ -69,6 +72,16 @@ struct GramgramApp: App {
 
     init() {
         LottieRuntimeGuard.install()
+        #if canImport(CTgCallsBridge)
+        // `GRAMGRAM_AUDIO_SELFTEST=1 Gramgram.app/Contents/MacOS/Gramgram` prints an audio report and exits.
+        if ProcessInfo.processInfo.environment["GRAMGRAM_AUDIO_SELFTEST"] != nil {
+            var buffer = [CChar](repeating: 0, count: 8192)
+            _ = gg_audio_selftest(2.0, &buffer, Int32(buffer.count))
+            print("=== Gramgram audio self-test ===")
+            print(String(cString: buffer))
+            exit(0)
+        }
+        #endif
     }
 
     private var store: GramgramStore {
