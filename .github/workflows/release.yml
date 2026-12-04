@@ -18,6 +18,7 @@ jobs:
   release:
     name: Build, Sign (EdDSA + Cert), Package DMG/ZIP & Publish Release
     runs-on: macos-15
+    timeout-minutes: 150
     env:
       CI: "true"
       TDLIB_XCFRAMEWORK_URL: ${{ secrets.TDLIB_XCFRAMEWORK_URL }}
@@ -60,6 +61,9 @@ jobs:
           curl -fSL "$TDLIB_XCFRAMEWORK_URL" -o "$RUNNER_TEMP/TDLibFramework.xcframework.zip"
           unzip -q "$RUNNER_TEMP/TDLibFramework.xcframework.zip" -d .Frameworks
 
+      - name: Build tg_owt and tgcalls (real voice and video calls)
+        uses: ./.github/actions/setup-tgcalls
+
       - name: Run Swift 6 Tests
         run: |
           MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
@@ -101,6 +105,7 @@ jobs:
           SPARKLE_EDDSA_PUBLIC_KEY: ${{ secrets.SPARKLE_EDDSA_PUBLIC_KEY }}
           GRAMGRAM_TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           GRAMGRAM_TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          GRAMGRAM_BUNDLE_HOMEBREW_DYLIBS: "1"
         run: |
           chmod +x run-gramgram.sh stop-gramgram.sh Scripts/*.sh Scripts/sign-eddsa.swift
           VER="${{ steps.meta.outputs.version }}"
@@ -110,6 +115,11 @@ jobs:
           ./Scripts/bump-version.sh "$VER" "$BUILD_NUM"
           GRAMGRAM_NO_LAUNCH=1 GRAMGRAM_RELEASE=1 GRAMGRAM_VERSION="$VER" GRAMGRAM_BUILD_NUMBER="$BUILD_NUM" ./run-gramgram.sh
           ./Scripts/sign-app.sh build/Gramgram.app
+
+          # The release must contain the real call engine and nothing that needs Homebrew at runtime.
+          otool -L build/Gramgram.app/Contents/MacOS/Gramgram | grep -q "libavcodec" \
+            || { echo "::error::tgcalls is not linked into the app"; exit 1; }
+          ! otool -L build/Gramgram.app/Contents/MacOS/Gramgram | grep -E "/opt/homebrew|/usr/local/"
 
           mkdir -p dist
           ZIP_PATH="dist/Gramgram-${VER}-macos-arm64.zip"
