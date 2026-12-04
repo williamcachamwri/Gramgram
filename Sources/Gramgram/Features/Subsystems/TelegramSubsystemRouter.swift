@@ -17,6 +17,7 @@ public enum TelegramSubsystemSheet: Identifiable, Hashable, Sendable {
     case chatHistoryExport(chatId: Int64? = nil)
     case instantViewReader(url: String = "")
     case paymentsAndPassport(initialTab: PaymentsAndPassportSheet.Tab = .starsAndPayments)
+    case news
 
     public var id: String {
         switch self {
@@ -46,6 +47,8 @@ public enum TelegramSubsystemSheet: Identifiable, Hashable, Sendable {
             "instant-view-\(url)"
         case .paymentsAndPassport(let tab):
             "payments-passport-\(tab.rawValue)"
+        case .news:
+            "news-hub"
         }
     }
 }
@@ -88,6 +91,8 @@ public struct TelegramSubsystemSheetView: View {
             InstantViewReaderSheet(store: store, url: url)
         case .paymentsAndPassport(let tab):
             PaymentsAndPassportSheet(store: store, initialTab: tab)
+        case .news:
+            NewsHubSheet(store: store)
         }
     }
 }
