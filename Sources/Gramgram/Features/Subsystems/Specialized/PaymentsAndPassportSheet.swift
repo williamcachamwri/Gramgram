@@ -139,10 +139,15 @@ public struct PaymentsAndPassportSheet: View {
             walletTopBar
 
             GeometryReader { geo in
-                walletStage(in: geo.size)
+                // As a page the stage is laid out at its natural width and scaled up, so cards grow
+                // with the window the way Wallet cards fill the screen on iPhone.
+                let scale = railClose == nil ? 1 : min(max((geo.size.width - 40) / AppleWalletMetrics.cardWidth, 1), 1.45)
+                walletStage(in: CGSize(width: geo.size.width / scale, height: geo.size.height / scale))
+                    .scaleEffect(scale, anchor: .top)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
         }
-        .frame(minWidth: railClose == nil ? 500 : 0, maxWidth: railClose == nil ? 500 : 620, minHeight: railClose == nil ? 690 : 0, maxHeight: railClose == nil ? 690 : .infinity)
+        .frame(minWidth: railClose == nil ? 500 : 0, maxWidth: railClose == nil ? 500 : 860, minHeight: railClose == nil ? 690 : 0, maxHeight: railClose == nil ? 690 : .infinity)
         .background { if railClose == nil { walletBackdrop } }
         .popover(isPresented: $isAddStarsPresented, arrowEdge: .top) {
             addStarsPopover
@@ -206,8 +211,8 @@ public struct PaymentsAndPassportSheet: View {
                     .help("Show All Passes in Wallet Stack")
                 } else {
                     Text("Wallet")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .tracking(-0.5)
+                        .font(.system(size: 30, weight: .bold))
+                        .tracking(-0.6)
                         .foregroundStyle(GramgramPalette.primaryLabel)
                 }
 
