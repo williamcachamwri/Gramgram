@@ -196,6 +196,10 @@ void gg_group_call_set_audio_devices(
 /// Stops and destroys the group call instance cleanly.
 void gg_group_call_destroy(GGGroupCallRef _Nonnull call);
 
+/// Plays a test tone and records for `seconds` through the same audio device the calls use, then writes a
+/// human-readable report (audio unit statuses, callback counts, input peak) into `report`.
+int32_t gg_audio_selftest(double seconds, char * _Nonnull report, int32_t capacity);
+
 #ifdef __cplusplus
 }
 #endif
