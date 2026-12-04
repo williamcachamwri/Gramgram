@@ -51,6 +51,11 @@ public struct ReceivedPeerGiftItem: Identifiable, Equatable, Sendable {
     public let totalIssuedCount: Int?
     public let exportUrl: String?
     public let sticker: StickerItem?
+    /// Owner-only actions reported by TDLib (`can_be_upgraded`, `can_be_transferred`).
+    public var canBeUpgraded: Bool = false
+    public var canBeTransferred: Bool = false
+    /// Stars still to pay for the upgrade; `0` when it was prepaid by the sender.
+    public var upgradeStarCount: Int64 = 0
 }
 
 public struct ChatBoostSummary: Equatable, Sendable {
@@ -1029,6 +1034,13 @@ extension GramgramStore {
                     )
                 )
             }
+        }
+        for (i, node) in rawList.enumerated() where i < items.count {
+            items[i].canBeUpgraded = node["can_be_upgraded"].boolValue ?? false
+            items[i].canBeTransferred = node["can_be_transferred"].boolValue ?? false
+            let prepaid = node["prepaid_upgrade_star_count"].int64Value ?? 0
+            let giftNode = node["gift"].typeName != nil && node["gift"]["gift"] != .null ? node["gift"]["gift"] : node["gift"]
+            items[i].upgradeStarCount = prepaid > 0 ? 0 : (giftNode["upgrade_star_count"].int64Value ?? 0)
         }
         return items
     }
