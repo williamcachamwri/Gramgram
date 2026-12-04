@@ -121,6 +121,10 @@ jobs:
             || { echo "::error::tgcalls is not linked into the app"; exit 1; }
           ! otool -L build/Gramgram.app/Contents/MacOS/Gramgram | grep -E "/opt/homebrew|/usr/local/"
 
+          # Signing must keep the microphone and camera entitlements.
+          codesign -d --entitlements - build/Gramgram.app 2>&1 | grep -q "device.audio-input" \
+            || { echo "::error::microphone entitlement was lost while signing"; exit 1; }
+
           # Every library the call engine needs must be inside the bundle.
           nm build/Gramgram.app/Contents/MacOS/Gramgram | grep -q "gg_call_create" \
             || { echo "::error::call engine symbols are missing from the executable"; exit 1; }
