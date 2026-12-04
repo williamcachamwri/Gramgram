@@ -9,8 +9,9 @@ private final class FirstMouseHostingView<Content: View>: NSHostingView<Content>
         true
     }
 
+    // Empty areas (including over video) drag the window; SwiftUI buttons still take their own clicks.
     override var mouseDownCanMoveWindow: Bool {
-        false
+        true
     }
 }
 
@@ -20,6 +21,9 @@ private final class FloatingCallNSPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Keeps the panel on a visible screen after being dragged.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     override func cancelOperation(_ sender: Any?) {
         onEscapePressed?()
@@ -122,7 +126,7 @@ public final class FloatingCallPanelController {
         newPanel.isOpaque = false
         newPanel.backgroundColor = .clear
         newPanel.hasShadow = false
-        newPanel.isMovableByWindowBackground = false
+        newPanel.isMovableByWindowBackground = true
         newPanel.hidesOnDeactivate = false
         newPanel.titleVisibility = .hidden
         newPanel.titlebarAppearsTransparent = true
