@@ -6,13 +6,13 @@
     <description>Official Sparkle 2 update feed for Gramgram for macOS.</description>
     <language>en</language>
     <item>
-      <title>Gramgram 0.2.0</title>
-      <pubDate>Thu, 03 Dec 2026 11:54:36 +0000</pubDate>
-      <sparkle:version>9000200</sparkle:version>
-      <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
+      <title>Gramgram 0.3.0</title>
+      <pubDate>Fri, 04 Dec 2026 08:24:41 +0000</pubDate>
+      <sparkle:version>9000300</sparkle:version>
+      <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <link>https://github.com/williamcachamwri/Gramgram/releases/tag/v0.2.0</link>
-      <enclosure url="https://github.com/williamcachamwri/Gramgram/releases/download/v0.2.0/Gramgram-0.2.0-macos-arm64.zip" length="30852191" type="application/octet-stream" sparkle:edSignature="dfpp81oUHh34jJHI3gesbccyzsSRL5IbklsuMLGP+b///AOjvhFyyMrmpaUKxYNwFDpc8D6zls0pbJFOWUDBAQ==" />
+      <link>https://github.com/williamcachamwri/Gramgram/releases/tag/v0.3.0</link>
+      <enclosure url="https://github.com/williamcachamwri/Gramgram/releases/download/v0.3.0/Gramgram-0.3.0-macos-arm64.zip" length="55648763" type="application/octet-stream" sparkle:edSignature="zse5uG03cgtij9pz8DHIG5E3TJq0oJcE2swYJnc9QVOAtW5j4qItgDHaPI+S+lteiNBDDUlG3GOQkKagBz/RDw==" />
     </item>
   </channel>
 </rss>
