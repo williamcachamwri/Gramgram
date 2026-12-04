@@ -36,7 +36,7 @@ struct WorkspaceRailPageHost: View {
             case .news: NewsPageView(store: store)
             case .calls: CallsPageView(store: store)
             case .contacts: ContactsPageView(store: store)
-            case nil: Color.clear
+            case .chat, nil: Color.clear
             }
         }
         .environment(\.railPageClose, close)
@@ -77,5 +77,14 @@ struct SettingsPageView: View {
             GramgramSettingsView(store: store, router: router)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+extension View {
+    /// Shared Liquid Glass floating side panel used by every rail page (same material as the chat list).
+    func railPageSidePanel() -> some View {
+        self
+            .messagesFloatingSidebarGlass(cornerRadius: 18)
+            .padding(8)
     }
 }
