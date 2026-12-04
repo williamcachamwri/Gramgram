@@ -33,6 +33,14 @@ if [[ "$IDENTITY" != "-" ]]; then
   fi
 fi
 
+# Re-signing with --force would drop the entitlements run-gramgram.sh embedded (camera, microphone,
+# library validation), so read them first and sign again with the same set.
+ENT_FILE="$(mktemp -t gramgram-ent)"
+ENT_ARGS=()
+if codesign -d --entitlements :- "$APP_DIR" > "$ENT_FILE" 2>/dev/null && grep -q "<key>" "$ENT_FILE"; then
+  ENT_ARGS=(--entitlements "$ENT_FILE")
+fi
+
 sign_nested() {
   local target="$1"
   if [[ -e "$target" ]]; then
@@ -58,7 +66,7 @@ for DYLIB in "$APP_DIR"/Contents/Frameworks/*.dylib; do
 done
 
 REQ="designated => identifier \"${BUNDLE_ID}\""
-codesign --force --sign "$SIGN_TARGET" ${CODESIGN_KC_ARGS[@]+"${CODESIGN_KC_ARGS[@]}"} --timestamp=none -r="$REQ" "$APP_DIR"
+codesign --force --sign "$SIGN_TARGET" ${CODESIGN_KC_ARGS[@]+"${CODESIGN_KC_ARGS[@]}"} --timestamp=none ${ENT_ARGS[@]+"${ENT_ARGS[@]}"} -r="$REQ" "$APP_DIR"
 codesign --verify --deep --strict --verbose=2 "$APP_DIR"
 
 echo "Signed $APP_DIR (identity: $SIGN_TARGET)"
