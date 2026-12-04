@@ -1890,6 +1890,7 @@ extension GramgramStore {
             formattedTimeShort: FastTimeFormatter.shortTime(unixSeconds: dateUnix)
         )
         builtMsg.effectId = parsedEffectId
+        if json["content"].typeName == "messageInvoice" { builtMsg.isInvoiceMessage = true }
         if showAboveText { builtMsg.showLinkPreviewAboveText = true }
         if forceSmallMedia { builtMsg.forceSmallLinkPreviewMedia = true }
         if forceLargeMedia { builtMsg.forceLargeLinkPreviewMedia = true }
