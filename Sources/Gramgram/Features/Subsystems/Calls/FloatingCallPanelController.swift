@@ -28,6 +28,60 @@ private final class FloatingCallNSPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) {
         onEscapePressed?()
     }
+
+    // Window dragging does not depend on hit-testing: a press that moves more than a few points
+    // drags the panel, wherever it started (video, glass, text). Taps and button clicks pass through.
+    private var dragStartMouse: NSPoint?
+    private var dragStartOrigin: NSPoint?
+    private var isDraggingWindow = false
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            dragStartMouse = NSEvent.mouseLocation
+            dragStartOrigin = frame.origin
+            isDraggingWindow = false
+            super.sendEvent(event)
+        case .leftMouseDragged:
+            guard let start = dragStartMouse, let origin = dragStartOrigin else {
+                super.sendEvent(event)
+                return
+            }
+            let current = NSEvent.mouseLocation
+            let dx = current.x - start.x
+            let dy = current.y - start.y
+            if !isDraggingWindow, hypot(dx, dy) > 4 {
+                isDraggingWindow = true
+                // Release any pressed control outside its bounds so it cancels instead of firing.
+                if let cancel = NSEvent.mouseEvent(
+                    with: .leftMouseUp,
+                    location: NSPoint(x: -5000, y: -5000),
+                    modifierFlags: [],
+                    timestamp: event.timestamp,
+                    windowNumber: windowNumber,
+                    context: nil,
+                    eventNumber: event.eventNumber,
+                    clickCount: 1,
+                    pressure: 0
+                ) {
+                    super.sendEvent(cancel)
+                }
+            }
+            if isDraggingWindow {
+                setFrameOrigin(NSPoint(x: origin.x + dx, y: origin.y + dy))
+            } else {
+                super.sendEvent(event)
+            }
+        case .leftMouseUp:
+            let wasDragging = isDraggingWindow
+            dragStartMouse = nil
+            dragStartOrigin = nil
+            isDraggingWindow = false
+            if !wasDragging { super.sendEvent(event) }
+        default:
+            super.sendEvent(event)
+        }
+    }
 }
 
 /// Manages a standalone, freely draggable macOS floating Liquid Glass call window (`NSPanel`) matching the
