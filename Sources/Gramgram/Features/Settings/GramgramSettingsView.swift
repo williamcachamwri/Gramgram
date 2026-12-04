@@ -411,6 +411,8 @@ public struct GramgramSettingsView: View {
             Section("Local TDLib Storage & Media Cache") {
                 TDesktopStorageAnalyzerView(store: store)
             }
+
+            MediaAutomationSettingsSections(store: store)
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
