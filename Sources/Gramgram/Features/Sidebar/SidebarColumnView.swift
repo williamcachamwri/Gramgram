@@ -355,6 +355,10 @@ public struct SidebarColumnView: View {
                 router.present(.paymentsAndPassport(initialTab: .starsAndPayments))
             }
 
+            Button("News…", systemImage: "newspaper") {
+                router.present(.news)
+            }
+
             Divider()
 
             Button("Calls History…", systemImage: "phone") {
