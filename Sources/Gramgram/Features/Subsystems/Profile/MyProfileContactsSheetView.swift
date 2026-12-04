@@ -720,7 +720,11 @@ public struct MyProfileContactsSheetView: View {
                             .font(.system(size: 12.5))
                             .foregroundStyle(GramgramPalette.secondaryLabel)
                     }
-                    if b.hoursEnabled {
+                    if !b.hoursEnabled {
+                        Label("Opening hours: not set", systemImage: "clock")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(GramgramPalette.tertiaryLabel)
+                    } else {
                         Label("Open \(openDays) days a week", systemImage: "clock")
                             .font(.system(size: 12.5))
                             .foregroundStyle(GramgramPalette.secondaryLabel)
