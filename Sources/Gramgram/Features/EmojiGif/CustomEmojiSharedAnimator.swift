@@ -318,9 +318,21 @@ public final class CustomEmojiSharedAnimator {
             configuration: LottieConfiguration(renderingEngine: .mainThread),
             logger: silentLogger
         )
-        renderLayer.bounds = animBounds
-        renderLayer.position = CGPoint(x: animBounds.midX, y: animBounds.midY)
+        // Anchor at the top-left with a zero origin so `render(in:)` draws the animation exactly at (0, 0).
+        renderLayer.anchorPoint = .zero
+        renderLayer.bounds = CGRect(origin: .zero, size: animBounds.size)
+        renderLayer.position = .zero
         renderLayer.masksToBounds = false
+        // Lottie positions its inner layers in `layoutSublayers`; without an explicit pass they stay
+        // centered on (0, 0) and only one quadrant of the artwork gets rendered.
+        renderLayer.setNeedsLayout()
+        renderLayer.layoutIfNeeded()
+        // Seen on recent systems: the root layer keeps position (0, 0), so only the bottom-right quadrant
+        // lands in the bitmap. Pin it to the center of the animation.
+        for sub in renderLayer.sublayers ?? [] {
+            sub.bounds = CGRect(origin: .zero, size: animBounds.size)
+            sub.position = CGPoint(x: animBounds.midX, y: animBounds.midY)
+        }
 
         let dim = max(32, min(pixelSize, 72))
         let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -360,13 +372,13 @@ public final class CustomEmojiSharedAnimator {
                     let progress = sampleCount > 1 ? Double(i) / Double(sampleCount) : 0.0
                     let frameNum = animation.startFrame + AnimationFrameTime(progress * totalRawFrames)
                     renderLayer.currentFrame = frameNum
+                    renderLayer.layoutIfNeeded()
                     renderLayer.displayIfNeeded()
 
                     ctx.clear(CGRect(x: 0, y: 0, width: dim, height: dim))
                     ctx.saveGState()
                     ctx.translateBy(x: offsetX, y: CGFloat(dim) - offsetY)
                     ctx.scaleBy(x: scale, y: -scale)
-                    ctx.translateBy(x: -animBounds.minX, y: -animBounds.minY)
                     renderLayer.render(in: ctx)
                     ctx.restoreGState()
 
