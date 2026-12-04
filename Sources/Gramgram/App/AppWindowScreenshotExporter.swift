@@ -5,20 +5,34 @@ import SwiftUI
 /// Configures the hosting `NSWindow` for Apple Messages-style full-size content with a transparent, hidden
 /// titlebar while positioning macOS traffic light buttons cleanly inside the `8pt`-inset floating Liquid Glass sidebar.
 struct MacWindowChromeConfigurator: NSViewRepresentable {
+    /// X of the close button; the other two follow at `+20` / `+40`.
+    var trafficLightBaseX: CGFloat = 20
+
     func makeNSView(context: Context) -> NSView {
-        WindowConfigProbeView()
+        let probe = WindowConfigProbeView()
+        probe.baseX = trafficLightBaseX
+        return probe
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
         // Intentional no-op when already attached to the same window: mutating NSWindow styleMask or NSThemeFrame.
         if let probe = nsView as? WindowConfigProbeView {
             probe.configureOnceIfNeeded()
+            if abs(probe.baseX - trafficLightBaseX) > 0.5 {
+                probe.baseX = trafficLightBaseX
+                probe.reapplyTrafficLights()
+            }
         }
     }
 
     private final class WindowConfigProbeView: NSView {
         private weak var observedWindow: NSWindow?
         private weak var configuredWindow: NSWindow?
+        var baseX: CGFloat = 20
+
+        func reapplyTrafficLights() {
+            scheduleWindowConfiguration(includeChromeStyle: false)
+        }
 
         deinit {
             NotificationCenter.default.removeObserver(self)
@@ -92,9 +106,9 @@ struct MacWindowChromeConfigurator: NSViewRepresentable {
             // Inset traffic light buttons (`🔴 🟡 🟢`) cleanly inside the `8pt`-inset `18pt`-rounded floating sidebar
             guard !window.styleMask.contains(.fullScreen) else { return }
             let buttonSpecs: [(NSWindow.ButtonType, CGFloat)] = [
-                (.closeButton, 20),
-                (.miniaturizeButton, 40),
-                (.zoomButton, 60)
+                (.closeButton, baseX),
+                (.miniaturizeButton, baseX + 20),
+                (.zoomButton, baseX + 40)
             ]
             for (type, targetX) in buttonSpecs {
                 guard let btn = window.standardWindowButton(type) else { continue }
