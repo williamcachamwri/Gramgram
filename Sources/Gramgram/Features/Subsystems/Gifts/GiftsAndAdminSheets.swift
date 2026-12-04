@@ -495,6 +495,18 @@ public struct ReceivedGiftDetailSheetView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
+    @State private var isWorking = false
+    @State private var isUpgradeConfirmPresented = false
+    @State private var keepOriginalDetails = true
+    @State private var isResalePresented = false
+    @State private var resalePrice = ""
+    @State private var upgradePreview: (models: Int, symbols: Int, backdrops: Int)?
+
+    private var isMine: Bool {
+        guard let me = store.currentUser else { return false }
+        return gift.ownerName == me.fullName
+    }
+
     public init(store: GramgramStore, gift: ReceivedPeerGiftItem) {
         self.store = store
         self.gift = gift
@@ -650,6 +662,8 @@ public struct ReceivedGiftDetailSheetView: View {
                         .multilineTextAlignment(.center)
                 }
 
+                if isMine { giftActions }
+
                 Button {
                     dismiss()
                 } label: {
@@ -671,6 +685,116 @@ public struct ReceivedGiftDetailSheetView: View {
             .padding(18)
         }
         .frame(width: 356)
+    }
+
+    // MARK: Owner actions: upgrade, convert to Stars, resale
+
+    @ViewBuilder
+    private var giftActions: some View {
+        VStack(spacing: 0) {
+            if !gift.isCollectible && gift.canBeUpgraded {
+                actionRow("Upgrade to Collectible", symbol: "sparkles", detail: gift.upgradeStarCount > 0 ? "⭐ \(gift.upgradeStarCount)" : "Prepaid") {
+                    isUpgradeConfirmPresented = true
+                    Task { upgradePreview = await store.giftAvailabilityPreview(giftId: gift.giftId) }
+                }
+                .popover(isPresented: $isUpgradeConfirmPresented, arrowEdge: .bottom) { upgradeConfirm }
+            }
+            if !gift.isCollectible && gift.convertStarCount > 0 {
+                if gift.canBeUpgraded { Divider().opacity(0.35).padding(.leading, 14) }
+                actionRow("Convert to Stars", symbol: "star.circle", detail: "⭐ \(gift.convertStarCount)") {
+                    perform("Converted to \(gift.convertStarCount) Stars") {
+                        try await store.convertGiftToStars(receivedGiftId: gift.receivedGiftId)
+                    }
+                }
+            }
+            if gift.isCollectible {
+                actionRow("Sell on Marketplace…", symbol: "tag", detail: nil) { isResalePresented = true }
+                    .popover(isPresented: $isResalePresented, arrowEdge: .bottom) { resalePopover }
+                Divider().opacity(0.35).padding(.leading, 14)
+                actionRow("Cancel Listing", symbol: "tag.slash", detail: nil) {
+                    perform("Listing removed") {
+                        try await store.setGiftResalePrice(receivedGiftId: gift.receivedGiftId, stars: 0)
+                    }
+                }
+            }
+        }
+        .disabled(isWorking)
+        .messagesInspectorGroupCard(cornerRadius: 14)
+    }
+
+    private func actionRow(_ title: String, symbol: String, detail: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).frame(width: 20).foregroundStyle(GramgramPalette.iMessageBlue)
+                Text(title).font(.system(size: 13, weight: .medium))
+                Spacer()
+                if let detail { Text(detail).font(.system(size: 12.5)).foregroundStyle(GramgramPalette.secondaryLabel) }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var upgradeConfirm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Upgrade to Collectible").font(.system(size: 14, weight: .semibold))
+            Text("Gets a random model, symbol and backdrop and a unique number.")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+            if let p = upgradePreview {
+                Text("\(p.models) models · \(p.symbols) symbols · \(p.backdrops) backdrops possible")
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
+            Toggle("Keep original details", isOn: $keepOriginalDetails)
+            Button(gift.upgradeStarCount > 0 ? "Upgrade for ⭐ \(gift.upgradeStarCount)" : "Upgrade") {
+                isUpgradeConfirmPresented = false
+                perform("Gift upgraded") {
+                    try await store.upgradeGift(
+                        receivedGiftId: gift.receivedGiftId,
+                        keepOriginalDetails: keepOriginalDetails,
+                        starCount: gift.upgradeStarCount
+                    )
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(16)
+        .frame(width: 280)
+    }
+
+    private var resalePopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Resale Price").font(.system(size: 14, weight: .semibold))
+            TextField("Price in Stars", text: $resalePrice)
+                .textFieldStyle(.roundedBorder)
+            Button("List for Sale") {
+                guard let stars = Int64(resalePrice), stars > 0 else { return }
+                isResalePresented = false
+                perform("Listed for ⭐ \(stars)") {
+                    try await store.setGiftResalePrice(receivedGiftId: gift.receivedGiftId, stars: stars)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(Int64(resalePrice) == nil)
+        }
+        .padding(16)
+        .frame(width: 240)
+    }
+
+    private func perform(_ successTitle: String, _ work: @escaping () async throws -> Void) {
+        isWorking = true
+        Task {
+            do {
+                try await work()
+                store.presentToast(successTitle, kind: .success)
+            } catch let e as TDLibError {
+                store.presentToast(e.message, kind: .error)
+            } catch {
+                store.presentToast(error.localizedDescription, kind: .error)
+            }
+            isWorking = false
+        }
     }
 
     private func attributeRow(label: String, value: String, badge: String?) -> some View {
