@@ -355,6 +355,8 @@ public final class GramgramStore {
     public internal(set) var activeSessions: [ActiveSessionInfo] = []
     public internal(set) var storageStatistics: StorageStatisticsSummary = .zero
     public internal(set) var contacts: [TelegramUserProfile] = []
+    /// Business quick-reply shortcuts (`/name`), fed by `updateQuickReplyShortcut` updates.
+    public internal(set) var quickReplyShortcuts: [QuickReplyShortcut] = []
     public internal(set) var blockedSenders: [BlockedSenderEntry] = []
     public internal(set) var callHistory: [CallHistoryEntry] = []
     public internal(set) var activeCall: ActiveCallSession?
@@ -1389,6 +1391,14 @@ public final class GramgramStore {
                     for folder in nextFolders {
                         Task { await loadChatsExhaustively(for: .folder(id: folder.id)) }
                     }
+                }
+
+            case "updateQuickReplyShortcut":
+                applyQuickReplyShortcutUpdate(update["shortcut"])
+
+            case "updateQuickReplyShortcutDeleted":
+                if let id = update["shortcut_id"].int32Value {
+                    quickReplyShortcuts.removeAll { $0.id == id }
                 }
 
             case "updateNewChat":
