@@ -170,6 +170,12 @@ struct WorkspaceRailView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
+            .background {
+                if router.activeRailPage == item {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.primary.opacity(0.14))
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(TactilePressButtonStyle())
@@ -200,14 +206,7 @@ struct WorkspaceRailView: View {
 
     private func perform(_ item: WorkspaceRailItem) {
         switch item {
-        case .profile: store.isMyProfilePresented = true
-        case .settings:
-            NSApp.activate(ignoringOtherApps: true)
-            openSettings()
-        case .wallet: router.present(.paymentsAndPassport(initialTab: .starsAndPayments))
-        case .news: router.present(.news)
-        case .calls: router.present(.callsHistory)
-        case .contacts: router.present(.contacts)
+        default: router.showRailPage(item)
         }
     }
 }
