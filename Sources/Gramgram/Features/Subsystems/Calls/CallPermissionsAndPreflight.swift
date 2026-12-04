@@ -156,7 +156,7 @@ extension GramgramStore {
             let canBeCalled = full["can_be_called"].boolValue ?? true
             let hasPrivateCalls = full["has_private_calls"].boolValue ?? false
             if hasPrivateCalls || !canBeCalled {
-                presentNativeAlert(title: "Call Unavailable", message: Self.callNotAvailableMessage(name))
+                await offerCallLink(userId: userId, name: name, isVideo: isVideo)
                 return
             }
             if isVideo, full["supports_video_calls"].boolValue == false {
@@ -177,8 +177,51 @@ extension GramgramStore {
             if isVideo { await CallLocalMedia.shared.setCamera(on: true) }
         } catch {
             let raw = (error as? TDLibError)?.message ?? error.localizedDescription
-            presentNativeAlert(title: "Call Failed", message: Self.callRequestErrorMessage(raw, name: name))
+            if raw.contains("USER_PRIVACY_RESTRICTED") {
+                await offerCallLink(userId: userId, name: name, isVideo: isVideo)
+            } else {
+                presentNativeAlert(title: "Call Failed", message: Self.callRequestErrorMessage(raw, name: name))
+            }
         }
+    }
+
+    /// The person's privacy settings block calls: offer to send a call link they can open instead.
+    func offerCallLink(userId: Int64, name: String, isVideo: Bool) async {
+        let message = "\(name)'s privacy settings don't allow calls from you. Send them a call link instead? They can join the call by opening it."
+        guard CallDialogs.confirm(title: "Call Unavailable", message: message, confirm: "Send Call Link") else { return }
+        do {
+            let link = try await createCallLink()
+            await sendCallLink(link, to: userId, isVideo: isVideo)
+        } catch {
+            let raw = (error as? TDLibError)?.message ?? error.localizedDescription
+            presentNativeAlert(title: "Call Link Failed", message: raw)
+        }
+    }
+
+    /// Creates a call that isn't tied to a chat and returns its invite link (`https://t.me/call/…`).
+    func createCallLink() async throws -> String {
+        let info = try await engine.send(["@type": "createGroupCall"])
+        guard let callId = info["group_call_id"].int32Value else {
+            throw TDLibError(code: 500, message: "Telegram did not return a call.")
+        }
+        let call = try await engine.send(["@type": "getGroupCall", "group_call_id": .int(Int64(callId))])
+        guard let link = call["invite_link"].stringValue, !link.isEmpty else {
+            throw TDLibError(code: 500, message: "Telegram did not return a call link.")
+        }
+        return link
+    }
+
+    /// Opens the chat and sends the link as a message; the link is also copied to the clipboard.
+    func sendCallLink(_ link: String, to userId: Int64, isVideo: Bool) async {
+        guard let chatId = await openPrivateChat(userId: userId) else {
+            copyToPasteboard(link)
+            presentNativeAlert(title: "Call Link", message: "Could not open the chat. The link was copied: \(link)")
+            return
+        }
+        let text = (isVideo ? "📹 Join my video call: " : "📞 Join my call: ") + link
+        await sendText(text, chatId: chatId)
+        copyToPasteboard(link)
+        presentToast("Call link sent", kind: .success)
     }
 
     /// Answers an incoming call after microphone (and camera for video calls) access is confirmed.
