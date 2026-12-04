@@ -179,8 +179,8 @@ public struct ActiveCallOverlayView: View {
                         shape.fill(
                             LinearGradient(
                                 colors: [
-                                    Color(red: 0.11, green: 0.11, blue: 0.28).opacity(0.60),
-                                    Color(red: 0.07, green: 0.08, blue: 0.20).opacity(0.68)
+                                    Color(red: 0.11, green: 0.11, blue: 0.28),
+                                    Color(red: 0.07, green: 0.08, blue: 0.20)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -603,17 +603,9 @@ public struct ActiveCallOverlayView: View {
     }
 
     private func faceTimeBackdrop(for call: ActiveCallSession, showingRemoteVideo: Bool) -> some View {
-        let stops = TelegramPeerColor(slot: call.colorSlot).monogramGradientStops(highContrast: false)
-        return ZStack {
-            LinearGradient(
-                colors: [
-                    (stops.first ?? Color.blue).opacity(0.85),
-                    (stops.last ?? Color.purple).opacity(0.55),
-                    Color.black
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+        ZStack {
+            // Fully opaque base so nothing behind the call window shows through.
+            Color(red: 0.07, green: 0.07, blue: 0.09)
 
             if showingRemoteVideo {
                 CallPixelBufferView(pipe: mediaController.remoteVideoPipe, mirrored: false)
@@ -631,19 +623,15 @@ public struct ActiveCallOverlayView: View {
                 )
                 .allowsHitTesting(false)
             } else {
-                if !reduceTransparency {
-                    PeerAvatarView(
-                        peerID: call.userId,
-                        title: call.peerTitle,
-                        avatarURL: store.fileURL(for: call.avatarFileId),
-                        size: 200
-                    )
-                    .scaleEffect(2.6)
-                    .blur(radius: 60)
-                    .opacity(0.55)
-                }
-
-                Color.black.opacity(0.28)
+                // Same avatar-colored backdrop as the profile screen.
+                AvatarAtmosphericBackdropView(
+                    avatarURL: store.fileURL(for: call.avatarFileId),
+                    fallbackPeerID: call.userId,
+                    fallbackColorSlot: call.colorSlot,
+                    height: 520,
+                    intensity: 1.5
+                )
+                .allowsHitTesting(false)
             }
         }
     }
