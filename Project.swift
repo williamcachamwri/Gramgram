@@ -37,8 +37,8 @@ let project = Project(
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "Gramgram",
                 "CFBundleName": "Gramgram",
-                "CFBundleShortVersionString": "0.3.0",
-                "CFBundleVersion": "9000300",
+                "CFBundleShortVersionString": "0.3.1",
+                "CFBundleVersion": "9000301",
                 "CFBundleIconName": "AppIcon",
                 "LSApplicationCategoryType": "public.app-category.social-networking",
                 "SUFeedURL": "https://raw.githubusercontent.com/williamcachamwri/Gramgram/main/appcast.xml",
