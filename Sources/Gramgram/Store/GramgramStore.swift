@@ -316,6 +316,8 @@ public final class GramgramStore {
     public internal(set) var ownedStarCount: Int64 = 0
     public var sendGiftTargetUserId: Int64?
     public var inspectedReceivedGift: ReceivedPeerGiftItem?
+    /// Invoice waiting in the checkout sheet.
+    public var pendingCheckout: InvoiceCheckoutRequest?
     public var adminEventLogChatId: Int64?
     public var inspectedPeerUserId: Int64?
     public internal(set) var recentSearchPeerChatIds: [Int64] = []
