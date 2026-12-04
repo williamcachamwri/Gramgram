@@ -637,13 +637,16 @@ public struct ActiveCallOverlayView: View {
     }
 
     private func faceTimeControls(for call: ActiveCallSession, isIncomingPending: Bool) -> some View {
-        HStack(spacing: 14) {
+        // Six buttons on an incoming call must still fit the 380pt card.
+        let btn: CGFloat = isIncomingPending ? 44 : 52
+        let gap: CGFloat = isIncomingPending ? 10 : 14
+        return HStack(spacing: gap) {
             circularCallGlassButton(
                 symbol: isLocalCameraOrScreenOn ? "video.fill" : "video.slash.fill",
                 accessibilityTitle: isLocalCameraOrScreenOn ? "Turn Camera Off" : "Turn Camera On",
                 isProminentWhite: isLocalCameraOrScreenOn,
                 bounceTrigger: videoBounceTrigger,
-                size: 52
+                size: btn
             ) {
                 videoBounceTrigger += 1
                 Task { await store.toggleCallCamera() }
@@ -654,7 +657,7 @@ public struct ActiveCallOverlayView: View {
                 accessibilityTitle: call.isMuted ? "Unmute Microphone" : "Mute Microphone",
                 isProminentWhite: call.isMuted,
                 bounceTrigger: muteBounceTrigger,
-                size: 52
+                size: btn
             ) {
                 muteBounceTrigger += 1
                 store.toggleCallMute()
@@ -664,7 +667,7 @@ public struct ActiveCallOverlayView: View {
                 symbol: "person.badge.plus",
                 accessibilityTitle: "Add People to Call",
                 isProminentWhite: isAddParticipantsPresented,
-                size: 52
+                size: btn
             ) {
                 if store.contacts.isEmpty {
                     Task { await store.loadContacts() }
@@ -681,7 +684,7 @@ public struct ActiveCallOverlayView: View {
                 symbol: "ellipsis",
                 accessibilityTitle: "More Call Options",
                 isProminentWhite: isMorePopoverPresented,
-                size: 52
+                size: btn
             ) {
                 isMorePopoverPresented.toggle()
             }
@@ -694,9 +697,9 @@ public struct ActiveCallOverlayView: View {
                     Task { try? await store.acceptCall(callId: call.id) }
                 } label: {
                     ZStack {
-                        Circle().fill(SubsystemTahoeStyle.callAcceptGreen).frame(width: 52, height: 52)
+                        Circle().fill(SubsystemTahoeStyle.callAcceptGreen).frame(width: btn, height: btn)
                         Image(systemName: "phone.fill")
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.system(size: btn * 0.38, weight: .bold))
                             .foregroundStyle(Color.white)
                     }
                 }
@@ -708,16 +711,16 @@ public struct ActiveCallOverlayView: View {
                 hangUpAndCloseImmediately(callId: call.id)
             } label: {
                 ZStack {
-                    Circle().fill(SubsystemTahoeStyle.callHangupRed).frame(width: 52, height: 52)
+                    Circle().fill(SubsystemTahoeStyle.callHangupRed).frame(width: btn, height: btn)
                     Image(systemName: "phone.down.fill")
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(size: btn * 0.38, weight: .bold))
                         .foregroundStyle(Color.white)
                 }
             }
             .buttonStyle(TactilePressButtonStyle())
             .accessibilityLabel("End Call")
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 12)
         .modifier(CallPillGlassSurface(cornerRadius: 40, reduceTransparency: reduceTransparency))
     }
