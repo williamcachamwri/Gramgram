@@ -124,13 +124,15 @@ struct NewsArticleDetailView: View {
         case .video(let video):
             NewsDetailVideo(
                 store: store, fileId: video.fileId, thumbnailFileId: video.thumbnailFileId,
-                aspect: CGFloat(video.aspectRatio), autoplay: false
+                aspect: CGFloat(video.aspectRatio), autoplay: false,
+                byteSize: video.byteSize, mimeType: video.mimeType, fileName: video.fileName
             )
         case .animation(let animation):
             NewsDetailVideo(
                 store: store, fileId: animation.fileId, thumbnailFileId: animation.thumbnailFileId,
                 aspect: animation.height > 0 ? CGFloat(animation.width) / CGFloat(animation.height) : 1.5,
-                autoplay: true
+                autoplay: true,
+                byteSize: animation.byteSize, mimeType: animation.mimeType, fileName: animation.fileName
             )
         }
     }
@@ -300,6 +302,9 @@ private struct NewsDetailVideo: View {
     let thumbnailFileId: Int32?
     let aspect: CGFloat
     let autoplay: Bool
+    var byteSize: Int64 = 0
+    var mimeType = "video/mp4"
+    var fileName = ""
 
     @State private var player: AVPlayer?
     @State private var isLoading = false
@@ -335,6 +340,7 @@ private struct NewsDetailVideo: View {
             .frame(maxHeight: 620)
             .onAppear {
                 if let t = thumbnailFileId { store.downloadFile(fileId: t, priority: 28) }
+                TDLibMediaStreamLoader.shared.prefetch(fileId: fileId)
                 if autoplay { load() }
             }
             .onDisappear {
@@ -343,26 +349,34 @@ private struct NewsDetailVideo: View {
             }
     }
 
+    /// Starts playback right away from a progressive `tgstream://` item, so the first frames show
+    /// while the rest is still downloading.
     private func load() {
-        guard player == nil, !isLoading else { return }
-        isLoading = true
-        Task {
-            let url = await store.downloadFileAsync(fileId: fileId, priority: 32)
-            isLoading = false
-            guard let url else { return }
-            let item = AVPlayerItem(url: url)
-            let p = AVPlayer(playerItem: item)
-            if autoplay {
-                p.isMuted = true
-                loopObserver = NotificationCenter.default.addObserver(
-                    forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
-                ) { _ in
-                    p.seek(to: .zero)
-                    p.play()
-                }
-            }
-            player = p
-            p.play()
+        guard player == nil else { return }
+        let item: AVPlayerItem
+        if let local = store.fileURL(for: fileId) {
+            item = AVPlayerItem(url: local)
+        } else if let streamed = TDLibMediaStreamLoader.shared.makeStreamingPlayerItem(
+            fileId: fileId, expectedSize: byteSize, mimeType: mimeType,
+            fileName: fileName.isEmpty ? "video-\(fileId).mp4" : fileName,
+            forwardBufferSeconds: 0.45
+        ) {
+            item = streamed
+        } else {
+            return
         }
+        let p = AVPlayer(playerItem: item)
+        p.automaticallyWaitsToMinimizeStalling = true
+        if autoplay {
+            p.isMuted = true
+            loopObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
+            ) { _ in
+                p.seek(to: .zero)
+                p.play()
+            }
+        }
+        player = p
+        p.play()
     }
 }
