@@ -325,6 +325,7 @@ public struct MainWorkspaceWindowView: View {
         case postStory
         case sendGift(Int64)
         case receivedGift(ReceivedPeerGiftItem)
+        case checkout(InvoiceCheckoutRequest)
         case adminEventLog(Int64)
         case webApp(ActiveWebAppSession)
         case forwardMessages
@@ -352,6 +353,7 @@ public struct MainWorkspaceWindowView: View {
             case .postStory: return "post-story"
             case .sendGift(let uid): return "send-gift-\(uid)"
             case .receivedGift(let gift): return "received-gift-\(gift.id)"
+            case .checkout(let r): return r.id
             case .adminEventLog(let cid): return "admin-log-\(cid)"
             case .webApp(let s): return "webapp-\(s.id)"
             case .forwardMessages: return "forward-messages"
@@ -415,6 +417,9 @@ public struct MainWorkspaceWindowView: View {
         if let gift = store.inspectedReceivedGift {
             return .receivedGift(gift)
         }
+        if let checkout = store.pendingCheckout {
+            return .checkout(checkout)
+        }
         if let uid = store.sendGiftTargetUserId {
             return .sendGift(uid)
         }
@@ -466,6 +471,8 @@ public struct MainWorkspaceWindowView: View {
                     store.sendGiftTargetUserId = nil
                 case .receivedGift:
                     store.inspectedReceivedGift = nil
+                case .checkout:
+                    store.pendingCheckout = nil
                 case .adminEventLog:
                     store.adminEventLogChatId = nil
                 case .webApp:
@@ -521,6 +528,8 @@ public struct MainWorkspaceWindowView: View {
             SendGiftCatalogSheetView(store: store, recipientUserId: uid)
         case .receivedGift(let gift):
             ReceivedGiftDetailSheetView(store: store, gift: gift)
+        case .checkout(let request):
+            InvoiceCheckoutSheet(store: store, request: request)
         case .adminEventLog(let cid):
             ChatAdminEventLogSheetView(store: store, chatId: cid)
         case .webApp(let session):
