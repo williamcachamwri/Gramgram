@@ -152,6 +152,7 @@ public struct CustomEmojiInlineIconView: View {
                     fallbackCGImage: warmFallbackCG,
                     isPaused: isPausedNow
                 )
+                .frame(width: size, height: size)
             } else if let warmStatic {
                 Image(nsImage: warmStatic)
                     .resizable()
