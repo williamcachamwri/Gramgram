@@ -17,6 +17,7 @@ struct NewsPageView: View {
     @State private var channelsExpanded = true
     @State private var suggestedExpanded = true
     @State private var joinedIds: Set<Int64> = []
+    @State private var openedArticle: NewsArticle?
 
     private static let red = Color(red: 1.0, green: 0.176, blue: 0.333)
 
@@ -68,7 +69,24 @@ struct NewsPageView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar.frame(width: 230).railPageSidePanel()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group {
+                if let opened = openedArticle {
+                    NewsArticleDetailView(
+                        store: store,
+                        article: opened,
+                        related: (added + suggested).filter { $0.chatId == opened.chatId && $0.id != opened.id },
+                        onBack: { withAnimation(.smooth(duration: 0.3)) { openedArticle = nil } },
+                        onOpenRelated: { next in withAnimation(.smooth(duration: 0.3)) { openedArticle = next } }
+                    )
+                    .id(opened.id)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                } else {
+                    content
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
         }
         .task { await reload() }
     }
@@ -257,7 +275,7 @@ struct NewsPageView: View {
 
     private func card(_ article: NewsArticle, imageHeight: CGFloat) -> some View {
         Button {
-            Task { await store.openNewsArticle(article) }
+            withAnimation(.smooth(duration: 0.3)) { openedArticle = article }
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 if imageHeight > 0 {
@@ -265,6 +283,15 @@ struct NewsPageView: View {
                         .frame(height: imageHeight)
                         .frame(maxWidth: .infinity)
                         .clipped()
+                        .overlay(alignment: .bottomTrailing) {
+                            if article.hasVideo {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .padding(8)
+                                    .background(.ultraThinMaterial, in: Circle())
+                                    .padding(8)
+                            }
+                        }
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
