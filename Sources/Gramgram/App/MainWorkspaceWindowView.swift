@@ -57,6 +57,7 @@ public struct MainWorkspaceWindowView: View {
 
             // Full-window atmospheric Chat Backdrop underneath BOTH the floating Liquid Glass Sidebar and the floating Liquid.
             if shouldShowWorkspace,
+               router.activeRailPage == nil,
                let activeDialogId = store.selectedChatId,
                let tintSlot = store.perChatBackdropTintByChatId[activeDialogId]
             {
