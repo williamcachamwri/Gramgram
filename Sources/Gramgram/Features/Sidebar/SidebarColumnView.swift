@@ -14,6 +14,7 @@ public struct SidebarColumnView: View {
     @FocusState private var isSidebarSearchFocused: Bool
 
     @Environment(\.openSettings) private var openSettings
+    @AppStorage(WorkspaceRailPrefs.enabledKey) private var isRailEnabled = true
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -120,9 +121,11 @@ public struct SidebarColumnView: View {
                     .fill(GramgramPalette.separator.opacity(0.5))
                     .frame(width: 36, height: 0.5)
 
-                settingsGlassMenu(size: 34)
+                if !isRailEnabled {
+                    settingsGlassMenu(size: 34)
 
-                myProfileAvatarButton(size: 38)
+                    myProfileAvatarButton(size: 38)
+                }
             }
             .padding(.top, 4)
             .padding(.bottom, 10)
@@ -336,9 +339,11 @@ public struct SidebarColumnView: View {
             .help("Filter Conversations & Chat Folders")
             .accessibilityLabel("Filter Conversations and Folders")
 
-            settingsGlassMenu(size: 26)
+            if !isRailEnabled {
+                settingsGlassMenu(size: 26)
 
-            myProfileAvatarButton(size: 26)
+                myProfileAvatarButton(size: 26)
+            }
         }
     }
 
@@ -367,6 +372,12 @@ public struct SidebarColumnView: View {
 
             Button("Contacts…", systemImage: "person.crop.circle") {
                 router.present(.contacts)
+            }
+
+            Divider()
+
+            Button("Show Sidebar Rail", systemImage: "sidebar.right") {
+                isRailEnabled = true
             }
         } label: {
             Image(systemName: "gearshape")
