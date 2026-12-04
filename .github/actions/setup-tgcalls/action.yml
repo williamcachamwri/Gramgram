@@ -1,0 +1,46 @@
+name: Set up tgcalls
+description: Builds tg_owt and tgcalls for arm64 (or restores them from cache) so the app links real voice and video calls.
+
+runs:
+  using: composite
+  steps:
+    - name: Install tgcalls build dependencies
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      run: |
+        brew install cmake ninja nasm opus ffmpeg@8 libvpx openssl@3 jpeg-turbo openh264
+
+    - name: Compute tgcalls cache key
+      id: key
+      shell: bash
+      run: |
+        DEPS="$(brew list --versions ffmpeg@8 opus libvpx openssl@3 openh264 jpeg-turbo | shasum | cut -c1-12)"
+        SRC="$(shasum Scripts/build-tgcalls.sh Scripts/build-tgcalls-lib.sh Scripts/tgcalls/CMakeLists.txt | shasum | cut -c1-12)"
+        echo "value=tgcalls-${RUNNER_OS}-${RUNNER_ARCH}-${DEPS}-${SRC}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore tgcalls build
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          .tools/tgcalls/install
+          .tools/tgcalls/tgcalls
+          .tools/tgcalls/rnnoise
+        key: ${{ steps.key.outputs.value }}
+
+    - name: Build tg_owt and tgcalls
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        chmod +x Scripts/build-tgcalls.sh Scripts/build-tgcalls-lib.sh
+        ./Scripts/build-tgcalls.sh
+        ./Scripts/build-tgcalls-lib.sh
+
+    - name: Check tgcalls artifacts
+      shell: bash
+      run: |
+        test -f .tools/tgcalls/install/lib/libtgcalls.a
+        test -f .tools/tgcalls/install/lib/libtg_owt.a
+        ls -lh .tools/tgcalls/install/lib/*.a
