@@ -143,7 +143,7 @@ public struct PaymentsAndPassportSheet: View {
             }
         }
         .frame(minWidth: railClose == nil ? 500 : 0, maxWidth: railClose == nil ? 500 : 620, minHeight: railClose == nil ? 690 : 0, maxHeight: railClose == nil ? 690 : .infinity)
-        .background(walletBackdrop)
+        .background { if railClose == nil { walletBackdrop } }
         .popover(isPresented: $isAddStarsPresented, arrowEdge: .top) {
             addStarsPopover
         }
