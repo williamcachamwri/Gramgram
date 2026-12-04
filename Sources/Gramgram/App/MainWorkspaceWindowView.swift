@@ -10,6 +10,8 @@ public struct MainWorkspaceWindowView: View {
     @Binding public var isSidebarCompact: Bool
 
     @AppStorage("gramgram.ui.sidebarWidth") private var sidebarWidth: Double = 300
+    @AppStorage(WorkspaceRailPrefs.enabledKey) private var isRailEnabled = true
+    @AppStorage(WorkspaceRailPrefs.sideKey) private var railSide = "right"
     @State private var isForumTopicsColumnVisible = false
     @State private var appLock = AppLockManager.shared
     @State private var composerFocusTick: Int = 0
@@ -176,6 +178,11 @@ public struct MainWorkspaceWindowView: View {
 
     private var authenticatedFloatingSplitWorkspace: some View {
         HStack(spacing: 0) {
+            if isRailEnabled && railSide == "left" {
+                WorkspaceRailView(store: store, router: router)
+                    .padding(.leading, 8)
+                    .padding(.vertical, 8)
+            }
             if isSidebarVisible {
                 SidebarColumnView(
                     store: store,
@@ -224,7 +231,16 @@ public struct MainWorkspaceWindowView: View {
                 .padding(.vertical, 8)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
+
+            if isRailEnabled && railSide == "right" {
+                WorkspaceRailView(store: store, router: router)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 8)
+                    .padding(.leading, store.isInspectorVisible ? 0 : 0)
+            }
         }
+        .animation(.snappy(duration: 0.25), value: isRailEnabled)
+        .animation(.snappy(duration: 0.25), value: railSide)
     }
 
     private func handleSidebarDrag(proposedWidth: CGFloat) {
