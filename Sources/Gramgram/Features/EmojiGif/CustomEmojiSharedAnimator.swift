@@ -398,10 +398,32 @@ public final class CustomEmojiSpriteHostNSView: NSView {
     public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.contentsGravity = .resizeAspect
-        layer?.magnificationFilter = .trilinear
-        layer?.minificationFilter = .trilinear
-        layer?.masksToBounds = false
+        // Frames go to a dedicated sublayer that is re-fitted to the view's bounds on every layout pass,
+        // so the sprite can never sit offset from (or spill out of) the emoji's frame.
+        layer?.masksToBounds = true
+        spriteLayer.contentsGravity = .resizeAspect
+        spriteLayer.magnificationFilter = .trilinear
+        spriteLayer.minificationFilter = .trilinear
+        spriteLayer.anchorPoint = .zero
+        spriteLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        layer?.addSublayer(spriteLayer)
+    }
+
+    private let spriteLayer = CALayer()
+
+    public override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        spriteLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        spriteLayer.position = .zero
+        spriteLayer.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
+    }
+
+    public override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
     }
 
     @available(*, unavailable)
@@ -461,7 +483,7 @@ public final class CustomEmojiSpriteHostNSView: NSView {
     fileprivate func applySpriteFrame(_ cgImage: CGImage) {
         guard currentAssignedImage !== cgImage else { return }
         currentAssignedImage = cgImage
-        layer?.contents = cgImage
+        spriteLayer.contents = cgImage
     }
 
     private func detachSubscription() {
@@ -525,6 +547,11 @@ public struct CustomEmojiSpriteRepresentable: NSViewRepresentable {
         self.pixelBucket = pixelBucket
         self.fallbackCGImage = fallbackCGImage
         self.isPaused = isPaused
+    }
+
+    /// Takes exactly the proposed size so the emoji fills its frame instead of the view's fitting size.
+    public func sizeThatFits(_ proposal: ProposedViewSize, nsView: CustomEmojiSpriteHostNSView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 16, height: proposal.height ?? 16)
     }
 
     public func makeNSView(context: Context) -> CustomEmojiSpriteHostNSView {
