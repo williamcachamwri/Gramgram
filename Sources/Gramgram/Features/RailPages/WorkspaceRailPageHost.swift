@@ -41,42 +41,19 @@ struct WorkspaceRailPageHost: View {
         }
         .environment(\.railPageClose, close)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(GramgramPalette.windowBackground)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
-        }
         .id(router.activeRailPage)
         .transition(.opacity.combined(with: .scale(scale: 0.985)))
     }
 }
 
-/// Settings shown as a page: the existing settings tabs centered under a close bar.
+/// Settings shown as a page: pane list in a glass side panel, the selected pane beside it.
 struct SettingsPageView: View {
     @Bindable var store: GramgramStore
     @Bindable var router: WorkspaceSheetRouter
-    @Environment(\.railPageClose) private var close
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Settings")
-                    .font(.system(size: 22, weight: .bold))
-                Spacer()
-                Button("Done") { close?() }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(SubsystemTahoeStyle.messagesBlue)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
-            .padding(.bottom, 8)
-
-            GramgramSettingsView(store: store, router: router)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+        GramgramSettingsView(store: store, router: router)
     }
 }
 
