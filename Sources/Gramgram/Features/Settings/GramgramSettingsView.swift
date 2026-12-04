@@ -9,6 +9,7 @@ public struct GramgramSettingsView: View {
     @Environment(\.railPageClose) private var railClose
     @AppStorage("gramgram.settings.selectedPane") private var statusSelectedTab: String = SettingsPane.account.rawValue
     @State private var settingsSubsystemSheet: TelegramSubsystemSheet?
+    @State private var isCreateStickerPackPresented = false
     @State private var isConfirmingLogOut = false
     @State private var isConfirmingTerminateOthers = false
     @State private var newFolderTitle = ""
@@ -37,6 +38,9 @@ public struct GramgramSettingsView: View {
         }
         .sheet(item: $settingsSubsystemSheet) { sheet in
             TelegramSubsystemSheetView(store: store, sheet: sheet)
+        }
+        .sheet(isPresented: $isCreateStickerPackPresented) {
+            CreateStickerPackSheet(store: store)
         }
     }
 
@@ -425,6 +429,12 @@ public struct GramgramSettingsView: View {
 
     private var chatAndFoldersPane: some View {
         Form {
+            Section("Stickers & Emoji") {
+                Button("Create Sticker or Emoji Pack…", systemImage: "face.smiling") {
+                    isCreateStickerPackPresented = true
+                }
+            }
+
             Section("Messages & Keyboard") {
                 Toggle(isOn: $store.sendWithReturnKey) {
                     Text("Send Message with Return (Shift+Return inserts New Line)")
