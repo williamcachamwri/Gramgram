@@ -4,12 +4,13 @@ import SwiftUI
 
 /// Shortcuts that can live in the workspace rail.
 enum WorkspaceRailItem: String, CaseIterable, Identifiable {
-    case profile, settings, wallet, news, calls, contacts
+    case chat, profile, settings, wallet, news, calls, contacts
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .chat: "Chats"
         case .profile: "My Profile"
         case .settings: "Settings"
         case .wallet: "Stars & Passport"
@@ -22,6 +23,7 @@ enum WorkspaceRailItem: String, CaseIterable, Identifiable {
     var shortTitle: String {
         switch self {
         case .wallet: "Wallet"
+        case .chat: "Chat"
         case .profile: "Profile"
         default: title
         }
@@ -29,6 +31,7 @@ enum WorkspaceRailItem: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .chat: "bubble.left.and.bubble.right"
         case .profile: "person.crop.circle"
         case .settings: "gearshape"
         case .wallet: "creditcard"
@@ -67,6 +70,7 @@ enum WorkspaceRailPrefs {
     /// All items in saved order, appending any item added in a later version.
     static func ordered(_ raw: String) -> [WorkspaceRailItem] {
         var items = parse(raw)
+        if !items.contains(.chat) { items.insert(.chat, at: 0) }
         for item in WorkspaceRailItem.allCases where !items.contains(item) { items.append(item) }
         return items
     }
@@ -171,7 +175,7 @@ struct WorkspaceRailView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
             .background {
-                if router.activeRailPage == item {
+                if (router.activeRailPage ?? .chat) == item {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(Color.primary.opacity(0.14))
                 }
