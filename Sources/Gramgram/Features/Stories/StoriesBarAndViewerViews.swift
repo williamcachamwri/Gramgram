@@ -17,6 +17,13 @@ public struct SidebarStoryRingsStripView: View {
     }
 
     public var body: some View {
+        stripBody
+            .task(id: store.storyRings.map(\.peerChatId)) {
+                store.prefetchStoryRingOpenings()
+            }
+    }
+
+    private var stripBody: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 // Quick "+ Story" ring if current user doesn't have an active story yet
@@ -318,9 +325,14 @@ public struct LiquidGlassStoryViewerOverlay: View {
         }
         .onAppear {
             syncInitialUnreadIndex()
+            prefetchUpcomingStories()
+        }
+        .onChange(of: currentStoryIndex) { _, _ in
+            prefetchUpcomingStories()
         }
         .onChange(of: store.activeStoryViewerPeerId) { _, _ in
             syncInitialUnreadIndex()
+            prefetchUpcomingStories()
         }
         .onKeyPress(.escape) {
             if isShareDrawerOpen {
@@ -958,6 +970,17 @@ public struct LiquidGlassStoryViewerOverlay: View {
                 }
             }
         }
+    }
+
+    /// Warms the next three stories of this ring and the first two of the next ring.
+    private func prefetchUpcomingStories() {
+        guard let rIdx = activeRingIndex, rIdx < store.storyRings.count else { return }
+        let ring = store.storyRings[rIdx]
+        var upcoming = Array(ring.stories.dropFirst(currentStoryIndex + 1).prefix(3))
+        if rIdx + 1 < store.storyRings.count {
+            upcoming += store.storyRings[rIdx + 1].stories.prefix(2)
+        }
+        store.prefetchStoryMedia(upcoming)
     }
 
     private func syncInitialUnreadIndex() {
