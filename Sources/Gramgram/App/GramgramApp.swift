@@ -312,6 +312,12 @@ struct GramgramApp: App {
                 .keyboardShortcut("b", modifiers: [.command, .option])
                 .disabled(!isWorkspaceActive)
 
+                Button("News…") {
+                    router.present(.news)
+                }
+                .keyboardShortcut("n", modifiers: [.command, .option])
+                .disabled(!isWorkspaceActive)
+
                 Button("Telegram Stars & Passport…") {
                     router.present(.paymentsAndPassport(initialTab: .starsAndPayments))
                 }
