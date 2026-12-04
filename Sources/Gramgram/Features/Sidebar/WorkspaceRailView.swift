@@ -49,6 +49,17 @@ enum WorkspaceRailPrefs {
 
     static let defaultOrder = WorkspaceRailItem.allCases.map(\.rawValue).joined(separator: ",")
 
+    /// Rail width; wider on the left so the traffic lights (54pt group) sit centered inside it.
+    static func width(side: String, showsLabels: Bool) -> CGFloat {
+        if side == "left" { return showsLabels ? 78 : 68 }
+        return showsLabels ? 70 : 52
+    }
+
+    /// Close-button X that centers the traffic lights in a left rail inset `8pt` from the window edge.
+    static func leftTrafficLightX(showsLabels: Bool) -> CGFloat {
+        8 + (width(side: "left", showsLabels: showsLabels) - 54) / 2
+    }
+
     static func parse(_ raw: String) -> [WorkspaceRailItem] {
         raw.split(separator: ",").compactMap { WorkspaceRailItem(rawValue: String($0)) }
     }
@@ -89,6 +100,8 @@ struct WorkspaceRailView: View {
 
     var body: some View {
         VStack(spacing: 6) {
+            // Room for the traffic lights, which live inside the rail when it is on the left.
+            if side == "left" { Color.clear.frame(height: 34) }
             ForEach(visibleItems) { item in
                 railButton(item)
             }
@@ -110,9 +123,9 @@ struct WorkspaceRailView: View {
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 6)
-        .frame(width: showsLabels ? 70 : 52)
+        .frame(width: WorkspaceRailPrefs.width(side: side, showsLabels: showsLabels))
         .frame(maxHeight: .infinity)
-        .functionalGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: false)
+        .messagesFloatingSidebarGlass(cornerRadius: 22)
         .contextMenu {
             Button("Customize Sidebar…", systemImage: "slider.horizontal.3") { isCustomizing = true }
             Toggle("Show Labels", isOn: $showsLabels)
