@@ -98,8 +98,9 @@ public final class WorkspaceSheetRouter {
     }
 
     func showRailPage(_ page: WorkspaceRailItem?) {
+        let target: WorkspaceRailItem? = (page == .chat) ? nil : page
         withAnimation(.smooth(duration: 0.3)) {
-            activeRailPage = (activeRailPage == page) ? nil : page
+            activeRailPage = (activeRailPage == target) ? nil : target
         }
     }
 
