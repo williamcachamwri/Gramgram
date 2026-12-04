@@ -40,7 +40,10 @@ public struct PaymentsAndPassportSheet: View {
 
     @Bindable public var store: GramgramStore
 
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.railPageClose) private var railClose
+
+    private func dismiss() { if let railClose { railClose() } else { systemDismiss() } }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -139,7 +142,7 @@ public struct PaymentsAndPassportSheet: View {
                 walletStage(in: geo.size)
             }
         }
-        .frame(width: 500, height: 690)
+        .frame(minWidth: railClose == nil ? 500 : 0, maxWidth: railClose == nil ? 500 : 620, minHeight: railClose == nil ? 690 : 0, maxHeight: railClose == nil ? 690 : .infinity)
         .background(walletBackdrop)
         .popover(isPresented: $isAddStarsPresented, arrowEdge: .top) {
             addStarsPopover
