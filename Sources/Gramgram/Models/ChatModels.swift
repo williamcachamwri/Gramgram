@@ -693,6 +693,8 @@ public struct ChatMessage: Identifiable, Hashable, Codable, Sendable {
     public var replyThreadCount: Int?
     public var forumTopicId: Int64?
     public var forumTopicName: String?
+    /// `true` for `messageInvoice` posts, which can be paid from the bubble.
+    public var isInvoiceMessage: Bool?
 
     // Optional backing storage keeps sizeof(ChatMessage) compact and preserves 100% Codable backward compatibility
     private var rawInlineKeyboardRows: [[InlineKeyboardButtonItem]]?
