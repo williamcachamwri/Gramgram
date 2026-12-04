@@ -52,6 +52,7 @@ jobs:
   test-and-build:
     name: Swift 6 Tests & Build (macOS)
     runs-on: macos-15
+    timeout-minutes: 120
     needs: lint-and-validate
     env:
       CI: "true"
@@ -86,6 +87,10 @@ jobs:
             echo "::notice::TDLIB_XCFRAMEWORK_URL secret is not configured; skipping binary-linked swift build/test on CI runner."
             echo "available=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Build tg_owt and tgcalls (real voice and video calls)
+        if: steps.tdlib.outputs.available == 'true'
+        uses: ./.github/actions/setup-tgcalls
 
       - name: Run Swift 6 Unit Tests
         if: steps.tdlib.outputs.available == 'true'
