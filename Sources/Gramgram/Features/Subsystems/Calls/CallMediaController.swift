@@ -140,6 +140,10 @@ public final class CallVideoStreamPipe: Sendable {
 }
 
 public final class CallVideoLayerNSView: NSView, @unchecked Sendable {
+    // Video must not swallow drags: the floating call window moves when dragged over the picture.
+    public override var mouseDownCanMoveWindow: Bool { true }
+    public override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     let displayLayer = AVSampleBufferDisplayLayer()
     nonisolated(unsafe) let videoRenderer: AVSampleBufferVideoRenderer
     var isMirrored: Bool = false {
