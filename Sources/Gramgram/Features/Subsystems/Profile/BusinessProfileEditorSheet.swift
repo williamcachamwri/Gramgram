@@ -152,15 +152,15 @@ public struct BusinessProfileEditorSheet: View {
         VStack(spacing: 6) {
             sectionLabel("Opening Hours", footer: "Time zone: \(draft.timeZoneId)")
             VStack(spacing: 0) {
-                Toggle("Show opening hours", isOn: $draft.hoursEnabled.animation(.snappy(duration: 0.25)))
+                Toggle("Show opening hours on my profile", isOn: $draft.hoursEnabled)
                     .padding(GramgramSpacing.md)
 
-                if draft.hoursEnabled {
-                    ForEach($draft.days) { $day in
-                        Divider().padding(.leading, GramgramSpacing.md).opacity(0.55)
-                        dayRow($day)
-                    }
+                ForEach($draft.days) { $day in
+                    Divider().padding(.leading, GramgramSpacing.md).opacity(0.55)
+                    dayRow($day)
                 }
+                .disabled(!draft.hoursEnabled)
+                .opacity(draft.hoursEnabled ? 1 : 0.45)
             }
             .subsystemGroupCard(cornerRadius: 14)
         }
