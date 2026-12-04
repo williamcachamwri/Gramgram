@@ -313,15 +313,17 @@ private struct NewsImageFill: View {
     let fileId: Int32?
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(.quaternary)
-            if let url = store.fileURL(for: fileId) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
+        // Overlay keeps the image out of layout so it can never widen its card.
+        Rectangle().fill(.quaternary)
+            .overlay {
+                if let url = store.fileURL(for: fileId) {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                    }
                 }
             }
-        }
-        .onAppear { if let fileId { store.downloadFile(fileId: fileId, priority: 24) } }
+            .clipped()
+            .onAppear { if let fileId { store.downloadFile(fileId: fileId, priority: 24) } }
     }
 }
 
@@ -332,19 +334,21 @@ private struct NewsRoundImage: View {
     let size: CGFloat
 
     var body: some View {
-        ZStack {
-            Circle().fill(.quaternary)
-            Text(String(title.prefix(1)).uppercased())
-                .font(.system(size: size * 0.46, weight: .semibold))
-                .foregroundStyle(.secondary)
-            if let url = store.fileURL(for: fileId) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
+        Circle().fill(.quaternary)
+            .overlay {
+                Text(String(title.prefix(1)).uppercased())
+                    .font(.system(size: size * 0.46, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .overlay {
+                if let url = store.fileURL(for: fileId) {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                    }
                 }
             }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .onAppear { if let fileId { store.downloadFile(fileId: fileId, priority: 20) } }
+            .frame(width: size, height: size)
+            .clipShape(Circle())
+            .onAppear { if let fileId { store.downloadFile(fileId: fileId, priority: 20) } }
     }
 }
