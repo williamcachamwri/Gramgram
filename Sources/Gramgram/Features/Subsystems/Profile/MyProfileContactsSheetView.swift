@@ -8,7 +8,10 @@ import UniformTypeIdentifiers
 public struct MyProfileContactsSheetView: View {
     @Bindable public var store: GramgramStore
 
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.railPageClose) private var railClose
+
+    private func dismiss() { if let railClose { railClose() } else { systemDismiss() } }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
