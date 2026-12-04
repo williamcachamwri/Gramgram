@@ -121,6 +121,17 @@ jobs:
             || { echo "::error::tgcalls is not linked into the app"; exit 1; }
           ! otool -L build/Gramgram.app/Contents/MacOS/Gramgram | grep -E "/opt/homebrew|/usr/local/"
 
+          # Every library the call engine needs must be inside the bundle.
+          nm build/Gramgram.app/Contents/MacOS/Gramgram | grep -q "gg_call_create" \
+            || { echo "::error::call engine symbols are missing from the executable"; exit 1; }
+          nm build/Gramgram.app/Contents/MacOS/Gramgram | grep -q "gg_group_call_create" \
+            || { echo "::error::group call engine symbols are missing from the executable"; exit 1; }
+          for lib in libavcodec libavformat libavutil libswresample libswscale libopus libvpx libopenh264 libssl libcrypto libjpeg; do
+            ls build/Gramgram.app/Contents/Frameworks/${lib}*.dylib >/dev/null 2>&1 \
+              || { echo "::error::${lib} is missing from the app bundle"; exit 1; }
+          done
+          echo "Call engine and its libraries are bundled."
+
           mkdir -p dist
           ZIP_PATH="dist/Gramgram-${VER}-macos-arm64.zip"
           DMG_PATH="dist/Gramgram-${VER}-macos-arm64.dmg"
