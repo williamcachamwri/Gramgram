@@ -81,6 +81,9 @@ struct CameraPreviewView: NSViewRepresentable {
     let session: AVCaptureSession
 
     final class PreviewNSView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
         let previewLayer = AVCaptureVideoPreviewLayer()
 
         override init(frame frameRect: NSRect) {
