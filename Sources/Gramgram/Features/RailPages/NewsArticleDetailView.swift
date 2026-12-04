@@ -9,6 +9,9 @@ struct NewsArticleDetailView: View {
     let related: [NewsArticle]
     let onBack: () -> Void
     let onOpenRelated: (NewsArticle) -> Void
+    var onJoin: (() async -> Void)?
+
+    @State private var isJoining = false
 
     private static let accent = Color(red: 1.0, green: 0.176, blue: 0.333)
 
@@ -81,6 +84,24 @@ struct NewsArticleDetailView: View {
             .keyboardShortcut(.cancelAction)
 
             Spacer()
+
+            if article.isSuggested, let onJoin {
+                Button {
+                    isJoining = true
+                    Task { await onJoin(); isJoining = false }
+                } label: {
+                    HStack(spacing: 6) {
+                        if isJoining { ProgressView().controlSize(.small) } else { Image(systemName: "plus") }
+                        Text("Add Channel").font(.system(size: 13, weight: .semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(Self.accent)
+                .disabled(isJoining)
+            }
 
             Button {
                 Task { await store.openNewsArticle(article) }
@@ -276,6 +297,8 @@ private struct NewsDetailPhoto: View {
     let aspect: CGFloat
     var rounded = true
 
+    @State private var isZoomed = false
+
     var body: some View {
         Rectangle().fill(.quaternary)
             .aspectRatio(max(aspect, 0.3), contentMode: .fit)
@@ -291,7 +314,31 @@ private struct NewsDetailPhoto: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: rounded ? 14 : 0, style: .continuous))
             .frame(maxHeight: 620)
+            .contentShape(Rectangle())
+            .onTapGesture { isZoomed = true }
+            .help("Click to enlarge")
             .onAppear { store.downloadFile(fileId: fileId, priority: 32) }
+            .sheet(isPresented: $isZoomed) {
+                ZStack {
+                    Color.black
+                    if let url = store.fileURL(for: fileId) {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image { image.resizable().scaledToFit() }
+                            else { ProgressView() }
+                        }
+                    }
+                }
+                .frame(minWidth: 900, minHeight: 640)
+                .overlay(alignment: .topTrailing) {
+                    Button { isZoomed = false } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .keyboardShortcut(.cancelAction)
+                    .padding(16)
+                }
+            }
     }
 }
 
