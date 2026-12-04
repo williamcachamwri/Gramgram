@@ -1289,3 +1289,18 @@ private extension Optional where Wrapped == String {
         }
     }
 }
+
+extension CallMediaController {
+    /// Plays a test tone and records for two seconds through the call audio device; returns a plain-text report.
+    nonisolated static func runAudioSelfTest() async -> String {
+        #if canImport(CTgCallsBridge)
+        return await Task.detached(priority: .userInitiated) {
+            var buffer = [CChar](repeating: 0, count: 8192)
+            _ = gg_audio_selftest(2.0, &buffer, Int32(buffer.count))
+            return String(cString: buffer)
+        }.value
+        #else
+        return "Call engine is not part of this build."
+        #endif
+    }
+}
