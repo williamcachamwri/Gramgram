@@ -170,344 +170,103 @@ struct AppleWalletPhysicalPassView: View {
         }
     }
 
-    /// Modeled after Apple Cash: matte obsidian card with rainbow prismatic dot-matrix shimmer and bold tabular balance.
-    private var appleCashStarsFront: some View {
+    /// Wallet-style card: one flat color, a symbol and title top-left, a single large value bottom-left.
+    private func cleanCard<Trailing: View>(
+        top: Color,
+        bottom: Color,
+        symbol: String,
+        title: String,
+        caption: String,
+        value: String,
+        footer: String,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.08, green: 0.09, blue: 0.12),
-                    Color(red: 0.04, green: 0.04, blue: 0.06),
-                    Color(red: 0.09, green: 0.10, blue: 0.15)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            AppleCashIridescentMatrixCanvas(tilt: tilt, isAnimated: isFocused && !reduceMotion)
-                .blendMode(.screen)
-                .opacity(0.86)
+            LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
 
             VStack(alignment: .leading, spacing: 0) {
-                // Top 56pt strip — always visible in stacked Wallet deck
-                HStack(alignment: .center, spacing: 8) {
-                    HStack(spacing: 6) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            Color(red: 1.0, green: 0.86, blue: 0.32),
-                                            Color(red: 0.96, green: 0.62, blue: 0.12)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 24, height: 24)
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 12, weight: .black))
-                                .foregroundStyle(Color.black.opacity(0.86))
-                        }
-
-                        Text("Stars Cash")
-                            .font(.system(size: 16.5, weight: .semibold, design: .rounded))
-                            .tracking(-0.3)
-                            .foregroundStyle(Color.white)
-                    }
-
+                HStack(spacing: 8) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 17, weight: .semibold))
+                    Text(title)
+                        .font(.system(size: 17, weight: .semibold))
                     Spacer()
-
-                    if isFocused {
-                        passInfoFlipButton(darkForeground: false)
-                    } else {
-                        Text("★ \(starBalance.formatted())")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Color.white.opacity(0.92))
-                    }
+                    trailing()
                 }
+                .foregroundStyle(.white)
 
                 Spacer()
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("AVAILABLE BALANCE")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(1.1)
-                        .foregroundStyle(Color.white.opacity(0.54))
-
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("★")
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 1.0, green: 0.89, blue: 0.42),
-                                        Color(red: 0.98, green: 0.67, blue: 0.18)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-
-                        Text(formattedStarsHeadline)
-                            .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
-                            .tracking(-1.0)
-                            .foregroundStyle(Color.white)
-                            .contentTransition(.numericText(value: Double(starBalance)))
-                    }
-                }
-
-                Spacer(minLength: 14)
-
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(holderName.isEmpty ? "Telegram Member" : holderName)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.86))
-                            .lineLimit(1)
-                        if !holderHandle.isEmpty {
-                            Text(holderHandle)
-                                .font(.system(size: 11, weight: .regular).monospaced())
-                                .foregroundStyle(Color.white.opacity(0.5))
-                        }
-                    }
-
-                    Spacer()
-
-                    Image(systemName: "wave.3.right")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.52))
-                }
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 18)
-        }
-    }
-
-    /// Modeled after Apple Card: laser-etched brushed white/silver titanium metallic pass.
-    private var appleCardTitaniumSubscriptionsFront: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.955, green: 0.96, blue: 0.97),
-                    Color(red: 0.875, green: 0.885, blue: 0.905),
-                    Color(red: 0.925, green: 0.93, blue: 0.945)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "sparkles.rectangle.stack.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Color(red: 0.14, green: 0.15, blue: 0.18))
-                        Text("Subscriptions")
-                            .font(.system(size: 16.5, weight: .semibold, design: .rounded))
-                            .tracking(-0.3)
-                            .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.16))
-                    }
-
-                    Spacer()
-
-                    if isFocused {
-                        passInfoFlipButton(darkForeground: true)
-                    } else {
-                        Text("\(activeSubscriptionsCount) Active")
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Color(red: 0.28, green: 0.30, blue: 0.35))
-                    }
-                }
-
-                Spacer()
-
-                // Laser-etched EMV chip silhouette
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.80, green: 0.78, blue: 0.72),
-                                Color(red: 0.68, green: 0.67, blue: 0.62)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 40, height: 30)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.black.opacity(0.16), lineWidth: 0.7)
-                    }
-
-                Spacer(minLength: 18)
 
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(holderName.isEmpty ? "Telegram Member" : holderName)
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(Color(red: 0.16, green: 0.17, blue: 0.21))
+                        Text(caption)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.62))
+                        Text(value)
+                            .font(.system(size: 34, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
                             .lineLimit(1)
-                        Text(
-                            activeSubscriptionsCount == 0
-                                ? "No recurring Star memberships"
-                                : "\(activeSubscriptionsCount) active · ★ \(monthlySubscriptionStars.formatted())/mo"
-                        )
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color(red: 0.38, green: 0.40, blue: 0.46))
+                            .minimumScaleFactor(0.6)
                     }
-
                     Spacer()
-
-                    Text("TITANIUM")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .tracking(1.3)
-                        .foregroundStyle(Color.black.opacity(0.32))
+                    Text(footer)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.62))
+                        .lineLimit(1)
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 18)
+            .padding(20)
         }
     }
 
-    /// Modeled after Apple Wallet Digital ID / Passport: sovereign security guilloché + holographic crest + MRZ strip.
+    private var appleCashStarsFront: some View {
+        cleanCard(
+            top: Color(red: 0.16, green: 0.16, blue: 0.18),
+            bottom: Color(red: 0.07, green: 0.07, blue: 0.08),
+            symbol: "star.fill",
+            title: "Stars",
+            caption: "Balance",
+            value: formattedStarsHeadline,
+            footer: holderHandle
+        ) {
+            if isFocused {
+                passInfoFlipButton(darkForeground: false)
+            }
+        }
+    }
+
+    private var appleCardTitaniumSubscriptionsFront: some View {
+        cleanCard(
+            top: Color(red: 0.20, green: 0.55, blue: 0.93),
+            bottom: Color(red: 0.12, green: 0.38, blue: 0.78),
+            symbol: "arrow.triangle.2.circlepath",
+            title: "Subscriptions",
+            caption: "Active",
+            value: "\(activeSubscriptionsCount)",
+            footer: activeSubscriptionsCount == 0 ? "" : "★ \(monthlySubscriptionStars.formatted()) / month"
+        ) {
+            if isFocused {
+                passInfoFlipButton(darkForeground: false)
+            }
+        }
+    }
+
     private var appleDigitalIDPassportFront: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.09, green: 0.13, blue: 0.26),
-                    Color(red: 0.16, green: 0.11, blue: 0.26),
-                    Color(red: 0.06, green: 0.08, blue: 0.17)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            PassportGuillocheSecurityCanvas(tilt: tilt)
-                .opacity(0.55)
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 0.62, green: 0.88, blue: 1.0),
-                                        Color(red: 0.86, green: 0.74, blue: 1.0)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("PASSPORT")
-                                .font(.system(size: 10, weight: .bold))
-                                .tracking(1.6)
-                                .foregroundStyle(Color(red: 0.74, green: 0.84, blue: 1.0))
-                            Text("Telegram Identity")
-                                .font(.system(size: 14.5, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Color.white)
-                        }
-                    }
-
-                    Spacer()
-
-                    if isFocused {
-                        HStack(spacing: 8) {
-                            passportStatusPill
-                            passInfoFlipButton(darkForeground: false)
-                        }
-                    } else {
-                        passportStatusPill
-                    }
-                }
-
-                Spacer()
-
-                HStack(alignment: .center, spacing: 14) {
-                    PeerAvatarView(
-                        peerID: holderUserId,
-                        title: holderName.isEmpty ? "ID" : holderName,
-                        avatarURL: holderAvatarURL,
-                        size: 56
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.32), lineWidth: 1)
-                    }
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("HOLDER")
-                            .font(.system(size: 9, weight: .bold))
-                            .tracking(1.1)
-                            .foregroundStyle(Color.white.opacity(0.50))
-                        Text((holderName.isEmpty ? "TELEGRAM USER" : holderName).uppercased())
-                            .font(.system(size: 15.5, weight: .bold))
-                            .tracking(0.3)
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
-                        Text(
-                            isPassportUnlocked
-                                ? "\(passportElementCount) verified \(passportElementCount == 1 ? "credential" : "credentials") in vault"
-                                : (hasTwoStepPassword ? "End-to-end encrypted · 2FA protected" : "Two-Step Verification required")
-                        )
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.68))
-                    }
-
-                    Spacer()
-
-                    // Holographic sovereign seal that shifts color with pointer tilt
-                    ZStack {
-                        Circle()
-                            .fill(
-                                AngularGradient(
-                                    colors: [
-                                        Color(red: 0.45, green: 0.92, blue: 0.98),
-                                        Color(red: 0.96, green: 0.78, blue: 0.42),
-                                        Color(red: 0.86, green: 0.56, blue: 1.0),
-                                        Color(red: 0.45, green: 0.92, blue: 0.98)
-                                    ],
-                                    center: .center,
-                                    angle: .degrees(Double(tilt.x * 55 + tilt.y * 40))
-                                )
-                            )
-                            .opacity(0.28)
-                            .frame(width: 48, height: 48)
-                        Image(systemName: isPassportUnlocked ? "lock.open.shield" : "lock.shield")
-                            .font(.system(size: 21, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.86))
-                    }
-                }
-
-                Spacer(minLength: 14)
-
-                // Machine-Readable Zone (MRZ) subtle footer line
-                Text(mrzFooterLine)
-                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                    .tracking(1.0)
-                    .foregroundStyle(Color.white.opacity(0.36))
-                    .lineLimit(1)
+        cleanCard(
+            top: Color(red: 0.24, green: 0.30, blue: 0.38),
+            bottom: Color(red: 0.14, green: 0.18, blue: 0.24),
+            symbol: "person.text.rectangle.fill",
+            title: "Passport",
+            caption: isPassportUnlocked ? "Documents" : "Status",
+            value: isPassportUnlocked ? "\(passportElementCount)" : "Locked",
+            footer: holderName
+        ) {
+            if isFocused {
+                passInfoFlipButton(darkForeground: false)
+            } else if !isPassportUnlocked {
+                Image(systemName: "lock.fill").font(.system(size: 14, weight: .semibold))
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 16)
         }
-    }
-
-    private var passportStatusPill: some View {
-        HStack(spacing: 4) {
-            Image(systemName: isPassportUnlocked ? "checkmark.seal.fill" : "lock.fill")
-                .font(.system(size: 10, weight: .bold))
-            Text(isPassportUnlocked ? "UNLOCKED" : "LOCKED")
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.6)
-        }
-        .foregroundStyle(isPassportUnlocked ? Color(red: 0.46, green: 0.96, blue: 0.68) : Color.white.opacity(0.82))
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(Capsule().fill(Color.white.opacity(0.12)))
     }
 
     // MARK: - Back Face (3D Card Flip Inspection)
