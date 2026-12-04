@@ -271,7 +271,7 @@ public struct AboutGramgramView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var versionLine: String {
-        let shortVer = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
+        let shortVer = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.1"
         let buildNum = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "Version \(shortVer) (\(buildNum)) · TDLib 1.8.71 Universal"
     }
