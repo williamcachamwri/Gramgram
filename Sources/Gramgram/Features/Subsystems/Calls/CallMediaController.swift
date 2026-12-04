@@ -460,6 +460,87 @@ public final class CallMediaController {
 
     // MARK: - Direct Call Transport
 
+    /// Built outside the main-actor class so the C callbacks stay nonisolated: libtgcalls invokes them from its own threads.
+    private nonisolated static func makeDirectCallbacks(_ rawCtx: UnsafeMutableRawPointer) -> GGCallCallbacks {
+        return GGCallCallbacks(
+            context: rawCtx,
+            onStateUpdated: { ctx, rawState in
+                guard let ctx else { return }
+                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                box.handleState(rawState)
+            },
+            onSignalBarsUpdated: { ctx, bars in
+                guard let ctx else { return }
+                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                box.handleBars(Int(bars))
+            },
+            onAudioLevelUpdated: { ctx, level in
+                guard let ctx else { return }
+                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                box.handleLevel(level)
+            },
+            onRemoteMediaStateUpdated: { ctx, audioState, videoState in
+                guard let ctx else { return }
+                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                box.handleRemoteMedia(audioState: audioState, videoState: videoState)
+            },
+            onSignalingDataEmitted: { ctx, ptr, len in
+                guard let ctx, len > 0 else { return }
+                let data = Data(bytes: ptr, count: Int(len))
+                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                box.sendSignaling(box.callId, data)
+            },
+            onVideoFrame: { ctx, pixelBuffer, rot, isLocal in
+                guard let ctx else { return }
+                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                if isLocal {
+                    box.localPipe.enqueue(pixelBuffer: pixelBuffer, rotationDegrees: rot)
+                } else {
+                    box.remotePipe.enqueue(pixelBuffer: pixelBuffer, rotationDegrees: rot)
+                }
+            }
+        )
+    }
+
+    /// Built outside the main-actor class so the C callbacks stay nonisolated: libtgcalls invokes them from its own threads.
+    private nonisolated static func makeGroupCallbacks(_ rawCtx: UnsafeMutableRawPointer) -> GGGroupCallCallbacks {
+        return GGGroupCallCallbacks(
+            context: rawCtx,
+            onJoinPayload: { ctx, ssrc, jsonPtr in
+                guard let ctx else { return }
+                let str = String(cString: jsonPtr)
+                let box = Unmanaged<GroupCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                box.deliverJoinPayload(ssrc: ssrc, json: str)
+            },
+            onNetworkStateUpdated: { ctx, connected, _ in
+                guard let ctx else { return }
+                let box = Unmanaged<GroupCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                box.handleNetworkState(connected: connected)
+            },
+            onAudioLevelsUpdated: { ctx, ssrcsPtr, levelsPtr, _, count in
+                guard let ctx, count > 0 else { return }
+                var pairs: [(UInt32, Float)] = []
+                pairs.reserveCapacity(Int(count))
+                for idx in 0..<Int(count) {
+                    pairs.append((ssrcsPtr[idx], levelsPtr[idx]))
+                }
+                let box = Unmanaged<GroupCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                box.handleLevels(pairs)
+            },
+            onVideoFrame: { ctx, endpointPtr, pb, rot, isLocal in
+                guard let ctx else { return }
+                let box = Unmanaged<GroupCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+                if isLocal {
+                    box.localPipe.enqueue(pixelBuffer: pb, rotationDegrees: rot)
+                } else {
+                    let ep = String(cString: endpointPtr)
+                    box.routeRemoteVideo(endpointId: ep, pixelBuffer: pb, rotation: rot)
+                }
+            }
+        )
+    }
+
+
     public func startDirectCall(
         callId: Int32,
         isOutgoing: Bool,
@@ -532,44 +613,7 @@ public final class CallMediaController {
         let rawCtx = Unmanaged.passRetained(box).toOpaque()
         self.callContextPtr = rawCtx
 
-        let cbs = GGCallCallbacks(
-            context: rawCtx,
-            onStateUpdated: { ctx, rawState in
-                guard let ctx else { return }
-                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                box.handleState(rawState)
-            },
-            onSignalBarsUpdated: { ctx, bars in
-                guard let ctx else { return }
-                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                box.handleBars(Int(bars))
-            },
-            onAudioLevelUpdated: { ctx, level in
-                guard let ctx else { return }
-                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                box.handleLevel(level)
-            },
-            onRemoteMediaStateUpdated: { ctx, audioState, videoState in
-                guard let ctx else { return }
-                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                box.handleRemoteMedia(audioState: audioState, videoState: videoState)
-            },
-            onSignalingDataEmitted: { ctx, ptr, len in
-                guard let ctx, len > 0 else { return }
-                let data = Data(bytes: ptr, count: Int(len))
-                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                box.sendSignaling(box.callId, data)
-            },
-            onVideoFrame: { ctx, pixelBuffer, rot, isLocal in
-                guard let ctx else { return }
-                let box = Unmanaged<DirectCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                if isLocal {
-                    box.localPipe.enqueue(pixelBuffer: pixelBuffer, rotationDegrees: rot)
-                } else {
-                    box.remotePipe.enqueue(pixelBuffer: pixelBuffer, rotationDegrees: rot)
-                }
-            }
-        )
+        let cbs = Self.makeDirectCallbacks(rawCtx)
 
         let inUid = selectedInputUID.isEmpty ? nil : selectedInputUID
         let outUid = selectedOutputUID.isEmpty ? nil : selectedOutputUID
@@ -748,40 +792,7 @@ public final class CallMediaController {
         let rawCtx = Unmanaged.passRetained(box).toOpaque()
         self.groupContextPtr = rawCtx
 
-        let cbs = GGGroupCallCallbacks(
-            context: rawCtx,
-            onJoinPayload: { ctx, ssrc, jsonPtr in
-                guard let ctx else { return }
-                let str = String(cString: jsonPtr)
-                let box = Unmanaged<GroupCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                box.deliverJoinPayload(ssrc: ssrc, json: str)
-            },
-            onNetworkStateUpdated: { ctx, connected, _ in
-                guard let ctx else { return }
-                let box = Unmanaged<GroupCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                box.handleNetworkState(connected: connected)
-            },
-            onAudioLevelsUpdated: { ctx, ssrcsPtr, levelsPtr, _, count in
-                guard let ctx, count > 0 else { return }
-                var pairs: [(UInt32, Float)] = []
-                pairs.reserveCapacity(Int(count))
-                for idx in 0..<Int(count) {
-                    pairs.append((ssrcsPtr[idx], levelsPtr[idx]))
-                }
-                let box = Unmanaged<GroupCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                box.handleLevels(pairs)
-            },
-            onVideoFrame: { ctx, endpointPtr, pb, rot, isLocal in
-                guard let ctx else { return }
-                let box = Unmanaged<GroupCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-                if isLocal {
-                    box.localPipe.enqueue(pixelBuffer: pb, rotationDegrees: rot)
-                } else {
-                    let ep = String(cString: endpointPtr)
-                    box.routeRemoteVideo(endpointId: ep, pixelBuffer: pb, rotation: rot)
-                }
-            }
-        )
+        let cbs = Self.makeGroupCallbacks(rawCtx)
 
         let inUid = selectedInputUID.isEmpty ? nil : selectedInputUID
         let outUid = selectedOutputUID.isEmpty ? nil : selectedOutputUID
